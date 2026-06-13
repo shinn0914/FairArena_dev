@@ -1,0 +1,52 @@
+#pragma once
+
+#include<Windows.h>
+#include<SimpleMath.h>
+
+class Camera
+{
+public:
+    Camera();
+
+    void Update(float deltaTime);
+
+    DirectX::XMMATRIX GetViewMatrix() const;
+
+    //ゲッター
+    DirectX::SimpleMath::Vector3 GetForward() const;
+    DirectX::SimpleMath::Vector3 GetPosition() const;
+    DirectX::SimpleMath::Vector3 GetRight() const;
+
+    //セッター
+    void SetPosition(const DirectX::SimpleMath::Vector3& pos);
+
+private:
+
+    DirectX::SimpleMath::Vector3 Position;
+    DirectX::SimpleMath::Vector3 forward;
+    // ========================================
+    // カメラ位置
+    // ========================================
+
+    
+
+    DirectX::XMFLOAT3 position =
+    {
+        0.0f,
+        0.0f,
+        -5.0f
+    };
+
+    // ========================================
+    // カメラ回転
+    // yaw   : 左右
+    // pitch : 上下
+    // ========================================
+
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+
+    // 前フレームマウス座標
+    POINT previousMouse{};
+};
+

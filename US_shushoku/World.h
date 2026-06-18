@@ -9,6 +9,7 @@
 #include"Bullet.h"
 #include"Enemy.h"
 #include"Block.h"
+#include"RemotePlayer.h"
 
 class Graphics;
 class Block;
@@ -35,11 +36,14 @@ public:
 
     std::vector<Bullet>& GetBullets();
 
+    RemotePlayer* GetRemotePlayer();
+
 private:
 
     std::vector<std::unique_ptr<Block>>blocks;
     std::vector<std::unique_ptr<Enemy>>enemies;
     std::unique_ptr<Player> player;
+    std::unique_ptr<RemotePlayer> remotePlayer;
     std::vector<Bullet> bullets;
 };
 

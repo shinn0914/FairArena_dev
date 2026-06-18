@@ -5,14 +5,17 @@
 ResultScene::ResultScene(Graphics& graphics,ResultType result)
 {
     resultType = result;
-    if (resultType ==
-        ResultType::Clear)
+    if (resultType == ResultType::Clear)
     {
         Debug::Log("CLEAR");
     }
-    else
+    else if (resultType == ResultType::Gameover)
     {
         Debug::Log("GAME OVER");
+    }
+    else if (resultType == ResultType::Disconnect)
+    {
+        Debug::Log("OPPONENT DISCONNECTED");
     }
 }
 

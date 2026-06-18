@@ -108,6 +108,8 @@ void World::Initialize(
     player = std::make_unique<Player>();
     player->SetPosition(0.0f, 10.0f, 0.0f);
 
+    remotePlayer = std::make_unique<RemotePlayer>(graphics, 5.0f, 0.0f, 5.0f);
+
 }
 
 void World::Update(float deltaTime,Camera& camera)
@@ -166,6 +168,9 @@ void World::Update(float deltaTime,Camera& camera)
         enemy->Update(deltaTime);
         enemy->UpdateAI(deltaTime, playerPos, player.get());
     }
+
+    remotePlayer->Update(deltaTime);
+
     // ========================================
     // BulletçXêV
     // ========================================
@@ -263,7 +268,8 @@ std::vector<Collider*> World::GetColliders()
         colliders.push_back(block.get());
     }
 
-    
+    colliders.push_back(remotePlayer->GetBodyCollider());
+    colliders.push_back(remotePlayer->GetHeadCollider());
 
     return colliders;
 }
@@ -289,4 +295,9 @@ DirectX::SimpleMath::Vector3 World::GetPlayerPosition() const
 std::vector<Bullet>& World::GetBullets()
 {
     return bullets;
+}
+
+RemotePlayer* World::GetRemotePlayer()
+{
+    return remotePlayer.get();
 }

@@ -13,6 +13,8 @@ private:
 	std::unique_ptr<Scene> currentScene;
 
 	ResultType resultType = ResultType::Clear;
+	NetworkManager* network = nullptr;
+
 public:
 
 	SceneManager();

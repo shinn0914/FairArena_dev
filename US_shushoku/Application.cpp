@@ -6,37 +6,34 @@
 bool Application::Initialize(HINSTANCE hInstance)
 {
     if (!window.Create(hInstance))
-    {
         return false;
-    }
 
     if (!graphics.Initialize(window.GetHWND()))
-    {
         return false;
-    }
-    // コマンドライン引数で判定
-    // 例: game.exe host  または  game.exe 192.168.1.5
+
     std::string arg;
-    int argc = __argc;
-    if (argc >= 2)
+    if (__argc >= 2)
         arg = __argv[1];
+
+    Debug::Log("arg: " + arg);
 
     if (arg == "host")
     {
-        network.StartHost();
+        bool ok = network.StartHost();
+        Debug::Log("StartHost: " + std::string(ok ? "OK" : "FAILED"));
         sceneManager.ChangeScene(SceneType::Lobby, graphics, network, NetworkRole::Host);
     }
     else if (!arg.empty())
     {
-        // 引数がIPアドレスとして解釈
-        network.ConnectToHost(arg.c_str());
+        bool ok = network.ConnectToHost(arg.c_str());
+        Debug::Log("ConnectToHost: " + std::string(ok ? "OK" : "FAILED"));
         sceneManager.ChangeScene(SceneType::Lobby, graphics, network, NetworkRole::Client);
     }
     else
     {
-        // 引数なし → タイトル画面（後でLobby選択UIに発展）
         sceneManager.ChangeScene(SceneType::Title, graphics);
     }
+
     return true;
 }
 

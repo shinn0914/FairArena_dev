@@ -5,6 +5,7 @@
 #include"Camera.h"
 #include"Weapon.h"
 #include"ResultScene.h"
+#include"NetworkManager.h"
 
 
 class Graphics;
@@ -12,16 +13,19 @@ class Graphics;
 class GameScene : public Scene
 {
 private:
+    void SetNetworkCallbacks();
+
     World world;
     Camera camera;
     Weapon weapon;
+    NetworkManager& network;
 
     bool finished = false;
 
     ResultType resulttype = ResultType::Clear;
 
 public:
-    GameScene(Graphics& graphics);
+    GameScene(Graphics& graphics, NetworkManager& net);
 
     void Update(float dt, Graphics& g) override;
 

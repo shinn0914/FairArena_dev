@@ -11,5 +11,6 @@ enum class SceneType
 enum class ResultType
 {
 	Clear,
-	Gameover
+	Gameover,
+	Disconnect
 };

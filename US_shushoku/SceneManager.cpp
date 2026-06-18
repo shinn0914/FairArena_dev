@@ -61,8 +61,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
 
     case SceneType::Game:
 
-        currentScene =
-            std::make_unique<GameScene>(g);
+        currentScene = std::make_unique<GameScene>(g, *network);
 
         break;
 
@@ -77,6 +76,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
 
 void SceneManager::ChangeScene(SceneType type, Graphics& g, NetworkManager& net, NetworkRole role)
 {
+    network = &net;  
     switch (type)
     {
     case SceneType::Lobby:

@@ -6,19 +6,73 @@
 #include "Enemy.h"
 #include"DebugRenderer.h"
 #include"Weapon.h"
+#include"SceneType.h"
 
 using namespace DirectX::SimpleMath;
 
-GameScene::GameScene(Graphics& graphics)
-    : weapon(WeaponData())
+GameScene::GameScene(Graphics& graphics,NetworkManager& net)
+    : weapon(WeaponData()),network(net)
 {
     world.Initialize(graphics);
+    SetNetworkCallbacks();
+}
+
+void GameScene::SetNetworkCallbacks()
+{
+    //ï¿½ï¿½ï¿½ï¿½ÌˆÊ’uï¿½ï¿½ï¿½ï¿½M->RemotePlayerï¿½É“Kï¿½p
+    network.onPlayerState = [this](const PlayerStatePacket& p)
+        {
+            auto* remote = world.GetRemotePlayer();
+            if (remote)
+            {
+                remote->SetNetworkState(
+                    { p.x,p.y,p.z },
+                    remote->GetHP());
+            }
+        };
+
+     //ï¿½ï¿½ï¿½ï¿½ÌËŒï¿½ï¿½ï¿½ï¿½ï¿½M->ï¿½ï¿½ï¿½ï¿½ï¿½Ìƒï¿½ï¿½[ï¿½ï¿½ï¿½hï¿½É’eï¿½ğ¶ï¿½
+    network.onShootEvent = [this](const ShootEventPacket& p)
+        {
+            world.GetBullets().emplace_back(
+                Vector3(p.originX, p.originY, p.originZ),
+                Vector3(p.dirX, p.dirY, p.dirZ),
+                p.speed);
+        };
+
+    //ï¿½_ï¿½ï¿½ï¿½[ï¿½Wï¿½ï¿½M->ï¿½ï¿½ï¿½ï¿½ï¿½Ìƒvï¿½ï¿½ï¿½Cï¿½ï¿½ï¿½[ï¿½É“Kï¿½p
+    network.onDamageEvent = [this](const DamageEventPacket& p)
+        {
+            world.GetPlayer()->Damage(p.damage);
+        };
+
+    //ï¿½ï¿½ï¿½è‚ªï¿½ï¿½ï¿½S->ï¿½Nï¿½ï¿½ï¿½A
+    network.onDeadEvent = [this]()
+        {
+            resulttype = ResultType::Clear;
+            finished = true;
+        };
+
+    //ï¿½Ø’f->ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+    network.onPeerDisconnected = [this]()
+        {
+            resulttype = ResultType::Disconnect;
+            finished = true;
+        };
+
+    //ï¿½Qï¿½[ï¿½ï¿½ï¿½Iï¿½ï¿½ï¿½pï¿½Pï¿½bï¿½g
+    network.onGameEnd = [this](bool hostWin)
+        {
+            bool iWin = (network.GetRole() == NetworkRole::Host) ? hostWin : !hostWin;
+            resulttype = iWin ? ResultType::Clear : ResultType::Gameover;
+            finished = true;
+        };
 }
 
 void GameScene::Update(float dt, Graphics& g)
 {
     // ========================================
-    // WorldXV
+    // Worldï¿½Xï¿½V
     // ========================================
 
     world.Update(
@@ -26,7 +80,7 @@ void GameScene::Update(float dt, Graphics& g)
         camera);
 
     // ========================================
-    // CameraXV
+    // Cameraï¿½Xï¿½V
     // ========================================
 
     camera.SetPosition(
@@ -35,21 +89,14 @@ void GameScene::Update(float dt, Graphics& g)
     camera.Update(dt);
 
     // ========================================
-    // WeaponXV
+    // Weaponï¿½Xï¿½V
     // ========================================
 
     weapon.Update(dt);
 
 
     // ========================================
-    // Enemyæ“¾
-    // ========================================
-
-    auto enemies =
-        world.GetEnemies();
-
-    // ========================================
-    // ËŒ‚
+    // ï¿½ËŒï¿½
     // ========================================
 
     if (Input::KeyDown(VK_LBUTTON))
@@ -69,7 +116,7 @@ void GameScene::Update(float dt, Graphics& g)
     }
 
     // ========================================
-    // ƒŠƒ[ƒh
+    // ï¿½ï¿½ï¿½ï¿½ï¿½[ï¿½h
     // ========================================
     if (Input::KeyDown('R'))
     {
@@ -77,7 +124,7 @@ void GameScene::Update(float dt, Graphics& g)
 
         weapon.Reload();
     }
-    //ƒV[ƒ“‘JˆÚˆ—
+    //ï¿½Vï¿½[ï¿½ï¿½ï¿½Jï¿½Úï¿½ï¿½ï¿½
     Player* player =world.GetPlayer();
 
     if (player->IsDead())
@@ -86,14 +133,11 @@ void GameScene::Update(float dt, Graphics& g)
 
         finished = true;
     }
-    if (enemies.empty())
+    if (world.GetEnemies().empty())
     {
-        resulttype =ResultType::Clear;
+        resulttype = ResultType::Clear;
         finished = true;
     }
-    Debug::Log(
-        std::to_string(
-            world.GetBullets().size()));
 }
 
 void GameScene::Draw(Graphics& g)
@@ -101,26 +145,26 @@ void GameScene::Draw(Graphics& g)
     world.Draw(g, camera);
 
     DebugRenderer::Render(g,camera);
-    // FPS—pƒNƒƒXƒwƒA
+    // FPSï¿½pï¿½Nï¿½ï¿½ï¿½Xï¿½wï¿½A
     g.DrawCrosshair();
 
-    //PlayerHP•\¦
+    //PlayerHPï¿½\ï¿½ï¿½
     Player* player = world.GetPlayer();
 
     std::string hpText = "HP : " + std::to_string(player->GetHP());
 
     g.DrawTextUI(hpText, 50, 20);
 
-    //’e”•\¦
+    //ï¿½eï¿½ï¿½ï¿½\ï¿½ï¿½
     std::string ammoText = std::to_string(weapon.GetCurrentAmmo()) + " / " + std::to_string(weapon.GetReserveAmmo());
     g.DrawTextUI(ammoText, 50, 50);
-    //ƒŠƒ[ƒh’†
+    //ï¿½ï¿½ï¿½ï¿½ï¿½[ï¿½hï¿½ï¿½
     if (weapon.IsReloading())
     {
         g.DrawTextUI("RELOADING...", 50, 80);
     }
 
-    //’e•\¦
+    //ï¿½eï¿½\ï¿½ï¿½
     auto& bullets =
         world.GetBullets();
 
@@ -152,3 +196,5 @@ ResultType GameScene::GetResultType() const
 {
     return resulttype;
 }
+
+

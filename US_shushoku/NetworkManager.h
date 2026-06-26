@@ -37,6 +37,12 @@ public:
     void SendGameStart();
     void SendGameEnd(bool hostWin);
 
+    /// @brief マッチメイキング用の ENetHost を作成して返す。
+    ENetHost* CreateMatchmakingHost();
+
+    /// @brief CreateMatchmakingHost で作成したホストを破棄する。
+    void DestroyMatchmakingHost();
+
     bool IsConnected() const;
     NetworkRole GetRole() const { return role; }
 
@@ -55,6 +61,7 @@ private:
     void DispatchPacket(const uint8_t* data, size_t size);
 
     ENetHost* host = nullptr;
+    ENetHost* matchHost = nullptr;///< マッチメイキング用の一時ホスト
     ENetPeer* peer = nullptr;
     NetworkRole role = NetworkRole::None;
     bool connected = false;

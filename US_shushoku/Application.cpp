@@ -1,10 +1,17 @@
+/**
+ * @file Application.cpp
+ * @brief アプリケーションの初期化・メインループ実装。
+ */
 #include "Application.h"
 #include"Input.h"
 #include"SceneManager.h"
+#include"Debug.h"
 #include<string>
 
 bool Application::Initialize(HINSTANCE hInstance)
 {
+    enet_initialize();
+
     if (!window.Create(hInstance))
         return false;
 
@@ -14,25 +21,14 @@ bool Application::Initialize(HINSTANCE hInstance)
     std::string arg;
     if (__argc >= 2)
         arg = __argv[1];
+    // 第1引数: マッチメイキングサーバーのIP（省略時は 127.0.0.1）
+    std::string serverIp = "127.0.0.1";
+    if (__argc >= 2)
+        serverIp = __argv[1];
 
-    Debug::Log("arg: " + arg);
+    Debug::Log("マッチメイキングサーバー: " + serverIp);
 
-    if (arg == "host")
-    {
-        bool ok = network.StartHost();
-        Debug::Log("StartHost: " + std::string(ok ? "OK" : "FAILED"));
-        sceneManager.ChangeScene(SceneType::Lobby, graphics, network, NetworkRole::Host);
-    }
-    else if (!arg.empty())
-    {
-        bool ok = network.ConnectToHost(arg.c_str());
-        Debug::Log("ConnectToHost: " + std::string(ok ? "OK" : "FAILED"));
-        sceneManager.ChangeScene(SceneType::Lobby, graphics, network, NetworkRole::Client);
-    }
-    else
-    {
-        sceneManager.ChangeScene(SceneType::Title, graphics);
-    }
+    sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);
 
     return true;
 }
@@ -66,7 +62,11 @@ int Application::Run()
        
     }
 
+}
 
+Application::~Application()
+{
+    enet_deinitialize();
 }
 
 void Application::Update()

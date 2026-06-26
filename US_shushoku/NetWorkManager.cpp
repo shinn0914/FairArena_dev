@@ -9,11 +9,6 @@ NetworkManager::~NetworkManager()
 
 bool NetworkManager::StartHost(uint16_t port)
 {
-    if (enet_initialize() != 0)
-    {
-        Debug::Log("ENet init failed");
-        return false;
-    }
 
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
@@ -33,11 +28,6 @@ bool NetworkManager::StartHost(uint16_t port)
 
 bool NetworkManager::ConnectToHost(const char* ip, uint16_t port)
 {
-    if (enet_initialize() != 0)
-    {
-        Debug::Log("ENet init failed");
-        return false;
-    }
 
     host = enet_host_create(nullptr, 1, 2, 0, 0);
     if (!host)
@@ -74,7 +64,6 @@ void NetworkManager::Disconnect()
         enet_host_destroy(host);
         host = nullptr;
     }
-    enet_deinitialize();
     connected = false;
     role = NetworkRole::None;
 }
@@ -227,6 +216,21 @@ void NetworkManager::SendGameEnd(bool hostWin)
     GameEndPacket p{};
     p.hostWin = hostWin;
     SendRaw(&p, sizeof(p), true);
+}
+
+ENetHost* NetworkManager::CreateMatchmakingHost()
+{
+    matchHost = enet_host_create(nullptr, 1, 2, 0, 0);
+    return matchHost;
+}
+
+void NetworkManager::DestroyMatchmakingHost()
+{
+    if (matchHost)
+    {
+        enet_host_destroy(matchHost);
+        matchHost = nullptr;
+    }
 }
 
 bool NetworkManager::IsConnected() const

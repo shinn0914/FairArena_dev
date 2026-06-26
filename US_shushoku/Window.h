@@ -1,4 +1,6 @@
 #pragma once
+#define UNICODE
+#define _UNICODE
 #include <Windows.h>
 #include<cstdio>
 #include"Input.h"

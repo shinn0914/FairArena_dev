@@ -11,6 +11,10 @@ void TitleScene::Update(float dt, Graphics& g)
     {
         finished = true;
     }
+
+
+
+
 }
 
 void TitleScene::Draw(Graphics& g)
@@ -19,5 +23,5 @@ void TitleScene::Draw(Graphics& g)
 
 SceneType TitleScene::GetNextScene() const
 {
-    return SceneType::Game;
+    return SceneType::Matchmaking;
 }

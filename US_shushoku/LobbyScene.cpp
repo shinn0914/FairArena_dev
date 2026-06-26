@@ -24,6 +24,17 @@ LobbyScene::LobbyScene(Graphics& graphics, NetworkManager& net, NetworkRole role
 		};
 }
 
+LobbyScene::LobbyScene(Graphics& graphics, NetworkManager& net, const std::string& hostIp, uint16_t hostPort)
+	:network(net),role(NetworkRole::Client)
+{
+	network.onGameStart = [this]()
+		{
+			finished = true;
+		};
+
+	network.ConnectToHost(hostIp.c_str(), hostPort);
+}
+
 void LobbyScene::Update(float dt, Graphics& g)
 {
 	network.Update();

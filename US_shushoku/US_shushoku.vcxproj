@@ -148,6 +148,8 @@
     <ClCompile Include="Input.cpp" />
     <ClCompile Include="LobbyScene.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MatchmakingClient.cpp" />
+    <ClCompile Include="MatchmakingScene.cpp" />
     <ClCompile Include="NetWorkManager.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="RemotePlayer.cpp" />
@@ -178,6 +180,10 @@
     <ClInclude Include="Graphics.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="LobbyScene.h" />
+    <ClInclude Include="MatchmakingClient.h" />
+    <ClInclude Include="MatchmakingScene.h" />
+    <ClInclude Include="MatchPackets.h" />
+    <ClInclude Include="MatchPacketType.h" />
     <ClInclude Include="NetworkManager.h" />
     <ClInclude Include="Packets.h" />
     <ClInclude Include="PacketType.h" />

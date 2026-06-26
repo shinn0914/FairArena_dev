@@ -7,6 +7,7 @@
 #include"PacketType.h"
 #include"Debug.h"
 #include "LobbyScene.h"
+#include "MatchmakingScene.h"
 
 SceneManager::SceneManager() = default;
 
@@ -34,6 +35,26 @@ void SceneManager::Update(float dt, Graphics& g)
             if (gameScene)
             {
                 resultType = gameScene->GetResultType();
+            }
+        }
+        //MatchmakingScene->LobbyScene‚Ì‘JˆÚŽž‚Éƒ[ƒ‹‚ðŽæ“¾
+        if (currentScene->GetNextScene() == SceneType::Lobby)
+        {
+            auto matchScene = dynamic_cast<MatchmakingScene*>(currentScene.get());
+            if (matchScene)
+            {
+                if (matchScene->GetNetworkRole() == NetworkRole::Host)
+                {
+                    ChangeScene(SceneType::Lobby, g, *network, NetworkRole::Host);
+                }
+                else
+                {
+                    currentScene = std::make_unique<LobbyScene>(
+                        g, *network,
+                        matchScene->GetOpponentIp(),
+                        matchScene->GetOpponentPort());
+                }
+                return;
             }
         }
         ChangeScene(currentScene->GetNextScene(),g);
@@ -71,7 +92,19 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
             std::make_unique<ResultScene>(g,resultType);
 
         break;
+    case SceneType::Matchmaking:
+        currentScene = 
+            std::make_unique<MatchmakingScene>(g, *network, serverIp);
+        break;
     }
+}
+
+void SceneManager::ChangeScene(SceneType type, Graphics& g, NetworkManager& net, const std::string& ip)
+{
+    network = &net;
+    serverIp = ip;
+    ChangeScene(type, g);
+
 }
 
 void SceneManager::ChangeScene(SceneType type, Graphics& g, NetworkManager& net, NetworkRole role)
@@ -82,9 +115,13 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g, NetworkManager& net,
     case SceneType::Lobby:
         currentScene = std::make_unique<LobbyScene>(g, net, role);
         break;
+    case SceneType::Matchmaking:
+        currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp);
+        break;
     default:
         ChangeScene(type, g);
         break;
+   
     }
 }
 

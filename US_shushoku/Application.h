@@ -11,9 +11,11 @@ class Application
 {
 public:
     bool Initialize(HINSTANCE hInstance);
+    ~Application();
     int Run();
 
 private:
+   
     void Update();
     void Render();
 

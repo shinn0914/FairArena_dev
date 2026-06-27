@@ -9,6 +9,7 @@
 #include"Bullet.h"
 #include"Block.h"
 #include"RemotePlayer.h"
+#include "NetworkManager.h"
 
 class Graphics;
 class Block;
@@ -18,7 +19,7 @@ class World
 {
 public:
 
-    void Initialize(Graphics& graphics);
+    void Initialize(Graphics& graphics,NetworkRole role);
 
     void Update(float deltaTime,Camera& camera);
 

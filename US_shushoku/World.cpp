@@ -10,7 +10,8 @@
 using namespace DirectX::SimpleMath;
 
 void World::Initialize(
-    Graphics& graphics)
+    Graphics& graphics,
+    NetworkRole role)
 {
     // ========================================
     // 地面生成
@@ -89,9 +90,21 @@ void World::Initialize(
    // プレイヤー
    // ========================================    
     player = std::make_unique<Player>();
-    player->SetPosition(0.0f, 10.0f, 0.0f);
+    if (role == NetworkRole::Host)
+        player->SetPosition(0.0f, 10.0f, 0.0f);
+    else
+        player->SetPosition(5.0f, 10.0f, 5.0f);
 
-    remotePlayer = std::make_unique<RemotePlayer>(graphics, 5.0f, 0.0f, 5.0f);
+    if (role == NetworkRole::Host)
+    {
+        player->SetPosition(0.0f, 10.0f, 0.0f);
+        remotePlayer = std::make_unique<RemotePlayer>(graphics, 5.0f, 0.0f, 5.0f);
+    }
+    else
+    {
+        player->SetPosition(5.0f, 10.0f, 5.0f);
+        remotePlayer = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
+    }
 
 }
 

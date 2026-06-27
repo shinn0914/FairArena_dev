@@ -12,7 +12,7 @@ using namespace DirectX::SimpleMath;
 GameScene::GameScene(Graphics& graphics,NetworkManager& net)
     : weapon(WeaponData()),network(net)
 {
-    world.Initialize(graphics);
+    world.Initialize(graphics,net.GetRole());
     SetNetworkCallbacks();
 }
 
@@ -71,31 +71,44 @@ void GameScene::SetNetworkCallbacks()
 void GameScene::Update(float dt, Graphics& g)
 {
     // ========================================
-    // World�X�V
+    // ネットワーク受信処理
     // ========================================
 
-    world.Update(
-        dt,
-        camera);
+    /// @note 毎フレーム呼び出してパケットを処理する
+    network.Update();
 
     // ========================================
-    // Camera�X�V
+    // World更新
     // ========================================
 
-    camera.SetPosition(
-        world.GetPlayerPosition());
+    world.Update(dt, camera);
 
+    // ========================================
+    // Camera更新
+    // ========================================
+
+    camera.SetPosition(world.GetPlayerPosition());
     camera.Update(dt);
 
     // ========================================
-    // Weapon�X�V
+    // Weapon更新
     // ========================================
 
     weapon.Update(dt);
 
+    // ========================================
+    // 自分の位置を毎フレーム送信
+    // ========================================
+
+    /// @note RemotePlayer の位置同期に使用する
+    auto pos = world.GetPlayerPosition();
+    auto vel = world.GetPlayer()->GetVelocity();
+    network.SendPlayerState(
+        pos.x, pos.y, pos.z,
+        vel.x, vel.y, vel.z);
 
     // ========================================
-    // �ˌ�
+    // 射撃
     // ========================================
 
     if (Input::KeyDown(VK_LBUTTON))
@@ -104,32 +117,37 @@ void GameScene::Update(float dt, Graphics& g)
         {
             weapon.Shoot();
 
+            /// @note 射撃イベントを相手に送信する
+            network.SendShootEvent(
+                camera.GetPosition().x, camera.GetPosition().y, camera.GetPosition().z,
+                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
+                weapon.GetBulletSpeed());
+
             world.GetBullets().emplace_back(
                 camera.GetPosition(),
                 camera.GetForward(),
-                weapon.GetBulletSpeed()
-            );
-
-
+                weapon.GetBulletSpeed());
         }
     }
 
     // ========================================
-    // �����[�h
+    // リロード
     // ========================================
+
     if (Input::KeyDown('R'))
     {
-        //Debug::Log("Press R");
-
         weapon.Reload();
     }
-    //�V�[���J�ڏ���
-    Player* player =world.GetPlayer();
+
+    // ========================================
+    // シーン遷移判定
+    // ========================================
+
+    Player* player = world.GetPlayer();
 
     if (player->IsDead())
     {
-        resulttype =ResultType::Gameover;
-
+        resulttype = ResultType::Gameover;
         finished = true;
     }
 }

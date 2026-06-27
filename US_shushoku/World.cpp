@@ -187,6 +187,15 @@ void World::Update(float deltaTime,Camera& camera)
                 bullet.Destroy();
                 Debug::Log("BLOCK HIT");
                 break;
+            case ColliderType::RemotePlayerBody:
+                bullet.Destroy();
+                if (onRemotePlayerDamaged) onRemotePlayerDamaged(30,false);
+                break;
+
+            case ColliderType::RemotePlayerHead:
+                bullet.Destroy();
+                if (onRemotePlayerDamaged) onRemotePlayerDamaged(100,true);
+                break;
             default:
                 break;
             }
@@ -218,13 +227,15 @@ std::vector<Collider*> World::GetColliders()
     std::vector<Collider*> colliders;
 
 
+    
+    colliders.push_back(remotePlayer->GetBodyCollider());
+    colliders.push_back(remotePlayer->GetHeadCollider());
+
     for (auto& block : blocks)
     {
         colliders.push_back(block.get());
     }
 
-    colliders.push_back(remotePlayer->GetBodyCollider());
-    colliders.push_back(remotePlayer->GetHeadCollider());
 
     return colliders;
 }

@@ -35,11 +35,14 @@ public:
 
     RemotePlayer* GetRemotePlayer();
 
+    std::function<void(int damage, bool isHeadshot)> onRemotePlayerDamaged;
+
 private:
 
     std::vector<std::unique_ptr<Block>>blocks;
     std::unique_ptr<Player> player;
     std::unique_ptr<RemotePlayer> remotePlayer;
     std::vector<Bullet> bullets;
+
 };
 

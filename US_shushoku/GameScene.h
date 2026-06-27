@@ -24,6 +24,8 @@ private:
 
     ResultType resulttype = ResultType::Clear;
 
+    float winTimer = -1.0f;
+
 public:
     GameScene(Graphics& graphics, NetworkManager& net);
 

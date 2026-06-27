@@ -39,6 +39,10 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp)
 {
     position = pos;
     this->hp = hp;
+    bodyAabb = Collision::SetAABB(position, 1.0f, 2.0f, 1.0f);
+    headAabb = Collision::SetAABB(
+        { position.x, position.y + 1.5f, position.z },
+        0.5f, 0.5f, 0.5f);
 }
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)

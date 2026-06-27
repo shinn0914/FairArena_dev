@@ -48,15 +48,18 @@ void GameScene::SetNetworkCallbacks()
     //���肪���S->�N���A
     network.onDeadEvent = [this]()
         {
-            resulttype = ResultType::Clear;
+            resulttype = ResultType::Gameover;
             finished = true;
         };
 
     //�ؒf->��������
     network.onPeerDisconnected = [this]()
         {
-            resulttype = ResultType::Disconnect;
-            finished = true;
+            if (!finished)
+            {
+                resulttype = ResultType::Disconnect;
+                finished = true;
+            }
         };
 
     //�Q�[���I���p�P�b�g
@@ -65,6 +68,21 @@ void GameScene::SetNetworkCallbacks()
             bool iWin = (network.GetRole() == NetworkRole::Host) ? hostWin : !hostWin;
             resulttype = iWin ? ResultType::Clear : ResultType::Gameover;
             finished = true;
+        };
+
+    world.onRemotePlayerDamaged = [this](int damage ,bool isHeadshot)
+        {
+            network.SendDamageEvent(damage,isHeadshot);
+
+            auto* remote = world.GetRemotePlayer();
+            if (remote) remote->Damage(damage);
+
+            if (remote && remote->IsDead())
+            {
+                network.SendDeadEvent();
+                resulttype = ResultType::Clear;
+                winTimer = 0.5f;// 0.5秒待ってから遷移
+            }
         };
 }
 
@@ -149,6 +167,13 @@ void GameScene::Update(float dt, Graphics& g)
     {
         resulttype = ResultType::Gameover;
         finished = true;
+    }
+
+    if (winTimer > 0.0f)
+    {
+        winTimer -= dt;
+        if (winTimer <= 0.0f)
+            finished = true;
     }
 }
 

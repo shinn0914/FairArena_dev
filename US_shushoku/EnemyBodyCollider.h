@@ -16,7 +16,7 @@ public:
 
     ColliderType GetColliderType() const override
     {
-        return ColliderType::EnemyBody;
+        return ColliderType::RemotePlayerBody;
     }
 
     Collision::AABB GetAABB() const override;

@@ -4,8 +4,8 @@
 enum class ColliderType
 {
     Block,
-    EnemyBody,
-    EnemyHead,
+    RemotePlayerBody,
+    RemotePlayerHead,
     Player
 };
 

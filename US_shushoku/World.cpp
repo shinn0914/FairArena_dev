@@ -4,7 +4,6 @@
 
 #include "Graphics.h"
 #include "Block.h"
-#include"Enemy.h"
 #include"Player.h"
 #include"Debug.h"
 
@@ -87,22 +86,6 @@ void World::Initialize(
    
 
     // ========================================
-    // 敵
-    // ========================================
-    enemies.push_back(
-        std::make_unique<Enemy>(
-            graphics,
-            0.0f,
-            0.0f,
-            10.0f));
-
-    enemies.push_back(
-        std::make_unique<Enemy>(
-            graphics,
-            5.0f,
-            0.0f,
-            20.0f));
-    // ========================================
    // プレイヤー
    // ========================================    
     player = std::make_unique<Player>();
@@ -156,18 +139,6 @@ void World::Update(float deltaTime,Camera& camera)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionZ(block->GetAABB());
 
-    // ========================================
-    // Enemy更新
-    // ========================================
-
-    Vector3 playerPos =
-        player->GetPosition();
-
-    for (auto& enemy : enemies)
-    {
-        enemy->Update(deltaTime);
-        enemy->UpdateAI(deltaTime, playerPos, player.get());
-    }
 
     remotePlayer->Update(deltaTime);
 
@@ -199,22 +170,6 @@ void World::Update(float deltaTime,Camera& camera)
 
             switch (collider->GetColliderType())
             {
-            case ColliderType::EnemyHead:
-            {
-                auto head = static_cast<EnemyHeadCollider*>(collider);
-                head->GetOwner()->Damage(100);
-                bullet.Destroy();
-                Debug::Log("HEADSHOT");
-                break;
-            }
-            case ColliderType::EnemyBody:
-            {
-                auto body = static_cast<EnemyBodyCollider*>(collider);
-                body->GetOwner()->Damage(30);
-                bullet.Destroy();
-                Debug::Log("BODYSHOT");
-                break;
-            }
             case ColliderType::Block:
                 bullet.Destroy();
                 Debug::Log("BLOCK HIT");
@@ -234,11 +189,6 @@ void World::Update(float deltaTime,Camera& camera)
             [](const Bullet& b) { return b.IsDead(); }),
         bullets.end());
 
-    //enemy破壊処理
-    enemies.erase(
-        std::remove_if(enemies.begin(), enemies.end(),
-            [](const std::unique_ptr<Enemy>& e) { return e->IsDead(); }),
-        enemies.end());
 }
 
 void World::Draw(Graphics& graphics,Camera& camera)
@@ -247,21 +197,13 @@ void World::Draw(Graphics& graphics,Camera& camera)
     {
         block->Draw(graphics,camera);
     }
-    for (auto& enemy : enemies)
-    {
-        enemy->Draw(graphics, camera);
-    }
+    remotePlayer->Draw(graphics, camera);
 }
 
 std::vector<Collider*> World::GetColliders()
 {
     std::vector<Collider*> colliders;
 
-    for (auto& enemy : enemies)
-    {
-        colliders.push_back(enemy->GetBodyCollider());
-        colliders.push_back(enemy->GetHeadCollider());
-    }
 
     for (auto& block : blocks)
     {
@@ -272,14 +214,6 @@ std::vector<Collider*> World::GetColliders()
     colliders.push_back(remotePlayer->GetHeadCollider());
 
     return colliders;
-}
-
-std::vector<class Enemy*> World::GetEnemies()
-{
-    std::vector<Enemy*> result;
-    for (auto& e : enemies)
-        result.push_back(e.get());
-    return result;
 }
 
 Player* World::GetPlayer()

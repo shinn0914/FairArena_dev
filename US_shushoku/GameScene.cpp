@@ -3,7 +3,6 @@
 #include "Graphics.h"
 #include "Input.h"
 #include "Collision.h"
-#include "Enemy.h"
 #include"DebugRenderer.h"
 #include"Weapon.h"
 #include"SceneType.h"
@@ -131,11 +130,6 @@ void GameScene::Update(float dt, Graphics& g)
     {
         resulttype =ResultType::Gameover;
 
-        finished = true;
-    }
-    if (world.GetEnemies().empty())
-    {
-        resulttype = ResultType::Clear;
         finished = true;
     }
 }

@@ -7,13 +7,11 @@
 #include"Player.h"
 #include"Camera.h"
 #include"Bullet.h"
-#include"Enemy.h"
 #include"Block.h"
 #include"RemotePlayer.h"
 
 class Graphics;
 class Block;
-class Enemy;
 
 
 class World
@@ -28,8 +26,6 @@ public:
 
     std::vector<Collider*> GetColliders();
 
-    std::vector<class Enemy*>GetEnemies();
-
     Player* GetPlayer();
 
     DirectX::SimpleMath::Vector3 GetPlayerPosition() const;
@@ -41,7 +37,6 @@ public:
 private:
 
     std::vector<std::unique_ptr<Block>>blocks;
-    std::vector<std::unique_ptr<Enemy>>enemies;
     std::unique_ptr<Player> player;
     std::unique_ptr<RemotePlayer> remotePlayer;
     std::vector<Bullet> bullets;

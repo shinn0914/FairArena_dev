@@ -12,6 +12,9 @@
 #include<enet/enet.h>
 #include <iostream>
 #include<vector>
+#include<thread>
+#include<atomic>
+#include<WS2tcpip.h>
 #include"MatchPackets.h"
 #include"MatchPacketType.h"
 
@@ -20,6 +23,12 @@ static constexpr uint16_t MATCHMAKING_PORT = 7778;
 
 /** @brief 受け付けるクライアントの最大数 */
 static constexpr size_t MAX_CLIENTS = 2;
+
+static constexpr uint16_t BROADCAST_PORT = 7779;
+static constexpr const char* BROADCAST_MSG = "MATCH_SERVER";
+
+static std::atomic<bool> g_running = true;
+
 
 /**
  * @brief 接続してきたクライアントの情報
@@ -31,6 +40,30 @@ struct ClientInfo
     uint16_t  listenPort; ///< クライアントがホスト役になるときのポート
 };
 
+// ブロードキャスト送信スレッド関数
+void BroadcastThread()
+{
+    SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+
+    BOOL broadcast = TRUE;
+    setsockopt(sock, SOL_SOCKET, SO_BROADCAST,
+        (char*)&broadcast, sizeof(broadcast));
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(BROADCAST_PORT);
+    addr.sin_addr.s_addr = INADDR_BROADCAST;
+
+    while (g_running)
+    {
+        sendto(sock, BROADCAST_MSG, (int)strlen(BROADCAST_MSG), 0,
+            (sockaddr*)&addr, sizeof(addr));
+        Sleep(1000);
+    }
+
+    closesocket(sock);
+}
+
 int main()
 {
     if (enet_initialize() != 0)
@@ -38,6 +71,9 @@ int main()
         std::cerr<< "[Server] ENet の初期化に失敗しました\n";
         return 1;
     }
+
+    std::thread broadcaster(BroadcastThread);
+    broadcaster.detach();
 
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
@@ -150,6 +186,7 @@ int main()
 
         std::cout << "[Server] マッチング完了。サーバーを終了します\n";
     }
+    g_running = false;
     return 0;
 }
 

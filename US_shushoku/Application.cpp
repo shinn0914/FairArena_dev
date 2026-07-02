@@ -6,6 +6,7 @@
 #include"Input.h"
 #include"SceneManager.h"
 #include"Debug.h"
+#include"ServerDiscovery.h"
 #include<string>
 
 bool Application::Initialize(HINSTANCE hInstance)
@@ -17,15 +18,10 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     if (!graphics.Initialize(window.GetHWND()))
         return false;
-
-    std::string arg;
-    if (__argc >= 2)
-        arg = __argv[1];
-    // 第1引数: マッチメイキングサーバーのIP（省略時は 127.0.0.1）
-    std::string serverIp = "127.0.0.1";
+    //サーバーIPを自動探索（引数で上書き可能）
+    std::string serverIp = ServerDiscovery::Discover(5);
     if (__argc >= 2)
         serverIp = __argv[1];
-
     Debug::Log("マッチメイキングサーバー: " + serverIp);
 
     sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);

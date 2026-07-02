@@ -129,6 +129,9 @@
     <ClCompile Include="MatchmakingScene.cpp">
       <Filter>ソース ファイル\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="ServerDiscovery.cpp">
+      <Filter>ソース ファイル\NetWork</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Application.h">
@@ -241,6 +244,9 @@
     </ClInclude>
     <ClInclude Include="MatchmakingScene.h">
       <Filter>ヘッダー ファイル\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="ServerDiscovery.h">
+      <Filter>ヘッダー ファイル\NetWork</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

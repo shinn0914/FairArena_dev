@@ -198,8 +198,12 @@ Phase3/step4-client-refactor
   - LobbyScene 削除
 
 Phase3/step5-matchmaking-integration
-  - MatchmakingServer と GameServer の連携
-  - マッチング完了 → GameServer がセッション開始
+  - MatchmakingServer と GameServer の TCP 内部通信実装
+  - MatchmakingServer: 2人揃ったら GameServer に SessionStart を TCP 送信
+  - GameServer: SessionStart 受信後にセッションを予約・クライアント接続を待つ
+  - MatchmakingServer: GameServer の SessionReady 受信後にクライアントへ接続通知
+  - MatchmakingServer: MAX_CLIENTS を 100 に拡張して複数ペアに対応
+  - クライアント: MatchFound 受信後に GameServer へ接続
 
 
 ========================================
@@ -300,7 +304,80 @@ AWS セキュリティグループ設定:
 
 
 ========================================
-8. 現状 P2P との互換性
+8. サーバー間通信設計（Phase3/step5）
+========================================
+
+【目的】
+  MatchmakingServer が2人のペアを作り、GameServer にセッション開始を指示する。
+  GameServer はマッチング済みクライアントのみを受け入れ、不正接続を防ぐ。
+
+【通信プロトコル】
+  MatchmakingServer ←→ GameServer 間: TCP（内部ポート 7780）
+  ※ 同一 EC2 インスタンス内通信のためレイテンシは無視できる
+  ※ 制御メッセージは1試合ごとに1回のみ送信するため TCP が適切
+
+【通信フロー】
+
+  1. MatchmakingServer が2クライアントのペアを確定
+  2. MatchmakingServer → GameServer: SessionStart パケット（TCP）を送信
+  3. GameServer: セッションスロットを予約し SessionReady を返送
+  4. MatchmakingServer → 両クライアント: MatchFound（ENet/UDP）を送信
+  5. 両クライアント → GameServer: ENet（UDP）で接続
+  6. GameServer: 予約済みスロットにクライアントを割り当て GameStart 送信
+
+【サーバー間パケット定義】
+
+  // MatchmakingServer → GameServer（TCP）
+  struct SessionStartPacket {
+      uint32_t sessionID; // MatchmakingServer が発行するセッション識別子
+  };
+
+  // GameServer → MatchmakingServer（TCP）
+  struct SessionReadyPacket {
+      uint32_t sessionID; // 対応するセッション識別子
+      uint8_t  accepted;  // 1: 受付OK, 0: 満員など拒否
+  };
+
+【MatchmakingServer の変更点】
+  - MAX_CLIENTS を 2 → 100 に変更（複数ペアを同時処理）
+  - GameServer との TCP 接続を起動時に確立・保持
+  - MatchFound パケットから isHost / opponentIp / opponentPort を削除
+    → クライアントは GameServer IP に直接接続するだけでよい
+  - セッションIDをインクリメントで管理
+
+【GameServer の変更点】
+  - TCP リスナーを port 7780 で追加（MatchmakingServer 専用）
+  - SessionStart 受信 → セッションスロット予約 → SessionReady 返送
+  - ENet で2クライアント接続時、予約済みセッションに紐付けて GameStart 送信
+
+【クライアントの変更点】
+  - MatchFound 受信後: GameServer IP（= serverIp）に port 7777 で接続
+  - P2P 情報（opponentIp / opponentPort / isHost）は不要・無視
+
+【MatchFound パケット変更】
+
+  // 変更前
+  struct MatchFoundPacket {
+      MatchPacketType type;
+      char     opponentIp[64];
+      uint16_t opponentPort;
+      bool     isHost;
+  };
+
+  // 変更後
+  struct MatchFoundPacket {
+      MatchPacketType type; // MatchFound のみ
+      // GameServer IP はクライアントがすでに知っている（serverIp）
+      // 追加データ不要
+  };
+
+【AWS セキュリティグループ追加】
+  ポート 7780 TCP: GameServer 内部通信（MatchmakingServer からのみ許可）
+  ※ 同一インスタンス内なので実質 localhost 通信。セキュリティグループ設定不要な場合あり。
+
+
+========================================
+9. 現状 P2P との互換性
 ========================================
 
 移行中は P2P と専用サーバーを並行稼働させない。

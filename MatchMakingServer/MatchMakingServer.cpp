@@ -1,46 +1,61 @@
 ﻿// MatchMakingServer.cpp : このファイルには 'main' 関数が含まれています。プログラム実行の開始と終了がそこで行われます。
 /**
- * @file MatchmakingServer.cpp
+ * @file MatchMakingServer.cpp
  * @brief マッチメイキングサーバーのエントリーポイント。
- *        2クライアントを受け付けてP2P接続情報を通知し終了する。
+ *        2クライアントをペアにし、GameServer にセッション開始を TCP で通知してから
+ *        両クライアントに MatchFound を送信する。
  */
-
-#ifdef WIN32_LEAN_AND_MEAN
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif 
-#include<WinSock2.h>
-#include<enet/enet.h>
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <enet/enet.h>
 #include <iostream>
-#include<vector>
-#include<thread>
-#include<atomic>
-#include<WS2tcpip.h>
-#include"MatchPackets.h"
-#include"MatchPacketType.h"
+#include <vector>
+#include <thread>
+#include <atomic>
+#include "MatchPackets.h"
+#include "MatchPacketType.h"
 
-/**@brief マッチメイキングサーバーのリスンポート*/
+ /// @brief クライアント向け ENet リスンポート
 static constexpr uint16_t MATCHMAKING_PORT = 7778;
 
-/** @brief 受け付けるクライアントの最大数 */
-static constexpr size_t MAX_CLIENTS = 2;
+/// @brief 同時接続できるクライアントの最大数
+static constexpr size_t MAX_CLIENTS = 100;
 
+/// @brief LAN ブロードキャスト送信ポート
 static constexpr uint16_t BROADCAST_PORT = 7779;
+
+/// @brief ブロードキャスト識別文字列
 static constexpr const char* BROADCAST_MSG = "MATCH_SERVER";
 
-static std::atomic<bool> g_running = true;
+/// @brief GameServer の内部 TCP 通信ポート
+static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 
+/// @brief GameServer の ENet ポート（クライアントが接続する）
+static constexpr uint16_t GAME_PORT = 7777;
+
+static std::atomic<bool>     g_running = true;
+static std::atomic<uint32_t> g_sessionID = 1; ///< セッション識別子（インクリメント）
 
 /**
- * @brief 接続してきたクライアントの情報
+ * @struct ClientInfo
+ * @brief 接続してきたクライアントの情報。
  */
 struct ClientInfo
 {
-    ENetPeer* peer;       ///< ENet ピア
-    char      ip[64];     ///< クライアントのIPアドレス
-    uint16_t  listenPort; ///< クライアントがホスト役になるときのポート
+    ENetPeer* peer;    ///< ENet ピア
+    bool      ready;   ///< JoinQueue 受信済みフラグ
 };
 
-// ブロードキャスト送信スレッド関数
+// ========================================
+// LAN ブロードキャストスレッド
+// ========================================
+
+/**
+ * @brief 1 秒ごとに LAN ブロードキャストを送信するスレッド関数。
+ */
 void BroadcastThread()
 {
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -64,11 +79,68 @@ void BroadcastThread()
     closesocket(sock);
 }
 
+// ========================================
+// GameServer との TCP 内部通信
+// ========================================
+
+/**
+ * @brief GameServer にセッション開始を TCP で要求する。
+ * @param gameServerIp GameServer の IP（localhost 想定）
+ * @param sessionID    発行するセッション識別子
+ * @return GameServer が受け付けた場合 true
+ */
+bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID)
+{
+    SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock == INVALID_SOCKET)
+    {
+        std::cerr << "[MatchmakingServer] TCP ソケット作成失敗\n";
+        return false;
+    }
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(INTERNAL_TCP_PORT);
+    inet_pton(AF_INET, gameServerIp, &addr.sin_addr);
+
+    if (connect(sock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR)
+    {
+        std::cerr << "[MatchmakingServer] GameServer への TCP 接続失敗\n";
+        closesocket(sock);
+        return false;
+    }
+
+    // SessionStart 送信
+    SessionStartPacket startPkt{};
+    startPkt.sessionID = sessionID;
+    send(sock, (char*)&startPkt, sizeof(startPkt), 0);
+    std::cout << "[MatchmakingServer] SessionStart 送信 sessionID=" << sessionID << "\n";
+
+    // SessionReady 受信
+    SessionReadyPacket readyPkt{};
+    int received = recv(sock, (char*)&readyPkt, sizeof(readyPkt), 0);
+
+    closesocket(sock);
+
+    if (received != sizeof(readyPkt) || readyPkt.accepted == 0)
+    {
+        std::cerr << "[MatchmakingServer] GameServer がセッションを拒否しました\n";
+        return false;
+    }
+
+    std::cout << "[MatchmakingServer] SessionReady 受信 sessionID=" << readyPkt.sessionID << "\n";
+    return true;
+}
+
+// ========================================
+// main
+// ========================================
+
 int main()
 {
     if (enet_initialize() != 0)
     {
-        std::cerr<< "[Server] ENet の初期化に失敗しました\n";
+        std::cerr << "[MatchmakingServer] ENet の初期化に失敗しました\n";
         return 1;
     }
 
@@ -82,111 +154,102 @@ int main()
     ENetHost* server = enet_host_create(&address, MAX_CLIENTS, 1, 0, 0);
     if (!server)
     {
-        std::cerr << "[Server] ENetHost の作成に失敗しました\n";
+        std::cerr << "[MatchmakingServer] ENetHost の作成に失敗しました\n";
         enet_deinitialize();
         return 1;
     }
-    while (true)
+
+    std::cout << "[MatchmakingServer] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
+
+    // 待機中クライアントのキュー（複数ペアに対応）
+    std::vector<ClientInfo> waitingClients;
+
+    while (g_running)
     {
-        std::cout << "[Server] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
-        std::cout << "[Server] クライアントを待機中...\n";
-
-        std::vector<ClientInfo> clients;
-
-        //2クライアントが揃うまでイベントループ
-        while (clients.size() < MAX_CLIENTS
-            || clients[0].listenPort == 0
-            || clients[1].listenPort == 0)
+        ENetEvent event{};
+        while (enet_host_service(server, &event, 10) > 0)
         {
-            ENetEvent event{};
-            while (enet_host_service(server, &event, 100) > 0)
+            if (event.type == ENET_EVENT_TYPE_CONNECT)
             {
-                if (event.type == ENET_EVENT_TYPE_CONNECT)
+                std::cout << "[MatchmakingServer] クライアント接続\n";
+                waitingClients.push_back({ event.peer, false });
+            }
+            else if (event.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                if (event.packet->dataLength >= sizeof(JoinQueuePacket))
                 {
-                    char ip[64]{};
-
-                    enet_address_get_host_ip(&event.peer->address, ip, sizeof(ip));
-                    std::cout << "[Server] 接続: " << ip << "\n";
-                    ClientInfo info{};
-                    info.peer = event.peer;
-                    strncpy_s(info.ip, sizeof(info.ip), ip, _TRUNCATE);
-                    info.listenPort = 0;
-                    clients.push_back(info);
-                }
-                else if (event.type == ENET_EVENT_TYPE_RECEIVE)
-                {
-                    // JoinQueuePacket を受信してリスンポートを記録
-                    if (event.packet->dataLength >= sizeof(JoinQueuePacket))
+                    JoinQueuePacket pkt{};
+                    std::memcpy(&pkt, event.packet->data, sizeof(pkt));
+                    if (pkt.type == MatchPacketType::JoinQueue)
                     {
-                        JoinQueuePacket pkt{};
-                        std::memcpy(&pkt, event.packet->data, sizeof(pkt));
-
-                        if (pkt.type == MatchPacketType::JoinQueue)
+                        for (auto& c : waitingClients)
                         {
-                            for (auto& c : clients)
+                            if (c.peer == event.peer)
                             {
-                                if (c.peer == event.peer)
-                                {
-                                    c.listenPort = pkt.port;
-                                    std::cout << "[Server] JoinQueue 受信 ポート: " << pkt.port << "\n";
-                                    break;
-                                }
+                                c.ready = true;
+                                std::cout << "[MatchmakingServer] JoinQueue 受信\n";
+                                break;
                             }
                         }
                     }
-                    enet_packet_destroy(event.packet);
                 }
-                else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
-                {
-                    std::cout << "[Server] 切断されました\n";
-                }
+                enet_packet_destroy(event.packet);
             }
-        }
-
-        std::cout << "[Server] 2クライアント接続完了。マッチング処理を開始...\n";
-
-        // clients[0] をホスト役に決定して双方に通知
-        for (int i = 0; i < 2; i++)
-        {
-            MatchFoundPacket pkt{};
-            pkt.type = MatchPacketType::MatchFound;
-
-            int opponent = 1 - i;
-            strncpy_s(pkt.opponentIp, sizeof(pkt.opponentIp),
-                clients[opponent].ip, _TRUNCATE);
-            pkt.opponentPort = clients[opponent].listenPort;
-            pkt.isHost = (i == 0);
-
-            ENetPacket* enetPkt = enet_packet_create(
-                &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-
-            enet_peer_send(clients[i].peer, 0, enetPkt);
-
-            std::cout << "[Server] MatchFound 送信 -> "
-                << clients[i].ip
-                << " isHost=" << pkt.isHost << "\n";
-        }
-
-        enet_host_flush(server);
-
-        // 両クライアントが自分から切断するまで待つ
-        int disconnected = 0;
-        while (disconnected < 2)
-        {
-            ENetEvent event{};
-            if (enet_host_service(server, &event, 100) > 0)
+            else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
             {
-                if (event.type == ENET_EVENT_TYPE_DISCONNECT)
-                {
-                    disconnected++;
-                    std::cout << "[Server] クライアント切断確認 " << disconnected << "/2\n";
-                }
+                std::cout << "[MatchmakingServer] クライアント切断\n";
+                waitingClients.erase(
+                    std::remove_if(waitingClients.begin(), waitingClients.end(),
+                        [&](const ClientInfo& c) { return c.peer == event.peer; }),
+                    waitingClients.end());
             }
         }
 
-        std::cout << "[Server] マッチング完了。サーバーを終了します\n";
+        // ready 状態のクライアントが2人揃ったらペアを作る
+        std::vector<ClientInfo*> readyList;
+        for (auto& c : waitingClients)
+            if (c.ready) readyList.push_back(&c);
+
+        if (readyList.size() >= 2)
+        {
+            ENetPeer* p0 = readyList[0]->peer;
+            ENetPeer* p1 = readyList[1]->peer;
+
+            uint32_t sid = g_sessionID.fetch_add(1);
+
+            // GameServer にセッション開始を通知
+            if (!NotifyGameServer("127.0.0.1", sid))
+            {
+                std::cerr << "[MatchmakingServer] セッション通知失敗。スキップします\n";
+                // ready フラグをリセットして次のサイクルで再試行
+                readyList[0]->ready = false;
+                readyList[1]->ready = false;
+                continue;
+            }
+
+            // 両クライアントに MatchFound を送信
+            MatchFoundPacket matchPkt{};
+            for (ENetPeer* peer : { p0, p1 })
+            {
+                ENetPacket* ep = enet_packet_create(
+                    &matchPkt, sizeof(matchPkt), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(peer, 0, ep);
+            }
+            enet_host_flush(server);
+            std::cout << "[MatchmakingServer] MatchFound 送信 sessionID=" << sid << "\n";
+
+            // キューから2人を削除
+            waitingClients.erase(
+                std::remove_if(waitingClients.begin(), waitingClients.end(),
+                    [&](const ClientInfo& c) { return c.peer == p0 || c.peer == p1; }),
+                waitingClients.end());
+
+            // 切断を待つ（非ブロッキング。次のサイクルで処理される）
+        }
     }
-    g_running = false;
+
+    enet_host_destroy(server);
+    enet_deinitialize();
     return 0;
 }
 

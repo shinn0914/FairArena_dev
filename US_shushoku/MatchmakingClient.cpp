@@ -140,8 +140,7 @@ void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)
 		{
 			MatchFoundPacket pkt{};
 			std::memcpy(&pkt, data, sizeof(pkt));
-			Debug::Log("[MatchmakingClient] MatchFound óM isHost="
-				+ std::to_string(pkt.isHost));
+			Debug::Log("[MatchmakingClient] MatchFound óM");
 			onMatchFound(pkt);
 		}
 		break;

@@ -1,6 +1,8 @@
 #pragma once
 #include<cstdint>
 
+#pragma pack(push,1)
+
 enum class PacketType :uint8_t
 {
 	GameStart	= 1,
@@ -54,3 +56,5 @@ struct GameEndPacket
 	PacketType type = PacketType::GameEnd;
 	uint8_t winnerID;
 };
+
+#pragma pack(pop)

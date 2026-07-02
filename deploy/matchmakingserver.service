@@ -1,0 +1,12 @@
+[Unit]
+Description=MatchMakingServer
+After=network.target gameserver.service
+
+[Service]
+ExecStart=/home/ec2-user/MatchMakingServer/MatchMakingServer
+WorkingDirectory=/home/ec2-user/MatchMakingServer
+Restart=always
+User=ec2-user
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,6 @@
 #pragma once
 #include <enet/enet.h>
+#include"ServerPlayer.h"
 
 /// @class GameSession
 /// @brief 2クライアント間の1試合を管理するクラス
@@ -35,6 +36,9 @@ public:
     bool IsFinished() const;
 
 private:
+    void BroadcastGameState(ENetHost* host);
+
     ENetPeer* peers[2];   ///< 2クライアントのピア
+    ServerPlayer players[2];
     bool      finished = false; ///< セッション終了フラグ
 };

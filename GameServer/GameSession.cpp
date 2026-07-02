@@ -1,8 +1,21 @@
+/**
+ * @file GameSession.cpp
+ * @brief GameSession の実装。入力受信・当たり判定・勝敗判定を行う。
+ */
 #include "GameSession.h"
 #include "Packets.h"
 #include <enet/enet.h>
-#include<cstring>
+#include <cstring>
 #include <iostream>
+
+ /// @brief 胴体被弾時のダメージ量
+static constexpr int BODY_DAMAGE = 10;
+
+/// @brief 頭部被弾時のダメージ量
+static constexpr int HEAD_DAMAGE = 30;
+
+/// @brief 弾の最大飛距離
+static constexpr float BULLET_MAX_DIST = 100.0f;
 
 GameSession::GameSession(ENetPeer* p0, ENetPeer* p1)
 {
@@ -16,7 +29,6 @@ void GameSession::Start()
     {
         GameStartPacket pkt{};
         pkt.playerID = i;
-
         ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         enet_peer_send(peers[i], 0, ep);
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
@@ -36,15 +48,80 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
     PacketType type;
     std::memcpy(&type, packet->data, sizeof(PacketType));
 
-    if (type == PacketType::PlayerInput && packet->dataLength >= sizeof(PlayerInputPacket))
+    int senderID = (peer == peers[0]) ? 0 : 1;
+    int targetID = 1 - senderID;
+
+    if (type == PacketType::PlayerInput
+        && packet->dataLength >= sizeof(PlayerInputPacket))
     {
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
-        int id = (peer == peers[0]) ? 0 : 1;
-        players[id].x = pkt.x;
-        players[id].y = pkt.y;
-        players[id].z = pkt.z;
+        players[senderID].x = pkt.x;
+        players[senderID].y = pkt.y;
+        players[senderID].z = pkt.z;
+        players[senderID].UpdateColliders();
+    }
+    else if (type == PacketType::ShootInput
+        && packet->dataLength >= sizeof(ShootInputPacket))
+    {
+        ShootInputPacket pkt{};
+        std::memcpy(&pkt, packet->data, sizeof(pkt));
+
+        if (!players[targetID].alive) return;
+
+        bool headshot = players[targetID].headAabb.Intersects(
+            pkt.originX, pkt.originY, pkt.originZ,
+            pkt.dirX, pkt.dirY, pkt.dirZ,
+            BULLET_MAX_DIST);
+
+        bool bodyshot = !headshot && players[targetID].bodyAabb.Intersects(
+            pkt.originX, pkt.originY, pkt.originZ,
+            pkt.dirX, pkt.dirY, pkt.dirZ,
+            BULLET_MAX_DIST);
+
+        if (!headshot && !bodyshot) return;
+
+        int damage = headshot ? HEAD_DAMAGE : BODY_DAMAGE;
+        players[targetID].hp -= damage;
+        if (players[targetID].hp < 0) players[targetID].hp = 0;
+        if (players[targetID].hp == 0) players[targetID].alive = false;
+
+        // HitResult を両クライアントに送信
+        HitResultPacket hitPkt{};
+        hitPkt.targetID = static_cast<uint8_t>(targetID);
+        hitPkt.damage = damage;
+        hitPkt.isHeadshot = headshot;
+        hitPkt.remainingHP = players[targetID].hp;
+
+        for (int i = 0; i < 2; i++)
+        {
+            ENetPacket* ep = enet_packet_create(
+                &hitPkt, sizeof(hitPkt), ENET_PACKET_FLAG_RELIABLE);
+            enet_peer_send(peers[i], 0, ep);
+        }
+
+        std::cout << "[GameSession] HitResult target=" << targetID
+            << " damage=" << damage
+            << " headshot=" << headshot
+            << " hp=" << players[targetID].hp << "\n";
+
+        // HP が 0 なら GameEnd 送信
+        if (players[targetID].hp <= 0)
+        {
+            GameEndPacket endPkt{};
+            endPkt.winnerID = static_cast<uint8_t>(senderID);
+
+            for (int i = 0; i < 2; i++)
+            {
+                ENetPacket* ep = enet_packet_create(
+                    &endPkt, sizeof(endPkt), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(peers[i], 0, ep);
+            }
+
+            std::cout << "[GameSession] GameEnd winnerID=" << senderID << "\n";
+            finished = true;
+        }
     }
 }
 
@@ -74,7 +151,8 @@ void GameSession::BroadcastGameState(ENetHost* host)
 
     for (int i = 0; i < 2; i++)
     {
-        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED);
+        ENetPacket* ep = enet_packet_create(
+            &pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED);
         enet_peer_send(peers[i], 0, ep);
     }
 }

@@ -61,6 +61,13 @@ void NetworkManager::Disconnect()
     }
     if (host)
     {
+        // 残存パケットを全て破棄してからホストを破棄
+        ENetEvent event;
+        while (enet_host_service(host, &event, 0) > 0)
+        {
+            if (event.type == ENET_EVENT_TYPE_RECEIVE)
+                enet_packet_destroy(event.packet);
+        }
         enet_host_destroy(host);
         host = nullptr;
     }

@@ -50,92 +50,106 @@ int main()
         enet_deinitialize();
         return 1;
     }
-
-    std::cout << "[Server] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
-    std::cout << "[Server] クライアントを待機中...\n";
-
-    std::vector<ClientInfo> clients;
-
-    //2クライアントが揃うまでイベントループ
-    while (clients.size() < MAX_CLIENTS 
-        || clients[0].listenPort == 0
-        || clients[1].listenPort == 0)
+    while (true)
     {
-        ENetEvent event{};
-        while (enet_host_service(server, &event, 100) > 0)
+        std::cout << "[Server] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
+        std::cout << "[Server] クライアントを待機中...\n";
+
+        std::vector<ClientInfo> clients;
+
+        //2クライアントが揃うまでイベントループ
+        while (clients.size() < MAX_CLIENTS
+            || clients[0].listenPort == 0
+            || clients[1].listenPort == 0)
         {
-            if (event.type == ENET_EVENT_TYPE_CONNECT)
+            ENetEvent event{};
+            while (enet_host_service(server, &event, 100) > 0)
             {
-                char ip[64]{};
-
-                enet_address_get_host_ip(&event.peer->address, ip, sizeof(ip));
-                std::cout << "[Server] 接続: " << ip << "\n";
-                ClientInfo info{};
-                info.peer = event.peer;
-                strncpy_s(info.ip, sizeof(info.ip),ip,_TRUNCATE);
-                info.listenPort = 0;
-                clients.push_back(info);
-            }
-            else if (event.type == ENET_EVENT_TYPE_RECEIVE)
-            {
-                // JoinQueuePacket を受信してリスンポートを記録
-                if (event.packet->dataLength >= sizeof(JoinQueuePacket))
+                if (event.type == ENET_EVENT_TYPE_CONNECT)
                 {
-                    JoinQueuePacket pkt{};
-                    std::memcpy(&pkt, event.packet->data, sizeof(pkt));
+                    char ip[64]{};
 
-                    if (pkt.type == MatchPacketType::JoinQueue)
+                    enet_address_get_host_ip(&event.peer->address, ip, sizeof(ip));
+                    std::cout << "[Server] 接続: " << ip << "\n";
+                    ClientInfo info{};
+                    info.peer = event.peer;
+                    strncpy_s(info.ip, sizeof(info.ip), ip, _TRUNCATE);
+                    info.listenPort = 0;
+                    clients.push_back(info);
+                }
+                else if (event.type == ENET_EVENT_TYPE_RECEIVE)
+                {
+                    // JoinQueuePacket を受信してリスンポートを記録
+                    if (event.packet->dataLength >= sizeof(JoinQueuePacket))
                     {
-                        for (auto& c : clients)
+                        JoinQueuePacket pkt{};
+                        std::memcpy(&pkt, event.packet->data, sizeof(pkt));
+
+                        if (pkt.type == MatchPacketType::JoinQueue)
                         {
-                            if (c.peer == event.peer)
+                            for (auto& c : clients)
                             {
-                                c.listenPort = pkt.port;
-                                std::cout << "[Server] JoinQueue 受信 ポート: "<< pkt.port << "\n";
-                                break;
+                                if (c.peer == event.peer)
+                                {
+                                    c.listenPort = pkt.port;
+                                    std::cout << "[Server] JoinQueue 受信 ポート: " << pkt.port << "\n";
+                                    break;
+                                }
                             }
                         }
                     }
+                    enet_packet_destroy(event.packet);
                 }
-                enet_packet_destroy(event.packet);
-            }
-            else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
-            {
-                std::cout << "[Server] 切断されました\n";
+                else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
+                {
+                    std::cout << "[Server] 切断されました\n";
+                }
             }
         }
+
+        std::cout << "[Server] 2クライアント接続完了。マッチング処理を開始...\n";
+
+        // clients[0] をホスト役に決定して双方に通知
+        for (int i = 0; i < 2; i++)
+        {
+            MatchFoundPacket pkt{};
+            pkt.type = MatchPacketType::MatchFound;
+
+            int opponent = 1 - i;
+            strncpy_s(pkt.opponentIp, sizeof(pkt.opponentIp),
+                clients[opponent].ip, _TRUNCATE);
+            pkt.opponentPort = clients[opponent].listenPort;
+            pkt.isHost = (i == 0);
+
+            ENetPacket* enetPkt = enet_packet_create(
+                &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+
+            enet_peer_send(clients[i].peer, 0, enetPkt);
+
+            std::cout << "[Server] MatchFound 送信 -> "
+                << clients[i].ip
+                << " isHost=" << pkt.isHost << "\n";
+        }
+
+        enet_host_flush(server);
+
+        // 両クライアントが自分から切断するまで待つ
+        int disconnected = 0;
+        while (disconnected < 2)
+        {
+            ENetEvent event{};
+            if (enet_host_service(server, &event, 100) > 0)
+            {
+                if (event.type == ENET_EVENT_TYPE_DISCONNECT)
+                {
+                    disconnected++;
+                    std::cout << "[Server] クライアント切断確認 " << disconnected << "/2\n";
+                }
+            }
+        }
+
+        std::cout << "[Server] マッチング完了。サーバーを終了します\n";
     }
-
-    std::cout << "[Server] 2クライアント接続完了。マッチング処理を開始...\n";
-
-    // clients[0] をホスト役に決定して双方に通知
-    for (int i = 0; i < 2; i++)
-    {
-        MatchFoundPacket pkt{};
-        pkt.type = MatchPacketType::MatchFound;
-
-        int opponent = 1 - i;
-        strncpy_s(pkt.opponentIp, sizeof(pkt.opponentIp),
-            clients[opponent].ip, _TRUNCATE);
-        pkt.opponentPort = clients[opponent].listenPort;
-        pkt.isHost = (i == 0);
-
-        ENetPacket* enetPkt = enet_packet_create(
-            &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-
-        enet_peer_send(clients[i].peer, 0, enetPkt);
-
-        std::cout << "[Server] MatchFound 送信 -> "
-            << clients[i].ip
-            << " isHost=" << pkt.isHost << "\n";
-    }
-
-    enet_host_flush(server);
-
-    std::cout << "[Server] マッチング完了。サーバーを終了します\n";
-
-    enet_host_destroy(server);
-    enet_deinitialize();
     return 0;
 }
 

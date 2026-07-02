@@ -35,6 +35,7 @@ void SceneManager::Update(float dt, Graphics& g)
             if (gameScene)
             {
                 resultType = gameScene->GetResultType();
+                network->Disconnect();
             }
         }
         //MatchmakingScene->LobbyScene‚Ì‘JˆÚŽž‚Éƒ[ƒ‹‚ðŽæ“¾

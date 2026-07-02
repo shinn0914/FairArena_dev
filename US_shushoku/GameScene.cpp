@@ -55,7 +55,7 @@ void GameScene::SetNetworkCallbacks()
     //�ؒf->��������
     network.onPeerDisconnected = [this]()
         {
-            if (!finished)
+            if (!finished&&winTimer<0.0f)
             {
                 resulttype = ResultType::Disconnect;
                 finished = true;

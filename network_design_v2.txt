@@ -1,0 +1,310 @@
+========================================
+ ネットワーク設計書 v2 - 専用サーバー構成（AWS 運用前提）
+========================================
+作成日: 2026-07-02
+
+
+========================================
+1. アーキテクチャ概要
+========================================
+
+【変更前: P2P 構成】
+クライアントA ──────────── クライアントB
+  当たり判定・HP管理はクライアントA が行う
+  HostRole / ClientRole の非対称構成
+
+【変更後: 専用サーバー構成】
+クライアントA ─┐
+               ├── ゲームサーバー（ポート 7777）
+クライアントB ─┘
+  当たり判定・HP管理・勝敗判定はサーバーが行う
+  クライアントは入力送信と描画のみ担当
+
+【サーバー構成】
+MatchmakingServer（ポート 7778）: マッチング専用
+GameServer       （ポート 7777）: ゲームロジック担当
+  ※ 将来的に同一プロセス内に統合可能
+
+【役割分担】
+┌─────────────────┬──────────────────────────┐
+│ クライアント         │ サーバー                    │
+├─────────────────┼──────────────────────────┤
+│ 入力送信（移動・射撃）│ 当たり判定（AABB）          │
+│ 描画（自分・相手）   │ HP 管理                    │
+│ UI 表示             │ 勝敗判定                   │
+│ 予測移動（将来）     │ ゲーム状態のブロードキャスト │
+└─────────────────┴──────────────────────────┘
+
+
+========================================
+2. シーン遷移の変更点
+========================================
+
+【変更前】
+Title → Matchmaking → Lobby（Host/Client 確定）→ Game → Result
+
+【変更後】
+Title → Matchmaking → Game → Result
+
+・Lobby シーンを廃止
+  理由: Host/Client ロールが不要になるため
+・Matchmaking でサーバーが2人を揃えたら即 Game へ遷移
+・GameServer がセッションを管理し両クライアントに開始通知を送る
+
+
+========================================
+3. パケット定義
+========================================
+
+【クライアント → ゲームサーバー】
+
+パケット名        | 送信タイミング | データ
+------------------+----------------+---------------------------
+PlayerInput       | 毎フレーム     | x,y,z(位置) velX,Y,Z(速度)
+ShootInput        | 射撃時         | origin, direction, speed
+ReloadInput       | リロード時     | なし
+
+【ゲームサーバー → クライアント】
+
+パケット名        | 送信タイミング | データ
+------------------+----------------+---------------------------
+GameStart         | ゲーム開始時   | playerID(0 or 1)
+GameState         | 毎フレーム     | 両プレイヤーの位置・HP
+HitResult         | 命中判定後     | damage, isHeadshot, targetHP
+GameEnd           | 勝敗確定時     | winnerID
+
+【パケット構造体（Packets.h に追加）】
+
+// クライアント → サーバー
+struct PlayerInputPacket {
+    PacketType type = PacketType::PlayerInput;
+    float x, y, z;
+    float velX, velY, velZ;
+};
+
+struct ShootInputPacket {
+    PacketType type = PacketType::ShootInput;
+    float originX, originY, originZ;
+    float dirX, dirY, dirZ;
+    float speed;
+};
+
+// サーバー → クライアント
+struct GameStartPacket {
+    PacketType type = PacketType::GameStart;
+    uint8_t playerID; // 0 or 1
+};
+
+struct GameStatePacket {
+    PacketType type = PacketType::GameState;
+    float p0x, p0y, p0z; // プレイヤー0の位置
+    float p1x, p1y, p1z; // プレイヤー1の位置
+    int   p0hp, p1hp;    // 各プレイヤーの HP
+};
+
+struct HitResultPacket {
+    PacketType type = PacketType::HitResult;
+    uint8_t targetID;   // 被弾したプレイヤー
+    int     damage;
+    bool    isHeadshot;
+    int     remainingHP;
+};
+
+struct GameEndPacket {
+    PacketType type = PacketType::GameEnd;
+    uint8_t winnerID; // 0 or 1
+};
+
+
+========================================
+4. ゲームサーバーの設計
+========================================
+
+【GameServer プロジェクト（新規）】
+
+クラス構成:
+  GameServer     : ENetHost 管理・メインループ
+  GameSession    : 1試合分のゲーム状態を管理
+  ServerPlayer   : サーバー上のプレイヤー状態（位置・HP・Collider）
+  ServerWorld    : サーバー上のワールド（当たり判定・弾管理）
+
+【GameSession の責務】
+  - 2クライアントの接続を待つ
+  - 毎フレーム PlayerInput を受け取り ServerPlayer に適用
+  - ShootInput を受け取り弾を生成・当たり判定を実行
+  - 命中したら HitResult を送信
+  - HP <= 0 になったら GameEnd を送信
+  - 毎フレーム GameState を両クライアントにブロードキャスト
+
+【tick レート】
+  サーバー更新頻度: 60 tick/秒（16.6ms ごとに更新）
+
+
+========================================
+5. クライアント側の変更点
+========================================
+
+【変更するファイル】
+
+NetworkManager.h/cpp:
+  - StartHost() / ConnectToHost() を削除
+  - ConnectToGameServer(ip, port) を追加
+  - onGameState コールバックを追加
+  - onHitResult コールバックを追加
+  - onGameStart コールバックを追加（playerID 受け取り）
+
+GameScene.cpp:
+  - 当たり判定処理を削除（サーバーが行うため）
+  - onRemotePlayerDamaged コールバックを削除
+  - onGameState で RemotePlayer の位置・HP を更新
+  - onHitResult で自分の HP を更新
+  - 入力を PlayerInput パケットとして送信
+
+World.cpp:
+  - bullet の当たり判定をサーバーに移すため削除
+  - GetColliders() からRemotePlayerCollider を削除
+
+SceneManager.cpp:
+  - LobbyScene 遷移を削除
+  - Matchmaking → Game に直接遷移
+
+【削除するファイル】
+  LobbyScene.h / LobbyScene.cpp
+
+
+========================================
+6. 実装ステップ
+========================================
+
+Phase3/step1-game-server-base
+  - GameServer プロジェクト作成
+  - ENetHost 初期化・2クライアント接続待ち
+  - GameStart パケット送信
+
+Phase3/step2-server-game-logic
+  - ServerPlayer / ServerWorld 実装
+  - PlayerInput 受信・位置更新
+  - GameState ブロードキャスト
+
+Phase3/step3-server-hit-detection
+  - ShootInput 受信・弾生成
+  - サーバー側 AABB 当たり判定
+  - HitResult / GameEnd 送信
+
+Phase3/step4-client-refactor
+  - クライアント側の当たり判定削除
+  - NetworkManager をサーバー接続方式に変更
+  - GameScene を GameState 受信方式に変更
+  - LobbyScene 削除
+
+Phase3/step5-matchmaking-integration
+  - MatchmakingServer と GameServer の連携
+  - マッチング完了 → GameServer がセッション開始
+
+
+========================================
+7. 運用フロー
+========================================
+
+【サーバー起動手順】
+
+1. GameServer.exe を起動（ポート 7777 でリスン）
+2. MatchmakingServer.exe を起動（ポート 7778 でリスン）
+   ※ 起動順序は問わない
+
+【プレイヤー接続フロー】
+
+1. プレイヤーが US_shushoku.exe を起動
+2. LAN 自動探索でサーバー IP を取得（ServerDiscovery）
+3. Title 画面 → Space でマッチング開始
+4. MatchmakingServer に接続・2人揃う
+5. MatchmakingServer がゲームサーバーの IP/Port を通知
+6. 両クライアントが GameServer に接続
+7. GameServer が GameStart を送信 → ゲーム開始
+8. ゲーム終了 → GameEnd 受信 → ResultScene
+9. Title に戻り次のマッチング待ちへ
+
+【AWS 運用フロー】
+
+インフラ構成:
+  AWS EC2（Windows Server 2022）
+    ├── MatchmakingServer.exe（常時起動）
+    └── GameServer.exe（常時起動）
+  AWS Elastic IP: グローバル IP を固定
+  AWS CloudWatch: プロセス死活監視・自動再起動
+
+AWS 構成詳細:
+  インスタンスタイプ : t3.medium（就職作品デモ用途）
+  OS               : Windows Server 2022
+  リージョン        : ap-northeast-1（東京）※ 国内プレイヤー向け低遅延
+  ストレージ        : 30GB（gp3）
+  費用目安          : 約 $35〜40/月
+
+  ※ Linux（Amazon Linux 2023）を選ぶ場合
+    - t3.micro で約 $10/月（費用削減）
+    - サーバーコードの Linux 移植が必要
+      （WSAStartup 削除、Sleep → usleep、SOCKET → int など）
+    - 今回は Windows Server を推奨（移植コスト削減）
+
+AWS セキュリティグループ設定:
+  インバウンドルール:
+    ポート 7777 UDP : ゲームサーバー（全ての IP から）
+    ポート 7778 UDP : マッチメイキングサーバー（全ての IP から）
+    ポート 7779 UDP : LAN 探索ブロードキャスト（全ての IP から）
+    ポート 3389 TCP : RDP（自分の IP のみ）※ 管理用
+
+デプロイ手順:
+  1. AWS コンソールで EC2 インスタンス（Windows Server 2022）を作成
+  2. Elastic IP を割り当ててグローバル IP を固定
+  3. セキュリティグループで上記ポートを開放
+  4. RDP でインスタンスに接続
+  5. MatchmakingServer.exe / GameServer.exe を配置
+  6. タスクスケジューラで起動時に自動実行を設定
+  7. クライアントの config または ServerDiscovery に Elastic IP を設定
+
+クライアント側の AWS 対応:
+  DNS + ドメイン方式を採用する（通常のオンラインゲームと同じ接続方式）
+
+  接続フロー:
+    1. ゲーム起動
+    2. ハードコードされたドメイン名を DNS 解決
+    3. 取得した IP でサーバーに接続
+    4. プレイヤーは IP・ドメインを一切意識しない
+
+  ドメイン設定:
+    AWS Route 53 でドメインを取得
+    Aレコード: game.yourdomain.com → Elastic IP に紐付け
+    費用: 約 $12/年 + $0.5/月
+
+  Application.cpp の変更:
+    // ドメインをハードコード（ENet がホスト名解決に対応）
+    std::string serverIp = "game.yourdomain.com";
+
+    ※ ServerDiscovery はローカルテスト用として残す
+       （引数で上書き可能な現状の仕組みをそのまま活用）
+
+  IP 変更時の対応:
+    Route 53 の A レコードを更新するだけでよい
+    クライアントの再配布は不要
+
+監視・運用:
+  - CloudWatch エージェントでプロセス監視
+  - サーバー落ち時は SSM Run Command で自動再起動
+  - コスト削減: デモ不使用時はインスタンスを停止（Stop）
+    ※ Stop 中は EC2 費用が発生しない（EBS ストレージ分のみ）
+
+【スケールアップ時（将来）】
+  - 複数 GameServer インスタンスを立てる
+  - MatchmakingServer が空き GameServer を割り当てる
+  - Agones on EKS で自動スケール管理（大規模運用時）
+
+
+========================================
+8. 現状 P2P との互換性
+========================================
+
+移行中は P2P と専用サーバーを並行稼働させない。
+Phase3 ブランチを切り、Phase2 は保持したまま移行作業を行う。
+専用サーバーが完成したら Phase2 の P2P コードを削除する。
+
+========================================

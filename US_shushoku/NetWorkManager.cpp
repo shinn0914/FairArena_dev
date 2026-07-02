@@ -1,4 +1,8 @@
-#include"NetworkManager.h"
+/**
+ * @file NetWorkManager.cpp
+ * @brief NetworkManager の実装。ゲームサーバーへの接続・送受信を管理する。
+ */
+#include "NetworkManager.h"
 #include "Debug.h"
 #include <cstring>
 
@@ -7,32 +11,12 @@ NetworkManager::~NetworkManager()
     Disconnect();
 }
 
-bool NetworkManager::StartHost(uint16_t port)
+bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
 {
-
-    ENetAddress address{};
-    address.host = ENET_HOST_ANY;
-    address.port = port;
-
-    host = enet_host_create(&address, 1, 2, 0, 0);
+    host = enet_host_create(nullptr, 1, 1, 0, 0);
     if (!host)
     {
-        Debug::Log("Host create failed");
-        return false;
-    }
-
-    role = NetworkRole::Host;
-    Debug::Log("Host started on port " + std::to_string(port));
-    return true;
-}
-
-bool NetworkManager::ConnectToHost(const char* ip, uint16_t port)
-{
-
-    host = enet_host_create(nullptr, 1, 2, 0, 0);
-    if (!host)
-    {
-        Debug::Log("Client host create failed");
+        Debug::Log("[NetworkManager] ENetHost の作成に失敗しました");
         return false;
     }
 
@@ -40,15 +24,14 @@ bool NetworkManager::ConnectToHost(const char* ip, uint16_t port)
     enet_address_set_host(&address, ip);
     address.port = port;
 
-    peer = enet_host_connect(host, &address, 2, 0);
+    peer = enet_host_connect(host, &address, 1, 0);
     if (!peer)
     {
-        Debug::Log("Connect failed");
+        Debug::Log("[NetworkManager] GameServer への接続に失敗しました");
         return false;
     }
 
-    role = NetworkRole::Client;
-    Debug::Log("Connecting to " + std::string(ip));
+    Debug::Log("[NetworkManager] GameServer に接続中: " + std::string(ip));
     return true;
 }
 
@@ -61,7 +44,7 @@ void NetworkManager::Disconnect()
     }
     if (host)
     {
-        // 残存パケットを全て破棄してからホストを破棄
+        // 残留パケットを破棄してからホストを解放する
         ENetEvent event;
         while (enet_host_service(host, &event, 0) > 0)
         {
@@ -72,7 +55,6 @@ void NetworkManager::Disconnect()
         host = nullptr;
     }
     connected = false;
-    role = NetworkRole::None;
 }
 
 void NetworkManager::Update()
@@ -87,21 +69,19 @@ void NetworkManager::Update()
         case ENET_EVENT_TYPE_CONNECT:
             peer = event.peer;
             connected = true;
-            Debug::Log("Peer connected");
+            Debug::Log("[NetworkManager] GameServer に接続しました");
             if (onPeerConnected) onPeerConnected();
             break;
 
         case ENET_EVENT_TYPE_RECEIVE:
-            DispatchPacket(
-                event.packet->data,
-                event.packet->dataLength);
+            DispatchPacket(event.packet->data, event.packet->dataLength);
             enet_packet_destroy(event.packet);
             break;
 
         case ENET_EVENT_TYPE_DISCONNECT:
             connected = false;
             peer = nullptr;
-            Debug::Log("Peer disconnected");
+            Debug::Log("[NetworkManager] GameServer から切断されました");
             if (onPeerDisconnected) onPeerDisconnected();
             break;
 
@@ -114,7 +94,6 @@ void NetworkManager::Update()
 void NetworkManager::SendRaw(const void* data, size_t size, bool reliable)
 {
     if (!peer || !connected) return;
-
     uint32_t flags = reliable ? ENET_PACKET_FLAG_RELIABLE : 0;
     ENetPacket* packet = enet_packet_create(data, size, flags);
     enet_peer_send(peer, 0, packet);
@@ -128,39 +107,31 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
 
     switch (type)
     {
-    case PacketType::PlayerState:
-        if (size >= sizeof(PlayerStatePacket) && onPlayerState)
-        {
-            PlayerStatePacket p{};
-            std::memcpy(&p, data, sizeof(p));
-            onPlayerState(p);
-        }
-        break;
-
-    case PacketType::ShootEvent:
-        if (size >= sizeof(ShootEventPacket) && onShootEvent)
-        {
-            ShootEventPacket p{};
-            std::memcpy(&p, data, sizeof(p));
-            onShootEvent(p);
-        }
-        break;
-
-    case PacketType::DamageEvent:
-        if (size >= sizeof(DamageEventPacket) && onDamageEvent)
-        {
-            DamageEventPacket p{};
-            std::memcpy(&p, data, sizeof(p));
-            onDamageEvent(p);
-        }
-        break;
-
-    case PacketType::DeadEvent:
-        if (onDeadEvent) onDeadEvent();
-        break;
-
     case PacketType::GameStart:
-        if (onGameStart) onGameStart();
+        if (size >= sizeof(GameStartPacket) && onGameStart)
+        {
+            GameStartPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onGameStart(p.playerID);
+        }
+        break;
+
+    case PacketType::GameState:
+        if (size >= sizeof(GameStatePacket) && onGameState)
+        {
+            GameStatePacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onGameState(p);
+        }
+        break;
+
+    case PacketType::HitResult:
+        if (size >= sizeof(HitResultPacket) && onHitResult)
+        {
+            HitResultPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onHitResult(p);
+        }
         break;
 
     case PacketType::GameEnd:
@@ -168,7 +139,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             GameEndPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onGameEnd(p.hostWin);
+            onGameEnd(p.winnerID);
         }
         break;
 
@@ -177,52 +148,25 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     }
 }
 
-void NetworkManager::SendPlayerState(
+void NetworkManager::SendPlayerInput(
     float x, float y, float z,
     float velX, float velY, float velZ)
 {
-    PlayerStatePacket p{};
+    PlayerInputPacket p{};
     p.x = x; p.y = y; p.z = z;
     p.velX = velX; p.velY = velY; p.velZ = velZ;
-    SendRaw(&p, sizeof(p), false);   // 位置は非信頼送信(UDP)
+    SendRaw(&p, sizeof(p), false); // 位置は非信頼送信（UDP）
 }
 
-void NetworkManager::SendShootEvent(
+void NetworkManager::SendShootInput(
     float ox, float oy, float oz,
     float dx, float dy, float dz, float speed)
 {
-    ShootEventPacket p{};
+    ShootInputPacket p{};
     p.originX = ox; p.originY = oy; p.originZ = oz;
     p.dirX = dx; p.dirY = dy; p.dirZ = dz;
     p.speed = speed;
-    SendRaw(&p, sizeof(p), true);    // 射撃は信頼送信
-}
-
-void NetworkManager::SendDamageEvent(int damage, bool isHeadshot)
-{
-    DamageEventPacket p{};
-    p.damage = damage;
-    p.isHeadshot = isHeadshot;
-    SendRaw(&p, sizeof(p), true);
-}
-
-void NetworkManager::SendDeadEvent()
-{
-    DeadEventPacket p{};
-    SendRaw(&p, sizeof(p), true);
-}
-
-void NetworkManager::SendGameStart()
-{
-    GameStartPacket p{};
-    SendRaw(&p, sizeof(p), true);
-}
-
-void NetworkManager::SendGameEnd(bool hostWin)
-{
-    GameEndPacket p{};
-    p.hostWin = hostWin;
-    SendRaw(&p, sizeof(p), true);
+    SendRaw(&p, sizeof(p), true); // 射撃は信頼送信
 }
 
 ENetHost* NetworkManager::CreateMatchmakingHost()

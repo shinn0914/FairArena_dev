@@ -55,16 +55,6 @@ public:
 	 */
 	void ChangeScene(SceneType type, Graphics& g, NetworkManager& net, const std::string& serverIp);
 
-	/**
-	 * @brief シーンを切り替える（ロビー・ゲーム遷移用）。
-	 * @param type  遷移先シーン
-	 * @param g     グラフィクス参照
-	 * @param net   NetworkManager 参照
-	 * @param role  ネットワークロール
-	 */
-	void ChangeScene(SceneType type, Graphics& g,
-		NetworkManager& net, NetworkRole role);
-
 	/// @brief 現在のシーンポインタを返す。
 	Scene* GetCurrentScene();
 };

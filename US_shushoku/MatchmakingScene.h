@@ -40,49 +40,31 @@ public:
     * @param serverIp      マッチメイキングサーバーのIPアドレス
     */
     MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp);
-    /// @brief 毎フレームの更新処理。
+
     void Update(float dt, Graphics& g) override;
-
-    /// @brief 描画処理。
     void Draw(Graphics& g) override;
-
-    /// @brief シーン終了フラグを返す。
     bool IsFinished() const override;
 
-    /// @brief 次のシーンを返す（LobbyScene）。
+    /// @brief 次のシーン（GameScene）を返す。
     SceneType GetNextScene() const override;
 
-    /// @brief マッチング後のネットワークロールを返す。
-    NetworkRole GetNetworkRole() const;
-
-    /// @brief マッチ相手のIPアドレスを返す。
-    std::string GetOpponentIp() const;
-
-    /// @brief マッチ相手のポート番号を返す。
-    uint16_t GetOpponentPort() const;
-
-
 private:
-    /**
-     * @brief マッチング開始処理。サーバーに接続して JoinQueue を送信する。
-     */
+    /// @brief マッチング開始処理。マッチメイキングサーバーに接続する。
     void StartMatching();
 
-    NetworkManager& network;           ///< P2P接続確立に使用
-    MatchmakingClient  matchClient;       ///< マッチメイキングサーバーとの通信
-    std::string        serverIp;          ///< 接続先サーバーIP
-    MatchmakingState   state;             ///< 現在の状態
-    NetworkRole        role;              ///< マッチ後のロール（Host/Client）
-    bool               finished = false;  ///< シーン終了フラグ
+    NetworkManager& network;     ///< NetworkManager 参照
+    MatchmakingClient matchClient; ///< マッチメイキングサーバーとの通信
+    std::string       serverIp;    ///< マッチメイキング・GameServer 共通 IP
+    MatchmakingState  state;       ///< 現在の状態
+    bool              finished = false; ///< シーン終了フラグ
 
-    std::string opponentIp;    ///< マッチ相手のIPアドレス
-    uint16_t    opponentPort = 0; ///< マッチ相手のポート番号
+    MatchFoundPacket  foundPacket{};       ///< 受信したマッチ成立パケット
+    bool              pendingDisconnect = false; ///< マッチ成立後の遷移フラグ
 
-    bool pendingDisconnect = false; ///< 次フレームで切断処理を行うフラグ
-    MatchFoundPacket foundPacket{}; ///< 受信したマッチ成立パケット
+    /// @brief マッチメイキングサーバーへの接続ポート
+    static constexpr uint16_t MATCH_PORT = 7778;
 
-
-    /** @brief P2Pホスト役のリスンポート */
-    static constexpr uint16_t LISTEN_PORT = 7777;
+    /// @brief GameServer の接続ポート
+    static constexpr uint16_t GAME_PORT = 7777;
 };
 

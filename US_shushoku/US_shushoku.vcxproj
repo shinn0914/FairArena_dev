@@ -148,7 +148,6 @@
     <ClCompile Include="GameScene.cpp" />
     <ClCompile Include="Graphics.cpp" />
     <ClCompile Include="Input.cpp" />
-    <ClCompile Include="LobbyScene.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MatchmakingClient.cpp" />
     <ClCompile Include="MatchmakingScene.cpp" />
@@ -182,7 +181,6 @@
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="Graphics.h" />
     <ClInclude Include="Input.h" />
-    <ClInclude Include="LobbyScene.h" />
     <ClInclude Include="MatchmakingClient.h" />
     <ClInclude Include="MatchmakingScene.h" />
     <ClInclude Include="MatchPackets.h" />

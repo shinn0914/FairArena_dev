@@ -1,43 +1,53 @@
+/**
+ * @file GameScene.h
+ * @brief ゲームシーン。Phase3 以降はサーバーから GameState/HitResult/GameEnd を受信して動作する。
+ */
 #pragma once
 #include "Scene.h"
-#include"SceneType.h"
-#include"World.h"
-#include"Camera.h"
-#include"Weapon.h"
-#include"ResultScene.h"
-#include"NetworkManager.h"
-
+#include "SceneType.h"
+#include "World.h"
+#include "Camera.h"
+#include "Weapon.h"
+#include "ResultScene.h"
+#include "NetworkManager.h"
 
 class Graphics;
 
+/**
+ * @class GameScene
+ * @brief 1試合のゲームを管理するシーン。
+ *        入力を PlayerInput/ShootInput としてサーバーに送信し、
+ *        GameState/HitResult/GameEnd を受信して描画・結果判定を行う。
+ */
 class GameScene : public Scene
 {
-private:
-    void SetNetworkCallbacks();
-
-    World world;
-    Camera camera;
-    Weapon weapon;
-    NetworkManager& network;
-
-    bool finished = false;
-
-    ResultType resulttype = ResultType::Clear;
-
-    float winTimer = -1.0f;
-
 public:
+    /**
+     * @brief コンストラクタ。ワールドを初期化しコールバックを登録する。
+     * @param graphics グラフィクス参照
+     * @param net      NetworkManager 参照
+     */
     GameScene(Graphics& graphics, NetworkManager& net);
 
     void Update(float dt, Graphics& g) override;
-
     void Draw(Graphics& g) override;
-
     bool IsFinished() const override;
-
     SceneType GetNextScene() const override;
 
+    /// @brief リザルト種別を返す。SceneManager が Result 遷移時に使用する。
     ResultType GetResultType() const;
 
+private:
+    /// @brief NetworkManager のコールバックをセットする。
+    void SetNetworkCallbacks();
+
+    World          world;
+    Camera         camera;
+    Weapon         weapon;
+    NetworkManager& network;
+
+    bool       finished = false;
+    ResultType resulttype = ResultType::Clear;
+    uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
 };
 

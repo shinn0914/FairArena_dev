@@ -1,69 +1,108 @@
+/**
+ * @file NetworkManager.h
+ * @brief ゲームサーバーとの通信を管理するクラス。
+ *        Phase3 以降は専用サーバー接続のみをサポートする。
+ */
 #pragma once
 
-// winsock2 を windows.h より必ず先にインクルード
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
-
 #include <enet/enet.h>
 #include <functional>
 #include "Packets.h"
-enum class NetworkRole
-{
-	None,
-	Host,
-	Client
-};
 
+ /**
+  * @class NetworkManager
+  * @brief ゲームサーバーへの接続・送受信・コールバック管理を担う。
+  */
 class NetworkManager
 {
 public:
-	~NetworkManager();
+    ~NetworkManager();
 
-	bool StartHost(uint16_t port = 7777);
-	bool ConnectToHost(const char* ip, uint16_t port = 7777);
+    /**
+     * @brief ゲームサーバーに接続する。
+     * @param ip   接続先 IP またはホスト名
+     * @param port 接続先ポート（デフォルト: 7777）
+     * @return 成功した場合 true
+     */
+    bool ConnectToGameServer(const char* ip, uint16_t port = 7777);
 
-	void Disconnect();
+    /// @brief 接続を切断し ENetHost を解放する。
+    void Disconnect();
 
-	void Update();
+    /// @brief 毎フレーム呼び出してパケットを受信・ディスパッチする。
+    void Update();
 
-    void SendPlayerState(float x, float y, float z,
+    /**
+     * @brief プレイヤーの位置をサーバーに送信する（毎フレーム）。
+     * @param x,y,z       ワールド座標
+     * @param velX,Y,Z    速度
+     */
+    void SendPlayerInput(float x, float y, float z,
         float velX, float velY, float velZ);
-    void SendShootEvent(float ox, float oy, float oz,
-        float dx, float dy, float dz, float speed);
-    void SendDamageEvent(int damage, bool isHeadshot);
-    void SendDeadEvent();
-    void SendGameStart();
-    void SendGameEnd(bool hostWin);
 
-    /// @brief マッチメイキング用の ENetHost を作成して返す。
+    /**
+     * @brief 射撃情報をサーバーに送信する。
+     * @param ox,oy,oz  発射位置
+     * @param dx,dy,dz  発射方向（正規化済み）
+     * @param speed     弾速
+     */
+    void SendShootInput(float ox, float oy, float oz,
+        float dx, float dy, float dz, float speed);
+
+    /// @brief マッチメイキング用の一時 ENetHost を作成して返す。
     ENetHost* CreateMatchmakingHost();
 
     /// @brief CreateMatchmakingHost で作成したホストを破棄する。
     void DestroyMatchmakingHost();
 
+    /// @brief サーバーに接続中か返す。
     bool IsConnected() const;
-    NetworkRole GetRole() const { return role; }
 
-    // コールバック  GameScene 側でセットする
-    std::function<void(const PlayerStatePacket&)>  onPlayerState;
-    std::function<void(const ShootEventPacket&)>   onShootEvent;
-    std::function<void(const DamageEventPacket&)>  onDamageEvent;
-    std::function<void()>                          onDeadEvent;
-    std::function<void()>                          onGameStart;
-    std::function<void(bool)>                      onGameEnd;
+    // ========================================
+    // コールバック（GameScene でセットする）
+    // ========================================
+
+    /// @brief ゲーム開始通知。playerID(0 or 1) を受け取る。
+    std::function<void(uint8_t playerID)>          onGameStart;
+
+    /// @brief 毎フレームの GameState 受信。
+    std::function<void(const GameStatePacket&)>    onGameState;
+
+    /// @brief 命中結果受信。
+    std::function<void(const HitResultPacket&)>    onHitResult;
+
+    /// @brief 勝敗確定受信。winnerID(0 or 1) を受け取る。
+    std::function<void(uint8_t winnerID)>          onGameEnd;
+
+    /// @brief サーバーへの接続が確立したとき。
     std::function<void()>                          onPeerConnected;
+
+    /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
 private:
+    /**
+     * @brief パケットを信頼性付き／なしで送信する。
+     * @param data     送信データ
+     * @param size     データサイズ
+     * @param reliable true: 信頼性あり（TCP 相当）
+     */
     void SendRaw(const void* data, size_t size, bool reliable = true);
+
+    /**
+     * @brief 受信パケットをパケット種別に応じてコールバックへ転送する。
+     * @param data パケットデータ先頭
+     * @param size パケットサイズ
+     */
     void DispatchPacket(const uint8_t* data, size_t size);
 
-    ENetHost* host = nullptr;
-    ENetHost* matchHost = nullptr;///< マッチメイキング用の一時ホスト
-    ENetPeer* peer = nullptr;
-    NetworkRole role = NetworkRole::None;
-    bool connected = false;
+    ENetHost* host = nullptr; ///< ゲームサーバーとの通信用ホスト
+    ENetHost* matchHost = nullptr; ///< マッチメイキング用一時ホスト
+    ENetPeer* peer = nullptr; ///< サーバーへのピア接続
+    bool      connected = false;   ///< 接続中フラグ
 };
 

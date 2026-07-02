@@ -1,43 +1,86 @@
+/**
+ * @file Packets.h
+ * @brief クライアント・サーバー間のパケット構造体定義。
+ *        GameServer 側の Packets.h と構造を一致させること。
+ */
 #pragma once
-#include"PacketType.h"
-#pragma pack(push,1)
+#include "PacketType.h"
+#pragma pack(push, 1)
 
-struct PlayerStatePacket
+ // ========================================
+ // クライアント → サーバー
+ // ========================================
+
+ /**
+  * @struct PlayerInputPacket
+  * @brief 毎フレーム送信するプレイヤーの位置・速度。
+  */
+struct PlayerInputPacket
 {
-    PacketType type = PacketType::PlayerState;
-    float x, y, z;
-    float velX, velY, velZ;
+    PacketType type = PacketType::PlayerInput;
+    float x, y, z;           ///< ワールド座標
+    float velX, velY, velZ;  ///< 速度
 };
 
-struct ShootEventPacket
+/**
+ * @struct ShootInputPacket
+ * @brief 射撃時に送信する弾の発射情報。
+ */
+struct ShootInputPacket
 {
-    PacketType type = PacketType::ShootEvent;
-    float originX, originY, originZ;
-    float dirX, dirY, dirZ;
-    float speed;
+    PacketType type = PacketType::ShootInput;
+    float originX, originY, originZ; ///< 発射位置
+    float dirX, dirY, dirZ;          ///< 発射方向（正規化済み）
+    float speed;                     ///< 弾速
 };
 
-struct DamageEventPacket
-{
-    PacketType type = PacketType::DamageEvent;
-    int damage;
-    bool isHeadshot;
-};
+// ========================================
+// サーバー → クライアント
+// ========================================
 
-struct DeadEventPacket
-{
-    PacketType type = PacketType::DeadEvent;
-};
-
+/**
+ * @struct GameStartPacket
+ * @brief ゲーム開始時に送信されるパケット。playerID を含む。
+ */
 struct GameStartPacket
 {
     PacketType type = PacketType::GameStart;
+    uint8_t    playerID; ///< 0 or 1
 };
 
+/**
+ * @struct GameStatePacket
+ * @brief 毎フレーム送信される両プレイヤーの位置と HP。
+ */
+struct GameStatePacket
+{
+    PacketType type = PacketType::GameState;
+    float p0x, p0y, p0z; ///< プレイヤー0 の位置
+    float p1x, p1y, p1z; ///< プレイヤー1 の位置
+    int   p0hp, p1hp;    ///< 各プレイヤーの HP
+};
+
+/**
+ * @struct HitResultPacket
+ * @brief 命中判定後にサーバーから送信されるパケット。
+ */
+struct HitResultPacket
+{
+    PacketType type = PacketType::HitResult;
+    uint8_t targetID;   ///< 被弾したプレイヤーの ID
+    int     damage;     ///< ダメージ量
+    bool    isHeadshot; ///< ヘッドショットフラグ
+    int     remainingHP; ///< 被弾後の残 HP
+};
+
+/**
+ * @struct GameEndPacket
+ * @brief 勝敗確定時にサーバーから送信されるパケット。
+ */
 struct GameEndPacket
 {
     PacketType type = PacketType::GameEnd;
-    bool hostWin;  // true = ホスト勝利, false = クライアント勝利
+    uint8_t    winnerID; ///< 勝利したプレイヤーの ID（0 or 1）
 };
 
 #pragma pack(pop)

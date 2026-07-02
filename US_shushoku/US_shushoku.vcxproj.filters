@@ -123,9 +123,6 @@
     <ClCompile Include="MatchmakingClient.cpp">
       <Filter>ソース ファイル\NetWork</Filter>
     </ClCompile>
-    <ClCompile Include="LobbyScene.cpp">
-      <Filter>ソース ファイル\Scene</Filter>
-    </ClCompile>
     <ClCompile Include="MatchmakingScene.cpp">
       <Filter>ソース ファイル\Scene</Filter>
     </ClCompile>
@@ -229,9 +226,6 @@
     </ClInclude>
     <ClInclude Include="NetworkManager.h">
       <Filter>ヘッダー ファイル\NetWork</Filter>
-    </ClInclude>
-    <ClInclude Include="LobbyScene.h">
-      <Filter>ヘッダー ファイル\Scene</Filter>
     </ClInclude>
     <ClInclude Include="MatchPacketType.h">
       <Filter>ヘッダー ファイル\NetWork</Filter>

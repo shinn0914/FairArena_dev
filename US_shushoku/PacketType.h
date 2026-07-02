@@ -1,12 +1,21 @@
+/**
+ * @file PacketType.h
+ * @brief クライアント・サーバー間で共有するパケット種別の列挙型。
+ *        GameServer 側の PacketType と値を一致させること。
+ */
 #pragma once
 #include <cstdint>
 
-enum class PacketType :uint8_t
+ /**
+  * @enum PacketType
+  * @brief パケットの種別。1バイト目に格納してパケットを識別する。
+  */
+enum class PacketType : uint8_t
 {
-	PlayerState,	//毎フレーム：位置、速度
-	ShootEvent,		//射撃イベント
-	DamageEvent,	//ダメージ通知
-	DeadEvent,		//死亡通知
-	GameStart,		//ゲーム開始
-	GameEnd,		//ゲーム終了
+    GameStart = 1, ///< サーバー→クライアント: ゲーム開始通知 + playerID
+    PlayerInput = 2, ///< クライアント→サーバー: 毎フレーム位置送信
+    ShootInput = 3, ///< クライアント→サーバー: 射撃情報送信
+    GameState = 4, ///< サーバー→クライアント: 両プレイヤー位置・HP
+    HitResult = 5, ///< サーバー→クライアント: 命中結果
+    GameEnd = 6, ///< サーバー→クライアント: 勝敗確定
 };

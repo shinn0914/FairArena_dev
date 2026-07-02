@@ -1,243 +1,120 @@
+/**
+ * @file World.cpp
+ * @brief World の実装。Phase3 以降、弾の当たり判定はサーバーが担うため
+ *        クライアント側の RemotePlayer 衝突処理は持たない。
+ */
 #include "World.h"
-
-#include<algorithm>
-
+#include <algorithm>
 #include "Graphics.h"
 #include "Block.h"
-#include"Player.h"
-#include"Debug.h"
+#include "Player.h"
+#include "Debug.h"
 
 using namespace DirectX::SimpleMath;
 
-void World::Initialize(
-    Graphics& graphics,
-    NetworkRole role)
+void World::Initialize(Graphics& graphics)
 {
-    // ========================================
-    // 地面生成
-    // ========================================
-
+    // 地面
     for (int z = -10; z < 10; z++)
-    {
         for (int x = -10; x < 10; x++)
-        {
-            blocks.push_back(
-                std::make_unique<Block>(
-                    graphics,
-                    (float)x * 2.0f,
-                    -2.0f,
-                    (float)z * 2.0f));
-        }
-    }
+            blocks.push_back(std::make_unique<Block>(
+                graphics, (float)x * 2.0f, -2.0f, (float)z * 2.0f));
 
-    // ========================================
-    // 壁
-    // ========================================
+    // 壁（北・南・東・西）
     for (int y = 0; y < 3; y++)
-    {
         for (int x = -10; x < 10; x++)
-        {
-            blocks.push_back(
-                std::make_unique<Block>(
-                    graphics,
-                    (float)x * 2.0f,
-                    (float)y * 2.0f,
-                    20.0f));
-        }
-    }
+            blocks.push_back(std::make_unique<Block>(
+                graphics, (float)x * 2.0f, (float)y * 2.0f, 20.0f));
 
     for (int y = 0; y < 3; y++)
-    {
         for (int x = -10; x < 10; x++)
-        {
-            blocks.push_back(
-                std::make_unique<Block>(
-                    graphics,
-                    (float)x * 2.0f,
-                    (float)y * 2.0f,
-                    -20.0f));
-        }
-    }
+            blocks.push_back(std::make_unique<Block>(
+                graphics, (float)x * 2.0f, (float)y * 2.0f, -20.0f));
 
     for (int y = 0; y < 3; y++)
-    {
         for (int z = -10; z < 10; z++)
-        {
-            blocks.push_back(
-                std::make_unique<Block>(
-                    graphics,
-                    20.0f,
-                    (float)y * 2.0f,
-                    (float)z * 2.0f));
-        }
-    }
+            blocks.push_back(std::make_unique<Block>(
+                graphics, 20.0f, (float)y * 2.0f, (float)z * 2.0f));
 
     for (int y = 0; y < 3; y++)
-    {
         for (int z = -10; z < 10; z++)
-        {
-            blocks.push_back(
-                std::make_unique<Block>(
-                    graphics,
-                    -20.0f,
-                    (float)y * 2.0f,
-                    (float)z * 2.0f));
-        }
-    }
-   
+            blocks.push_back(std::make_unique<Block>(
+                graphics, -20.0f, (float)y * 2.0f, (float)z * 2.0f));
 
-    // ========================================
-   // プレイヤー
-   // ========================================    
+    // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
     player = std::make_unique<Player>();
-    if (role == NetworkRole::Host)
-        player->SetPosition(0.0f, 10.0f, 0.0f);
-    else
-        player->SetPosition(5.0f, 10.0f, 5.0f);
-
-    if (role == NetworkRole::Host)
-    {
-        player->SetPosition(0.0f, 10.0f, 0.0f);
-        remotePlayer = std::make_unique<RemotePlayer>(graphics, 5.0f, 0.0f, 5.0f);
-    }
-    else
-    {
-        player->SetPosition(5.0f, 10.0f, 5.0f);
-        remotePlayer = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
-    }
-
+    remotePlayer = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
+    player->SetPosition(0.0f, 10.0f, 0.0f);
 }
 
-void World::Update(float deltaTime,Camera& camera)
+void World::SetPlayerSpawn(int playerID)
 {
-    //for (auto& object : objects)
-    //{
-    //    object->Update(deltaTime);
-    //}
-    
-    player->Update(
-        deltaTime,
-        camera);
+    if (playerID == 0)
+        player->SetPosition(0.0f, 10.0f, 0.0f);
+    else
+        player->SetPosition(5.0f, 10.0f, 5.0f);
+}
 
+void World::Update(float deltaTime, Camera& camera)
+{
+    player->Update(deltaTime, camera);
     player->SetGround(false);
 
-    // ========================================
-    // X軸移動
-    // ========================================
-
-    player->AddPositionX(
-        player->GetVelocity().x * deltaTime);
-
+    // X 移動 + ブロック衝突
+    player->AddPositionX(player->GetVelocity().x * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionX(block->GetAABB());
-    // ========================================
-    // Y軸移動
-    // ========================================
 
-    player->AddPositionY(
-        player->GetVelocity().y * deltaTime);
-
+    // Y 移動 + ブロック衝突
+    player->AddPositionY(player->GetVelocity().y * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionY(block->GetAABB());
-    // ========================================
-    // Z軸移動
-    // ========================================
 
-    player->AddPositionZ(
-        player->GetVelocity().z * deltaTime);
-
+    // Z 移動 + ブロック衝突
+    player->AddPositionZ(player->GetVelocity().z * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionZ(block->GetAABB());
 
-
     remotePlayer->Update(deltaTime);
 
-    // ========================================
-    // Bullet更新
-    // ========================================
+    // 弾の移動のみ（当たり判定はサーバーが行う）
     for (auto& bullet : bullets)
-    {
         bullet.Update(deltaTime);
-    }
 
-    auto colliders = GetColliders();
-    
-    for (auto& bullet : bullets)          // ← ループはここだけ
+    // ブロックに当たった弾は破棄（視覚的フィードバック用）
+    for (auto& bullet : bullets)
     {
         if (bullet.IsDead()) continue;
 
         Vector3 pos = bullet.Getposition();
         Vector3 vel = bullet.GetVelocity();
+        Collision::Segment ray{ pos, pos + vel * deltaTime };
 
-        Collision::Segment ray;
-        ray.start = pos;
-        ray.end = pos + vel * deltaTime;
-
-        for (auto collider : colliders)
+        for (auto& block : blocks)
         {
-            if (!Collision::IntersectRayAABB(ray, collider->GetAABB()))
-                continue;
-
-            switch (collider->GetColliderType())
+            if (Collision::IntersectRayAABB(ray, block->GetAABB()))
             {
-            case ColliderType::Block:
                 bullet.Destroy();
-                Debug::Log("BLOCK HIT");
-                break;
-            case ColliderType::RemotePlayerBody:
-                bullet.Destroy();
-                if (onRemotePlayerDamaged) onRemotePlayerDamaged(30,false);
-                break;
-
-            case ColliderType::RemotePlayerHead:
-                bullet.Destroy();
-                if (onRemotePlayerDamaged) onRemotePlayerDamaged(100,true);
-                break;
-            default:
                 break;
             }
-
-            if (bullet.IsDead()) break;
         }
     }
 
-
-    //bullets破壊処理
     bullets.erase(
         std::remove_if(bullets.begin(), bullets.end(),
             [](const Bullet& b) { return b.IsDead(); }),
         bullets.end());
-
 }
 
-void World::Draw(Graphics& graphics,Camera& camera)
+void World::Draw(Graphics& graphics, Camera& camera)
 {
     for (auto& block : blocks)
-    {
-        block->Draw(graphics,camera);
-    }
+        block->Draw(graphics, camera);
+
     remotePlayer->Draw(graphics, camera);
-}
-
-std::vector<Collider*> World::GetColliders()
-{
-    std::vector<Collider*> colliders;
-
-
-    
-    colliders.push_back(remotePlayer->GetBodyCollider());
-    colliders.push_back(remotePlayer->GetHeadCollider());
-
-    for (auto& block : blocks)
-    {
-        colliders.push_back(block.get());
-    }
-
-
-    return colliders;
 }
 
 Player* World::GetPlayer()
@@ -245,7 +122,7 @@ Player* World::GetPlayer()
     return player.get();
 }
 
-DirectX::SimpleMath::Vector3 World::GetPlayerPosition() const
+Vector3 World::GetPlayerPosition() const
 {
     return player->GetPosition();
 }

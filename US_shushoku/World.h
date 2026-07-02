@@ -1,48 +1,67 @@
+/**
+ * @file World.h
+ * @brief ゲームワールドを管理するクラス。プレイヤー・RemotePlayer・Block・Bullet を保持する。
+ */
 #pragma once
 #include <vector>
 #include <memory>
-
 #include "GameObject.h"
-#include"Collider.h"
-#include"Player.h"
-#include"Camera.h"
-#include"Bullet.h"
-#include"Block.h"
-#include"RemotePlayer.h"
-#include "NetworkManager.h"
+#include "Collider.h"
+#include "Player.h"
+#include "Camera.h"
+#include "Bullet.h"
+#include "Block.h"
+#include "RemotePlayer.h"
 
 class Graphics;
-class Block;
 
-
+/**
+ * @class World
+ * @brief ゲームオブジェクトの更新・描画・コライダー管理を行うクラス。
+ *        Phase3 以降、当たり判定はサーバーが行うため弾とRemotePlayerの衝突処理を持たない。
+ */
 class World
 {
 public:
+    /**
+     * @brief ワールドを初期化する。ブロック・プレイヤー・RemotePlayer を生成する。
+     * @param graphics グラフィクス参照
+     */
+    void Initialize(Graphics& graphics);
 
-    void Initialize(Graphics& graphics,NetworkRole role);
+    /**
+     * @brief 毎フレームの更新。プレイヤー移動・ブロック衝突・弾移動を処理する。
+     * @param deltaTime フレーム時間
+     * @param camera    カメラ参照
+     */
+    void Update(float deltaTime, Camera& camera);
 
-    void Update(float deltaTime,Camera& camera);
-
+    /// @brief ワールド内のオブジェクトを描画する。
     void Draw(Graphics& graphics, Camera& camera);
 
-    std::vector<Collider*> GetColliders();
-
+    /// @brief プレイヤーのポインタを返す。
     Player* GetPlayer();
 
+    /// @brief プレイヤーのワールド座標を返す。
     DirectX::SimpleMath::Vector3 GetPlayerPosition() const;
 
+    /// @brief 弾のリストへの参照を返す。
     std::vector<Bullet>& GetBullets();
 
+    /// @brief RemotePlayer のポインタを返す。
     RemotePlayer* GetRemotePlayer();
 
-    std::function<void(int damage, bool isHeadshot)> onRemotePlayerDamaged;
+    /**
+     * @brief playerID に基づいてスポーン位置を設定する。
+     *        GameStart パケット受信後に呼ぶ。
+     * @param playerID 0 or 1
+     */
+    void SetPlayerSpawn(int playerID);
 
 private:
-
-    std::vector<std::unique_ptr<Block>>blocks;
-    std::unique_ptr<Player> player;
-    std::unique_ptr<RemotePlayer> remotePlayer;
-    std::vector<Bullet> bullets;
-
+    std::vector<std::unique_ptr<Block>> blocks;
+    std::unique_ptr<Player>             player;
+    std::unique_ptr<RemotePlayer>       remotePlayer;
+    std::vector<Bullet>                 bullets;
 };
 

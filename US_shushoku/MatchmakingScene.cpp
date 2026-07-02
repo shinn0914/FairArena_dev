@@ -1,20 +1,21 @@
 /**
  * @file MatchmakingScene.cpp
  * @brief MatchmakingScene の実装。
+ *        マッチ成立後に GameServer へ接続して GameScene へ遷移する。
  */
-
 #include "MatchmakingScene.h"
 #include "Graphics.h"
 #include "Input.h"
 #include "Debug.h"
 
-MatchmakingScene::MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp)
-	:network(net)
-	,serverIp(serverIp)
-	,state(MatchmakingState::Idle)
-	,role(NetworkRole::None)
+MatchmakingScene::MatchmakingScene(
+    Graphics& graphics,
+    NetworkManager& net,
+    const std::string& serverIp)
+    : network(net)
+    , serverIp(serverIp)
+    , state(MatchmakingState::Idle)
 {
-    // マッチ成立時のコールバックを登録
     matchClient.onMatchFound = [this](const MatchFoundPacket& pkt)
         {
             foundPacket = pkt;
@@ -27,37 +28,29 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     switch (state)
     {
     case MatchmakingState::Idle:
-        // スペースキーでマッチング開始
         if (Input::KeyDown(VK_SPACE))
-        {
             StartMatching();
-        }
         break;
 
     case MatchmakingState::Searching:
-        // 毎フレーム受信パケットを処理
         matchClient.Update();
 
         if (pendingDisconnect)
         {
             pendingDisconnect = false;
 
-            if (foundPacket.isHost)
-            {
-                network.StartHost(LISTEN_PORT);
-                role = NetworkRole::Host;
-                Debug::Log("[MatchmakingScene] ホスト役で起動");
-            }
-            else
-            {
-                opponentIp = foundPacket.opponentIp;
-                opponentPort = foundPacket.opponentPort;
-                role = NetworkRole::Client;
-                Debug::Log("[MatchmakingScene] クライアント役 接続先: " + opponentIp);
-            }
-
+            // マッチング用ホストを解放してから GameServer に接続する
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
+
+            if (!network.ConnectToGameServer(serverIp.c_str(), GAME_PORT))
+            {
+                Debug::Log("[MatchmakingScene] GameServer への接続に失敗しました");
+                state = MatchmakingState::Idle;
+                return;
+            }
+
+            Debug::Log("[MatchmakingScene] GameServer に接続中: " + serverIp);
             state = MatchmakingState::Found;
             finished = true;
         }
@@ -75,11 +68,9 @@ void MatchmakingScene::Draw(Graphics& g)
     case MatchmakingState::Idle:
         g.DrawTextUI("PRESS SPACE TO START MATCHING", 50, 20);
         break;
-
     case MatchmakingState::Searching:
         g.DrawTextUI("MATCHING...", 50, 20);
         break;
-
     case MatchmakingState::Found:
         g.DrawTextUI("MATCH FOUND!", 50, 20);
         break;
@@ -88,27 +79,12 @@ void MatchmakingScene::Draw(Graphics& g)
 
 bool MatchmakingScene::IsFinished() const
 {
-	return finished;
+    return finished;
 }
 
 SceneType MatchmakingScene::GetNextScene() const
 {
-	return SceneType::Lobby;
-}
-
-NetworkRole MatchmakingScene::GetNetworkRole() const
-{
-    return role;
-}
-
-std::string MatchmakingScene::GetOpponentIp() const
-{
-    return opponentIp;
-}
-
-uint16_t MatchmakingScene::GetOpponentPort() const
-{
-    return opponentPort;
+    return SceneType::Game;
 }
 
 void MatchmakingScene::StartMatching()
@@ -120,14 +96,15 @@ void MatchmakingScene::StartMatching()
         return;
     }
 
-    if (!matchClient.Connect(sharedHost, serverIp))
+    if (!matchClient.Connect(sharedHost, serverIp, MATCH_PORT))
     {
-        Debug::Log("[MatchmakingScene] サーバーへの接続に失敗しました");
+        Debug::Log("[MatchmakingScene] マッチメイキングサーバーへの接続に失敗しました");
         network.DestroyMatchmakingHost();
         return;
     }
 
-    matchClient.JoinQueue(LISTEN_PORT);
+    // listenPort は Phase3 では使用しないため 0 を送る
+    matchClient.JoinQueue(0);
     state = MatchmakingState::Searching;
     Debug::Log("[MatchmakingScene] マッチング開始");
 }

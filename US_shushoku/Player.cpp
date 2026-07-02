@@ -186,6 +186,11 @@ int Player::GetHP() const
     return hp;
 }
 
+void Player::SetHP(int value)
+{
+    hp = value;
+}
+
 Vector3 Player::GetVelocity() const
 {
     return velocity;

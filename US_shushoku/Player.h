@@ -27,6 +27,8 @@ public:
 	bool IsDead() const;
 	int GetHP() const;
 
+	void SetHP(int value); ///< サーバー権威 HP をセットする
+
 	DirectX::SimpleMath:: Vector3 GetVelocity() const;
 
 	void SetGround(bool ground)

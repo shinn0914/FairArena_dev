@@ -1,221 +1,142 @@
+/**
+ * @file GameScene.cpp
+ * @brief GameScene の実装。Phase3 専用サーバー構成対応版。
+ */
 #include "GameScene.h"
-
 #include "Graphics.h"
 #include "Input.h"
+#include "DebugRenderer.h"
+#include "Weapon.h"
+#include "SceneType.h"
 #include "Collision.h"
-#include"DebugRenderer.h"
-#include"Weapon.h"
-#include"SceneType.h"
 
 using namespace DirectX::SimpleMath;
 
-GameScene::GameScene(Graphics& graphics,NetworkManager& net)
-    : weapon(WeaponData()),network(net)
+GameScene::GameScene(Graphics& graphics, NetworkManager& net)
+    : weapon(WeaponData()), network(net)
 {
-    world.Initialize(graphics,net.GetRole());
+    world.Initialize(graphics);
     SetNetworkCallbacks();
 }
 
 void GameScene::SetNetworkCallbacks()
 {
-    //����̈ʒu����M->RemotePlayer�ɓK�p
-    network.onPlayerState = [this](const PlayerStatePacket& p)
+    // ゲーム開始通知: playerID を受け取りスポーン位置を設定する
+    network.onGameStart = [this](uint8_t id)
+        {
+            playerID = id;
+            world.SetPlayerSpawn(playerID);
+        };
+
+    // 毎フレームの GameState: RemotePlayer 位置・HP を更新する
+    network.onGameState = [this](const GameStatePacket& p)
         {
             auto* remote = world.GetRemotePlayer();
-            if (remote)
+            if (!remote) return;
+
+            if (playerID == 0)
             {
-                remote->SetNetworkState(
-                    { p.x,p.y,p.z },
-                    remote->GetHP());
+                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp);
+                world.GetPlayer()->SetHP(p.p0hp);
+            }
+            else
+            {
+                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp);
+                world.GetPlayer()->SetHP(p.p1hp);
             }
         };
 
-     //����̎ˌ�����M->�����̃��[���h�ɒe�𐶐�
-    network.onShootEvent = [this](const ShootEventPacket& p)
+    // 命中結果: 被弾が自分ならHP反映（GameState でも更新されるが即時反映用）
+    network.onHitResult = [this](const HitResultPacket& p)
         {
-            world.GetBullets().emplace_back(
-                Vector3(p.originX, p.originY, p.originZ),
-                Vector3(p.dirX, p.dirY, p.dirZ),
-                p.speed);
+            if (p.targetID == playerID)
+                world.GetPlayer()->SetHP(p.remainingHP);
         };
 
-    //�_���[�W��M->�����̃v���C���[�ɓK�p
-    network.onDamageEvent = [this](const DamageEventPacket& p)
+    // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
+    network.onGameEnd = [this](uint8_t winnerID)
         {
-            world.GetPlayer()->Damage(p.damage);
-        };
-
-    //���肪���S->�N���A
-    network.onDeadEvent = [this]()
-        {
-            resulttype = ResultType::Gameover;
+            resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
             finished = true;
         };
 
-    //�ؒf->��������
+    // サーバー切断: 試合未終了なら Disconnect 扱いにする
     network.onPeerDisconnected = [this]()
         {
-            if (!finished&&winTimer<0.0f)
+            if (!finished)
             {
                 resulttype = ResultType::Disconnect;
                 finished = true;
-            }
-        };
-
-    //�Q�[���I���p�P�b�g
-    network.onGameEnd = [this](bool hostWin)
-        {
-            bool iWin = (network.GetRole() == NetworkRole::Host) ? hostWin : !hostWin;
-            resulttype = iWin ? ResultType::Clear : ResultType::Gameover;
-            finished = true;
-        };
-
-    world.onRemotePlayerDamaged = [this](int damage ,bool isHeadshot)
-        {
-            network.SendDamageEvent(damage,isHeadshot);
-
-            auto* remote = world.GetRemotePlayer();
-            if (remote) remote->Damage(damage);
-
-            if (remote && remote->IsDead())
-            {
-                network.SendDeadEvent();
-                resulttype = ResultType::Clear;
-                winTimer = 0.5f;// 0.5秒待ってから遷移
             }
         };
 }
 
 void GameScene::Update(float dt, Graphics& g)
 {
-    // ========================================
-    // ネットワーク受信処理
-    // ========================================
-
-    /// @note 毎フレーム呼び出してパケットを処理する
     network.Update();
 
-    // ========================================
-    // World更新
-    // ========================================
-
     world.Update(dt, camera);
-
-    // ========================================
-    // Camera更新
-    // ========================================
 
     camera.SetPosition(world.GetPlayerPosition());
     camera.Update(dt);
 
-    // ========================================
-    // Weapon更新
-    // ========================================
-
     weapon.Update(dt);
 
-    // ========================================
-    // 自分の位置を毎フレーム送信
-    // ========================================
-
-    /// @note RemotePlayer の位置同期に使用する
+    // プレイヤー入力をサーバーに送信
     auto pos = world.GetPlayerPosition();
     auto vel = world.GetPlayer()->GetVelocity();
-    network.SendPlayerState(
-        pos.x, pos.y, pos.z,
-        vel.x, vel.y, vel.z);
+    network.SendPlayerInput(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
 
-    // ========================================
     // 射撃
-    // ========================================
-
     if (Input::KeyDown(VK_LBUTTON))
     {
         if (weapon.canShoot())
         {
             weapon.Shoot();
 
-            /// @note 射撃イベントを相手に送信する
-            network.SendShootEvent(
-                camera.GetPosition().x, camera.GetPosition().y, camera.GetPosition().z,
-                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
-                weapon.GetBulletSpeed());
-
+            // 視覚用のローカル弾生成
             world.GetBullets().emplace_back(
                 camera.GetPosition(),
                 camera.GetForward(),
                 weapon.GetBulletSpeed());
+
+            // 当たり判定はサーバーに委ねる
+            network.SendShootInput(
+                camera.GetPosition().x, camera.GetPosition().y, camera.GetPosition().z,
+                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
+                weapon.GetBulletSpeed());
         }
     }
 
-    // ========================================
-    // リロード
-    // ========================================
-
     if (Input::KeyDown('R'))
-    {
         weapon.Reload();
-    }
-
-    // ========================================
-    // シーン遷移判定
-    // ========================================
-
-    Player* player = world.GetPlayer();
-
-    if (player->IsDead())
-    {
-        resulttype = ResultType::Gameover;
-        finished = true;
-    }
-
-    if (winTimer > 0.0f)
-    {
-        winTimer -= dt;
-        if (winTimer <= 0.0f)
-            finished = true;
-    }
 }
 
 void GameScene::Draw(Graphics& g)
 {
     world.Draw(g, camera);
+    DebugRenderer::Render(g, camera);
 
-    DebugRenderer::Render(g,camera);
-    // FPS�p�N���X�w�A
     g.DrawCrosshair();
 
-    //PlayerHP�\��
-    Player* player = world.GetPlayer();
-
-    std::string hpText = "HP : " + std::to_string(player->GetHP());
-
+    // HP 表示
+    std::string hpText = "HP : " + std::to_string(world.GetPlayer()->GetHP());
     g.DrawTextUI(hpText, 50, 20);
 
-    //�e���\��
-    std::string ammoText = std::to_string(weapon.GetCurrentAmmo()) + " / " + std::to_string(weapon.GetReserveAmmo());
+    // 弾薬表示
+    std::string ammoText =
+        std::to_string(weapon.GetCurrentAmmo()) + " / " +
+        std::to_string(weapon.GetReserveAmmo());
     g.DrawTextUI(ammoText, 50, 50);
-    //�����[�h��
+
     if (weapon.IsReloading())
-    {
         g.DrawTextUI("RELOADING...", 50, 80);
-    }
 
-    //�e�\��
-    auto& bullets =
-        world.GetBullets();
-
-    for (auto& bullet : bullets)
+    // 弾のデバッグ表示
+    for (auto& bullet : world.GetBullets())
     {
-        auto pos =
-            bullet.Getposition();
-
         DebugRenderer::DrawAABB(
-            Collision::SetAABB(
-                pos,
-                0.2f,
-                0.2f,
-                0.2f));
+            Collision::SetAABB(bullet.Getposition(), 0.2f, 0.2f, 0.2f));
     }
 }
 

@@ -13,7 +13,6 @@ enum class SceneType
 {
     Title,
     Matchmaking, ///< マッチメイキング画面（新規追加）
-    Lobby,
     Game,
     Result
 };

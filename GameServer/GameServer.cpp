@@ -1,23 +1,31 @@
-﻿/**
- * @file GameServer.cpp
- * @brief ゲームサーバーのエントリーポイント。
- *        TCP ポート 7780 で MatchmakingServer からのセッション要求を受け付け、
- *        ENet ポート 7777 でクライアントとの通信を行う。
- */
+﻿ /**
+  * @file GameServer.cpp
+  * @brief ゲームサーバーのエントリーポイント。Linux 対応版。
+  */
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#define close(s)    closesocket(s)
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
 #include <thread>
 #include <atomic>
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include "GameSession.h"
 
- /// @brief クライアント向け ENet リスンポート
+  /// @brief クライアント向け ENet リスンポート
 static constexpr uint16_t GAME_PORT = 7777;
 
 /// @brief MatchmakingServer との内部 TCP 通信ポート
@@ -26,9 +34,6 @@ static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 /// @brief 同時接続できるクライアントの最大数
 static constexpr size_t MAX_CLIENTS = 100;
 
-// ========================================
-// サーバー間 TCP パケット定義
-// ========================================
 #pragma pack(push, 1)
 
 /**
@@ -37,7 +42,7 @@ static constexpr size_t MAX_CLIENTS = 100;
  */
 struct SessionStartPacket
 {
-    uint32_t sessionID; ///< セッション識別子
+    uint32_t sessionID;
 };
 
 /**
@@ -46,8 +51,8 @@ struct SessionStartPacket
  */
 struct SessionReadyPacket
 {
-    uint32_t sessionID; ///< 対応するセッション識別子
-    uint8_t  accepted;  ///< 1: 受付OK, 0: 拒否
+    uint32_t sessionID;
+    uint8_t  accepted;
 };
 
 #pragma pack(pop)
@@ -55,24 +60,23 @@ struct SessionReadyPacket
 /// @brief MatchmakingServer から通知された予約済みスロット数
 static std::atomic<int> g_pendingSlots{ 0 };
 
-// ========================================
-// TCP リスナースレッド
-// ========================================
-
 /**
  * @brief MatchmakingServer からの TCP 接続を受け付けるスレッド関数。
- *        SessionStart を受信したら SessionReady を返し g_pendingSlots をインクリメントする。
  */
 void TcpListenerThread()
 {
+#ifdef _WIN32
     SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listenSock == INVALID_SOCKET)
+#else
+    int listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listenSock < 0)
+#endif
     {
         std::cerr << "[GameServer] TCP ソケット作成失敗\n";
         return;
     }
 
-    // アドレス再利用設定
     int opt = 1;
     setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR, (char*)&opt, sizeof(opt));
 
@@ -81,10 +85,10 @@ void TcpListenerThread()
     addr.sin_port = htons(INTERNAL_TCP_PORT);
     addr.sin_addr.s_addr = INADDR_ANY;
 
-    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR)
+    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) < 0)
     {
         std::cerr << "[GameServer] TCP bind 失敗\n";
-        closesocket(listenSock);
+        close(listenSock);
         return;
     }
 
@@ -93,40 +97,40 @@ void TcpListenerThread()
 
     while (true)
     {
+#ifdef _WIN32
         SOCKET clientSock = accept(listenSock, nullptr, nullptr);
         if (clientSock == INVALID_SOCKET) continue;
+#else
+        int clientSock = accept(listenSock, nullptr, nullptr);
+        if (clientSock < 0) continue;
+#endif
 
-        // SessionStart 受信
         SessionStartPacket startPkt{};
         int received = recv(clientSock, (char*)&startPkt, sizeof(startPkt), 0);
-        if (received != sizeof(startPkt))
+        if (received != (int)sizeof(startPkt))
         {
-            closesocket(clientSock);
+            close(clientSock);
             continue;
         }
 
-        std::cout << "[GameServer] SessionStart 受信 sessionID=" << startPkt.sessionID << "\n";
+        std::cout << "[GameServer] SessionStart 受信 sessionID="
+            << startPkt.sessionID << "\n";
 
-        // セッションスロットを予約
         g_pendingSlots.fetch_add(1);
 
-        // SessionReady を返送
         SessionReadyPacket readyPkt{};
         readyPkt.sessionID = startPkt.sessionID;
         readyPkt.accepted = 1;
         send(clientSock, (char*)&readyPkt, sizeof(readyPkt), 0);
 
-        std::cout << "[GameServer] SessionReady 送信 sessionID=" << startPkt.sessionID << "\n";
+        std::cout << "[GameServer] SessionReady 送信 sessionID="
+            << startPkt.sessionID << "\n";
 
-        closesocket(clientSock);
+        close(clientSock);
     }
 
-    closesocket(listenSock);
+    close(listenSock);
 }
-
-// ========================================
-// main
-// ========================================
 
 int main()
 {
@@ -136,7 +140,6 @@ int main()
         return 1;
     }
 
-    // TCP リスナーをバックグラウンドで起動
     std::thread tcpThread(TcpListenerThread);
     tcpThread.detach();
 
@@ -167,7 +170,6 @@ int main()
                 std::cout << "[GameServer] クライアント接続\n";
                 waitingClients.push_back(event.peer);
 
-                // 予約済みスロットがあり2人揃ったらセッション開始
                 if (waitingClients.size() >= 2 && g_pendingSlots > 0)
                 {
                     g_pendingSlots.fetch_sub(1);

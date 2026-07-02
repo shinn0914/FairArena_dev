@@ -1,20 +1,28 @@
-﻿// MatchMakingServer.cpp : このファイルには 'main' 関数が含まれています。プログラム実行の開始と終了がそこで行われます。
-/**
+﻿/**
  * @file MatchMakingServer.cpp
- * @brief マッチメイキングサーバーのエントリーポイント。
- *        2クライアントをペアにし、GameServer にセッション開始を TCP で通知してから
- *        両クライアントに MatchFound を送信する。
+ * @brief マッチメイキングサーバーのエントリーポイント。Linux 対応版。
  */
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#define close(s)    closesocket(s)
+#define sleep(s)    Sleep((s) * 1000)
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
 #include <thread>
 #include <atomic>
+#include <cstring>
+#include <cerrno>
 #include "MatchPackets.h"
 #include "MatchPacketType.h"
 
@@ -33,11 +41,8 @@ static constexpr const char* BROADCAST_MSG = "MATCH_SERVER";
 /// @brief GameServer の内部 TCP 通信ポート
 static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 
-/// @brief GameServer の ENet ポート（クライアントが接続する）
-static constexpr uint16_t GAME_PORT = 7777;
-
 static std::atomic<bool>     g_running = true;
-static std::atomic<uint32_t> g_sessionID = 1; ///< セッション識別子（インクリメント）
+static std::atomic<uint32_t> g_sessionID = 1;
 
 /**
  * @struct ClientInfo
@@ -45,24 +50,20 @@ static std::atomic<uint32_t> g_sessionID = 1; ///< セッション識別子（�
  */
 struct ClientInfo
 {
-    ENetPeer* peer;    ///< ENet ピア
-    bool      ready;   ///< JoinQueue 受信済みフラグ
+    ENetPeer* peer;
+    bool      ready;
 };
-
-// ========================================
-// LAN ブロードキャストスレッド
-// ========================================
 
 /**
  * @brief 1 秒ごとに LAN ブロードキャストを送信するスレッド関数。
  */
 void BroadcastThread()
 {
-    SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 
-    BOOL broadcast = TRUE;
+    int broadcast = 1;
     setsockopt(sock, SOL_SOCKET, SO_BROADCAST,
-        (char*)&broadcast, sizeof(broadcast));
+        (char*) & broadcast, sizeof(broadcast));
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -71,28 +72,30 @@ void BroadcastThread()
 
     while (g_running)
     {
-        sendto(sock, BROADCAST_MSG, (int)strlen(BROADCAST_MSG), 0,
+        sendto(sock, BROADCAST_MSG, strlen(BROADCAST_MSG), 0,
             (sockaddr*)&addr, sizeof(addr));
-        Sleep(1000);
+        sleep(1);
     }
 
-    closesocket(sock);
+    close(sock);
 }
-
-// ========================================
-// GameServer との TCP 内部通信
-// ========================================
 
 /**
  * @brief GameServer にセッション開始を TCP で要求する。
- * @param gameServerIp GameServer の IP（localhost 想定）
+ * @param gameServerIp GameServer の IP
  * @param sessionID    発行するセッション識別子
- * @return GameServer が受け付けた場合 true
+ * @return 受け付けられた場合 true
  */
+
 bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID)
 {
+#ifdef _WIN32
     SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock == INVALID_SOCKET)
+#else
+    int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock < 0)
+#endif
     {
         std::cerr << "[MatchmakingServer] TCP ソケット作成失敗\n";
         return false;
@@ -103,38 +106,33 @@ bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID)
     addr.sin_port = htons(INTERNAL_TCP_PORT);
     inet_pton(AF_INET, gameServerIp, &addr.sin_addr);
 
-    if (connect(sock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR)
+    if (connect(sock, (sockaddr*)&addr, sizeof(addr)) < 0)
     {
         std::cerr << "[MatchmakingServer] GameServer への TCP 接続失敗\n";
-        closesocket(sock);
+        close(sock);
         return false;
     }
 
-    // SessionStart 送信
     SessionStartPacket startPkt{};
     startPkt.sessionID = sessionID;
     send(sock, (char*)&startPkt, sizeof(startPkt), 0);
     std::cout << "[MatchmakingServer] SessionStart 送信 sessionID=" << sessionID << "\n";
 
-    // SessionReady 受信
     SessionReadyPacket readyPkt{};
     int received = recv(sock, (char*)&readyPkt, sizeof(readyPkt), 0);
 
-    closesocket(sock);
+    close(sock);
 
-    if (received != sizeof(readyPkt) || readyPkt.accepted == 0)
+    if (received != (int)sizeof(readyPkt) || readyPkt.accepted == 0)
     {
         std::cerr << "[MatchmakingServer] GameServer がセッションを拒否しました\n";
         return false;
     }
 
-    std::cout << "[MatchmakingServer] SessionReady 受信 sessionID=" << readyPkt.sessionID << "\n";
+    std::cout << "[MatchmakingServer] SessionReady 受信 sessionID="
+        << readyPkt.sessionID << "\n";
     return true;
 }
-
-// ========================================
-// main
-// ========================================
 
 int main()
 {
@@ -161,7 +159,6 @@ int main()
 
     std::cout << "[MatchmakingServer] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
 
-    // 待機中クライアントのキュー（複数ペアに対応）
     std::vector<ClientInfo> waitingClients;
 
     while (g_running)
@@ -205,7 +202,6 @@ int main()
             }
         }
 
-        // ready 状態のクライアントが2人揃ったらペアを作る
         std::vector<ClientInfo*> readyList;
         for (auto& c : waitingClients)
             if (c.ready) readyList.push_back(&c);
@@ -217,17 +213,14 @@ int main()
 
             uint32_t sid = g_sessionID.fetch_add(1);
 
-            // GameServer にセッション開始を通知
             if (!NotifyGameServer("127.0.0.1", sid))
             {
                 std::cerr << "[MatchmakingServer] セッション通知失敗。スキップします\n";
-                // ready フラグをリセットして次のサイクルで再試行
                 readyList[0]->ready = false;
                 readyList[1]->ready = false;
                 continue;
             }
 
-            // 両クライアントに MatchFound を送信
             MatchFoundPacket matchPkt{};
             for (ENetPeer* peer : { p0, p1 })
             {
@@ -238,13 +231,10 @@ int main()
             enet_host_flush(server);
             std::cout << "[MatchmakingServer] MatchFound 送信 sessionID=" << sid << "\n";
 
-            // キューから2人を削除
             waitingClients.erase(
                 std::remove_if(waitingClients.begin(), waitingClients.end(),
                     [&](const ClientInfo& c) { return c.peer == p0 || c.peer == p1; }),
                 waitingClients.end());
-
-            // 切断を待つ（非ブロッキング。次のサイクルで処理される）
         }
     }
 
@@ -252,14 +242,3 @@ int main()
     enet_deinitialize();
     return 0;
 }
-
-// プログラムの実行: Ctrl + F5 または [デバッグ] > [デバッグなしで開始] メニュー
-// プログラムのデバッグ: F5 または [デバッグ] > [デバッグの開始] メニュー
-
-// 作業を開始するためのヒント: 
-//    1. ソリューション エクスプローラー ウィンドウを使用してファイルを追加/管理します 
-//   2. チーム エクスプローラー ウィンドウを使用してソース管理に接続します
-//   3. 出力ウィンドウを使用して、ビルド出力とその他のメッセージを表示します
-//   4. エラー一覧ウィンドウを使用してエラーを表示します
-//   5. [プロジェクト] > [新しい項目の追加] と移動して新しいコード ファイルを作成するか、[プロジェクト] > [既存の項目の追加] と移動して既存のコード ファイルをプロジェクトに追加します
-//   6. 後ほどこのプロジェクトを再び開く場合、[ファイル] > [開く] > [プロジェクト] と移動して .sln ファイルを選択します

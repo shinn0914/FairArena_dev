@@ -19,6 +19,8 @@ void TitleScene::Update(float dt, Graphics& g)
 
 void TitleScene::Draw(Graphics& g)
 {
+    g.DrawTextUI("1v1 FPS", 50, 20);
+    g.DrawTextUI("PRESS ENTER TO START", 50, 50);
 }
 
 SceneType TitleScene::GetNextScene() const

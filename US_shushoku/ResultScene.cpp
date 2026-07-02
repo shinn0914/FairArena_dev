@@ -29,6 +29,20 @@ void ResultScene::Update(float dt, Graphics& g)
 
 void ResultScene::Draw(Graphics& g)
 {
+    if (resultType == ResultType::Clear)
+    {
+        g.DrawTextUI("CLEAR", 50, 20);
+    }
+    else if (resultType == ResultType::Gameover)
+    {
+        g.DrawTextUI("GAME OVER", 50, 20);
+    }
+    else if (resultType == ResultType::Disconnect)
+    {
+        g.DrawTextUI("OPPONENT DISCONNECTED", 50, 20);
+    }
+
+    g.DrawTextUI("PRESS ENTER TO TITLE", 50, 60);
 }
 
 SceneType ResultScene::GetNextScene() const

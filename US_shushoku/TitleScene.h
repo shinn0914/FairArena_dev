@@ -1,6 +1,7 @@
 #pragma once
 #include "Scene.h"
 #include"SceneType.h"
+#include"Graphics.h"
 
 class TitleScene : public Scene
 {

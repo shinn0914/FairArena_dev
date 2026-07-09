@@ -7,6 +7,8 @@
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>
+#include<chrono>
+
 
  /// @brief 胴体被弾時のダメージ量
 static constexpr int BODY_DAMAGE = 10;
@@ -16,6 +18,13 @@ static constexpr int HEAD_DAMAGE = 30;
 
 /// @brief 弾の最大飛距離
 static constexpr float BULLET_MAX_DIST = 100.0f;
+
+/// @brief サーバーの単調時計の現在時刻(ms)。ラグ補償の基準時刻。
+static double NowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
 
 GameSession::GameSession(ENetPeer* p0, ENetPeer* p1)
 {
@@ -97,7 +106,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         players[senderID].y = pkt.y;
         players[senderID].z = pkt.z;
         players[senderID].UpdateColliders();
-        players[senderID].SaveHistory(pkt.timestamp);
+        players[senderID].SaveHistory(NowMs());
     }
     else if (type == PacketType::ShootInput
         && packet->dataLength >= sizeof(ShootInputPacket))
@@ -107,18 +116,17 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
         if (!players[targetID].alive) return;
 
-        // headshot チェックの直前に追加
-        std::cout << "[DEBUG] head AABB Y: " << players[targetID].headAabb.minY
-            << " ~ " << players[targetID].headAabb.maxY
-            << " origin Y: " << pkt.originY
-            << " dir Y: " << pkt.dirY << std::endl;
+        // 撃った側が「見ていた瞬間」をサーバー時計で逆算
+        double rewindTime = NowMs()
+            - (double)peer->roundTripTime   // 回線遅延(RTT, ms)
+            - (double)pkt.bufferDelayMs;     // 補間遅延(ms)
 
-        // ラグコンペンセーション: 射撃時刻に相手位置を巻き戻す
+        // ラグ補償: その時刻の相手位置に巻き戻して判定
         float savedX = players[targetID].x;
         float savedY = players[targetID].y;
         float savedZ = players[targetID].z;
 
-        PositionSnapshot snap = players[targetID].GetPositionAt(pkt.timestamp);
+        PositionSnapshot snap = players[targetID].GetPositionAt(rewindTime);
         players[targetID].x = snap.x;
         players[targetID].y = snap.y;
         players[targetID].z = snap.z;

@@ -37,6 +37,7 @@ struct ShootInputPacket
 	float originX, originY, originZ;
 	float dirX, dirY, dirZ;
 	float speed;
+	uint32_t bufferDelayMs;  ///< クライアントの補間遅延(ms)。巻き戻し量に使う
 };
 
 struct GameStatePacket

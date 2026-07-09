@@ -8,8 +8,9 @@
 struct PositionSnapshot
 {
     float x, y, z;
-    uint32_t timestamp; ///< クライアント送信時刻（ms）
+    double serverTimeMs; ///< サーバー受信時刻(ms, 単調時計)
 };
+
 
 /**
  * @struct AABB
@@ -54,18 +55,16 @@ struct PositionSnapshot
         AABB headAabb{}; ///< 頭部コライダー
 
         /// @brief 位置履歴リングバッファ（ラグコンペンセーション用）
-        static constexpr int HISTORY_SIZE = 20;
+        static constexpr int HISTORY_SIZE = 40;   // 20→40（約666ms分）
         PositionSnapshot history[HISTORY_SIZE]{};
         int historyHead = 0;
         int historyCount = 0;
 
         void UpdateColliders();
 
-       /// @brief 現在位置を履歴に保存する。
-       /// @param timestamp クライアント送信時刻（ms）
-       void SaveHistory(uint32_t timestamp);
+        /// @brief 現在位置を履歴に保存する（サーバー時刻で刻む）。
+        void SaveHistory(double serverTimeMs);
 
-        /// @brief 指定時刻に最も近い位置スナップショットを返す。
-        /// @param timestamp 巻き戻したい時刻（ms）
-        PositionSnapshot GetPositionAt(uint32_t timestamp) const;
+        /// @brief 指定サーバー時刻の位置を前後2点間Lerpで返す。
+        PositionSnapshot GetPositionAt(double serverTimeMs) const;
     };

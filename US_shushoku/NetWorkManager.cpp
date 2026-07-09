@@ -179,13 +179,15 @@ void NetworkManager::SendPlayerInput(uint32_t seq, uint32_t timestamp,
 
 void NetworkManager::SendShootInput(uint32_t timestamp,
     float ox, float oy, float oz,
-    float dx, float dy, float dz, float speed)
+    float dx, float dy, float dz, float speed,
+    uint32_t bufferDelayMs)
 {
     ShootInputPacket p{};
     p.timestamp = timestamp;
     p.originX = ox; p.originY = oy; p.originZ = oz;
     p.dirX = dx; p.dirY = dy; p.dirZ = dz;
     p.speed = speed;
+    p.bufferDelayMs = bufferDelayMs;
     SendRaw(&p, sizeof(p), true);
 }
 

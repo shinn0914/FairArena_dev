@@ -47,7 +47,8 @@ public:
     /// @param timestamp 射撃時刻（ms）
     void SendShootInput(uint32_t timestamp,
         float ox, float oy, float oz,
-        float dx, float dy, float dz, float speed);
+        float dx, float dy, float dz, float speed,
+        uint32_t bufferDelayMs);
 
     /// @brief マッチメイキング用の一時 ENetHost を作成して返す。
     ENetHost* CreateMatchmakingHost();

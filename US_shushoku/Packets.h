@@ -35,6 +35,7 @@ struct ShootInputPacket
     float originX, originY, originZ; ///< 発射位置
     float dirX, dirY, dirZ;          ///< 発射方向（正規化済み）
     float speed;                     ///< 弾速
+    uint32_t bufferDelayMs;  ///< クライアントの補間遅延(ms)
 };
 
 // ========================================

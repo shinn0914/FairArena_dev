@@ -156,7 +156,8 @@ void GameScene::Update(float dt, Graphics& g)
                 shootTime,
                 origin.x, origin.y, origin.z,
                 camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
-                weapon.GetBulletSpeed());
+                weapon.GetBulletSpeed(),
+                (uint32_t)world.GetRemotePlayer()->GetBufferMs());
         }
     }
 

@@ -36,10 +36,10 @@ bool AABB::Intersects(float ox, float oy, float oz,
 void ServerPlayer::UpdateColliders()
 {
     // “·‘Ì: ‘«Œ³ y ‚©‚çŒ¨ y+1.4f ‚Ü‚Å
-    bodyAabb = { x - 0.4f, y,        z - 0.4f,
-                 x + 0.4f, y + 1.4f, z + 0.4f };
+    bodyAabb = { x - 0.4f, y, z - 0.4f,
+             x + 0.4f, y + 1.8f, z + 0.4f };
 
     // “ª•”: Œ¨ y+1.4f ‚©‚ç“ª’¸ y+1.8f ‚Ü‚Å
-    headAabb = { x - 0.25f, y + 1.4f, z - 0.25f,
-                 x + 0.25f, y + 1.8f, z + 0.25f };
+    headAabb = { x - 0.25f, y + 1.75f, z - 0.25f,
+             x + 0.25f, y + 2.25f, z + 0.25f };
 }

@@ -19,30 +19,24 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 {
     SetPosition(x, y, z);
 
-    bodyAabb = Collision::SetAABB(position, 1.0f, 2.0f, 1.0f);
-    headAabb = Collision::SetAABB(
-        { position.x, position.y + 1.5f, position.z },
-        0.5f, 0.5f, 0.5f);
+    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
+    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 
     CreateMesh(graphics);
 }
 
 void RemotePlayer::Update(float deltaTime)
 {
-    bodyAabb = Collision::SetAABB(position, 1.0f, 2.0f, 1.0f);
-    headAabb = Collision::SetAABB(
-        { position.x, position.y + 1.5f, position.z },
-        0.5f, 0.5f, 0.5f);
+    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
+    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 }
 
 void RemotePlayer::SetNetworkState(const Vector3& pos, int hp)
 {
     position = pos;
     this->hp = hp;
-    bodyAabb = Collision::SetAABB(position, 1.0f, 2.0f, 1.0f);
-    headAabb = Collision::SetAABB(
-        { position.x, position.y + 1.5f, position.z },
-        0.5f, 0.5f, 0.5f);
+    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
+    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 }
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
@@ -90,12 +84,9 @@ void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
     // ConstantBuffer
     Graphics::ConstantBuffer cb;
 
-    cb.world =
-        XMMatrixTranspose(
-            XMMatrixTranslation(
-                position.x,
-                position.y,
-                position.z));
+    cb.world = XMMatrixTranspose(
+       XMMatrixScaling(0.5f, 0.9f, 0.5f) *
+XMMatrixTranslation(position.x, position.y + 0.9f, position.z));
 
     cb.view =
         XMMatrixTranspose(
@@ -131,6 +122,14 @@ void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
     // 36頂点
     // ========================================
 
+    context->Draw(36, 0);
+
+    // 頭メッシュ描画（体と同じ頂点バッファを再利用）
+    cb.world = XMMatrixTranspose(
+        XMMatrixScaling(0.25f, 0.25f, 0.25f) *
+        XMMatrixTranslation(position.x, position.y + 2.0f, position.z));
+
+    context->UpdateSubresource(graphics.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
     context->Draw(36, 0);
 
 

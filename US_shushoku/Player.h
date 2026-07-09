@@ -18,6 +18,10 @@ public:
 	void ResolveCollisionY(const Collision::AABB& block);
 	void ResolveCollisionZ(const Collision::AABB& block);
 
+	/// @brief MTV（最小移動ベクトル）方式で AABB との衝突を解決する。
+	/// @param block 衝突したブロックの AABB
+	void ResolveCollisionMTV(const Collision::AABB& block);
+
 	void AddPositionX(float x);
 	void AddPositionY(float y);
 	void AddPositionZ(float z);

@@ -9,6 +9,7 @@
 #include "Weapon.h"
 #include "SceneType.h"
 #include "Collision.h"
+#include"Debug.h"
 
 using namespace DirectX::SimpleMath;
 
@@ -77,7 +78,8 @@ void GameScene::Update(float dt, Graphics& g)
 
     world.Update(dt, camera);
 
-    camera.SetPosition(world.GetPlayerPosition());
+    auto p = world.GetPlayerPosition();
+    camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
 
     weapon.Update(dt);
@@ -101,6 +103,7 @@ void GameScene::Update(float dt, Graphics& g)
                 weapon.GetBulletSpeed());
 
             // 当たり判定はサーバーに委ねる
+            Debug::Log("pos.y = " + std::to_string(pos.y));
             network.SendShootInput(
                 camera.GetPosition().x, camera.GetPosition().y, camera.GetPosition().z,
                 camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,

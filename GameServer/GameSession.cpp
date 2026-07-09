@@ -70,6 +70,12 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
         if (!players[targetID].alive) return;
 
+        // headshot チェックの直前に追加
+        std::cout << "[DEBUG] head AABB Y: " << players[targetID].headAabb.minY
+            << " ~ " << players[targetID].headAabb.maxY
+            << " origin Y: " << pkt.originY
+            << " dir Y: " << pkt.dirY << std::endl;
+
         bool headshot = players[targetID].headAabb.Intersects(
             pkt.originX, pkt.originY, pkt.originZ,
             pkt.dirX, pkt.dirY, pkt.dirZ,

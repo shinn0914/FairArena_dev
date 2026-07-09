@@ -60,31 +60,31 @@ void World::Update(float deltaTime, Camera& camera)
     player->Update(deltaTime, camera);
     player->SetGround(false);
 
-    // X 移動 + ブロック衝突
+    // X 移動 + MTV 衝突解決
     player->AddPositionX(player->GetVelocity().x * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionX(block->GetAABB());
+            player->ResolveCollisionMTV(block->GetAABB());
 
-    // Y 移動 + ブロック衝突
+    // Y 移動 + MTV 衝突解決
     player->AddPositionY(player->GetVelocity().y * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionY(block->GetAABB());
+            player->ResolveCollisionMTV(block->GetAABB());
 
-    // Z 移動 + ブロック衝突
+    // Z 移動 + MTV 衝突解決
     player->AddPositionZ(player->GetVelocity().z * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionZ(block->GetAABB());
+            player->ResolveCollisionMTV(block->GetAABB());
 
     remotePlayer->Update(deltaTime);
 
-    // 弾の移動のみ（当たり判定はサーバーが行う）
+    // 弾の移動（視覚フィードバック用）
     for (auto& bullet : bullets)
         bullet.Update(deltaTime);
 
-    // ブロックに当たった弾は破棄（視覚的フィードバック用）
+    // ブロックに当たった弾は破棄
     for (auto& bullet : bullets)
     {
         if (bullet.IsDead()) continue;

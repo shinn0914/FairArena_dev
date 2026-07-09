@@ -94,7 +94,7 @@ void GameScene::SetNetworkCallbacks()
                 (remoteID == 0)
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
-            world.GetRemotePlayer()->SetNetworkState(remoteSpawn, 100);
+            world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
         };
 
     // ラウンド開始: 入力凍結を解除する
@@ -168,6 +168,16 @@ void GameScene::Update(float dt, Graphics& g)
 void GameScene::Draw(Graphics& g)
 {
     world.Draw(g, camera);
+    // ネットコード デバッグ表示
+    if (auto* remote = world.GetRemotePlayer())
+    {
+        ImGui::Begin("NetDebug");
+        ImGui::Text("RTT        : %u ms", network.GetRTT());
+        ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
+        ImGui::Text("Interp buf : %.1f ms", remote->GetBufferMs());
+        ImGui::End();
+    }
+
     DebugRenderer::Render(g, camera);
 
     g.DrawCrosshair();

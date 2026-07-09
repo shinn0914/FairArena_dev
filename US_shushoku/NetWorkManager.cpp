@@ -91,6 +91,11 @@ void NetworkManager::Update()
     }
 }
 
+uint32_t NetworkManager::GetRTT() const
+{
+    return peer ? peer->roundTripTime : 0;
+}
+
 void NetworkManager::SendRaw(const void* data, size_t size, bool reliable)
 {
     if (!peer || !connected) return;

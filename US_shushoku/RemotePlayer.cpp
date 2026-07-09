@@ -4,9 +4,24 @@
 #include "DebugRenderer.h"
 #include "Camera.h"
 #include "Debug.h"
+#include<chrono>
+#include<cmath>
 
 using namespace DirectX;
 using namespace DirectX::SimpleMath;
+
+/// @brief 高分解能の現在時刻(ms)。補間タイミング用（ローカル時計・送信しない）。
+static double NowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
+/// @brief double のクランプ（Windows の min/max マクロ回避のため自前実装）。
+static double Clampd(double v, double lo, double hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
 
 struct RemoteVertex
 {
@@ -27,14 +42,90 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 
 void RemotePlayer::Update(float deltaTime)
 {
+    // 目標バッファ = ジッター×2（クランプ）へレート制限で追従
+    double target = Clampd(jitterMs * 2.0, MIN_BUFFER_MS, MAX_BUFFER_MS);
+    double diff = target - bufferDelayMs;
+    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_STEP_MS);
+
+    if (!snapshots.empty())
+    {
+        double renderTime = NowMs() - bufferDelayMs;
+        const Snapshot& oldest = snapshots.front();
+        const Snapshot& newest = snapshots.back();
+
+        if (renderTime <= oldest.recvTimeMs)
+        {
+            position = oldest.pos;                 // 古すぎ→最古で待機
+        }
+        else if (renderTime >= newest.recvTimeMs)
+        {
+            // 未来データ枯渇→速度で外挿（上限あり、超えたら静止）
+            double ahead = renderTime - newest.recvTimeMs;
+            if (snapshots.size() >= 2 && ahead <= MAX_EXTRAP_MS)
+            {
+                const Snapshot& prev = snapshots[snapshots.size() - 2];
+                double span = newest.recvTimeMs - prev.recvTimeMs;
+                Vector3 vel = (span > 1e-3)
+                    ? (newest.pos - prev.pos) / (float)span
+                    : Vector3::Zero;
+                position = newest.pos + vel * (float)ahead;
+            }
+            else
+            {
+                position = newest.pos;
+            }
+        }
+        else
+        {
+            // renderTime を挟む2点を線形補間
+            for (size_t i = 0; i + 1 < snapshots.size(); ++i)
+            {
+                const Snapshot& s0 = snapshots[i];
+                const Snapshot& s1 = snapshots[i + 1];
+                if (renderTime >= s0.recvTimeMs && renderTime <= s1.recvTimeMs)
+                {
+                    double span = s1.recvTimeMs - s0.recvTimeMs;
+                    float t = (span > 1e-3) ? (float)((renderTime - s0.recvTimeMs) / span) : 0.0f;
+                    position = Vector3::Lerp(s0.pos, s1.pos, t);
+                    break;
+                }
+            }
+        }
+    }
+
+    // 補間後の位置で AABB を更新
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 }
 
 void RemotePlayer::SetNetworkState(const Vector3& pos, int hp)
 {
-    position = pos;
     this->hp = hp;
+
+    double now = NowMs();
+
+    // ジッター計測：到着間隔の移動平均とその偏差
+    if (lastRecvMs > 0.0)
+    {
+        double interval = now - lastRecvMs;
+        avgIntervalMs += (interval - avgIntervalMs) * 0.1;
+        double dev = std::abs(interval - avgIntervalMs);
+        jitterMs += (dev - jitterMs) * 0.1;
+    }
+    lastRecvMs = now;
+
+    // スナップショットを追加（古いものは間引く）
+    snapshots.push_back({ pos, now });
+    while (snapshots.size() > 32)
+        snapshots.pop_front();
+}
+
+void RemotePlayer::SnapTo(const Vector3& pos, int hp)
+{
+    this->hp = hp;
+    position = pos;
+    snapshots.clear();
+    lastRecvMs = 0.0;
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 }

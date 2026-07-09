@@ -89,6 +89,9 @@ public:
     /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
+    /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
+    uint32_t GetRTT() const;
+
 private:
     /**
      * @brief パケットを信頼性付き／なしで送信する。

@@ -143,6 +143,15 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         }
         break;
 
+    case PacketType::RoundEnd:
+        if (size >= sizeof(RoundEndPacket) && onRoundEnd)
+        {
+            RoundEndPacket pkt{};
+            std::memcpy(&pkt, data, sizeof(pkt));
+            onRoundEnd(pkt.roundWinnerID, pkt.p0Rounds, pkt.p1Rounds);
+        }
+        break;
+
     default:
         break;
     }

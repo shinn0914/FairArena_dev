@@ -11,6 +11,7 @@ enum class PacketType :uint8_t
 	GameState	= 4,
 	HitResult	= 5,
 	GameEnd		= 6,
+	RoundEnd	= 7,
 };
 
 struct GameStartPacket
@@ -55,6 +56,13 @@ struct GameEndPacket
 {
 	PacketType type = PacketType::GameEnd;
 	uint8_t winnerID;
+};
+
+struct RoundEndPacket {
+	PacketType type = PacketType::RoundEnd;
+	uint8_t roundWinnerID;
+	uint8_t p0Rounds;
+	uint8_t p1Rounds;
 };
 
 #pragma pack(pop)

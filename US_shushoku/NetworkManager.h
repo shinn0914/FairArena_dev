@@ -78,6 +78,12 @@ public:
     /// @brief 勝敗確定受信。winnerID(0 or 1) を受け取る。
     std::function<void(uint8_t winnerID)>          onGameEnd;
 
+    /// @brief ラウンド終了時に呼ばれるコールバック。
+/// @param roundWinnerID そのラウンドの勝者ID
+/// @param p0Rounds プレイヤー0の獲得ラウンド数
+/// @param p1Rounds プレイヤー1の獲得ラウンド数
+    std::function<void(uint8_t, uint8_t, uint8_t)> onRoundEnd;
+
     /// @brief サーバーへの接続が確立したとき。
     std::function<void()>                          onPeerConnected;
 

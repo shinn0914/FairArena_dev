@@ -49,5 +49,7 @@ private:
     bool       finished = false;
     ResultType resulttype = ResultType::Clear;
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
+    uint8_t p0Rounds = 0; ///< プレイヤー0の獲得ラウンド数
+    uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
 };
 

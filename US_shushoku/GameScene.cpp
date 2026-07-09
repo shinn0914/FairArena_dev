@@ -61,6 +61,23 @@ void GameScene::SetNetworkCallbacks()
             finished = true;
         };
 
+    // ラウンド終了: スコアを更新し自スポーン位置をリセット
+    network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1)
+        {
+            p0Rounds = p0;
+            p1Rounds = p1;
+            world.SetPlayerSpawn(playerID);
+            weapon.FullReload();
+
+            // 相手のリスポーン位置を即時反映
+            int remoteID = 1 - playerID;
+            DirectX::SimpleMath::Vector3 remoteSpawn =
+                (remoteID == 0)
+                ? DirectX::SimpleMath::Vector3(0.0f, 1.0f, -15.0f)
+                : DirectX::SimpleMath::Vector3(0.0f, 1.0f, 15.0f);
+            world.GetRemotePlayer()->SetNetworkState(remoteSpawn, 100);
+        };
+
     // サーバー切断: 試合未終了なら Disconnect 扱いにする
     network.onPeerDisconnected = [this]()
         {
@@ -113,6 +130,7 @@ void GameScene::Update(float dt, Graphics& g)
 
     if (Input::KeyDown('R'))
         weapon.Reload();
+    Debug::Log("Round  P0:" + std::to_string(p0Rounds) + "  P1:" + std::to_string(p1Rounds));
 }
 
 void GameScene::Draw(Graphics& g)

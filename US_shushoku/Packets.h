@@ -83,5 +83,17 @@ struct GameEndPacket
     uint8_t    winnerID; ///< 勝利したプレイヤーの ID（0 or 1）
 };
 
+/**
+ * @struct RoundEndPacket
+ * @brief ラウンド終了時にサーバーから送信されるパケット。
+ *        ラウンド勝者と両プレイヤーの現在スコアを含む。
+ */
+struct RoundEndPacket {
+    PacketType type = PacketType::RoundEnd;
+    uint8_t roundWinnerID; ///< そのラウンドの勝者ID（0 or 1）
+    uint8_t p0Rounds;      ///< プレイヤー0の獲得ラウンド数
+    uint8_t p1Rounds;      ///< プレイヤー1の獲得ラウンド数
+};
+
 #pragma pack(pop)
 

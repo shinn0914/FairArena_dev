@@ -50,9 +50,9 @@ void World::Initialize(Graphics& graphics)
 void World::SetPlayerSpawn(int playerID)
 {
     if (playerID == 0)
-        player->SetPosition(0.0f, 10.0f, 0.0f);
+        player->SetPosition(0.0f, 1.0f, -15.0f);
     else
-        player->SetPosition(5.0f, 10.0f, 5.0f);
+        player->SetPosition(0.0f, 1.0f, 15.0f);
 }
 
 void World::Update(float deltaTime, Camera& camera)

@@ -12,10 +12,11 @@
   */
 enum class PacketType : uint8_t
 {
-    GameStart = 1, ///< サーバー→クライアント: ゲーム開始通知 + playerID
+    GameStart   = 1, ///< サーバー→クライアント: ゲーム開始通知 + playerID
     PlayerInput = 2, ///< クライアント→サーバー: 毎フレーム位置送信
-    ShootInput = 3, ///< クライアント→サーバー: 射撃情報送信
-    GameState = 4, ///< サーバー→クライアント: 両プレイヤー位置・HP
-    HitResult = 5, ///< サーバー→クライアント: 命中結果
-    GameEnd = 6, ///< サーバー→クライアント: 勝敗確定
+    ShootInput  = 3, ///< クライアント→サーバー: 射撃情報送信
+    GameState   = 4, ///< サーバー→クライアント: 両プレイヤー位置・HP
+    HitResult   = 5, ///< サーバー→クライアント: 命中結果
+    GameEnd     = 6, ///< サーバー→クライアント: 勝敗確定
+    RoundEnd    = 7 ,///< ラウンド終了通知
 };

@@ -115,3 +115,11 @@ int Weapon::GetDamage() const
 {
     return data.damage;
 }
+
+void Weapon::FullReload()
+{
+    currentAmmo = data.magazinesize;
+    reserveAmmo = data.reserveAmmo;
+    reloading = false;
+    reloadTimer = 0.0f;
+}

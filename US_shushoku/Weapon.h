@@ -23,6 +23,9 @@ public:
 	float GetBulletSpeed() const;
 
 	int GetDamage() const;
+
+	/// @brief マガジンと予備弾薬を初期値にリセットする。ラウンド開始時に呼ぶ。
+	void FullReload();
 private:
 
 	WeaponData data;

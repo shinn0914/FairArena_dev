@@ -64,4 +64,12 @@ private:
     ENetPeer* peers[2];   ///< 各クライアントのピア
     ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
+
+    /// ラウンド状態
+    int p0Rounds = 0;
+    int p1Rounds = 0;
+    float intervalTimer = 0.0f;
+    bool inInterval = false;
+    static constexpr int MAX_ROUNDS = 10;
+    static constexpr float INTERVAL_TIME = 3.0f;
 };

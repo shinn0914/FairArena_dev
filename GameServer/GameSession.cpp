@@ -38,11 +38,29 @@ void GameSession::Start()
 void GameSession::Update(ENetHost* host)
 {
     if (finished) return;
+    // インターバル中
+    if (inInterval)
+    {
+        intervalTimer += 1.0f / 60.0f; // 60tick/秒前提
+        if (intervalTimer >= INTERVAL_TIME)
+        {
+            players[0].hp = 100; players[0].alive = true;
+            players[0].x = 0.0f; players[0].y = -1.0f; players[0].z = -15.0f;
+            players[1].hp = 100; players[1].alive = true;
+            players[1].x = 0.0f; players[1].y = -1.0f; players[1].z = 15.0f;
+            players[0].UpdateColliders();
+            players[1].UpdateColliders();
+            inInterval = false;
+        }
+        return;
+    }
     BroadcastGameState(host);
 }
 
 void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 {
+    if (inInterval) return; // インターバル中は入力を無視
+
     if (packet->dataLength < 1) return;
 
     PacketType type;
@@ -91,7 +109,6 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         int damage = headshot ? HEAD_DAMAGE : BODY_DAMAGE;
         players[targetID].hp -= damage;
         if (players[targetID].hp < 0) players[targetID].hp = 0;
-        if (players[targetID].hp == 0) players[targetID].alive = false;
 
         // HitResult を両クライアントに送信
         HitResultPacket hitPkt{};
@@ -112,21 +129,41 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
             << " headshot=" << headshot
             << " hp=" << players[targetID].hp << "\n";
 
-        // HP が 0 なら GameEnd 送信
-        if (players[targetID].hp <= 0)
+        // GameEnd の代わりに RoundEnd 処理
+        if (players[targetID].hp == 0)
         {
-            GameEndPacket endPkt{};
-            endPkt.winnerID = static_cast<uint8_t>(senderID);
+            players[targetID].alive = false;
 
-            for (int i = 0; i < 2; i++)
+            uint8_t winnerID = senderID;
+            if (winnerID == 0) p0Rounds++; else p1Rounds++;
+
+            // RoundEnd パケット送信
+            RoundEndPacket roundPkt{};
+            roundPkt.roundWinnerID = winnerID;
+            roundPkt.p0Rounds = p0Rounds;
+            roundPkt.p1Rounds = p1Rounds;
+            for (auto p : peers)
             {
-                ENetPacket* ep = enet_packet_create(
-                    &endPkt, sizeof(endPkt), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(peers[i], 0, ep);
+                ENetPacket* ep = enet_packet_create(&roundPkt, sizeof(roundPkt), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(p, 0, ep);
             }
 
-            std::cout << "[GameSession] GameEnd winnerID=" << senderID << "\n";
-            finished = true;
+            // 10ラウンド達したら GameEnd
+            if (p0Rounds >= MAX_ROUNDS || p1Rounds >= MAX_ROUNDS)
+            {
+                GameEndPacket endPkt{};
+                endPkt.winnerID = winnerID;
+                for (auto p : peers)
+                {
+                    ENetPacket* ep = enet_packet_create(&endPkt, sizeof(endPkt), ENET_PACKET_FLAG_RELIABLE);
+                    enet_peer_send(p, 0, ep);
+                }
+                return;
+            }
+
+            // インターバル開始
+            inInterval = true;
+            intervalTimer = 0.0f;
         }
     }
 }

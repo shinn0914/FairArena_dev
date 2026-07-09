@@ -4,9 +4,16 @@
 #include"Input.h"
 #include"Enemy.h"
 #include"Player.h"
+#include "imgui.h"
+#include "imgui_impl_dx11.h"
+#include "imgui_impl_win32.h"
 
 Graphics::~Graphics()
 {
+    // ImGui 破棄（生成と逆順）
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
 }
 
 bool Graphics::Initialize(HWND hwnd)
@@ -328,11 +335,27 @@ bool Graphics::Initialize(HWND hwnd)
         &blendDesc,
         blendState.GetAddressOf());
 
+    // ========================================
+    // ImGui 初期化（DX11 + Win32 バックエンド）
+    // ========================================
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; ///< FPS側のカーソル制御を尊重
+    ImGui::StyleColorsDark();
+    ImGui_ImplWin32_Init(hwnd);
+    ImGui_ImplDX11_Init(device.Get(), context.Get());
+
     return true;
 }
 
 void Graphics::BeginFrame()
 {
+    // ImGui: 新規フレーム開始（以降 ImGui:: 呼び出しが可能になる）
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+
     // ========================================
     // 画面クリア
     // ========================================
@@ -440,6 +463,12 @@ void Graphics::EndFrame()
 {
     //クロスヘア表示
     DrawCrosshair();
+
+    // ImGui: 描画（RTV をバインドしてからドローデータを発行）
+    context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+    ImGui::Render();
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
     // ========================================
     // バックバッファ表示
     // ========================================

@@ -10,6 +10,7 @@
 #include "SceneType.h"
 #include "Collision.h"
 #include"Debug.h"
+#include "imgui.h"
 
 using namespace DirectX::SimpleMath;
 
@@ -90,8 +91,8 @@ void GameScene::SetNetworkCallbacks()
             int remoteID = 1 - playerID;
             DirectX::SimpleMath::Vector3 remoteSpawn =
                 (remoteID == 0)
-                ? DirectX::SimpleMath::Vector3(0.0f, 1.0f, -15.0f)
-                : DirectX::SimpleMath::Vector3(0.0f, 1.0f, 15.0f);
+                ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
+                : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
             world.GetRemotePlayer()->SetNetworkState(remoteSpawn, 100);
         };
 

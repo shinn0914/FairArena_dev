@@ -1,4 +1,5 @@
 #include "Window.h"
+#include"imgui_impl_win32.h"
 bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
@@ -71,6 +72,12 @@ LRESULT CALLBACK Window::WindowProc(
     WPARAM wParam,
     LPARAM lParam)
 {
+    // ImGui にウィンドウメッセージを渡す（UI操作時のマウス/キー取得）
+    extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
+        HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+    if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam))
+        return true;
+
     switch (msg)
     {
     case WM_DESTROY:

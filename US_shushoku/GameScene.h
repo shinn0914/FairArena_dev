@@ -47,9 +47,14 @@ private:
     NetworkManager& network;
 
     bool       finished = false;
+
+    bool gameStarted = false; ///< GameState を1回以上受信したら true
+
     ResultType resulttype = ResultType::Clear;
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
     uint8_t p0Rounds = 0; ///< プレイヤー0の獲得ラウンド数
     uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
+    uint32_t inputSeq = 0;       ///< PlayerInput のシーケンス番号
+    uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
 };
 

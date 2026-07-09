@@ -43,3 +43,46 @@ void ServerPlayer::UpdateColliders()
     headAabb = { x - 0.25f, y + 1.75f, z - 0.25f,
              x + 0.25f, y + 2.25f, z + 0.25f };
 }
+
+void ServerPlayer::SaveHistory(uint32_t timestamp)
+{
+    PositionSnapshot snap{};
+    snap.x = this->x;
+    snap.y = this->y;
+    snap.z = this->z;
+    snap.timestamp = timestamp;
+    history[historyHead] = snap;
+    historyHead = (historyHead + 1) % HISTORY_SIZE;
+    if (historyCount < HISTORY_SIZE) historyCount++;
+}
+
+PositionSnapshot ServerPlayer::GetPositionAt(uint32_t timestamp) const
+{
+    if (historyCount == 0)
+    {
+        PositionSnapshot snap{};
+        snap.x = this->x;
+        snap.y = this->y;
+        snap.z = this->z;
+        snap.timestamp = timestamp;
+        return snap;
+    }
+
+    int best = historyHead - 1;
+    if (best < 0) best += HISTORY_SIZE;
+
+    uint32_t bestDiff = UINT32_MAX;
+    for (int i = 0; i < historyCount; i++)
+    {
+        int idx = (historyHead - 1 - i + HISTORY_SIZE) % HISTORY_SIZE;
+        uint32_t diff = (timestamp > history[idx].timestamp)
+            ? timestamp - history[idx].timestamp
+            : history[idx].timestamp - timestamp;
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            best = idx;
+        }
+    }
+    return history[best];
+}

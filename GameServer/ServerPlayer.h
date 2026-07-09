@@ -1,4 +1,15 @@
 #pragma once
+#include<cstdint>
+
+/**
+ * @struct PositionSnapshot
+ * @brief ラグコンペンセーション用の位置履歴エントリ。
+ */
+struct PositionSnapshot
+{
+    float x, y, z;
+    uint32_t timestamp; ///< クライアント送信時刻（ms）
+};
 
 /**
  * @struct AABB
@@ -37,12 +48,24 @@
         int   hp = 100;  ///< 現在 HP
         bool  alive = true; ///< 生存フラグ
 
+        uint32_t lastSeq = 0; ///< 最後に処理した PlayerInput のシーケンス番号
+
         AABB bodyAabb{}; ///< 胴体コライダー
         AABB headAabb{}; ///< 頭部コライダー
 
-        /**
-         * @brief 現在座標からコライダーを更新する。
-         *        PlayerInput 受信後に毎回呼ぶ。
-         */
+        /// @brief 位置履歴リングバッファ（ラグコンペンセーション用）
+        static constexpr int HISTORY_SIZE = 20;
+        PositionSnapshot history[HISTORY_SIZE]{};
+        int historyHead = 0;
+        int historyCount = 0;
+
         void UpdateColliders();
+
+       /// @brief 現在位置を履歴に保存する。
+       /// @param timestamp クライアント送信時刻（ms）
+       void SaveHistory(uint32_t timestamp);
+
+        /// @brief 指定時刻に最も近い位置スナップショットを返す。
+        /// @param timestamp 巻き戻したい時刻（ms）
+        PositionSnapshot GetPositionAt(uint32_t timestamp) const;
     };

@@ -36,21 +36,17 @@ public:
     /// @brief 毎フレーム呼び出してパケットを受信・ディスパッチする。
     void Update();
 
-    /**
-     * @brief プレイヤーの位置をサーバーに送信する（毎フレーム）。
-     * @param x,y,z       ワールド座標
-     * @param velX,Y,Z    速度
-     */
-    void SendPlayerInput(float x, float y, float z,
+    /// @brief プレイヤー入力をサーバーに送信する。
+ /// @param seq シーケンス番号
+ /// @param timestamp クライアント送信時刻（ms）
+    void SendPlayerInput(uint32_t seq, uint32_t timestamp,
+        float x, float y, float z,
         float velX, float velY, float velZ);
 
-    /**
-     * @brief 射撃情報をサーバーに送信する。
-     * @param ox,oy,oz  発射位置
-     * @param dx,dy,dz  発射方向（正規化済み）
-     * @param speed     弾速
-     */
-    void SendShootInput(float ox, float oy, float oz,
+    /// @brief 射撃入力をサーバーに送信する。
+    /// @param timestamp 射撃時刻（ms）
+    void SendShootInput(uint32_t timestamp,
+        float ox, float oy, float oz,
         float dx, float dy, float dz, float speed);
 
     /// @brief マッチメイキング用の一時 ENetHost を作成して返す。

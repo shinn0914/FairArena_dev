@@ -18,6 +18,8 @@
 struct PlayerInputPacket
 {
     PacketType type = PacketType::PlayerInput;
+    uint32_t seq;       ///< シーケンス番号（順序逆転検出用）
+    uint32_t timestamp; ///< クライアント送信時刻（ms）
     float x, y, z;           ///< ワールド座標
     float velX, velY, velZ;  ///< 速度
 };
@@ -29,6 +31,7 @@ struct PlayerInputPacket
 struct ShootInputPacket
 {
     PacketType type = PacketType::ShootInput;
+    uint32_t timestamp; ///< 射撃時刻（ms、ラグコンペンセーション用）
     float originX, originY, originZ; ///< 発射位置
     float dirX, dirY, dirZ;          ///< 発射方向（正規化済み）
     float speed;                     ///< 弾速
@@ -55,6 +58,8 @@ struct GameStartPacket
 struct GameStatePacket
 {
     PacketType type = PacketType::GameState;
+    uint32_t lastSeq0; ///< Player0 の最後に処理した seq
+    uint32_t lastSeq1; ///< Player1 の最後に処理した seq
     float p0x, p0y, p0z; ///< プレイヤー0 の位置
     float p1x, p1y, p1z; ///< プレイヤー1 の位置
     int   p0hp, p1hp;    ///< 各プレイヤーの HP

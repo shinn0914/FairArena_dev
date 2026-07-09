@@ -27,11 +27,14 @@ void GameScene::SetNetworkCallbacks()
         {
             playerID = id;
             world.SetPlayerSpawn(playerID);
+            gameStartTime = static_cast<uint32_t>(GetTickCount64());
         };
 
     // 毎フレームの GameState: RemotePlayer 位置・HP を更新する
     network.onGameState = [this](const GameStatePacket& p)
         {
+            gameStarted = true;
+            
             auto* remote = world.GetRemotePlayer();
             if (!remote) return;
 
@@ -45,6 +48,20 @@ void GameScene::SetNetworkCallbacks()
                 remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp);
                 world.GetPlayer()->SetHP(p.p1hp);
             }
+            // 自分の位置補正（指数平滑化）
+            // 自分の位置補正（大きなデsyncのみスナップ）
+            /*auto serverPos = (playerID == 0)
+                ? DirectX::SimpleMath::Vector3(p.p0x, p.p0y, p.p0z)
+                : DirectX::SimpleMath::Vector3(p.p1x, p.p1y, p.p1z);
+
+            auto clientPos = world.GetPlayerPosition();
+            float diff = DirectX::SimpleMath::Vector3::Distance(serverPos, clientPos);
+
+            // 3.0f 以上のずれのみスナップ（壁抜けや瞬間移動の防止）
+            if (diff > 3.0f)
+            {
+                world.GetPlayer()->SetPosition(serverPos.x, serverPos.y, serverPos.z);
+            }*/
         };
 
     // 命中結果: 被弾が自分ならHP反映（GameState でも更新されるが即時反映用）
@@ -104,7 +121,11 @@ void GameScene::Update(float dt, Graphics& g)
     // プレイヤー入力をサーバーに送信
     auto pos = world.GetPlayerPosition();
     auto vel = world.GetPlayer()->GetVelocity();
-    network.SendPlayerInput(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
+    if (gameStarted)
+    {
+        uint32_t now = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
+        network.SendPlayerInput(++inputSeq, now, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
+    }
 
     // 射撃
     if (Input::KeyDown(VK_LBUTTON))
@@ -121,8 +142,11 @@ void GameScene::Update(float dt, Graphics& g)
 
             // 当たり判定はサーバーに委ねる
             Debug::Log("pos.y = " + std::to_string(pos.y));
+            uint32_t shootTime = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
+            auto origin = camera.GetPosition() + camera.GetForward() * 0.1f; // ③ オリジン補正
             network.SendShootInput(
-                camera.GetPosition().x, camera.GetPosition().y, camera.GetPosition().z,
+                shootTime,
+                origin.x, origin.y, origin.z,
                 camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
                 weapon.GetBulletSpeed());
         }

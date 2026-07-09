@@ -25,6 +25,12 @@ GameSession::GameSession(ENetPeer* p0, ENetPeer* p1)
 
 void GameSession::Start()
 {
+    // 初期スポーン位置を設定
+    players[0].x = 0.0f; players[0].y = -1.0f; players[0].z = -15.0f;
+    players[1].x = 0.0f; players[1].y = -1.0f; players[1].z = 15.0f;
+    players[0].UpdateColliders();
+    players[1].UpdateColliders();
+
     for (uint8_t i = 0; i < 2; i++)
     {
         GameStartPacket pkt{};
@@ -75,10 +81,15 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
+        // 古いパケットは破棄（シーケンス番号チェック）
+        if (pkt.seq <= players[senderID].lastSeq) return;
+        players[senderID].lastSeq = pkt.seq;
+
         players[senderID].x = pkt.x;
         players[senderID].y = pkt.y;
         players[senderID].z = pkt.z;
         players[senderID].UpdateColliders();
+        players[senderID].SaveHistory(pkt.timestamp);
     }
     else if (type == PacketType::ShootInput
         && packet->dataLength >= sizeof(ShootInputPacket))
@@ -94,6 +105,17 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
             << " origin Y: " << pkt.originY
             << " dir Y: " << pkt.dirY << std::endl;
 
+        // ラグコンペンセーション: 射撃時刻に相手位置を巻き戻す
+        float savedX = players[targetID].x;
+        float savedY = players[targetID].y;
+        float savedZ = players[targetID].z;
+
+        PositionSnapshot snap = players[targetID].GetPositionAt(pkt.timestamp);
+        players[targetID].x = snap.x;
+        players[targetID].y = snap.y;
+        players[targetID].z = snap.z;
+        players[targetID].UpdateColliders();
+
         bool headshot = players[targetID].headAabb.Intersects(
             pkt.originX, pkt.originY, pkt.originZ,
             pkt.dirX, pkt.dirY, pkt.dirZ,
@@ -103,6 +125,12 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
             pkt.originX, pkt.originY, pkt.originZ,
             pkt.dirX, pkt.dirY, pkt.dirZ,
             BULLET_MAX_DIST);
+
+        // 判定後に現在位置に戻す
+        players[targetID].x = savedX;
+        players[targetID].y = savedY;
+        players[targetID].z = savedZ;
+        players[targetID].UpdateColliders();
 
         if (!headshot && !bodyshot) return;
 
@@ -187,6 +215,8 @@ bool GameSession::IsFinished() const
 void GameSession::BroadcastGameState(ENetHost* host)
 {
     GameStatePacket pkt{};
+    pkt.lastSeq0 = players[0].lastSeq;
+    pkt.lastSeq1 = players[1].lastSeq;
     pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
     pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
     pkt.p0hp = players[0].hp;

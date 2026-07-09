@@ -157,25 +157,28 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     }
 }
 
-void NetworkManager::SendPlayerInput(
+void NetworkManager::SendPlayerInput(uint32_t seq, uint32_t timestamp,
     float x, float y, float z,
     float velX, float velY, float velZ)
 {
     PlayerInputPacket p{};
+    p.seq = seq;
+    p.timestamp = timestamp;
     p.x = x; p.y = y; p.z = z;
     p.velX = velX; p.velY = velY; p.velZ = velZ;
-    SendRaw(&p, sizeof(p), false); // 位置は非信頼送信（UDP）
+    SendRaw(&p, sizeof(p), false);
 }
 
-void NetworkManager::SendShootInput(
+void NetworkManager::SendShootInput(uint32_t timestamp,
     float ox, float oy, float oz,
     float dx, float dy, float dz, float speed)
 {
     ShootInputPacket p{};
+    p.timestamp = timestamp;
     p.originX = ox; p.originY = oy; p.originZ = oz;
     p.dirX = dx; p.dirY = dy; p.dirZ = dz;
     p.speed = speed;
-    SendRaw(&p, sizeof(p), true); // 射撃は信頼送信
+    SendRaw(&p, sizeof(p), true);
 }
 
 ENetHost* NetworkManager::CreateMatchmakingHost()

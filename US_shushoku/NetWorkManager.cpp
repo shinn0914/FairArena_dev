@@ -151,6 +151,9 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             onRoundEnd(pkt.roundWinnerID, pkt.p0Rounds, pkt.p1Rounds);
         }
         break;
+    case PacketType::RoundStart:
+        if (onRoundStart) onRoundStart();
+        break;
 
     default:
         break;

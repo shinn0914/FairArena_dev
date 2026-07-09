@@ -100,5 +100,13 @@ struct RoundEndPacket {
     uint8_t p1Rounds;      ///< プレイヤー1の獲得ラウンド数
 };
 
+/**
+ * @struct RoundStartPacket
+ * @brief ラウンド開始時にサーバーから送信。クライアントの入力凍結を解除する。
+ */
+struct RoundStartPacket {
+    PacketType type = PacketType::RoundStart;
+};
+
 #pragma pack(pop)
 

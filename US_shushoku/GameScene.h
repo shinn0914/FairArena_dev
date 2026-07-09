@@ -49,6 +49,7 @@ private:
     bool       finished = false;
 
     bool gameStarted = false; ///< GameState を1回以上受信したら true
+    bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
 
     ResultType resulttype = ResultType::Clear;
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）

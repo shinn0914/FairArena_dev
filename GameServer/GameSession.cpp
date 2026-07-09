@@ -57,6 +57,14 @@ void GameSession::Update(ENetHost* host)
             players[0].UpdateColliders();
             players[1].UpdateColliders();
             inInterval = false;
+            // ラウンド開始を通知し、両クライアントの入力凍結を解除する
+            RoundStartPacket startPkt{};
+            for (auto p : peers)
+            {
+                ENetPacket* ep = enet_packet_create(
+                    &startPkt, sizeof(startPkt), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(p, 0, ep);
+            }
         }
         return;
     }

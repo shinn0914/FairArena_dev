@@ -75,10 +75,13 @@ public:
     std::function<void(uint8_t winnerID)>          onGameEnd;
 
     /// @brief ラウンド終了時に呼ばれるコールバック。
-/// @param roundWinnerID そのラウンドの勝者ID
-/// @param p0Rounds プレイヤー0の獲得ラウンド数
-/// @param p1Rounds プレイヤー1の獲得ラウンド数
+    /// @param roundWinnerID そのラウンドの勝者ID
+    /// @param p0Rounds プレイヤー0の獲得ラウンド数
+    /// @param p1Rounds プレイヤー1の獲得ラウンド数
     std::function<void(uint8_t, uint8_t, uint8_t)> onRoundEnd;
+
+    /// @brief ラウンド開始（インターバル終了）時に呼ばれるコールバック。
+    std::function<void()>                          onRoundStart;
 
     /// @brief サーバーへの接続が確立したとき。
     std::function<void()>                          onPeerConnected;

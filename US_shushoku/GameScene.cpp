@@ -82,6 +82,7 @@ void GameScene::SetNetworkCallbacks()
     // ラウンド終了: スコアを更新し自スポーン位置をリセット
     network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1)
         {
+            inInterval = true; // インターバル凍結開始
             p0Rounds = p0;
             p1Rounds = p1;
             world.SetPlayerSpawn(playerID);
@@ -94,6 +95,12 @@ void GameScene::SetNetworkCallbacks()
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
             world.GetRemotePlayer()->SetNetworkState(remoteSpawn, 100);
+        };
+
+    // ラウンド開始: 入力凍結を解除する
+    network.onRoundStart = [this]()
+        {
+            inInterval = false;
         };
 
     // サーバー切断: 試合未終了なら Disconnect 扱いにする
@@ -111,7 +118,8 @@ void GameScene::Update(float dt, Graphics& g)
 {
     network.Update();
 
-    world.Update(dt, camera);
+    if (!inInterval)              // ← world.Update をガード
+        world.Update(dt, camera);
 
     auto p = world.GetPlayerPosition();
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
@@ -122,14 +130,13 @@ void GameScene::Update(float dt, Graphics& g)
     // プレイヤー入力をサーバーに送信
     auto pos = world.GetPlayerPosition();
     auto vel = world.GetPlayer()->GetVelocity();
-    if (gameStarted)
+    if (gameStarted && !inInterval)   // ← 入力送信をガード
     {
         uint32_t now = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
         network.SendPlayerInput(++inputSeq, now, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
     }
 
-    // 射撃
-    if (Input::KeyDown(VK_LBUTTON))
+    if (!inInterval && Input::KeyDown(VK_LBUTTON))   // ← 射撃をガード
     {
         if (weapon.canShoot())
         {
@@ -153,7 +160,7 @@ void GameScene::Update(float dt, Graphics& g)
         }
     }
 
-    if (Input::KeyDown('R'))
+    if (!inInterval && Input::KeyDown('R'))          // ← リロードをガード
         weapon.Reload();
     Debug::Log("Round  P0:" + std::to_string(p0Rounds) + "  P1:" + std::to_string(p1Rounds));
 }

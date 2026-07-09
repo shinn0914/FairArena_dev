@@ -19,4 +19,5 @@ enum class PacketType : uint8_t
     HitResult   = 5, ///< サーバー→クライアント: 命中結果
     GameEnd     = 6, ///< サーバー→クライアント: 勝敗確定
     RoundEnd    = 7 ,///< ラウンド終了通知
+    RoundStart  = 8, ///< ラウンド開始（凍結解除）
 };

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include<chrono>
+#include<cmath>
 
 
  /// @brief 胴体被弾時のダメージ量
@@ -66,6 +67,9 @@ void GameSession::Update(ENetHost* host)
             players[0].UpdateColliders();
             players[1].UpdateColliders();
             inInterval = false;
+            atdDeltaMs = 0.0;
+            interacting = false;
+            delayQueue.clear();
             // ラウンド開始を通知し、両クライアントの入力凍結を解除する
             RoundStartPacket startPkt{};
             for (auto p : peers)
@@ -77,6 +81,7 @@ void GameSession::Update(ENetHost* host)
         }
         return;
     }
+    UpdateAdaptiveTimeDelay();
     BroadcastGameState(host);
 }
 
@@ -237,11 +242,66 @@ void GameSession::BroadcastGameState(ENetHost* host)
     pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
     pkt.p0hp = players[0].hp;
     pkt.p1hp = players[1].hp;
+    pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
+    pkt.atdInteracting = interacting ? 1 : 0;
+    pkt.atdFasterID = (uint8_t)fasterID;
 
-    for (int i = 0; i < 2; i++)
+    double now = NowMs();
+    int slowID = 1 - fasterID;
+
+    // 遅い側：即時送信
+    ENetPacket* epSlow = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED);
+    enet_peer_send(peers[slowID], 0, epSlow);
+
+    // 速い側：Δ 遅延キューへ積み、期限到来分を送信
+    delayQueue.push_back({ pkt, now + atdDeltaMs });
+    while (!delayQueue.empty() && delayQueue.front().sendAtMs <= now)
     {
-        ENetPacket* ep = enet_packet_create(
-            &pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED);
-        enet_peer_send(peers[i], 0, ep);
+        ENetPacket* epFast = enet_packet_create(
+            &delayQueue.front().pkt, sizeof(GameStatePacket), ENET_PACKET_FLAG_UNSEQUENCED);
+        enet_peer_send(peers[fasterID], 0, epFast);
+        delayQueue.pop_front();
     }
+}
+
+void GameSession::UpdateAdaptiveTimeDelay()
+{
+    const double tickMs = 1000.0 / 60.0;
+
+    // 速い側（RTT小）を判定
+    fasterID = (peers[0]->roundTripTime <= peers[1]->roundTripTime) ? 0 : 1;
+
+    // 距離ベースの交戦判定（ヒステリシス付き）
+    float dx = players[0].x - players[1].x;
+    float dz = players[0].z - players[1].z;
+    float dist = std::sqrt(dx * dx + dz * dz);
+    if (dist <= ENGAGE_RANGE)
+    {
+        interacting = true;
+        interactTimerMs = ATD_HYSTERESIS_MS;
+    }
+    else if (interacting)
+    {
+        interactTimerMs -= tickMs;
+        if (interactTimerMs <= 0.0) interacting = false;
+    }
+
+    // Δ目標：交戦中は片道latency差、非交戦は0
+    double targetDelta = 0.0;
+    if (interacting)
+    {
+        double rttFast = (double)peers[fasterID]->roundTripTime;
+        double rttSlow = (double)peers[1 - fasterID]->roundTripTime;
+        targetDelta = (rttSlow - rttFast) * 0.5;   // 片道差
+        if (targetDelta > ATD_MAX_MS) targetDelta = ATD_MAX_MS;
+        if (targetDelta < 0.0) targetDelta = 0.0;
+    }
+
+    // ramp（急変防止）
+    double rampStep = tickMs * (ATD_MAX_MS / ATD_RAMP_MS);
+    double diff = targetDelta - atdDeltaMs;
+    if (diff > rampStep) diff = rampStep;
+    if (diff < -rampStep) diff = -rampStep;
+    atdDeltaMs += diff;
+    if (atdDeltaMs < 0.0) atdDeltaMs = 0.0;
 }

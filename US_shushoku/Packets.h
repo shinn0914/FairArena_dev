@@ -64,6 +64,9 @@ struct GameStatePacket
     float p0x, p0y, p0z; ///< プレイヤー0 の位置
     float p1x, p1y, p1z; ///< プレイヤー1 の位置
     int   p0hp, p1hp;    ///< 各プレイヤーの HP
+    uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
+    uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示
+    uint8_t  atdFasterID;    ///< 速い側ID ※デバッグ表示
 };
 
 /**

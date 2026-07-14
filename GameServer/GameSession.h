@@ -1,4 +1,6 @@
 #pragma once
+#include"Packets.h"
+#include<deque>
 #include <enet/enet.h>
 #include "ServerPlayer.h"
 
@@ -61,6 +63,9 @@ private:
      */
     void BroadcastGameState(ENetHost* host);
 
+    /// @brief 距離ベースの交戦判定と Δ（速い側への遅延量）を更新する。
+    void UpdateAdaptiveTimeDelay();
+
     ENetPeer* peers[2];   ///< 各クライアントのピア
     ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
@@ -72,4 +77,19 @@ private:
     bool inInterval = false;
     static constexpr int MAX_ROUNDS = 10;
     static constexpr float INTERVAL_TIME = 3.0f;
+
+    // Adaptive Time Delay（案A：速い側へ送る GameState を遅延）
+    double atdDeltaMs = 0.0;        ///< 現在のΔ(ms、速い側に付与)
+    bool   interacting = false;     ///< 交戦中フラグ（ヒステリシス反映）
+    double interactTimerMs = 0.0;   ///< 交戦解除の猶予タイマー(ms)
+    int    fasterID = 0;            ///< 速い側(RTT小)のID
+
+    /// @brief 速い側への遅延送信キュー要素。
+    struct DelayedState { GameStatePacket pkt; double sendAtMs; };
+    std::deque<DelayedState> delayQueue;
+
+    static constexpr double ATD_MAX_MS = 100.0;        ///< Δ上限
+    static constexpr double ATD_RAMP_MS = 100.0;       ///< ramp所要時間
+    static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< 交戦解除の猶予(ms)
+    static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
 };

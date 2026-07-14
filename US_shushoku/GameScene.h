@@ -57,5 +57,8 @@ private:
     uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
     uint32_t inputSeq = 0;       ///< PlayerInput のシーケンス番号
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
+    uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
+    bool     atdInteracting = false; ///< 交戦中 ※デバッグ
+    uint8_t  atdFasterID = 0;        ///< 速い側ID ※デバッグ
 };
 

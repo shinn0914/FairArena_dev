@@ -49,6 +49,9 @@ void GameScene::SetNetworkCallbacks()
                 remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp);
                 world.GetPlayer()->SetHP(p.p1hp);
             }
+            atdDelta = p.atdDeltaMs;
+            atdInteracting = (p.atdInteracting != 0);
+            atdFasterID = p.atdFasterID;
             // 自分の位置補正（指数平滑化）
             // 自分の位置補正（大きなデsyncのみスナップ）
             /*auto serverPos = (playerID == 0)
@@ -176,6 +179,9 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("RTT        : %u ms", network.GetRTT());
         ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
         ImGui::Text("Interp buf : %.1f ms", remote->GetBufferMs());
+        ImGui::Text("ATD delta  : %u ms", atdDelta);
+        ImGui::Text("Interacting: %s", atdInteracting ? "ON" : "OFF");
+        ImGui::Text("Faster     : P%u", atdFasterID);
         ImGui::End();
     }
 

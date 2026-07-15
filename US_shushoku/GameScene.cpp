@@ -183,6 +183,19 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("Interacting: %s", atdInteracting ? "ON" : "OFF");
         ImGui::Text("Faster     : P%u", atdFasterID);
         ImGui::End();
+
+        ImGui::Begin("NetSim (server)");
+        bool changed = false;
+        changed |= ImGui::Checkbox("Enabled", &simEnabled);
+        changed |= ImGui::RadioButton("P0", &simTarget, 0); ImGui::SameLine();
+        changed |= ImGui::RadioButton("P1", &simTarget, 1);
+        changed |= ImGui::SliderFloat("Latency ms", &simLatency, 0.0f, 300.0f);
+        changed |= ImGui::SliderFloat("Jitter ms", &simJitter, 0.0f, 100.0f);
+        changed |= ImGui::SliderFloat("Loss %", &simLoss, 0.0f, 30.0f);
+        if (changed)
+            network.SendNetSim((uint8_t)simTarget, simEnabled,
+                (uint32_t)simLatency, (uint32_t)simJitter, (uint32_t)simLoss);
+        ImGui::End();
     }
 
     DebugRenderer::Render(g, camera);

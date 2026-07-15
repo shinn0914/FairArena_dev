@@ -13,6 +13,7 @@ enum class PacketType :uint8_t
 	GameEnd		= 6,
 	RoundEnd	= 7,
 	RoundStart	= 8,
+	NetSim		= 9	///< クライアント→サーバー: 疑似ネット設定（デバッグ）
 };
 
 struct GameStartPacket
@@ -77,6 +78,16 @@ struct RoundEndPacket {
 
 struct RoundStartPacket {
 	PacketType type = PacketType::RoundStart;
+};
+
+/// @brief 疑似ネット設定。対象プレイヤーの回線を劣化させる（デバッグ用）。
+struct NetSimPacket {
+	PacketType type = PacketType::NetSim;
+	uint8_t  targetID;   ///< 劣化させる対象(0/1)。相手側はクリアされる
+	uint8_t  enabled;    ///< 0=無効
+	uint32_t latencyMs;  ///< down-link 追加遅延
+	uint32_t jitterMs;   ///< down-link 追加ジッター（0..jitter を毎回加算）
+	uint32_t lossPct;    ///< パケットロス率(%)
 };
 
 #pragma pack(pop)

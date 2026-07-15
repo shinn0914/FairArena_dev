@@ -9,6 +9,7 @@
 #include <iostream>
 #include<chrono>
 #include<cmath>
+#include<cstdlib>
 
 
  /// @brief 胴体被弾時のダメージ量
@@ -69,7 +70,8 @@ void GameSession::Update(ENetHost* host)
             inInterval = false;
             atdDeltaMs = 0.0;
             interacting = false;
-            delayQueue.clear();
+            delayQueue[0].clear();
+            delayQueue[1].clear();
             // ラウンド開始を通知し、両クライアントの入力凍結を解除する
             RoundStartPacket startPkt{};
             for (auto p : peers)
@@ -87,15 +89,28 @@ void GameSession::Update(ENetHost* host)
 
 void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 {
-    if (inInterval) return; // インターバル中は入力を無視
-
-    if (packet->dataLength < 1) return;
-
     PacketType type;
     std::memcpy(&type, packet->data, sizeof(PacketType));
-
     int senderID = (peer == peers[0]) ? 0 : 1;
     int targetID = 1 - senderID;
+
+    if (type == PacketType::NetSim
+        && packet->dataLength >= sizeof(NetSimPacket))
+    {
+        NetSimPacket pkt{};
+        std::memcpy(&pkt, packet->data, sizeof(pkt));
+        int t = pkt.targetID & 1;
+        simLatencyMs[t] = pkt.enabled ? (float)pkt.latencyMs : 0.0f;
+        simJitterMs[t] = pkt.enabled ? (float)pkt.jitterMs : 0.0f;
+        simLossPct[t] = pkt.enabled ? (float)pkt.lossPct : 0.0f;
+        // 対象は片方のみ劣化させる（非対称を作るため相手はクリア）
+        simLatencyMs[1 - t] = simJitterMs[1 - t] = simLossPct[1 - t] = 0.0f;
+        return;
+    }
+
+    if (inInterval) return; // NetSim 以外はインターバル中無視
+
+    if (packet->dataLength < 1) return;
 
     if (type == PacketType::PlayerInput
         && packet->dataLength >= sizeof(PlayerInputPacket))
@@ -123,7 +138,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
         // 撃った側が「見ていた瞬間」をサーバー時計で逆算
         double rewindTime = NowMs()
-            - (double)peer->roundTripTime   // 回線遅延(RTT, ms)
+            - RewindRttMs(senderID)   // 回線遅延(RTT, ms)
             - (double)pkt.bufferDelayMs;     // 補間遅延(ms)
 
         // ラグ補償: その時刻の相手位置に巻き戻して判定
@@ -246,21 +261,27 @@ void GameSession::BroadcastGameState(ENetHost* host)
     pkt.atdInteracting = interacting ? 1 : 0;
     pkt.atdFasterID = (uint8_t)fasterID;
 
-    double now = NowMs();
-    int slowID = 1 - fasterID;
 
     // 遅い側：即時送信
-    ENetPacket* epSlow = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED);
-    enet_peer_send(peers[slowID], 0, epSlow);
-
-    // 速い側：Δ 遅延キューへ積み、期限到来分を送信
-    delayQueue.push_back({ pkt, now + atdDeltaMs });
-    while (!delayQueue.empty() && delayQueue.front().sendAtMs <= now)
+    double now = NowMs();
+    for (int i = 0; i < 2; ++i)
     {
-        ENetPacket* epFast = enet_packet_create(
-            &delayQueue.front().pkt, sizeof(GameStatePacket), ENET_PACKET_FLAG_UNSEQUENCED);
-        enet_peer_send(peers[fasterID], 0, epFast);
-        delayQueue.pop_front();
+        // パケットロス
+        if (simLossPct[i] > 0.0f && (rand() % 100) < (int)simLossPct[i]) continue;
+        // 遅延 = ATD（速い側のみ）＋ sim latency ＋ sim jitter
+        double jit = (simJitterMs[i] > 0.0f) ? (rand() % ((int)simJitterMs[i] + 1)) : 0.0;
+        double delay = (i == fasterID ? atdDeltaMs : 0.0) + simLatencyMs[i] + jit;
+        delayQueue[i].push_back({ pkt, now + delay });
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        while (!delayQueue[i].empty() && delayQueue[i].front().sendAtMs <= now)
+        {
+            ENetPacket* ep = enet_packet_create(
+                &delayQueue[i].front().pkt, sizeof(GameStatePacket), ENET_PACKET_FLAG_UNSEQUENCED);
+            enet_peer_send(peers[i], 0, ep);
+            delayQueue[i].pop_front();
+        }
     }
 }
 
@@ -269,7 +290,7 @@ void GameSession::UpdateAdaptiveTimeDelay()
     const double tickMs = 1000.0 / 60.0;
 
     // 速い側（RTT小）を判定
-    fasterID = (peers[0]->roundTripTime <= peers[1]->roundTripTime) ? 0 : 1;
+    fasterID = (DownLatencyMs(0) <= DownLatencyMs(1)) ? 0 : 1;
 
     // 距離ベースの交戦判定（ヒステリシス付き）
     float dx = players[0].x - players[1].x;
@@ -290,9 +311,7 @@ void GameSession::UpdateAdaptiveTimeDelay()
     double targetDelta = 0.0;
     if (interacting)
     {
-        double rttFast = (double)peers[fasterID]->roundTripTime;
-        double rttSlow = (double)peers[1 - fasterID]->roundTripTime;
-        targetDelta = (rttSlow - rttFast) * 0.5;   // 片道差
+        targetDelta = DownLatencyMs(1 - fasterID) - DownLatencyMs(fasterID); // down-link差
         if (targetDelta > ATD_MAX_MS) targetDelta = ATD_MAX_MS;
         if (targetDelta < 0.0) targetDelta = 0.0;
     }
@@ -304,4 +323,13 @@ void GameSession::UpdateAdaptiveTimeDelay()
     if (diff < -rampStep) diff = -rampStep;
     atdDeltaMs += diff;
     if (atdDeltaMs < 0.0) atdDeltaMs = 0.0;
+}
+
+double GameSession::DownLatencyMs(int i) const
+{
+    return peers[i]->roundTripTime * 0.5 + simLatencyMs[i];
+}
+double GameSession::RewindRttMs(int i) const
+{
+    return (double)peers[i]->roundTripTime + simLatencyMs[i];
 }

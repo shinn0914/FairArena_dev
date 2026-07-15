@@ -60,5 +60,8 @@ private:
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
     bool     atdInteracting = false; ///< 交戦中 ※デバッグ
     uint8_t  atdFasterID = 0;        ///< 速い側ID ※デバッグ
+    int   simTarget = 0;      ///< 劣化対象 P0/P1
+    bool  simEnabled = false;
+    float simLatency = 0, simJitter = 0, simLoss = 0; ///< NetSim スライダー値
 };
 

@@ -96,6 +96,15 @@ uint32_t NetworkManager::GetRTT() const
     return peer ? peer->roundTripTime : 0;
 }
 
+void NetworkManager::SendNetSim(uint8_t targetID, bool enabled, uint32_t latencyMs, uint32_t jitterMs, uint32_t lossPct)
+{
+    NetSimPacket p{};
+    p.targetID = targetID;
+    p.enabled = enabled ? 1 : 0;
+    p.latencyMs = latencyMs; p.jitterMs = jitterMs; p.lossPct = lossPct;
+    SendRaw(&p, sizeof(p), true);
+}
+
 void NetworkManager::SendRaw(const void* data, size_t size, bool reliable)
 {
     if (!peer || !connected) return;

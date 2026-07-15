@@ -68,7 +68,7 @@ private:
     double avgIntervalMs = 16.6;     ///< パケット到着間隔の移動平均(ms, 60tick想定)
     double lastRecvMs = 0.0;      ///< 直近の受信時刻(ms, 0=未受信)
 
-    static constexpr double MIN_BUFFER_MS = 33.0;   ///< 最小バッファ（約2tick）
+    static constexpr double MIN_BUFFER_MS = 80.0;   ///< 最小バッファ（約2tick）
     static constexpr double MAX_BUFFER_MS = 200.0;  ///< 最大バッファ
     static constexpr double MAX_EXTRAP_MS = 250.0;  ///< 外挿の上限
     static constexpr double BUFFER_STEP_MS = 5.0;   ///< バッファ変化のフレーム上限

@@ -86,10 +86,20 @@ private:
 
     /// @brief 速い側への遅延送信キュー要素。
     struct DelayedState { GameStatePacket pkt; double sendAtMs; };
-    std::deque<DelayedState> delayQueue;
+    std::deque<DelayedState> delayQueue[2];
 
     static constexpr double ATD_MAX_MS = 100.0;        ///< Δ上限
     static constexpr double ATD_RAMP_MS = 100.0;       ///< ramp所要時間
     static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< 交戦解除の猶予(ms)
     static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
+
+    // 疑似ネット（デバッグ）: 対象プレイヤーの down-link を劣化させる
+    float simLatencyMs[2] = { 0, 0 };
+    float simJitterMs[2] = { 0, 0 };
+    float simLossPct[2] = { 0, 0 };
+
+    /// @brief 対象への down-link 片道遅延(ms) = 実測RTT/2 + 疑似latency。ATDのΔ算出用。
+    double DownLatencyMs(int i) const;
+    /// @brief 巻き戻し用の実効RTT(ms) = 実測RTT + 疑似latency。ラグ補償用。
+    double RewindRttMs(int i) const;
 };

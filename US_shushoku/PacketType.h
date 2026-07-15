@@ -20,4 +20,5 @@ enum class PacketType : uint8_t
     GameEnd     = 6, ///< サーバー→クライアント: 勝敗確定
     RoundEnd    = 7 ,///< ラウンド終了通知
     RoundStart  = 8, ///< ラウンド開始（凍結解除）
+    NetSim      = 9, ///< クライアント→サーバー: 疑似ネット設定（デバッグ）
 };

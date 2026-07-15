@@ -93,6 +93,10 @@ public:
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 
+    /// @brief 疑似ネット設定をサーバーへ送る（デバッグ）。
+    void SendNetSim(uint8_t targetID, bool enabled,
+        uint32_t latencyMs, uint32_t jitterMs, uint32_t lossPct);
+
 private:
     /**
      * @brief パケットを信頼性付き／なしで送信する。

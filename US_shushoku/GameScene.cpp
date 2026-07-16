@@ -41,12 +41,12 @@ void GameScene::SetNetworkCallbacks()
 
             if (playerID == 0)
             {
-                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp);
+                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp,p.seq);
                 world.GetPlayer()->SetHP(p.p0hp);
             }
             else
             {
-                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp);
+                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp,p.seq);
                 world.GetPlayer()->SetHP(p.p1hp);
             }
             atdDelta = p.atdDeltaMs;
@@ -182,6 +182,10 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("ATD delta  : %u ms", atdDelta);
         ImGui::Text("Interacting: %s", atdInteracting ? "ON" : "OFF");
         ImGui::Text("Faster     : P%u", atdFasterID);
+        ImGui::Text("Loss       : %.1f %%", remote->GetLossPct());
+        ImGui::Text("Bandwidth  : %.1f KB/s", network.GetBandwidthKBps());
+        ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
+        ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
         ImGui::End();
 
         ImGui::Begin("NetSim (server)");

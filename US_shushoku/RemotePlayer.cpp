@@ -42,10 +42,17 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 
 void RemotePlayer::Update(float deltaTime)
 {
-    // 目標バッファ = ジッター×2（クランプ）へレート制限で追従
-    double target = Clampd(jitterMs * 2.0, MIN_BUFFER_MS, MAX_BUFFER_MS);
+    // ピークホールド減衰（時間ベース）
+    jitterMs -= jitterMs * (deltaTime / (float)JITTER_TAU);
+    if (jitterMs < 0.0) jitterMs = 0.0;
+
+    // 目標バッファ = ジッター項 + ロス項
+    double target = Clampd(jitterMs * 2.0 + lossPct * LOSS_COEF, MIN_BUFFER_MS, MAX_BUFFER_MS);
     double diff = target - bufferDelayMs;
-    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_STEP_MS);
+    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_GROW_STEP);  // 伸び速く(+20)・縮み遅く(-5)
+
+    Vector3 interpTarget = position;
+    bool holding = false;
 
     if (!snapshots.empty())
     {
@@ -55,29 +62,15 @@ void RemotePlayer::Update(float deltaTime)
 
         if (renderTime <= oldest.recvTimeMs)
         {
-            position = oldest.pos;                 // 古すぎ→最古で待機
+            interpTarget = oldest.pos;
         }
         else if (renderTime >= newest.recvTimeMs)
         {
-            // 未来データ枯渇→速度で外挿（上限あり、超えたら静止）
-            double ahead = renderTime - newest.recvTimeMs;
-            if (snapshots.size() >= 2 && ahead <= MAX_EXTRAP_MS)
-            {
-                const Snapshot& prev = snapshots[snapshots.size() - 2];
-                double span = newest.recvTimeMs - prev.recvTimeMs;
-                Vector3 vel = (span > 1e-3)
-                    ? (newest.pos - prev.pos) / (float)span
-                    : Vector3::Zero;
-                position = newest.pos + vel * (float)ahead;
-            }
-            else
-            {
-                position = newest.pos;
-            }
+            interpTarget = newest.pos;   // 枯渇＝停止（外挿しない）
+            holding = true;
         }
         else
         {
-            // renderTime を挟む2点を線形補間
             for (size_t i = 0; i + 1 < snapshots.size(); ++i)
             {
                 const Snapshot& s0 = snapshots[i];
@@ -86,23 +79,49 @@ void RemotePlayer::Update(float deltaTime)
                 {
                     double span = s1.recvTimeMs - s0.recvTimeMs;
                     float t = (span > 1e-3) ? (float)((renderTime - s0.recvTimeMs) / span) : 0.0f;
-                    position = Vector3::Lerp(s0.pos, s1.pos, t);
+                    interpTarget = Vector3::Lerp(s0.pos, s1.pos, t);
                     break;
                 }
             }
         }
     }
 
-    // 補間後の位置で AABB を更新
+    //  ここから閾値スムージング（分離可：この段落を消せば hold のみ）
+    if (wasHolding && !holding)
+    {
+        Vector3 err = position - interpTarget;         // 現描画と新目標の差
+        smoothError = (err.Length() < SNAP_THRESHOLD)
+            ? err                    // 小さいズレ→馴染ませる（快適）
+            : Vector3::Zero;         // 大きいズレ→スナップ（整合維持）
+    }
+    wasHolding = holding;
+    smoothError *= (1.0f - (float)(deltaTime / SMOOTH_TAU));
+    if (smoothError.Length() < 0.001f) smoothError = Vector3::Zero;
+
+    position = interpTarget + smoothError;
+
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 }
 
-void RemotePlayer::SetNetworkState(const Vector3& pos, int hp)
+void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
 {
     this->hp = hp;
 
     double now = NowMs();
+
+    // ロス検知：欠番を数える（60パケット=約1秒窓）
+    if (lastSeq != 0 && seq > lastSeq)
+    {
+        int gap = (int)(seq - lastSeq) - 1;
+        if (gap > 0) lostWindow += gap;
+    }
+    lastSeq = seq;
+    if (++recvWindow >= 60)
+    {
+        lossPct = 100.0 * lostWindow / (recvWindow + lostWindow);
+        recvWindow = 0; lostWindow = 0;
+    }
 
     // ジッター計測：到着間隔の移動平均とその偏差
     if (lastRecvMs > 0.0)
@@ -128,6 +147,9 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
     lastRecvMs = 0.0;
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
+    
+    smoothError = { 0,0,0 };
+    wasHolding = false;
 }
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)

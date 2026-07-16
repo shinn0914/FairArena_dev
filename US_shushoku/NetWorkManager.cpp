@@ -5,6 +5,14 @@
 #include "NetworkManager.h"
 #include "Debug.h"
 #include <cstring>
+#include<chrono>
+
+static double NowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
 
 NetworkManager::~NetworkManager()
 {
@@ -74,6 +82,8 @@ void NetworkManager::Update()
             break;
 
         case ENET_EVENT_TYPE_RECEIVE:
+            bwBytesAccum += event.packet->dataLength;
+            pktAccum++;
             DispatchPacket(event.packet->data, event.packet->dataLength);
             enet_packet_destroy(event.packet);
             break;
@@ -88,6 +98,14 @@ void NetworkManager::Update()
         default:
             break;
         }
+    }
+    double now = NowMs();
+    if (bwWindowStartMs == 0) bwWindowStartMs = now;
+    if (now - bwWindowStartMs >= 1000.0)
+    {
+        bandwidthKBps = bwBytesAccum / 1024.0;
+        pktPerSec = pktAccum;
+        bwBytesAccum = 0; pktAccum = 0; bwWindowStartMs = now;
     }
 }
 
@@ -219,3 +237,4 @@ bool NetworkManager::IsConnected() const
 {
     return connected;
 }
+

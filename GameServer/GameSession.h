@@ -93,6 +93,8 @@ private:
     static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< 交戦解除の猶予(ms)
     static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
 
+    uint32_t gameStateSeq = 0; ///< GameState 連番
+
     // 疑似ネット（デバッグ）: 対象プレイヤーの down-link を劣化させる
     float simLatencyMs[2] = { 0, 0 };
     float simJitterMs[2] = { 0, 0 };

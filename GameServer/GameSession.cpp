@@ -260,6 +260,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
     pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
     pkt.atdInteracting = interacting ? 1 : 0;
     pkt.atdFasterID = (uint8_t)fasterID;
+    pkt.seq = ++gameStateSeq;
 
 
     // ’x‚¢‘¤F‘¦‘—M

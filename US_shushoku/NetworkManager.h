@@ -97,6 +97,9 @@ public:
     void SendNetSim(uint8_t targetID, bool enabled,
         uint32_t latencyMs, uint32_t jitterMs, uint32_t lossPct);
 
+    double GetBandwidthKBps() const { return bandwidthKBps; }
+    double GetPktPerSec() const { return pktPerSec; }
+
 private:
     /**
      * @brief パケットを信頼性付き／なしで送信する。
@@ -117,5 +120,8 @@ private:
     ENetHost* matchHost = nullptr; ///< マッチメイキング用一時ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
+
+    double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
+    double bandwidthKBps = 0; double pktPerSec = 0;
 };
 

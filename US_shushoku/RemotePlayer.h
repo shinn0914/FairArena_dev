@@ -22,7 +22,7 @@ public:
     // ネットワーク受信した位置・HP をここに書き込む
     void SetNetworkState(
         const DirectX::SimpleMath::Vector3& pos,
-        int hp);
+        int hp,uint32_t seq);
 
     /// @brief 補間せず即座に配置する（リスポーン用。バッファをクリアしてスナップ）。
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
@@ -41,6 +41,9 @@ public:
     void Damage(int value);
     bool IsDead() const;
     int GetHP() const;
+
+    /// @brief 直近窓のパケットロス率(%)。ImGuiデバッグ用。
+    double GetLossPct() const { return lossPct; }
 
 private:
     void CreateMesh(Graphics& graphics);
@@ -68,9 +71,27 @@ private:
     double avgIntervalMs = 16.6;     ///< パケット到着間隔の移動平均(ms, 60tick想定)
     double lastRecvMs = 0.0;      ///< 直近の受信時刻(ms, 0=未受信)
 
-    static constexpr double MIN_BUFFER_MS = 80.0;   ///< 最小バッファ（約2tick）
+    static constexpr double MIN_BUFFER_MS = 33.0;   ///< 最小バッファ（約2tick）
     static constexpr double MAX_BUFFER_MS = 200.0;  ///< 最大バッファ
     static constexpr double MAX_EXTRAP_MS = 250.0;  ///< 外挿の上限
-    static constexpr double BUFFER_STEP_MS = 5.0;   ///< バッファ変化のフレーム上限
+    static constexpr double BUFFER_STEP_MS = 5.0;    ///< バッファ縮小の上限(ms/frame、回復はゆっくり)
+    static constexpr double BUFFER_GROW_STEP = 20.0; ///< バッファ拡大の上限(ms/frame、スパイク即応)
+
+    
+
+    // D: ロス検知（連番の欠番を60パケット窓でカウント）
+    uint32_t lastSeq = 0;
+    int    recvWindow = 0;
+    int    lostWindow = 0;
+    double lossPct = 0.0;
+
+    // D: hold復帰の閾値スムージング
+    DirectX::SimpleMath::Vector3 smoothError = { 0,0,0 };
+    bool wasHolding = false;
+
+    static constexpr double LOSS_COEF = 12.0;        ///< ロス%→msマージン係数
+    static constexpr double JITTER_TAU = 0.5;       ///< ピークホールド減衰時定数(s)
+    static constexpr double SMOOTH_TAU = 0.15;      ///< スムージング減衰時定数(s)
+    static constexpr float  SNAP_THRESHOLD = 0.5f;  ///< これ以上のズレはスナップ(m)
 };
 

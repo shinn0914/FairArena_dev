@@ -1,0 +1,165 @@
+#pragma once
+#include "FixedMath.h"
+#include <vector>
+
+/**
+ * @file MoveSim.h
+ * @brief Deterministic player movement simulation (shared client/server).
+ *        Port of Player.cpp + World.cpp movement, in Q16.16 fixed point.
+ *        Runs at a fixed 60 Hz tick. Integer math only.
+ */
+
+ /// @brief Axis-aligned box in fixed point.
+struct FxAABB { FxVec3 min; FxVec3 max; };
+
+/// @brief Input button bits for one tick.
+enum : uint8_t
+{
+    BTN_FWD = 1,
+    BTN_BACK = 2,
+    BTN_LEFT = 4,
+    BTN_RIGHT = 8,
+    BTN_JUMP = 16,
+};
+
+/// @brief One tick of quantized input (this is what stage 3 will send).
+struct SimInput
+{
+    uint8_t buttons = 0; ///< BTN_* bits
+    Angle16 yaw = 0;     ///< view yaw; 0 faces +Z, +16384 faces +X
+};
+
+/// @brief Full player motion state.
+struct SimState
+{
+    FxVec3 pos{};        ///< feet position
+    FxVec3 vel{};
+    bool   onGround = false;
+};
+
+/// @brief Static world for the sim: floor plane, outer walls, obstacles.
+struct SimWorld
+{
+    Fixed floorY = Fixed::FromInt(-1);
+    Fixed wallMinX = Fixed::FromInt(-19);
+    Fixed wallMaxX = Fixed::FromInt(19);
+    Fixed wallMinZ = Fixed::FromInt(-19);
+    Fixed wallMaxZ = Fixed::FromInt(19);
+    std::vector<FxAABB> obstacles;
+};
+
+/// @brief Movement constants, mirrors of the float values in Player.h.
+namespace SimConst
+{
+    constexpr Fixed DT = Fixed::FromRatio(1, 60);
+    constexpr Fixed MOVESPEED = Fixed::FromInt(12);
+    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(40);
+    constexpr Fixed FRICTION = Fixed::FromInt(20);
+    constexpr Fixed GRAVITY = Fixed::FromInt(-30);
+    constexpr Fixed JUMP = Fixed::FromInt(10);
+    constexpr Fixed MAX_FALL = Fixed::FromInt(-20);
+    constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
+    constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
+}
+
+/// @brief Player collision box from feet position.
+inline FxAABB PlayerBox(const FxVec3& p)
+{
+    return { { p.x - SimConst::HALF_W, p.y,                    p.z - SimConst::HALF_W },
+             { p.x + SimConst::HALF_W, p.y + SimConst::HEIGHT, p.z + SimConst::HALF_W } };
+}
+
+/// @brief Strict AABB overlap test.
+inline bool BoxOverlap(const FxAABB& a, const FxAABB& b)
+{
+    return a.min.x < b.max.x && a.max.x > b.min.x
+        && a.min.y < b.max.y && a.max.y > b.min.y
+        && a.min.z < b.max.z && a.max.z > b.min.z;
+}
+
+/**
+ * @brief Advance the state by exactly one 60 Hz tick.
+ *        Same code runs on client (prediction) and server (authority).
+ */
+inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
+{
+    using namespace SimConst;
+
+    // --- input direction from quantized yaw ---
+    FxVec3 fwd{ FxSin(in.yaw), FX_ZERO,  FxCos(in.yaw) };
+    FxVec3 right{ FxCos(in.yaw), FX_ZERO, -FxSin(in.yaw) };
+
+    FxVec3 dir{ FX_ZERO, FX_ZERO, FX_ZERO };
+    if (in.buttons & BTN_FWD)   dir = dir + fwd;
+    if (in.buttons & BTN_BACK)  dir = dir - fwd;
+    if (in.buttons & BTN_LEFT)  dir = dir - right;
+    if (in.buttons & BTN_RIGHT) dir = dir + right;
+    bool hasInput = (dir.x.raw != 0 || dir.z.raw != 0);
+    if (hasInput) dir = FxNormalize(dir);
+
+    // --- horizontal accel / friction / speed clamp (mirror of Player.cpp) ---
+    s.vel.x += dir.x * MOVE_ACCEL * DT;
+    s.vel.z += dir.z * MOVE_ACCEL * DT;
+    if (!hasInput)
+    {
+        s.vel.x -= s.vel.x * FRICTION * DT;
+        s.vel.z -= s.vel.z * FRICTION * DT;
+    }
+    Fixed hlen = FxLength({ s.vel.x, FX_ZERO, s.vel.z });
+    if (hlen > MOVESPEED)
+    {
+        s.vel.x = s.vel.x / hlen * MOVESPEED;
+        s.vel.z = s.vel.z / hlen * MOVESPEED;
+    }
+
+    // --- gravity / fall clamp / jump ---
+    if (!s.onGround) s.vel.y += GRAVITY * DT;
+    if (s.vel.y < MAX_FALL) s.vel.y = MAX_FALL;
+    if (s.onGround && (in.buttons & BTN_JUMP))
+    {
+        s.vel.y = JUMP;
+        s.onGround = false;
+    }
+
+    s.onGround = false; // re-established by floor/landing below
+
+    // --- X axis: move, wall clamp, obstacle push-out ---
+    s.pos.x += s.vel.x * DT;
+    if (s.pos.x < w.wallMinX + HALF_W) { s.pos.x = w.wallMinX + HALF_W; s.vel.x = FX_ZERO; }
+    if (s.pos.x > w.wallMaxX - HALF_W) { s.pos.x = w.wallMaxX - HALF_W; s.vel.x = FX_ZERO; }
+    for (const FxAABB& o : w.obstacles)
+    {
+        if (!BoxOverlap(PlayerBox(s.pos), o)) continue;
+        if (s.vel.x > FX_ZERO) s.pos.x = o.min.x - HALF_W;
+        else if (s.vel.x < FX_ZERO) s.pos.x = o.max.x + HALF_W;
+        s.vel.x = FX_ZERO;
+    }
+
+    // --- Y axis: move, floor, obstacle land/ceiling ---
+    s.pos.y += s.vel.y * DT;
+    if (s.pos.y <= w.floorY)
+    {
+        s.pos.y = w.floorY;
+        s.vel.y = FX_ZERO;
+        s.onGround = true;
+    }
+    for (const FxAABB& o : w.obstacles)
+    {
+        if (!BoxOverlap(PlayerBox(s.pos), o)) continue;
+        if (s.vel.y < FX_ZERO) { s.pos.y = o.max.y; s.onGround = true; }
+        else if (s.vel.y > FX_ZERO) { s.pos.y = o.min.y - SimConst::HEIGHT; }
+        s.vel.y = FX_ZERO;
+    }
+
+    // --- Z axis: move, wall clamp, obstacle push-out ---
+    s.pos.z += s.vel.z * DT;
+    if (s.pos.z < w.wallMinZ + HALF_W) { s.pos.z = w.wallMinZ + HALF_W; s.vel.z = FX_ZERO; }
+    if (s.pos.z > w.wallMaxZ - HALF_W) { s.pos.z = w.wallMaxZ - HALF_W; s.vel.z = FX_ZERO; }
+    for (const FxAABB& o : w.obstacles)
+    {
+        if (!BoxOverlap(PlayerBox(s.pos), o)) continue;
+        if (s.vel.z > FX_ZERO) s.pos.z = o.min.z - HALF_W;
+        else if (s.vel.z < FX_ZERO) s.pos.z = o.max.z + HALF_W;
+        s.vel.z = FX_ZERO;
+    }
+}

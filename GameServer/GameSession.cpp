@@ -4,6 +4,7 @@
  */
 #include "GameSession.h"
 #include "Packets.h"
+#include"Fixed.h"
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>
@@ -351,8 +352,9 @@ void GameSession::ApplyMapPattern(uint8_t id)
     activePattern = id;
     mapObstacles.clear();
     for (const MapObstacle& o : GetMapPattern(id))
-        mapObstacles.push_back({ o.cx - o.hx, o.cy - o.hy, o.cz - o.hz,
-                                 o.cx + o.hx, o.cy + o.hy, o.cz + o.hz });
+        mapObstacles.push_back({
+            Fixed::FromRaw(o.cx - o.hx).ToFloat(), Fixed::FromRaw(o.cy - o.hy).ToFloat(), Fixed::FromRaw(o.cz - o.hz).ToFloat(),
+            Fixed::FromRaw(o.cx + o.hx).ToFloat(), Fixed::FromRaw(o.cy + o.hy).ToFloat(), Fixed::FromRaw(o.cz + o.hz).ToFloat() });
 }
 
 void GameSession::BroadcastMapData()

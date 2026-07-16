@@ -123,8 +123,8 @@ struct NetSimPacket {
     uint32_t lossPct;    ///< パケットロス率(%)
 };
 
-// 障害物（AABB中心＋半サイズ）
-struct MapObstacle { float cx, cy, cz;  float hx, hy, hz; };
+/// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
+struct MapObstacle { int32_t cx, cy, cz, hx, hy, hz; };
 
 static constexpr int MAX_OBSTACLES = 16;
 

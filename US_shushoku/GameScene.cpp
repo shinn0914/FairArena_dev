@@ -11,6 +11,7 @@
 #include "Collision.h"
 #include"Debug.h"
 #include "imgui.h"
+#include<cmath>
 
 using namespace DirectX::SimpleMath;
 
@@ -28,6 +29,10 @@ void GameScene::SetNetworkCallbacks()
         {
             playerID = id;
             world.SetPlayerSpawn(playerID);
+            simState = SimState{};
+            simState.pos.x = FX_ZERO;
+            simState.pos.y = Fixed::FromInt(-1);
+            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
             gameStartTime = static_cast<uint32_t>(GetTickCount64());
         };
 
@@ -89,6 +94,10 @@ void GameScene::SetNetworkCallbacks()
             p0Rounds = p0;
             p1Rounds = p1;
             world.SetPlayerSpawn(playerID);
+            simState = SimState{};
+            simState.pos.x = FX_ZERO;
+            simState.pos.y = Fixed::FromInt(-1);
+            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
             weapon.FullReload();
 
             // 相手のリスポーン位置を即時反映
@@ -120,6 +129,22 @@ void GameScene::SetNetworkCallbacks()
         {
             pendingMap = p;
             hasPendingMap = true; 
+            simWorld.obstacles.clear();
+            for (int i = 0; i < p.count; ++i)
+            {
+                const MapObstacle& o = p.obstacles[i];
+                FxAABB b;
+                simWorld.obstacles.clear();
+                for (int i = 0; i < p.count; ++i)
+                {
+                    const MapObstacle& o = p.obstacles[i];
+                    FxAABB b;
+                    b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
+                    b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
+                    simWorld.obstacles.push_back(b);
+                }
+                simWorld.obstacles.push_back(b);
+            }
         };
 }
 
@@ -133,6 +158,31 @@ void GameScene::Update(float dt, Graphics& g)
         world.SetObstacles(pendingMap, g);
         hasPendingMap = false;
     }
+
+    // 決定論的移動シム（60Hz固定tick）
+    simAccum += dt;
+    const float TICK = 1.0f / 60.0f;
+    while (simAccum >= TICK)
+    {
+        simAccum -= TICK;
+        if (inInterval) continue;
+
+        SimInput in{};
+        if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
+        if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
+        if (Input::KeyDown('A'))      in.buttons |= BTN_LEFT;
+        if (Input::KeyDown('D'))      in.buttons |= BTN_RIGHT;
+        if (Input::KeyDown(VK_SPACE)) in.buttons |= BTN_JUMP;
+
+        // カメラのヨーを Angle16 に量子化（0=+Z向き、+16384=+X向き）
+        auto f = camera.GetForward();
+        double yawRad = atan2((double)f.x, (double)f.z);
+        in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
+
+        SimStep(simState, in, simWorld);
+    }
+    world.GetPlayer()->SetPosition(
+        simState.pos.x.ToFloat(), simState.pos.y.ToFloat(), simState.pos.z.ToFloat());
 
     if (!inInterval)              // ← world.Update をガード
         world.Update(dt, camera);

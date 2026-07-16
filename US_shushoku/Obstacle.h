@@ -2,6 +2,7 @@
 #include "GameObject.h"
 #include "Collider.h"
 #include"Packets.h"
+#include"Fixed.h"
 #include <d3d11.h>
 #include <wrl/client.h>
 

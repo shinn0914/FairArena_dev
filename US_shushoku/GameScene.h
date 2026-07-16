@@ -10,6 +10,7 @@
 #include "Weapon.h"
 #include "ResultScene.h"
 #include "NetworkManager.h"
+#include"MoveSim.h"
 
 class Graphics;
 
@@ -66,5 +67,9 @@ private:
 
     MapDataPacket pendingMap{};   ///< 受信したマップ（Update で構築するため保持）
     bool          hasPendingMap = false;
+
+    SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
+    SimWorld simWorld;     ///< シム用静的ワールド
+    float    simAccum = 0; ///< 固定tick累積器
 };
 

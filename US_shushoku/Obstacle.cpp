@@ -19,7 +19,7 @@ Obstacle::Obstacle(Graphics& graphics,
 {
     SetPosition(cx, cy, cz);
     // 半サイズ＝描画スケールと一致 → 視覚と当たりが揃う
-    aabb = Collision::SetAABB({ cx, cy, cz }, hx, hy, hz);
+    aabb = Collision::SetAABB({ cx, cy, cz }, hx * 2.0f, hy * 2.0f, hz * 2.0f);
     CreateMesh(graphics);
 }
 
@@ -60,12 +60,10 @@ void Obstacle::CreateMesh(Graphics& graphics)
 }
 
 Obstacle::Obstacle(Graphics& graphics, const MapObstacle& o)
-    : hx(o.hx), hy(o.hy), hz(o.hz)
+    : Obstacle(graphics,
+        Fixed::FromRaw(o.cx).ToFloat(), Fixed::FromRaw(o.cy).ToFloat(), Fixed::FromRaw(o.cz).ToFloat(),
+        Fixed::FromRaw(o.hx).ToFloat(), Fixed::FromRaw(o.hy).ToFloat(), Fixed::FromRaw(o.hz).ToFloat())
 {
-    SetPosition(o.cx, o.cy, o.cz);
-    // SetAABB は全幅指定 → 半サイズ×2 で視覚(2*hx)・サーバーLoS(center±hx)と一致
-    aabb = Collision::SetAABB({ o.cx, o.cy, o.cz }, o.hx * 2.0f, o.hy * 2.0f, o.hz * 2.0f);
-    CreateMesh(graphics);
 }
 
 void Obstacle::Draw(Graphics& graphics, Camera& camera)

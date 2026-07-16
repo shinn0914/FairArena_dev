@@ -18,11 +18,11 @@ struct Fixed
     /// @brief Build from raw Q16.16 bits.
     static constexpr Fixed FromRaw(int32_t r) { Fixed f; f.raw = r; return f; }
     /// @brief Build from an integer.
-    static constexpr Fixed FromInt(int32_t v) { return FromRaw(v << FRAC_BITS); }
+    static constexpr Fixed FromInt(int32_t v) { return FromRaw(v * ONE_RAW); }
     /// @brief Build from a ratio num/den (compile-time friendly constants).
     static constexpr Fixed FromRatio(int32_t num, int32_t den)
     {
-        return FromRaw((int32_t)(((int64_t)num << FRAC_BITS) / den));
+        return FromRaw((int32_t)(((int64_t)num * ONE_RAW) / den));
     }
 
     /// @brief Truncate toward negative infinity to integer part.
@@ -41,7 +41,7 @@ struct Fixed
     /// @brief Divide via 64-bit intermediate. Caller must ensure o != 0.
     constexpr Fixed operator/(Fixed o) const
     {
-        return FromRaw((int32_t)(((int64_t)raw << FRAC_BITS) / o.raw));
+        return FromRaw((int32_t)(((int64_t)raw * ONE_RAW) / o.raw));
     }
 
     Fixed& operator+=(Fixed o) { raw += o.raw; return *this; }

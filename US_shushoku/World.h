@@ -12,6 +12,8 @@
 #include "Bullet.h"
 #include "Block.h"
 #include "RemotePlayer.h"
+#include"Obstacle.h"
+#include "Packets.h"
 
 class Graphics;
 
@@ -58,10 +60,13 @@ public:
      */
     void SetPlayerSpawn(int playerID);
 
+    void SetObstacles(const MapDataPacket& p, Graphics& g);
+
 private:
     std::vector<std::unique_ptr<Block>> blocks;
     std::unique_ptr<Player>             player;
     std::unique_ptr<RemotePlayer>       remotePlayer;
     std::vector<Bullet>                 bullets;
+    std::vector<std::unique_ptr<Obstacle>> obstacles;
 };
 

@@ -55,6 +55,13 @@ void World::SetPlayerSpawn(int playerID)
         player->SetPosition(0.0f, -1.0f, 15.0f);
 }
 
+void World::SetObstacles(const MapDataPacket& p, Graphics& g)
+{
+    obstacles.clear();
+    for (int i = 0; i < p.count; ++i)
+        obstacles.push_back(std::make_unique<Obstacle>(g, p.obstacles[i]));
+}
+
 void World::Update(float deltaTime, Camera& camera)
 {
     player->Update(deltaTime, camera);
@@ -65,18 +72,27 @@ void World::Update(float deltaTime, Camera& camera)
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionMTV(block->GetAABB());
+    for (auto& o : obstacles)
+        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
+            player->ResolveCollisionMTV(o->GetAABB());
 
     // Y ˆÚ“® + MTV Õ“Ë‰ðŒˆ
     player->AddPositionY(player->GetVelocity().y * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionMTV(block->GetAABB());
+    for (auto& o : obstacles)
+        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
+            player->ResolveCollisionMTV(o->GetAABB());
 
     // Z ˆÚ“® + MTV Õ“Ë‰ðŒˆ
     player->AddPositionZ(player->GetVelocity().z * deltaTime);
     for (auto& block : blocks)
         if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
             player->ResolveCollisionMTV(block->GetAABB());
+    for (auto& o : obstacles)
+        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
+            player->ResolveCollisionMTV(o->GetAABB());
 
     remotePlayer->Update(deltaTime);
 
@@ -113,6 +129,8 @@ void World::Draw(Graphics& graphics, Camera& camera)
 {
     for (auto& block : blocks)
         block->Draw(graphics, camera);
+
+    for (auto& o : obstacles) o->Draw(graphics, camera);
 
     remotePlayer->Draw(graphics, camera);
 }

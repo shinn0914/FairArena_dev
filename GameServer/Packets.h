@@ -13,8 +13,15 @@ enum class PacketType :uint8_t
 	GameEnd		= 6,
 	RoundEnd	= 7,
 	RoundStart	= 8,
-	NetSim		= 9	///< クライアント→サーバー: 疑似ネット設定（デバッグ）
+	NetSim		= 9,	///< クライアント→サーバー: 疑似ネット設定（デバッグ）
+	MapData		= 10,	///< server→client: 選択マップのジオメトリ
+	MapSelect	= 11,	///< client→server: 開発用マップ選択
 };
+
+// 障害物（AABB中心＋半サイズ）
+struct MapObstacle { float cx, cy, cz;  float hx, hy, hz; };
+
+static constexpr int MAX_OBSTACLES = 16;
 
 struct GameStartPacket
 {
@@ -89,6 +96,18 @@ struct NetSimPacket {
 	uint32_t latencyMs;  ///< down-link 追加遅延
 	uint32_t jitterMs;   ///< down-link 追加ジッター（0..jitter を毎回加算）
 	uint32_t lossPct;    ///< パケットロス率(%)
+};
+
+struct MapDataPacket {
+	PacketType type = PacketType::MapData;
+	uint8_t patternID;
+	uint8_t count;
+	MapObstacle obstacles[MAX_OBSTACLES];
+};
+
+struct MapSelectPacket {
+	PacketType type = PacketType::MapSelect;
+	uint8_t patternID;
 };
 
 #pragma pack(pop)

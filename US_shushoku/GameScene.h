@@ -63,5 +63,8 @@ private:
     int   simTarget = 0;      ///< 劣化対象 P0/P1
     bool  simEnabled = false;
     float simLatency = 0, simJitter = 0, simLoss = 0; ///< NetSim スライダー値
+
+    MapDataPacket pendingMap{};   ///< 受信したマップ（Update で構築するため保持）
+    bool          hasPendingMap = false;
 };
 

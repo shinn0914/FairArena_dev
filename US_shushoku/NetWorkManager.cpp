@@ -123,6 +123,8 @@ void NetworkManager::SendNetSim(uint8_t targetID, bool enabled, uint32_t latency
     SendRaw(&p, sizeof(p), true);
 }
 
+
+
 void NetworkManager::SendRaw(const void* data, size_t size, bool reliable)
 {
     if (!peer || !connected) return;
@@ -186,7 +188,12 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     case PacketType::RoundStart:
         if (onRoundStart) onRoundStart();
         break;
-
+    case PacketType::MapData:
+        if (size >= sizeof(MapDataPacket) && onMapData) 
+        {
+            MapDataPacket p{}; std::memcpy(&p, data, sizeof(p)); onMapData(p);
+        }
+        break;
     default:
         break;
     }
@@ -238,3 +245,7 @@ bool NetworkManager::IsConnected() const
     return connected;
 }
 
+void NetworkManager::SendMapSelect(uint8_t patternID)
+{
+    MapSelectPacket p{}; p.patternID = patternID; SendRaw(&p, sizeof(p), true);
+}

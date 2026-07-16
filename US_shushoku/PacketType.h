@@ -21,4 +21,6 @@ enum class PacketType : uint8_t
     RoundEnd    = 7 ,///< ラウンド終了通知
     RoundStart  = 8, ///< ラウンド開始（凍結解除）
     NetSim      = 9, ///< クライアント→サーバー: 疑似ネット設定（デバッグ）
+    MapData     = 10, ///< server→client: 選択マップのジオメトリ
+    MapSelect   = 11, ///< client→server: 開発用マップ選択
 };

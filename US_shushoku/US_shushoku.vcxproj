@@ -161,6 +161,7 @@
     <ClCompile Include="MatchmakingClient.cpp" />
     <ClCompile Include="MatchmakingScene.cpp" />
     <ClCompile Include="NetWorkManager.cpp" />
+    <ClCompile Include="Obstacle.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="RemotePlayer.cpp" />
     <ClCompile Include="RemotePlayerBodyCollider.cpp" />
@@ -196,6 +197,7 @@
     <ClInclude Include="MatchPackets.h" />
     <ClInclude Include="MatchPacketType.h" />
     <ClInclude Include="NetworkManager.h" />
+    <ClInclude Include="Obstacle.h" />
     <ClInclude Include="Packets.h" />
     <ClInclude Include="PacketType.h" />
     <ClInclude Include="Player.h" />

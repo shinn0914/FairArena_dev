@@ -123,5 +123,21 @@ struct NetSimPacket {
     uint32_t lossPct;    ///< パケットロス率(%)
 };
 
+// 障害物（AABB中心＋半サイズ）
+struct MapObstacle { float cx, cy, cz;  float hx, hy, hz; };
+
+static constexpr int MAX_OBSTACLES = 16;
+
+struct MapDataPacket {
+    PacketType type = PacketType::MapData;
+    uint8_t patternID;
+    uint8_t count;
+    MapObstacle obstacles[MAX_OBSTACLES];
+};
+
+struct MapSelectPacket {
+    PacketType type = PacketType::MapSelect;
+    uint8_t patternID;
+};
 #pragma pack(pop)
 

@@ -115,11 +115,24 @@ void GameScene::SetNetworkCallbacks()
                 finished = true;
             }
         };
+    // マップ受信：Graphics が必要なので、ここでは保存だけして Update で構築する
+    network.onMapData = [this](const MapDataPacket& p) 
+        {
+            pendingMap = p;
+            hasPendingMap = true; 
+        };
 }
 
 void GameScene::Update(float dt, Graphics& g)
 {
     network.Update();
+
+    // マップ受信済みならここで障害物を構築（Graphics が要るため Update で）
+    if (hasPendingMap)
+    {
+        world.SetObstacles(pendingMap, g);
+        hasPendingMap = false;
+    }
 
     if (!inInterval)              // ← world.Update をガード
         world.Update(dt, camera);
@@ -199,6 +212,13 @@ void GameScene::Draw(Graphics& g)
         if (changed)
             network.SendNetSim((uint8_t)simTarget, simEnabled,
                 (uint32_t)simLatency, (uint32_t)simJitter, (uint32_t)simLoss);
+        ImGui::End();
+        ImGui::Begin("Map (dev)");
+        for (uint8_t i = 0; i < 2; ++i) {   // パターン数
+            char label[16]; sprintf_s(label, "Pattern %d", i);
+            if (ImGui::Button(label)) network.SendMapSelect(i);
+            ImGui::SameLine();
+        }
         ImGui::End();
     }
 

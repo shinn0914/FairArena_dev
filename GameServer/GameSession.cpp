@@ -50,6 +50,10 @@ void GameSession::Start()
         enet_peer_send(peers[i], 0, ep);
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
+
+    activePattern = (uint8_t)(rand() % MapPatternCount());
+    ApplyMapPattern(activePattern);
+    BroadcastMapData();
 }
 
 void GameSession::Update(ENetHost* host)
@@ -105,6 +109,13 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         simLossPct[t] = pkt.enabled ? (float)pkt.lossPct : 0.0f;
         // 対象は片方のみ劣化させる（非対称を作るため相手はクリア）
         simLatencyMs[1 - t] = simJitterMs[1 - t] = simLossPct[1 - t] = 0.0f;
+        return;
+    }
+
+    if (type == PacketType::MapSelect && packet->dataLength >= sizeof(MapSelectPacket)) {
+        MapSelectPacket pkt{}; std::memcpy(&pkt, packet->data, sizeof(pkt));
+        ApplyMapPattern(pkt.patternID);
+        BroadcastMapData();
         return;
     }
 
@@ -293,11 +304,12 @@ void GameSession::UpdateAdaptiveTimeDelay()
     // 速い側（RTT小）を判定
     fasterID = (DownLatencyMs(0) <= DownLatencyMs(1)) ? 0 : 1;
 
-    // 距離ベースの交戦判定（ヒステリシス付き）
+
     float dx = players[0].x - players[1].x;
     float dz = players[0].z - players[1].z;
     float dist = std::sqrt(dx * dx + dz * dz);
-    if (dist <= ENGAGE_RANGE)
+    bool interact = (dist <= ENGAGE_RANGE) && !RayBlocked(0, 1);  // 距離＋視線
+    if (interact)
     {
         interacting = true;
         interactTimerMs = ATD_HYSTERESIS_MS;
@@ -307,7 +319,6 @@ void GameSession::UpdateAdaptiveTimeDelay()
         interactTimerMs -= tickMs;
         if (interactTimerMs <= 0.0) interacting = false;
     }
-
     // Δ目標：交戦中は片道latency差、非交戦は0
     double targetDelta = 0.0;
     if (interacting)
@@ -333,4 +344,39 @@ double GameSession::DownLatencyMs(int i) const
 double GameSession::RewindRttMs(int i) const
 {
     return (double)peers[i]->roundTripTime + simLatencyMs[i];
+}
+
+void GameSession::ApplyMapPattern(uint8_t id)
+{
+    activePattern = id;
+    mapObstacles.clear();
+    for (const MapObstacle& o : GetMapPattern(id))
+        mapObstacles.push_back({ o.cx - o.hx, o.cy - o.hy, o.cz - o.hz,
+                                 o.cx + o.hx, o.cy + o.hy, o.cz + o.hz });
+}
+
+void GameSession::BroadcastMapData()
+{
+    MapDataPacket pkt{};
+    pkt.patternID = activePattern;
+    const auto& obs = GetMapPattern(activePattern);
+    pkt.count = (uint8_t)(obs.size() < MAX_OBSTACLES ? obs.size() : MAX_OBSTACLES);
+    for (int i = 0; i < pkt.count; ++i) pkt.obstacles[i] = obs[i];
+    for (auto p : peers) {
+        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(p, 0, ep);
+    }
+}
+
+bool GameSession::RayBlocked(int a, int b) const
+{
+    float ox = players[a].x, oy = players[a].y + 1.2f, oz = players[a].z; // 胸の高さ
+    float ex = players[b].x, ey = players[b].y + 1.2f, ez = players[b].z;
+    float dx = ex - ox, dy = ey - oy, dz = ez - oz;
+    float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (dist < 1e-3f) return false;
+    dx /= dist; dy /= dist; dz /= dist;
+    for (const AABB& o : mapObstacles)
+        if (o.Intersects(ox, oy, oz, dx, dy, dz, dist)) return true;
+    return false;
 }

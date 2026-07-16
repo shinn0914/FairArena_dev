@@ -382,6 +382,9 @@ void Graphics::BeginFrame()
         D3D11_CLEAR_DEPTH,
         1.0f,
         0);
+
+    //EndFrameでImGui用にnullptrにした深度を毎フレーム戻す
+    context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
 }
 
 void Graphics::Update(float deltaTime,World& world)

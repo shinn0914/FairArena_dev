@@ -3,6 +3,8 @@
 #include<deque>
 #include <enet/enet.h>
 #include "ServerPlayer.h"
+#include"MapPatterns.h"
+#include<vector>
 
 /**
  * @class GameSession
@@ -104,4 +106,10 @@ private:
     double DownLatencyMs(int i) const;
     /// @brief 巻き戻し用の実効RTT(ms) = 実測RTT + 疑似latency。ラグ補償用。
     double RewindRttMs(int i) const;
+
+    uint8_t activePattern = 0;
+    std::vector<AABB> mapObstacles;   ///< LoS用（AABBはServerPlayer.hのもの）
+    void ApplyMapPattern(uint8_t id);
+    void BroadcastMapData();
+    bool RayBlocked(int a, int b) const;  ///< a→b の視線が障害物で遮られるか
 };

@@ -100,6 +100,9 @@ public:
     double GetBandwidthKBps() const { return bandwidthKBps; }
     double GetPktPerSec() const { return pktPerSec; }
 
+    std::function<void(const MapDataPacket&)> onMapData;
+    void SendMapSelect(uint8_t patternID);
+
 private:
     /**
      * @brief パケットを信頼性付き／なしで送信する。

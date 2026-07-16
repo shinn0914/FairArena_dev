@@ -49,7 +49,6 @@ struct PositionSnapshot
         int   hp = 100;  ///< 現在 HP
         bool  alive = true; ///< 生存フラグ
 
-        uint32_t lastSeq = 0; ///< 最後に処理した PlayerInput のシーケンス番号
 
         AABB bodyAabb{}; ///< 胴体コライダー
         AABB headAabb{}; ///< 頭部コライダー

@@ -39,9 +39,7 @@ public:
     /// @brief プレイヤー入力をサーバーに送信する。
  /// @param seq シーケンス番号
  /// @param timestamp クライアント送信時刻（ms）
-    void SendPlayerInput(uint32_t seq, uint32_t timestamp,
-        float x, float y, float z,
-        float velX, float velY, float velZ);
+    void SendPlayerInput(uint32_t tick, const uint8_t buttons[3], const uint16_t yaw[3]);
 
     /// @brief 射撃入力をサーバーに送信する。
     /// @param timestamp 射撃時刻（ms）
@@ -102,6 +100,7 @@ public:
 
     std::function<void(const MapDataPacket&)> onMapData;
     void SendMapSelect(uint8_t patternID);
+
 
 private:
     /**

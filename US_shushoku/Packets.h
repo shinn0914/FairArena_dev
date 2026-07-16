@@ -18,10 +18,9 @@
 struct PlayerInputPacket
 {
     PacketType type = PacketType::PlayerInput;
-    uint32_t seq;       ///< シーケンス番号（順序逆転検出用）
-    uint32_t timestamp; ///< クライアント送信時刻（ms）
-    float x, y, z;           ///< ワールド座標
-    float velX, velY, velZ;  ///< 速度
+    uint32_t tick;        ///< newest tick number
+    uint8_t  buttons[3];  ///< [0]=tick, [1]=tick-1, [2]=tick-2
+    uint16_t yaw[3];      ///< Angle16 per tick, same order
 };
 
 /**

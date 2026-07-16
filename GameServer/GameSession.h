@@ -4,6 +4,8 @@
 #include <enet/enet.h>
 #include "ServerPlayer.h"
 #include"MapPatterns.h"
+#include"MoveSim.h"
+#include<map>
 #include<vector>
 
 /**
@@ -75,10 +77,8 @@ private:
     /// ラウンド状態
     int p0Rounds = 0;
     int p1Rounds = 0;
-    float intervalTimer = 0.0f;
     bool inInterval = false;
     static constexpr int MAX_ROUNDS = 10;
-    static constexpr float INTERVAL_TIME = 3.0f;
 
     // Adaptive Time Delay（案A：速い側へ送る GameState を遅延）
     double atdDeltaMs = 0.0;        ///< 現在のΔ(ms、速い側に付与)
@@ -112,4 +112,27 @@ private:
     void ApplyMapPattern(uint8_t id);
     void BroadcastMapData();
     bool RayBlocked(int a, int b) const;  ///< a→b の視線が障害物で遮られるか
+
+    // --- deterministic server-side simulation (stage 3) ---
+    SimState simState[2];                       ///< authoritative motion state
+    SimWorld simWorld;                          ///< fixed-point static world
+    std::map<uint32_t, SimInput> inputQueue[2]; ///< tick -> input (dedup by key)
+    SimInput lastInput[2];                      ///< reused when the queue starves
+    uint32_t nextTick[2] = { 0, 0 };            ///< next tick to consume
+    bool     simStarted[2] = { false, false };  ///< false until the queue buffers up
+    uint32_t lastAppliedTick[2] = { 0, 0 };     ///< reported in GameState
+
+    double simAccumMs = 0.0;    ///< 60Hz accumulator (server loop is not 60Hz)
+    double lastUpdateMs = 0.0;
+    int    intervalTicks = 0;   ///< interval measured in ticks, not seconds
+
+    static constexpr double TICK_MS = 1000.0 / 60.0;
+    static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
+    static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
+    static constexpr size_t QUEUE_MAX = 8;         ///< above this, consume 2 per tick
+
+    /// @brief Advance both players by exactly one 60Hz tick.
+    void TickSim();
+    /// @brief Reset sim state and input queues to the round spawn.
+    void ResetRound();
 };

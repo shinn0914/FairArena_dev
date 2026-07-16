@@ -180,6 +180,14 @@ void GameScene::Update(float dt, Graphics& g)
         in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
 
         SimStep(simState, in, simWorld);
+        simTick++;
+
+        // 冗長送信用の履歴（[0]が最新）
+        histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
+        histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
+
+        if (gameStarted)
+            network.SendPlayerInput(simTick, histBtn, histYaw);
     }
     world.GetPlayer()->SetPosition(
         simState.pos.x.ToFloat(), simState.pos.y.ToFloat(), simState.pos.z.ToFloat());
@@ -192,15 +200,6 @@ void GameScene::Update(float dt, Graphics& g)
     camera.Update(dt);
 
     weapon.Update(dt);
-
-    // プレイヤー入力をサーバーに送信
-    auto pos = world.GetPlayerPosition();
-    auto vel = world.GetPlayer()->GetVelocity();
-    if (gameStarted && !inInterval)   // ← 入力送信をガード
-    {
-        uint32_t now = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
-        network.SendPlayerInput(++inputSeq, now, pos.x, pos.y, pos.z, vel.x, vel.y, vel.z);
-    }
 
     if (!inInterval && Input::KeyDown(VK_LBUTTON))   // ← 射撃をガード
     {
@@ -215,7 +214,6 @@ void GameScene::Update(float dt, Graphics& g)
                 weapon.GetBulletSpeed());
 
             // 当たり判定はサーバーに委ねる
-            Debug::Log("pos.y = " + std::to_string(pos.y));
             uint32_t shootTime = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
             auto origin = camera.GetPosition() + camera.GetForward() * 0.1f; // ③ オリジン補正
             network.SendShootInput(

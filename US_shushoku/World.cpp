@@ -64,36 +64,7 @@ void World::SetObstacles(const MapDataPacket& p, Graphics& g)
 
 void World::Update(float deltaTime, Camera& camera)
 {
-    player->Update(deltaTime, camera);
-    player->SetGround(false);
-
-    // X 移動 + MTV 衝突解決
-    player->AddPositionX(player->GetVelocity().x * deltaTime);
-    for (auto& block : blocks)
-        if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionMTV(block->GetAABB());
-    for (auto& o : obstacles)
-        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
-            player->ResolveCollisionMTV(o->GetAABB());
-
-    // Y 移動 + MTV 衝突解決
-    player->AddPositionY(player->GetVelocity().y * deltaTime);
-    for (auto& block : blocks)
-        if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionMTV(block->GetAABB());
-    for (auto& o : obstacles)
-        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
-            player->ResolveCollisionMTV(o->GetAABB());
-
-    // Z 移動 + MTV 衝突解決
-    player->AddPositionZ(player->GetVelocity().z * deltaTime);
-    for (auto& block : blocks)
-        if (Collision::CheckHit(player->GetAABB(), block->GetAABB()))
-            player->ResolveCollisionMTV(block->GetAABB());
-    for (auto& o : obstacles)
-        if (Collision::CheckHit(player->GetAABB(), o->GetAABB()))
-            player->ResolveCollisionMTV(o->GetAABB());
-
+    // プレイヤー移動は決定論シム(SimStep)が担当。ここでは動かさない。
     remotePlayer->Update(deltaTime);
 
     // 弾の移動（視覚フィードバック用）

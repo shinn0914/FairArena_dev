@@ -199,16 +199,12 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     }
 }
 
-void NetworkManager::SendPlayerInput(uint32_t seq, uint32_t timestamp,
-    float x, float y, float z,
-    float velX, float velY, float velZ)
+void NetworkManager::SendPlayerInput(uint32_t tick, const uint8_t buttons[3], const uint16_t yaw[3])
 {
     PlayerInputPacket p{};
-    p.seq = seq;
-    p.timestamp = timestamp;
-    p.x = x; p.y = y; p.z = z;
-    p.velX = velX; p.velY = velY; p.velZ = velZ;
-    SendRaw(&p, sizeof(p), false);
+    p.tick = tick;
+    for (int i = 0; i < 3; ++i) { p.buttons[i] = buttons[i]; p.yaw[i] = yaw[i]; }
+    SendRaw(&p, sizeof(p), false);   // unreliable + redundancy
 }
 
 void NetworkManager::SendShootInput(uint32_t timestamp,

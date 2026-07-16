@@ -56,7 +56,6 @@ private:
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
     uint8_t p0Rounds = 0; ///< プレイヤー0の獲得ラウンド数
     uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
-    uint32_t inputSeq = 0;       ///< PlayerInput のシーケンス番号
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
     bool     atdInteracting = false; ///< 交戦中 ※デバッグ
@@ -71,5 +70,8 @@ private:
     SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
     SimWorld simWorld;     ///< シム用静的ワールド
     float    simAccum = 0; ///< 固定tick累積器
+    uint32_t simTick = 0;        ///< client-issued tick number
+    uint8_t  histBtn[3] = {};    ///< [0]=newest
+    uint16_t histYaw[3] = {};
 };
 

@@ -37,11 +37,6 @@ GameSession::GameSession(ENetPeer* p0, ENetPeer* p1)
 
 void GameSession::Start()
 {
-    // 初期スポーン位置を設定
-    players[0].x = 0.0f; players[0].y = -1.0f; players[0].z = -15.0f;
-    players[1].x = 0.0f; players[1].y = -1.0f; players[1].z = 15.0f;
-    players[0].UpdateColliders();
-    players[1].UpdateColliders();
 
     for (uint8_t i = 0; i < 2; i++)
     {
@@ -54,46 +49,51 @@ void GameSession::Start()
 
     activePattern = (uint8_t)(rand() % MapPatternCount());
     ApplyMapPattern(activePattern);
+    ResetRound();
     BroadcastMapData();
 }
 
 void GameSession::Update(ENetHost* host)
 {
     if (finished) return;
-    // インターバル中
-    if (inInterval)
+
+    double now = NowMs();
+    if (lastUpdateMs == 0.0) lastUpdateMs = now;
+    simAccumMs += now - lastUpdateMs;
+    lastUpdateMs = now;
+    if (simAccumMs > 250.0) simAccumMs = 250.0;   // clamp after a stall
+
+    while (simAccumMs >= TICK_MS)
     {
-        intervalTimer += 1.0f / 60.0f; // 60tick/秒前提
-        if (intervalTimer >= INTERVAL_TIME)
+        simAccumMs -= TICK_MS;
+
+        if (inInterval)
         {
-            players[0].hp = 100; players[0].alive = true;
-            players[0].x = 0.0f; players[0].y = -1.0f; players[0].z = -15.0f;
-            players[1].hp = 100; players[1].alive = true;
-            players[1].x = 0.0f; players[1].y = -1.0f; players[1].z = 15.0f;
-            players[0].UpdateColliders();
-            players[1].UpdateColliders();
-            inInterval = false;
-            atdDeltaMs = 0.0;
-            interacting = false;
-            delayQueue[0].clear();
-            delayQueue[1].clear();
-            // ラウンド開始を通知し、両クライアントの入力凍結を解除する
-            RoundStartPacket startPkt{};
-            for (auto p : peers)
+            if (++intervalTicks >= INTERVAL_TICKS)
             {
-                ENetPacket* ep = enet_packet_create(
-                    &startPkt, sizeof(startPkt), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(p, 0, ep);
+                ResetRound();
+                inInterval = false;
+                RoundStartPacket startPkt{};
+                for (auto p : peers)
+                {
+                    ENetPacket* ep = enet_packet_create(
+                        &startPkt, sizeof(startPkt), ENET_PACKET_FLAG_RELIABLE);
+                    enet_peer_send(p, 0, ep);
+                }
             }
+            continue;
         }
-        return;
+
+        TickSim();
+        UpdateAdaptiveTimeDelay();
+        BroadcastGameState(host);
     }
-    UpdateAdaptiveTimeDelay();
-    BroadcastGameState(host);
 }
 
 void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 {
+    if (packet->dataLength < 1) return;
+
     PacketType type;
     std::memcpy(&type, packet->data, sizeof(PacketType));
     int senderID = (peer == peers[0]) ? 0 : 1;
@@ -122,23 +122,23 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
     if (inInterval) return; // NetSim 以外はインターバル中無視
 
-    if (packet->dataLength < 1) return;
-
     if (type == PacketType::PlayerInput
         && packet->dataLength >= sizeof(PlayerInputPacket))
     {
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
-        // 古いパケットは破棄（シーケンス番号チェック）
-        if (pkt.seq <= players[senderID].lastSeq) return;
-        players[senderID].lastSeq = pkt.seq;
-
-        players[senderID].x = pkt.x;
-        players[senderID].y = pkt.y;
-        players[senderID].z = pkt.z;
-        players[senderID].UpdateColliders();
-        players[senderID].SaveHistory(NowMs());
+        for (int k = 0; k < 3; ++k)
+        {
+            if (pkt.tick < (uint32_t)k) break;
+            uint32_t t = pkt.tick - k;
+            if (simStarted[senderID] && t < nextTick[senderID]) continue; // already applied
+            SimInput in;
+            in.buttons = pkt.buttons[k];
+            in.yaw = pkt.yaw[k];
+            inputQueue[senderID].emplace(t, in);
+        }
+        return;
     }
     else if (type == PacketType::ShootInput
         && packet->dataLength >= sizeof(ShootInputPacket))
@@ -239,7 +239,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
             // インターバル開始
             inInterval = true;
-            intervalTimer = 0.0f;
+            
         }
     }
 }
@@ -263,8 +263,8 @@ bool GameSession::IsFinished() const
 void GameSession::BroadcastGameState(ENetHost* host)
 {
     GameStatePacket pkt{};
-    pkt.lastSeq0 = players[0].lastSeq;
-    pkt.lastSeq1 = players[1].lastSeq;
+    pkt.lastSeq0 = lastAppliedTick[0];
+    pkt.lastSeq1 = lastAppliedTick[1];
     pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
     pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
     pkt.p0hp = players[0].hp;
@@ -351,10 +351,20 @@ void GameSession::ApplyMapPattern(uint8_t id)
 {
     activePattern = id;
     mapObstacles.clear();
+    simWorld.obstacles.clear();
     for (const MapObstacle& o : GetMapPattern(id))
+    {
+        // LoS 用（float・サーバー専用）
         mapObstacles.push_back({
             Fixed::FromRaw(o.cx - o.hx).ToFloat(), Fixed::FromRaw(o.cy - o.hy).ToFloat(), Fixed::FromRaw(o.cz - o.hz).ToFloat(),
             Fixed::FromRaw(o.cx + o.hx).ToFloat(), Fixed::FromRaw(o.cy + o.hy).ToFloat(), Fixed::FromRaw(o.cz + o.hz).ToFloat() });
+
+        // シム用（fixed・決定論）
+        FxAABB b;
+        b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
+        b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
+        simWorld.obstacles.push_back(b);
+    }
 }
 
 void GameSession::BroadcastMapData()
@@ -381,4 +391,67 @@ bool GameSession::RayBlocked(int a, int b) const
     for (const AABB& o : mapObstacles)
         if (o.Intersects(ox, oy, oz, dx, dy, dz, dist)) return true;
     return false;
+}
+
+void GameSession::TickSim()
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& q = inputQueue[i];
+
+        if (!simStarted[i])
+        {
+            if (q.size() < QUEUE_TARGET) continue;  // buffer up first
+            nextTick[i] = q.begin()->first;         // map is sorted: oldest tick
+            simStarted[i] = true;
+        }
+
+        int consume = (q.size() > QUEUE_MAX) ? 2 : 1;   // catch up if flooded
+        for (int c = 0; c < consume; ++c)
+        {
+            auto it = q.find(nextTick[i]);
+            if (it != q.end())
+            {
+                lastInput[i] = it->second;
+                q.erase(it);
+            }
+            // starvation: reuse lastInput[i] (stage 4 will correct this)
+            SimStep(simState[i], lastInput[i], simWorld);
+            lastAppliedTick[i] = nextTick[i];
+            nextTick[i]++;
+        }
+
+        // Authoritative position -> ServerPlayer (used by GameState / ATD / LoS / lag comp)
+        players[i].x = simState[i].pos.x.ToFloat();
+        players[i].y = simState[i].pos.y.ToFloat();
+        players[i].z = simState[i].pos.z.ToFloat();
+        players[i].UpdateColliders();
+        players[i].SaveHistory(NowMs());
+    }
+}
+
+void GameSession::ResetRound()
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        players[i].hp = 100;
+        players[i].alive = true;
+
+        simState[i] = SimState{};
+        simState[i].pos = { FX_ZERO, Fixed::FromInt(-1),
+                            Fixed::FromInt(i == 0 ? -15 : 15) };
+        players[i].x = simState[i].pos.x.ToFloat();
+        players[i].y = simState[i].pos.y.ToFloat();
+        players[i].z = simState[i].pos.z.ToFloat();
+        players[i].UpdateColliders();
+
+        // Re-sync to whatever tick the client resumes at
+        inputQueue[i].clear();
+        simStarted[i] = false;
+        lastInput[i] = SimInput{};
+    }
+    atdDeltaMs = 0.0;
+    interacting = false;
+    delayQueue[0].clear();
+    delayQueue[1].clear();
 }

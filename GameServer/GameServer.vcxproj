@@ -134,8 +134,12 @@
     <ClCompile Include="ServerPlayer.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="DeterminismTest.h" />
+    <ClInclude Include="Fixed.h" />
+    <ClInclude Include="FixedMath.h" />
     <ClInclude Include="GameSession.h" />
     <ClInclude Include="MapPatterns.h" />
+    <ClInclude Include="NetRand.h" />
     <ClInclude Include="Packets.h" />
     <ClInclude Include="ServerPlayer.h" />
   </ItemGroup>

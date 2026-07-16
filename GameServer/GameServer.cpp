@@ -23,7 +23,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include<cstdio>
 #include "GameSession.h"
+#include "DeterminismTest.h"
 
   /// @brief クライアント向け ENet リスンポート
 static constexpr uint16_t GAME_PORT = 7777;
@@ -139,6 +141,9 @@ int main()
         std::cerr << "[GameServer] ENet の初期化に失敗しました\n";
         return 1;
     }
+
+    // Determinism self-check: must match the client's [DetTest] hash
+    printf("[DetTest] hash=%08X\n", RunDeterminismTest());
 
     std::thread tcpThread(TcpListenerThread);
     tcpThread.detach();

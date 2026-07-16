@@ -6,6 +6,7 @@
 #include "Input.h"
 #include "SceneManager.h"
 #include "Debug.h"
+#include"DeterminismTest.h"
 #include <string>
 
  /// @brief 接続先サーバーのドメイン名。Route 53 の A レコードに対応する。
@@ -29,6 +30,11 @@ bool Application::Initialize(HINSTANCE hInstance)
     Debug::Log("接続先サーバー: " + serverIp);
 
     sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);
+
+    // 決定性セルフチェック: サーバー起動ログのハッシュと一致すること
+    char detBuf[16];
+    sprintf_s(detBuf, "%08X", RunDeterminismTest());
+    Debug::Log(std::string("[DetTest] hash=") + detBuf);
 
     return true;
 }

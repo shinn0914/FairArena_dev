@@ -184,9 +184,12 @@
     <ClInclude Include="Collision.h" />
     <ClInclude Include="Debug.h" />
     <ClInclude Include="DebugRenderer.h" />
+    <ClInclude Include="DeterminismTest.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="EnemyBodyCollider.h" />
     <ClInclude Include="EnemyHeadCollider.h" />
+    <ClInclude Include="Fixed.h" />
+    <ClInclude Include="FixedMath.h" />
     <ClInclude Include="GameObject.h" />
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="Graphics.h" />
@@ -196,6 +199,7 @@
     <ClInclude Include="MatchmakingScene.h" />
     <ClInclude Include="MatchPackets.h" />
     <ClInclude Include="MatchPacketType.h" />
+    <ClInclude Include="NetRand.h" />
     <ClInclude Include="NetworkManager.h" />
     <ClInclude Include="Obstacle.h" />
     <ClInclude Include="Packets.h" />

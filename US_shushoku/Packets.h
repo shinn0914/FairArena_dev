@@ -52,6 +52,20 @@ struct GameStartPacket
 };
 
 /**
+ * @struct AuthState
+ * @brief Authoritative sim state for the receiving player (Q16.16 raw).
+ *        Raw is mandatory: float would round away low bits and cause
+ *        false mismatches every tick.
+ */
+struct AuthState
+{
+    int32_t px, py, pz;   ///< position raw
+    int32_t vx, vy, vz;   ///< velocity raw
+    uint8_t onGround;
+    uint8_t pad[3];       ///< explicit padding, keeps layout obvious
+};
+
+/**
  * @struct GameStatePacket
  * @brief 毎フレーム送信される両プレイヤーの位置と HP。
  */
@@ -67,6 +81,8 @@ struct GameStatePacket
     uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
     uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示
     uint8_t  atdFasterID;    ///< 速い側ID ※デバッグ表示
+    uint32_t  authTick;   ///< tick that 'auth' corresponds to (this receiver only)
+    AuthState auth;       ///< authoritative state of the receiving player
 };
 
 /**
@@ -138,5 +154,7 @@ struct MapSelectPacket {
     PacketType type = PacketType::MapSelect;
     uint8_t patternID;
 };
+
+
 #pragma pack(pop)
 

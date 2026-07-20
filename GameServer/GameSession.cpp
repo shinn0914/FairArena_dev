@@ -262,30 +262,42 @@ bool GameSession::IsFinished() const
 
 void GameSession::BroadcastGameState(ENetHost* host)
 {
-    GameStatePacket pkt{};
-    pkt.lastSeq0 = lastAppliedTick[0];
-    pkt.lastSeq1 = lastAppliedTick[1];
-    pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
-    pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
-    pkt.p0hp = players[0].hp;
-    pkt.p1hp = players[1].hp;
-    pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
-    pkt.atdInteracting = interacting ? 1 : 0;
-    pkt.atdFasterID = (uint8_t)fasterID;
-    pkt.seq = ++gameStateSeq;
-
-
-    // 遅い側：即時送信
     double now = NowMs();
+
     for (int i = 0; i < 2; ++i)
     {
-        // パケットロス
+        // Packet loss simulation (NetSim)
         if (simLossPct[i] > 0.0f && (rand() % 100) < (int)simLossPct[i]) continue;
-        // 遅延 = ATD（速い側のみ）＋ sim latency ＋ sim jitter
+
+        GameStatePacket pkt{};
+        // --- shared part: both players' render positions / HP / ATD debug ---
+        pkt.lastSeq0 = lastAppliedTick[0];
+        pkt.lastSeq1 = lastAppliedTick[1];
+        pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
+        pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
+        pkt.p0hp = players[0].hp;
+        pkt.p1hp = players[1].hp;
+        pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
+        pkt.atdInteracting = interacting ? 1 : 0;
+        pkt.atdFasterID = (uint8_t)fasterID;
+
+        // --- per-receiver part: sequence + authoritative state ---
+        pkt.seq = ++gameStateSeq[i];
+        pkt.authTick = lastAppliedTick[i];
+        pkt.auth.px = simState[i].pos.x.raw;
+        pkt.auth.py = simState[i].pos.y.raw;
+        pkt.auth.pz = simState[i].pos.z.raw;
+        pkt.auth.vx = simState[i].vel.x.raw;
+        pkt.auth.vy = simState[i].vel.y.raw;
+        pkt.auth.vz = simState[i].vel.z.raw;
+        pkt.auth.onGround = simState[i].onGround ? 1 : 0;
+
+        // Delay = ATD (faster side only) + sim latency + sim jitter
         double jit = (simJitterMs[i] > 0.0f) ? (rand() % ((int)simJitterMs[i] + 1)) : 0.0;
         double delay = (i == fasterID ? atdDeltaMs : 0.0) + simLatencyMs[i] + jit;
         delayQueue[i].push_back({ pkt, now + delay });
     }
+
     for (int i = 0; i < 2; ++i)
     {
         while (!delayQueue[i].empty() && delayQueue[i].front().sendAtMs <= now)

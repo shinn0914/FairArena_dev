@@ -71,6 +71,36 @@ void GameScene::SetNetworkCallbacks()
             {
                 world.GetPlayer()->SetPosition(serverPos.x, serverPos.y, serverPos.z);
             }*/
+            // --- reconciliation: compare our prediction at authTick with the server ---
+            if (p.authTick != 0 && p.authTick > lastAuthTick && p.authTick <= simTick)
+            {
+                lastAuthTick = p.authTick;
+
+                SimState auth{};
+                auth.pos = { Fixed::FromRaw(p.auth.px), Fixed::FromRaw(p.auth.py), Fixed::FromRaw(p.auth.pz) };
+                auth.vel = { Fixed::FromRaw(p.auth.vx), Fixed::FromRaw(p.auth.vy), Fixed::FromRaw(p.auth.vz) };
+                auth.onGround = (p.auth.onGround != 0);
+
+                bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
+                const SimState& mine = histState[p.authTick & (HIST - 1)];
+                bool match = !tooOld
+                    && mine.pos == auth.pos
+                    && mine.vel == auth.vel
+                    && mine.onGround == auth.onGround;
+
+                if (!match)
+                {
+                    // Rewind to the authoritative state, then replay unacked inputs.
+                    reconcileCount++;
+                    simState = auth;
+                    histState[p.authTick & (HIST - 1)] = auth;
+                    for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
+                    {
+                        SimStep(simState, histInput[t & (HIST - 1)], simWorld);
+                        histState[t & (HIST - 1)] = simState;
+                    }
+                }
+            }
         };
 
     // 命中結果: 被弾が自分ならHP反映（GameState でも更新されるが即時反映用）
@@ -182,6 +212,17 @@ void GameScene::Update(float dt, Graphics& g)
         SimStep(simState, in, simWorld);
         simTick++;
 
+        // reconciliation history
+        histInput[simTick & (HIST - 1)] = in;
+        histState[simTick & (HIST - 1)] = simState;
+
+        // redundancy history (newest first)
+        histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
+        histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
+
+        if (gameStarted)
+            network.SendPlayerInput(simTick, histBtn, histYaw);
+
         // 冗長送信用の履歴（[0]が最新）
         histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
         histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
@@ -247,6 +288,7 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("Bandwidth  : %.1f KB/s", network.GetBandwidthKBps());
         ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
         ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
+        ImGui::Text("Reconciles : %d", reconcileCount);
         ImGui::End();
 
         ImGui::Begin("NetSim (server)");

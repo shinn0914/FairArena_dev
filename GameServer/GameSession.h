@@ -95,7 +95,6 @@ private:
     static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< 交戦解除の猶予(ms)
     static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
 
-    uint32_t gameStateSeq = 0; ///< GameState 連番
 
     // 疑似ネット（デバッグ）: 対象プレイヤーの down-link を劣化させる
     float simLatencyMs[2] = { 0, 0 };
@@ -130,6 +129,8 @@ private:
     static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
     static constexpr size_t QUEUE_MAX = 8;         ///< above this, consume 2 per tick
+
+    uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
 
     /// @brief Advance both players by exactly one 60Hz tick.
     void TickSim();

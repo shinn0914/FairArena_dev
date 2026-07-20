@@ -73,5 +73,11 @@ private:
     uint32_t simTick = 0;        ///< client-issued tick number
     uint8_t  histBtn[3] = {};    ///< [0]=newest
     uint16_t histYaw[3] = {};
+
+    static constexpr int HIST = 128;   ///< ~2s of history (power of two: tick & 127)
+    SimInput histInput[HIST]{};        ///< input applied at that tick
+    SimState histState[HIST]{};        ///< state AFTER applying histInput[tick]
+    uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
+    int      reconcileCount = 0;       ///< ImGui: how many corrections happened
 };
 

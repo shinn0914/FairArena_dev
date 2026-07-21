@@ -63,6 +63,7 @@ namespace SimConst
     constexpr Fixed MAX_FALL = Fixed::FromInt(-20);
     constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
     constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
+    constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5: feet -> eye
 }
 
 /// @brief Player collision box from feet position.

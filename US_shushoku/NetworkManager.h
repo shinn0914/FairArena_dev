@@ -37,16 +37,11 @@ public:
     void Update();
 
     /// @brief プレイヤー入力をサーバーに送信する。
- /// @param seq シーケンス番号
- /// @param timestamp クライアント送信時刻（ms）
-    void SendPlayerInput(uint32_t tick, const uint8_t buttons[3], const uint16_t yaw[3]);
+    /// @param seq シーケンス番号
+     /// @param timestamp クライアント送信時刻（ms）
+    void SendPlayerInput(uint32_t tick, const uint8_t buttons[3],
+        const uint16_t yaw[3], const uint16_t pitch[3], uint16_t bufferTicks);
 
-    /// @brief 射撃入力をサーバーに送信する。
-    /// @param timestamp 射撃時刻（ms）
-    void SendShootInput(uint32_t timestamp,
-        float ox, float oy, float oz,
-        float dx, float dy, float dz, float speed,
-        uint32_t bufferDelayMs);
 
     /// @brief マッチメイキング用の一時 ENetHost を作成して返す。
     ENetHost* CreateMatchmakingHost();
@@ -100,6 +95,8 @@ public:
 
     std::function<void(const MapDataPacket&)> onMapData;
     void SendMapSelect(uint8_t patternID);
+
+    
 
 
 private:

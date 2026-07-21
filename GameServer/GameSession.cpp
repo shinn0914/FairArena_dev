@@ -128,119 +128,19 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
+        bufferTicks[senderID] = pkt.bufferTicks;
         for (int k = 0; k < 3; ++k)
         {
             if (pkt.tick < (uint32_t)k) break;
             uint32_t t = pkt.tick - k;
-            if (simStarted[senderID] && t < nextTick[senderID]) continue; // already applied
+            if (simStarted[senderID] && t < nextTick[senderID]) continue;
             SimInput in;
             in.buttons = pkt.buttons[k];
             in.yaw = pkt.yaw[k];
+            in.pitch = pkt.pitch[k];
             inputQueue[senderID].emplace(t, in);
         }
         return;
-    }
-    else if (type == PacketType::ShootInput
-        && packet->dataLength >= sizeof(ShootInputPacket))
-    {
-        ShootInputPacket pkt{};
-        std::memcpy(&pkt, packet->data, sizeof(pkt));
-
-        if (!players[targetID].alive) return;
-
-        // 撃った側が「見ていた瞬間」をサーバー時計で逆算
-        double rewindTime = NowMs()
-            - RewindRttMs(senderID)   // 回線遅延(RTT, ms)
-            - (double)pkt.bufferDelayMs;     // 補間遅延(ms)
-
-        // ラグ補償: その時刻の相手位置に巻き戻して判定
-        float savedX = players[targetID].x;
-        float savedY = players[targetID].y;
-        float savedZ = players[targetID].z;
-
-        PositionSnapshot snap = players[targetID].GetPositionAt(rewindTime);
-        players[targetID].x = snap.x;
-        players[targetID].y = snap.y;
-        players[targetID].z = snap.z;
-        players[targetID].UpdateColliders();
-
-        bool headshot = players[targetID].headAabb.Intersects(
-            pkt.originX, pkt.originY, pkt.originZ,
-            pkt.dirX, pkt.dirY, pkt.dirZ,
-            BULLET_MAX_DIST);
-
-        bool bodyshot = !headshot && players[targetID].bodyAabb.Intersects(
-            pkt.originX, pkt.originY, pkt.originZ,
-            pkt.dirX, pkt.dirY, pkt.dirZ,
-            BULLET_MAX_DIST);
-
-        // 判定後に現在位置に戻す
-        players[targetID].x = savedX;
-        players[targetID].y = savedY;
-        players[targetID].z = savedZ;
-        players[targetID].UpdateColliders();
-
-        if (!headshot && !bodyshot) return;
-
-        int damage = headshot ? HEAD_DAMAGE : BODY_DAMAGE;
-        players[targetID].hp -= damage;
-        if (players[targetID].hp < 0) players[targetID].hp = 0;
-
-        // HitResult を両クライアントに送信
-        HitResultPacket hitPkt{};
-        hitPkt.targetID = static_cast<uint8_t>(targetID);
-        hitPkt.damage = damage;
-        hitPkt.isHeadshot = headshot;
-        hitPkt.remainingHP = players[targetID].hp;
-
-        for (int i = 0; i < 2; i++)
-        {
-            ENetPacket* ep = enet_packet_create(
-                &hitPkt, sizeof(hitPkt), ENET_PACKET_FLAG_RELIABLE);
-            enet_peer_send(peers[i], 0, ep);
-        }
-
-        std::cout << "[GameSession] HitResult target=" << targetID
-            << " damage=" << damage
-            << " headshot=" << headshot
-            << " hp=" << players[targetID].hp << "\n";
-
-        // GameEnd の代わりに RoundEnd 処理
-        if (players[targetID].hp == 0)
-        {
-            players[targetID].alive = false;
-
-            uint8_t winnerID = senderID;
-            if (winnerID == 0) p0Rounds++; else p1Rounds++;
-
-            // RoundEnd パケット送信
-            RoundEndPacket roundPkt{};
-            roundPkt.roundWinnerID = winnerID;
-            roundPkt.p0Rounds = p0Rounds;
-            roundPkt.p1Rounds = p1Rounds;
-            for (auto p : peers)
-            {
-                ENetPacket* ep = enet_packet_create(&roundPkt, sizeof(roundPkt), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(p, 0, ep);
-            }
-
-            // 10ラウンド達したら GameEnd
-            if (p0Rounds >= MAX_ROUNDS || p1Rounds >= MAX_ROUNDS)
-            {
-                GameEndPacket endPkt{};
-                endPkt.winnerID = winnerID;
-                for (auto p : peers)
-                {
-                    ENetPacket* ep = enet_packet_create(&endPkt, sizeof(endPkt), ENET_PACKET_FLAG_RELIABLE);
-                    enet_peer_send(p, 0, ep);
-                }
-                return;
-            }
-
-            // インターバル開始
-            inInterval = true;
-            
-        }
     }
 }
 
@@ -291,6 +191,12 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.vy = simState[i].vel.y.raw;
         pkt.auth.vz = simState[i].vel.z.raw;
         pkt.auth.onGround = simState[i].onGround ? 1 : 0;
+        pkt.auth.wNextFireTick = weapon[i].nextFireTick;
+        pkt.auth.wReloadEndTick = weapon[i].reloadEndTick;
+        pkt.auth.wAmmo = weapon[i].ammo;
+        pkt.auth.wReserve = weapon[i].reserve;
+        pkt.auth.wWeaponId = weapon[i].weaponId;
+        pkt.auth.wPrevReload = weapon[i].prevReload ? 1 : 0;
 
         // Delay = ATD (faster side only) + sim latency + sim jitter
         double jit = (simJitterMs[i] > 0.0f) ? (rand() % ((int)simJitterMs[i] + 1)) : 0.0;
@@ -405,41 +311,128 @@ bool GameSession::RayBlocked(int a, int b) const
     return false;
 }
 
+void GameSession::ResolveShot(int shooter, const FireEvent& fire)
+{
+    int target = 1 - shooter;
+    if (!players[target].alive) return;
+
+    // 原点：撃った側の権威位置 + 目の高さ（詐称不可）
+    FxVec3 eye = simState[shooter].pos;
+    eye.y += SimConst::EYE_HEIGHT;
+    float ox = eye.x.ToFloat(), oy = eye.y.ToFloat(), oz = eye.z.ToFloat();
+    float dx = fire.dir.x.ToFloat(), dy = fire.dir.y.ToFloat(), dz = fire.dir.z.ToFloat();
+
+    // ラグ補償：相手を「撃った側の見ていた過去tick」へ巻き戻す
+    uint32_t rewind = serverSimTick - bufferTicks[shooter];
+    FxVec3 tpos = players[target].GetPositionAtTick(rewind);
+
+    
+
+    float sx = players[target].x, sy = players[target].y, sz = players[target].z;
+    players[target].x = tpos.x.ToFloat();
+    players[target].y = tpos.y.ToFloat();
+    players[target].z = tpos.z.ToFloat();
+    players[target].UpdateColliders();
+
+    const WeaponDef& wd = GetWeaponDef(weapon[shooter].weaponId);
+    bool head = players[target].headAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
+    bool body = !head && players[target].bodyAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
+
+    // 位置を戻す
+    players[target].x = sx; players[target].y = sy; players[target].z = sz;
+    players[target].UpdateColliders();
+
+    if (!head && !body) return;
+
+    int dmg = head ? wd.headDamage : wd.bodyDamage;
+    players[target].hp -= dmg;
+    if (players[target].hp < 0) players[target].hp = 0;
+
+    HitResultPacket hit{};
+    hit.targetID = (uint8_t)target;
+    hit.damage = dmg; hit.isHeadshot = head; hit.remainingHP = players[target].hp;
+    for (int p = 0; p < 2; ++p) {
+        ENetPacket* ep = enet_packet_create(&hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(peers[p], 0, ep);
+    }
+
+    if (players[target].hp == 0)
+    {
+        players[target].alive = false;
+        uint8_t winner = (uint8_t)shooter;
+        if (winner == 0) p0Rounds++; else p1Rounds++;
+
+        // ラウンド終了を両者へ通知
+        RoundEndPacket rp{};
+        rp.roundWinnerID = winner;
+        rp.p0Rounds = p0Rounds;
+        rp.p1Rounds = p1Rounds;
+        for (auto p : peers)
+        {
+            ENetPacket* ep = enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
+            enet_peer_send(p, 0, ep);
+        }
+
+        // MAX_ROUNDS 到達で試合終了、そうでなければインターバル開始
+        if (p0Rounds >= MAX_ROUNDS || p1Rounds >= MAX_ROUNDS)
+        {
+            GameEndPacket gp{};
+            gp.winnerID = winner;
+            for (auto p : peers)
+            {
+                ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(p, 0, ep);
+            }
+            finished = true;
+        }
+        else
+        {
+            inInterval = true;
+            intervalTicks = 0;
+        }
+    }
+}
+
 void GameSession::TickSim()
 {
+    serverSimTick++;
+
     for (int i = 0; i < 2; ++i)
     {
         auto& q = inputQueue[i];
-
         if (!simStarted[i])
         {
-            if (q.size() < QUEUE_TARGET) continue;  // buffer up first
-            nextTick[i] = q.begin()->first;         // map is sorted: oldest tick
+            if (q.size() < QUEUE_TARGET) continue;
+            nextTick[i] = q.begin()->first;
             simStarted[i] = true;
         }
 
-        int consume = (q.size() > QUEUE_MAX) ? 2 : 1;   // catch up if flooded
+        int consume = (q.size() > QUEUE_MAX) ? 2 : 1;
         for (int c = 0; c < consume; ++c)
         {
+            SimInput in = lastInput[i];
             auto it = q.find(nextTick[i]);
-            if (it != q.end())
-            {
-                lastInput[i] = it->second;
-                q.erase(it);
-            }
-            // starvation: reuse lastInput[i] (stage 4 will correct this)
-            SimStep(simState[i], lastInput[i], simWorld);
+            bool starved = (it == q.end());
+            if (it != q.end()) { in = it->second; lastInput[i] = in; q.erase(it); }
+
+            SimStep(simState[i], in, simWorld);
+            FireEvent fire = WeaponStep(weapon[i], in, nextTick[i]);
+
             lastAppliedTick[i] = nextTick[i];
             nextTick[i]++;
+
+            if (fire.fired) ResolveShot(i, fire);   // 下で定義
         }
 
-        // Authoritative position -> ServerPlayer (used by GameState / ATD / LoS / lag comp)
         players[i].x = simState[i].pos.x.ToFloat();
         players[i].y = simState[i].pos.y.ToFloat();
         players[i].z = simState[i].pos.z.ToFloat();
         players[i].UpdateColliders();
-        players[i].SaveHistory(NowMs());
     }
+
+    // 全プレイヤーの位置を今回の serverSimTick で履歴保存（発砲判定より後）
+    for (int i = 0; i < 2; ++i)
+        players[i].SaveHistoryTick(serverSimTick, simState[i].pos);
 }
 
 void GameSession::ResetRound()
@@ -461,7 +454,9 @@ void GameSession::ResetRound()
         inputQueue[i].clear();
         simStarted[i] = false;
         lastInput[i] = SimInput{};
+        WeaponInit(weapon[i], weapon[i].weaponId);
     }
+
     atdDeltaMs = 0.0;
     interacting = false;
     delayQueue[0].clear();

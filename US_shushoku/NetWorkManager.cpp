@@ -199,26 +199,13 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     }
 }
 
-void NetworkManager::SendPlayerInput(uint32_t tick, const uint8_t buttons[3], const uint16_t yaw[3])
+void NetworkManager::SendPlayerInput(uint32_t tick, const uint8_t b[3],
+    const uint16_t y[3], const uint16_t pi[3], uint16_t bufTicks)
 {
     PlayerInputPacket p{};
-    p.tick = tick;
-    for (int i = 0; i < 3; ++i) { p.buttons[i] = buttons[i]; p.yaw[i] = yaw[i]; }
-    SendRaw(&p, sizeof(p), false);   // unreliable + redundancy
-}
-
-void NetworkManager::SendShootInput(uint32_t timestamp,
-    float ox, float oy, float oz,
-    float dx, float dy, float dz, float speed,
-    uint32_t bufferDelayMs)
-{
-    ShootInputPacket p{};
-    p.timestamp = timestamp;
-    p.originX = ox; p.originY = oy; p.originZ = oz;
-    p.dirX = dx; p.dirY = dy; p.dirZ = dz;
-    p.speed = speed;
-    p.bufferDelayMs = bufferDelayMs;
-    SendRaw(&p, sizeof(p), true);
+    p.tick = tick; p.bufferTicks = bufTicks;
+    for (int i = 0; i < 3; ++i) { p.buttons[i] = b[i]; p.yaw[i] = y[i]; p.pitch[i] = pi[i]; }
+    SendRaw(&p, sizeof(p), false);
 }
 
 ENetHost* NetworkManager::CreateMatchmakingHost()

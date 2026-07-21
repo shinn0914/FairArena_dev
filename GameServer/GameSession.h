@@ -5,6 +5,7 @@
 #include "ServerPlayer.h"
 #include"MapPatterns.h"
 #include"MoveSim.h"
+#include"WeaponSim.h"
 #include<map>
 #include<vector>
 
@@ -112,6 +113,8 @@ private:
     void BroadcastMapData();
     bool RayBlocked(int a, int b) const;  ///< a¨b ‚ÌŽ‹ü‚ªáŠQ•¨‚ÅŽÕ‚ç‚ê‚é‚©
 
+    void ResolveShot(int shooter, const FireEvent& fire);
+
     // --- deterministic server-side simulation (stage 3) ---
     SimState simState[2];                       ///< authoritative motion state
     SimWorld simWorld;                          ///< fixed-point static world
@@ -131,6 +134,10 @@ private:
     static constexpr size_t QUEUE_MAX = 8;         ///< above this, consume 2 per tick
 
     uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
+
+    uint32_t     serverSimTick = 0;   ///< server-wide sim counter (lag comp key)
+    WeaponState  weapon[2];           ///< authoritative weapon state
+    uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
 
     /// @brief Advance both players by exactly one 60Hz tick.
     void TickSim();

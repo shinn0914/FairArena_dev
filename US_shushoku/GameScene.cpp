@@ -6,7 +6,6 @@
 #include "Graphics.h"
 #include "Input.h"
 #include "DebugRenderer.h"
-#include "Weapon.h"
 #include "SceneType.h"
 #include "Collision.h"
 #include"Debug.h"
@@ -82,23 +81,44 @@ void GameScene::SetNetworkCallbacks()
                 auth.vel = { Fixed::FromRaw(p.auth.vx), Fixed::FromRaw(p.auth.vy), Fixed::FromRaw(p.auth.vz) };
                 auth.onGround = (p.auth.onGround != 0);
 
+                //サーバー権威の武器状態を復元
+                WeaponState authW{};
+                authW.weaponId = p.auth.wWeaponId;
+                authW.ammo = p.auth.wAmmo;
+                authW.reserve = p.auth.wReserve;
+                authW.nextFireTick = p.auth.wNextFireTick;
+                authW.reloadEndTick = p.auth.wReloadEndTick;
+                authW.prevReload = (p.auth.wPrevReload != 0);
+
                 bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
                 const SimState& mine = histState[p.authTick & (HIST - 1)];
-                bool match = !tooOld
-                    && mine.pos == auth.pos
+                const WeaponState& mineW = histWeapon[p.authTick & (HIST - 1)];
+
+                bool moveMatch = mine.pos == auth.pos
                     && mine.vel == auth.vel
                     && mine.onGround == auth.onGround;
+                bool wpnMatch = mineW.weaponId == authW.weaponId
+                    && mineW.ammo == authW.ammo
+                    && mineW.reserve == authW.reserve
+                    && mineW.nextFireTick == authW.nextFireTick
+                    && mineW.reloadEndTick == authW.reloadEndTick
+                    && mineW.prevReload == authW.prevReload;
+                bool match = !tooOld && moveMatch && wpnMatch;
 
                 if (!match)
                 {
-                    // Rewind to the authoritative state, then replay unacked inputs.
+                    // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
                     reconcileCount++;
                     simState = auth;
+                    weaponSim = authW;
                     histState[p.authTick & (HIST - 1)] = auth;
+                    histWeapon[p.authTick & (HIST - 1)] = authW;
                     for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
                     {
                         SimStep(simState, histInput[t & (HIST - 1)], simWorld);
+                        WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
                         histState[t & (HIST - 1)] = simState;
+                        histWeapon[t & (HIST - 1)] = weaponSim;
                     }
                 }
             }
@@ -165,15 +185,8 @@ void GameScene::SetNetworkCallbacks()
             {
                 const MapObstacle& o = p.obstacles[i];
                 FxAABB b;
-                simWorld.obstacles.clear();
-                for (int i = 0; i < p.count; ++i)
-                {
-                    const MapObstacle& o = p.obstacles[i];
-                    FxAABB b;
-                    b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
-                    b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
-                    simWorld.obstacles.push_back(b);
-                }
+                b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
+                b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
                 simWorld.obstacles.push_back(b);
             }
         };
@@ -210,7 +223,9 @@ void GameScene::Update(float dt, Graphics& g)
         // カメラのヨー/ピッチを Angle16 に量子化
         auto f = camera.GetForward();
         double yawRad = atan2((double)f.x, (double)f.z);
-        double pitchRad = asin((double)f.y);   // -PI/2..PI/2
+        double fy = (double)f.y;
+        if (fy > 1.0) fy = 1.0; else if (fy < -1.0) fy = -1.0;
+        double pitchRad = asin(fy);
         in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
         in.pitch = (Angle16)(int32_t)llround(pitchRad * (65536.0 / 6.283185307179586));
 
@@ -223,31 +238,26 @@ void GameScene::Update(float dt, Graphics& g)
         // リコンシリエーション履歴
         histInput[simTick & (HIST - 1)] = in;
         histState[simTick & (HIST - 1)] = simState;
+        histWeapon[simTick & (HIST - 1)] = weaponSim;
 
-        // 冗長送信用の履歴（[0]が最新）
+        // 冗長送信用の履歴（[0]が最新）: buttons / yaw / pitch
         histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
         histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
+        histPitch[2] = histPitch[1]; histPitch[1] = histPitch[0]; histPitch[0] = in.pitch;
+
+        // 相手を巻き戻す tick 数 = 補間バッファ(ms) ÷ 1tick(ms)
+        uint16_t bufTicks = (uint16_t)(world.GetRemotePlayer()->GetBufferMs() / (1000.0 / 60.0));
 
         if (gameStarted)
-            network.SendPlayerInput(simTick, histBtn, histYaw);
+            network.SendPlayerInput(simTick, histBtn, histYaw, histPitch, bufTicks);
 
-        // 発砲したら視覚用のローカル弾を生成（当たり判定は段階3でサーバー権威）
+        // 発砲したら視覚用のローカル弾を生成（当たり判定はサーバー権威）
         if (fire.fired && !inInterval)
         {
             world.GetBullets().emplace_back(
                 camera.GetPosition(),
                 camera.GetForward(),
-                100.0f);   // 弾速は暫定固定（描画用）
-
-            // 安全網：段階3まで ShootInput も従来通り送る
-            uint32_t shootTime = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
-            auto origin = camera.GetPosition() + camera.GetForward() * 0.1f;
-            network.SendShootInput(
-                shootTime,
-                origin.x, origin.y, origin.z,
-                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
-                100.0f,
-                (uint32_t)world.GetRemotePlayer()->GetBufferMs());
+                100.0f);
         }
     }
     world.GetPlayer()->SetPosition(

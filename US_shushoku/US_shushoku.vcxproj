@@ -171,7 +171,6 @@
     <ClCompile Include="ServerDiscovery.cpp" />
     <ClCompile Include="Timer.cpp" />
     <ClCompile Include="TitleScene.cpp" />
-    <ClCompile Include="Weapon.cpp" />
     <ClCompile Include="Window.cpp" />
     <ClCompile Include="World.cpp" />
   </ItemGroup>
@@ -216,8 +215,6 @@
     <ClInclude Include="ServerDiscovery.h" />
     <ClInclude Include="Timer.h" />
     <ClInclude Include="TitleScene.h" />
-    <ClInclude Include="Weapon.h" />
-    <ClInclude Include="WeaponData.h" />
     <ClInclude Include="WeaponSim.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="World.h" />

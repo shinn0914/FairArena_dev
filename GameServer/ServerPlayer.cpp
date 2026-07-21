@@ -44,54 +44,17 @@ void ServerPlayer::UpdateColliders()
              x + 0.25f, y + 2.25f, z + 0.25f };
 }
 
-void ServerPlayer::SaveHistory(double serverTimeMs)
+void ServerPlayer::SaveHistoryTick(uint32_t serverTick, const FxVec3& p)
 {
-    PositionSnapshot snap{};
-    snap.x = this->x;
-    snap.y = this->y;
-    snap.z = this->z;
-    snap.serverTimeMs = serverTimeMs;
-    history[historyHead] = snap;
-    historyHead = (historyHead + 1) % HISTORY_SIZE;
-    if (historyCount < HISTORY_SIZE) historyCount++;
+    int i = serverTick & (HIST - 1);
+    posHist[i] = p;
+    histTick[i] = serverTick;
 }
 
-PositionSnapshot ServerPlayer::GetPositionAt(double serverTimeMs) const
+FxVec3 ServerPlayer::GetPositionAtTick(uint32_t serverTick) const
 {
-    if (historyCount == 0)
-    {
-        PositionSnapshot s{};
-        s.x = x; s.y = y; s.z = z; s.serverTimeMs = serverTimeMs;
-        return s;
-    }
-
-    int oldestIdx = (historyHead - historyCount + HISTORY_SIZE) % HISTORY_SIZE;
-    int newestIdx = (historyHead - 1 + HISTORY_SIZE) % HISTORY_SIZE;
-
-    // 範囲外はクランプ
-    if (serverTimeMs <= history[oldestIdx].serverTimeMs) return history[oldestIdx];
-    if (serverTimeMs >= history[newestIdx].serverTimeMs) return history[newestIdx];
-
-    // 前後2点を探して線形補間
-    for (int i = 0; i < historyCount - 1; ++i)
-    {
-        int a = (oldestIdx + i) % HISTORY_SIZE;
-        int b = (oldestIdx + i + 1) % HISTORY_SIZE;
-        double ta = history[a].serverTimeMs;
-        double tb = history[b].serverTimeMs;
-        if (serverTimeMs >= ta && serverTimeMs <= tb)
-        {
-            double span = tb - ta;
-            float t = (span > 1e-6) ? (float)((serverTimeMs - ta) / span) : 0.0f;
-            PositionSnapshot s{};
-            s.x = history[a].x + (history[b].x - history[a].x) * t;
-            s.y = history[a].y + (history[b].y - history[a].y) * t;
-            s.z = history[a].z + (history[b].z - history[a].z) * t;
-            s.serverTimeMs = serverTimeMs;
-            return s;
-        }
-    }
-    return history[newestIdx];
+    int i = serverTick & (HIST - 1);
+    if (histTick[i] == serverTick) return posHist[i];   // exact tick
+    // fallback: nearest valid entry (large lag / not yet saved)
+    return posHist[i];
 }
-
-

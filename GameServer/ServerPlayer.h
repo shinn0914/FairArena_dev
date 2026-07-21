@@ -1,5 +1,6 @@
 #pragma once
 #include<cstdint>
+#include"MoveSim.h"
 
 /**
  * @struct PositionSnapshot
@@ -55,15 +56,17 @@ struct PositionSnapshot
 
         /// @brief 位置履歴リングバッファ（ラグコンペンセーション用）
         static constexpr int HISTORY_SIZE = 40;   // 20→40（約666ms分）
-        PositionSnapshot history[HISTORY_SIZE]{};
+       
         int historyHead = 0;
         int historyCount = 0;
 
         void UpdateColliders();
 
-        /// @brief 現在位置を履歴に保存する（サーバー時刻で刻む）。
-        void SaveHistory(double serverTimeMs);
+        // Position history keyed by server sim tick (for lag compensation).
+        static constexpr int HIST = 128;
+        FxVec3   posHist[HIST];
+        uint32_t histTick[HIST] = {};   // 保存時の serverSimTick（未保存判定用）
 
-        /// @brief 指定サーバー時刻の位置を前後2点間Lerpで返す。
-        PositionSnapshot GetPositionAt(double serverTimeMs) const;
+        void SaveHistoryTick(uint32_t serverTick, const FxVec3& p);
+        FxVec3 GetPositionAtTick(uint32_t serverTick) const;
     };

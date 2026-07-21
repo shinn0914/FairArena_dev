@@ -10,7 +10,6 @@
 
 #include"Camera.h"
 #include"World.h"
-#include"Weapon.h"
 #include"Player.h"
 
 #pragma comment(lib, "d3d11.lib")
@@ -75,8 +74,6 @@ private:
 
     HWND hwnd = nullptr;
 
-    //ËŒ‚
-    Weapon weapon;
 
     //ƒvƒŒƒCƒ„[
     Player player;

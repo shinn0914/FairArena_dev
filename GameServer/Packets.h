@@ -37,19 +37,11 @@ struct GameStartPacket
 struct PlayerInputPacket
 {
 	PacketType type = PacketType::PlayerInput;
-	uint32_t tick;        ///< newest tick number
-	uint8_t  buttons[3];  ///< [0]=tick, [1]=tick-1, [2]=tick-2
-	uint16_t yaw[3];      ///< Angle16 per tick, same order
-};
-
-struct ShootInputPacket
-{
-	PacketType type = PacketType::ShootInput;
-	uint32_t timestamp; ///< 射撃時刻（ms、ラグコンペンセーション用）
-	float originX, originY, originZ;
-	float dirX, dirY, dirZ;
-	float speed;
-	uint32_t bufferDelayMs;  ///< クライアントの補間遅延(ms)。巻き戻し量に使う
+	uint32_t tick;
+	uint8_t  buttons[3];
+	uint16_t yaw[3];
+	uint16_t pitch[3];      // 追加：射撃方向の上下角
+	uint16_t bufferTicks;   // 追加：相手を戻す tick 数（補間buffer÷tick）
 };
 
 /**
@@ -64,6 +56,13 @@ struct AuthState
 	int32_t vx, vy, vz;   ///< velocity raw
 	uint8_t onGround;
 	uint8_t pad[3];       ///< explicit padding, keeps layout obvious
+	uint32_t wNextFireTick;  ///< WeaponState.nextFireTick
+	uint32_t wReloadEndTick; ///< WeaponState.reloadEndTick
+	int32_t  wAmmo;          ///< WeaponState.ammo
+	int32_t  wReserve;       ///< WeaponState.reserve
+	uint8_t  wWeaponId;      ///< WeaponState.weaponId
+	uint8_t  wPrevReload;    ///< WeaponState.prevReload (0/1)
+	uint8_t  wpad[2];        ///< keep layout obvious
 };
 
 struct GameStatePacket

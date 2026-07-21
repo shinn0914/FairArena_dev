@@ -7,10 +7,10 @@
 #include "SceneType.h"
 #include "World.h"
 #include "Camera.h"
-#include "Weapon.h"
 #include "ResultScene.h"
 #include "NetworkManager.h"
 #include"MoveSim.h"
+#include"WeaponSim.h"
 
 class Graphics;
 
@@ -44,7 +44,6 @@ private:
 
     World          world;
     Camera         camera;
-    Weapon         weapon;
     NetworkManager& network;
 
     bool       finished = false;
@@ -79,5 +78,7 @@ private:
     SimState histState[HIST]{};        ///< state AFTER applying histInput[tick]
     uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
     int      reconcileCount = 0;       ///< ImGui: how many corrections happened
+
+    WeaponState weaponSim;  ///< 決定論的武器状態（予測）
 };
 

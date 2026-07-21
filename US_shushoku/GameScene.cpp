@@ -16,9 +16,10 @@
 using namespace DirectX::SimpleMath;
 
 GameScene::GameScene(Graphics& graphics, NetworkManager& net)
-    : weapon(WeaponData()), network(net)
+    : network(net)
 {
     world.Initialize(graphics);
+    WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
 }
 
@@ -128,7 +129,7 @@ void GameScene::SetNetworkCallbacks()
             simState.pos.x = FX_ZERO;
             simState.pos.y = Fixed::FromInt(-1);
             simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
-            weapon.FullReload();
+            WeaponInit(weaponSim, weaponSim.weaponId);
 
             // 相手のリスポーン位置を即時反映
             int remoteID = 1 - playerID;
@@ -203,25 +204,25 @@ void GameScene::Update(float dt, Graphics& g)
         if (Input::KeyDown('A'))      in.buttons |= BTN_LEFT;
         if (Input::KeyDown('D'))      in.buttons |= BTN_RIGHT;
         if (Input::KeyDown(VK_SPACE)) in.buttons |= BTN_JUMP;
+        if (Input::KeyDown(VK_LBUTTON)) in.buttons |= BTN_SHOOT;
+        if (Input::KeyDown('R'))        in.buttons |= BTN_RELOAD;
 
-        // カメラのヨーを Angle16 に量子化（0=+Z向き、+16384=+X向き）
+        // カメラのヨー/ピッチを Angle16 に量子化
         auto f = camera.GetForward();
         double yawRad = atan2((double)f.x, (double)f.z);
+        double pitchRad = asin((double)f.y);   // -PI/2..PI/2
         in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
+        in.pitch = (Angle16)(int32_t)llround(pitchRad * (65536.0 / 6.283185307179586));
 
+        // 移動シム
         SimStep(simState, in, simWorld);
+        // 武器シム（発砲イベントを受け取る）
+        FireEvent fire = WeaponStep(weaponSim, in, simTick + 1);
         simTick++;
 
-        // reconciliation history
+        // リコンシリエーション履歴
         histInput[simTick & (HIST - 1)] = in;
         histState[simTick & (HIST - 1)] = simState;
-
-        // redundancy history (newest first)
-        histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
-        histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
-
-        if (gameStarted)
-            network.SendPlayerInput(simTick, histBtn, histYaw);
 
         // 冗長送信用の履歴（[0]が最新）
         histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
@@ -229,6 +230,25 @@ void GameScene::Update(float dt, Graphics& g)
 
         if (gameStarted)
             network.SendPlayerInput(simTick, histBtn, histYaw);
+
+        // 発砲したら視覚用のローカル弾を生成（当たり判定は段階3でサーバー権威）
+        if (fire.fired && !inInterval)
+        {
+            world.GetBullets().emplace_back(
+                camera.GetPosition(),
+                camera.GetForward(),
+                100.0f);   // 弾速は暫定固定（描画用）
+
+            // 安全網：段階3まで ShootInput も従来通り送る
+            uint32_t shootTime = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
+            auto origin = camera.GetPosition() + camera.GetForward() * 0.1f;
+            network.SendShootInput(
+                shootTime,
+                origin.x, origin.y, origin.z,
+                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
+                100.0f,
+                (uint32_t)world.GetRemotePlayer()->GetBufferMs());
+        }
     }
     world.GetPlayer()->SetPosition(
         simState.pos.x.ToFloat(), simState.pos.y.ToFloat(), simState.pos.z.ToFloat());
@@ -240,34 +260,7 @@ void GameScene::Update(float dt, Graphics& g)
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
 
-    weapon.Update(dt);
 
-    if (!inInterval && Input::KeyDown(VK_LBUTTON))   // ← 射撃をガード
-    {
-        if (weapon.canShoot())
-        {
-            weapon.Shoot();
-
-            // 視覚用のローカル弾生成
-            world.GetBullets().emplace_back(
-                camera.GetPosition(),
-                camera.GetForward(),
-                weapon.GetBulletSpeed());
-
-            // 当たり判定はサーバーに委ねる
-            uint32_t shootTime = static_cast<uint32_t>(GetTickCount64()) - gameStartTime;
-            auto origin = camera.GetPosition() + camera.GetForward() * 0.1f; // ③ オリジン補正
-            network.SendShootInput(
-                shootTime,
-                origin.x, origin.y, origin.z,
-                camera.GetForward().x, camera.GetForward().y, camera.GetForward().z,
-                weapon.GetBulletSpeed(),
-                (uint32_t)world.GetRemotePlayer()->GetBufferMs());
-        }
-    }
-
-    if (!inInterval && Input::KeyDown('R'))          // ← リロードをガード
-        weapon.Reload();
     Debug::Log("Round  P0:" + std::to_string(p0Rounds) + "  P1:" + std::to_string(p1Rounds));
 }
 
@@ -322,11 +315,11 @@ void GameScene::Draw(Graphics& g)
 
     // 弾薬表示
     std::string ammoText =
-        std::to_string(weapon.GetCurrentAmmo()) + " / " +
-        std::to_string(weapon.GetReserveAmmo());
+        std::to_string(weaponSim.ammo) + " / " +
+        std::to_string(weaponSim.reserve);
     g.DrawTextUI(ammoText, 50, 50);
 
-    if (weapon.IsReloading())
+    if (weaponSim.reloadEndTick != 0)
         g.DrawTextUI("RELOADING...", 50, 80);
 
     // 弾のデバッグ表示

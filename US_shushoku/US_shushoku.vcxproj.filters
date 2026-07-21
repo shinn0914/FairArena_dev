@@ -287,8 +287,11 @@
     <ClInclude Include="NetRand.h">
       <Filter>ヘッダー ファイル\NetWork</Filter>
     </ClInclude>
+    <ClInclude Include="WeaponSim.h">
+      <Filter>ヘッダー ファイル\NetWork</Filter>
+    </ClInclude>
     <ClInclude Include="..\GameServer\MoveSim.h">
-      <Filter>ヘッダー ファイル</Filter>
+      <Filter>ヘッダー ファイル\NetWork</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

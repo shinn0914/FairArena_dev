@@ -218,6 +218,7 @@
     <ClInclude Include="TitleScene.h" />
     <ClInclude Include="Weapon.h" />
     <ClInclude Include="WeaponData.h" />
+    <ClInclude Include="WeaponSim.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="World.h" />
   </ItemGroup>

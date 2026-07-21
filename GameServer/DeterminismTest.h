@@ -1,6 +1,7 @@
 #pragma once
 #include "FixedMath.h"
 #include "NetRand.h"
+#include"WeaponSim.h"
 
 /**
  * @file DeterminismTest.h
@@ -55,6 +56,30 @@ inline uint32_t RunDeterminismTest()
     const Fixed accel = Fixed::FromInt(30);
     const Fixed ground = Fixed::FromInt(-1);
     Angle16 yaw = 0;
+    // 5) Weapon sim scenario: fire/reload over many ticks with varied input
+    {
+        WeaponState w;
+        NetRand wr(0x5EED1234u);
+        for (uint32_t t = 0; t < 5000; ++t)
+        {
+            SimInput in{};
+            in.yaw = (Angle16)(t * 61);
+            in.pitch = (Angle16)(t * 17);
+            uint32_t r = wr.NextU32();
+            if (r & 1)  in.buttons |= BTN_SHOOT;
+            if (!(r & 6)) in.buttons |= BTN_RELOAD;
+            FireEvent ev = WeaponStep(w, in, t);
+            h = HashU32(h, (uint32_t)w.ammo);
+            h = HashU32(h, w.nextFireTick);
+            h = HashU32(h, w.reloadEndTick);
+            if (ev.fired)
+            {
+                h = HashU32(h, (uint32_t)ev.dir.x.raw);
+                h = HashU32(h, (uint32_t)ev.dir.y.raw);
+                h = HashU32(h, (uint32_t)ev.dir.z.raw);
+            }
+        }
+    }
     for (int i = 0; i < 10000; ++i)
     {
         yaw = (Angle16)(yaw + 331);

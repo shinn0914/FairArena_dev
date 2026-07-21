@@ -143,6 +143,7 @@
     <ClInclude Include="NetRand.h" />
     <ClInclude Include="Packets.h" />
     <ClInclude Include="ServerPlayer.h" />
+    <ClInclude Include="WeaponSim.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

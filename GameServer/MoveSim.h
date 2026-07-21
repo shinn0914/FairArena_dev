@@ -20,6 +20,8 @@ enum : uint8_t
     BTN_LEFT = 4,
     BTN_RIGHT = 8,
     BTN_JUMP = 16,
+    BTN_SHOOT = 32,
+    BTN_RELOAD = 64,
 };
 
 /// @brief One tick of quantized input (this is what stage 3 will send).
@@ -27,6 +29,7 @@ struct SimInput
 {
     uint8_t buttons = 0; ///< BTN_* bits
     Angle16 yaw = 0;     ///< view yaw; 0 faces +Z, +16384 faces +X
+    Angle16 pitch = 0;   ///< view pitch; for shooting direction (not used by movement)
 };
 
 /// @brief Full player motion state.

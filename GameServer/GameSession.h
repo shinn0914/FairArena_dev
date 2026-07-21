@@ -132,11 +132,13 @@ private:
     static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
     static constexpr size_t QUEUE_MAX = 8;         ///< above this, consume 2 per tick
+    static constexpr int    BURST_MAX = 12;        ///< catch-up credits cap (=200ms). bursts ok, sustained rate = real time
 
     uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
 
     uint32_t     serverSimTick = 0;   ///< server-wide sim counter (lag comp key)
     WeaponState  weapon[2];           ///< authoritative weapon state
+    int          tickBudget[2] = { BURST_MAX, BURST_MAX }; ///< speed validation: real-time advance credits
     uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
 
     /// @brief Advance both players by exactly one 60Hz tick.

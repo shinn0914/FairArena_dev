@@ -407,12 +407,15 @@ void GameSession::TickSim()
             simStarted[i] = true;
         }
 
-        int consume = (q.size() > QUEUE_MAX) ? 2 : 1;
+        if (tickBudget[i] < BURST_MAX) tickBudget[i]++;
+
+        int want = (q.size() > QUEUE_MAX) ? 2 : 1;   // 2はジッターbacklog消化時のみ
+        int consume = (want < tickBudget[i]) ? want : tickBudget[i];
+
         for (int c = 0; c < consume; ++c)
         {
             SimInput in = lastInput[i];
             auto it = q.find(nextTick[i]);
-            bool starved = (it == q.end());
             if (it != q.end()) { in = it->second; lastInput[i] = in; q.erase(it); }
 
             SimStep(simState[i], in, simWorld);
@@ -420,8 +423,9 @@ void GameSession::TickSim()
 
             lastAppliedTick[i] = nextTick[i];
             nextTick[i]++;
+            tickBudget[i]--;                 // 進めた分だけクレジットを消費
 
-            if (fire.fired) ResolveShot(i, fire);   // 下で定義
+            if (fire.fired) ResolveShot(i, fire);
         }
 
         players[i].x = simState[i].pos.x.ToFloat();
@@ -455,6 +459,7 @@ void GameSession::ResetRound()
         simStarted[i] = false;
         lastInput[i] = SimInput{};
         WeaponInit(weapon[i], weapon[i].weaponId);
+        tickBudget[i] = BURST_MAX;   // ラウンド開始時は貯金満タン
     }
 
     atdDeltaMs = 0.0;

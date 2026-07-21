@@ -6,6 +6,10 @@
 #include<wrl/client.h>
 #include<vector>
 #include<string>
+#include <SpriteBatch.h>
+#include <SpriteFont.h>
+#include <DirectXColors.h>
+#include <memory>
 #include"Collision.h"
 
 #include"Camera.h"
@@ -27,9 +31,6 @@ public:
 
     void Update(float deltaTime,World& world);
 
-    void DrawCrosshair();
-
-    void DrawTextUI(const std::string& text, int x, int y);
 
     ID3D11Device* GetDevice() const;
     ID3D11DeviceContext* GetContext() const;
@@ -44,6 +45,14 @@ public:
     ID3D11BlendState* GetBlendState() const;
 
     float GetAspectRatio() const;
+
+    void BeginHUD();
+    void EndHUD();
+    void HudText(const std::string& text, float x, float y,DirectX::XMVECTORF32 color = DirectX::Colors::White, float scale = 1.0f);
+    void HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color);
+    DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
+    void DrawTextUI(const std::string& text, int x, int y);
+    void HudCrosshair();
 
 
     void EndFrame();
@@ -107,6 +116,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> dsv;
 
     Microsoft::WRL::ComPtr<ID3D11BlendState>blendState;
+
+    std::unique_ptr<DirectX::SpriteBatch> spriteBatch;
+    std::unique_ptr<DirectX::SpriteFont>  spriteFont;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteTex; ///< 1x1”’F“h‚è‹éŒ`—p
 
 };
 

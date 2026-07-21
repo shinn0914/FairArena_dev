@@ -40,6 +40,7 @@ void GameScene::SetNetworkCallbacks()
     network.onGameState = [this](const GameStatePacket& p)
         {
             gameStarted = true;
+            if (inInterval) return;
             
             auto* remote = world.GetRemotePlayer();
             if (!remote) return;
@@ -158,6 +159,7 @@ void GameScene::SetNetworkCallbacks()
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
             world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            world.GetPlayer()->SetHP(100);   // インターバル突入時に自分のHPも満タンへ
         };
 
     // ラウンド開始: 入力凍結を解除する
@@ -270,8 +272,6 @@ void GameScene::Update(float dt, Graphics& g)
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
 
-
-    Debug::Log("Round  P0:" + std::to_string(p0Rounds) + "  P1:" + std::to_string(p1Rounds));
 }
 
 void GameScene::Draw(Graphics& g)
@@ -317,27 +317,62 @@ void GameScene::Draw(Graphics& g)
 
     DebugRenderer::Render(g, camera);
 
-    g.DrawCrosshair();
+    // ---- HUD (SpriteBatch/SpriteFont) ----
+    {
+        // SpriteBatch 既定は乗算済みアルファ。半透明を正しく出すため rgb に a を掛ける
+        auto RGBA = [](float r, float g, float b, float a)
+            {
+                DirectX::XMVECTORF32 c; c.f[0] = r * a; c.f[1] = g * a; c.f[2] = b * a; c.f[3] = a; return c;
+            };
 
-    // HP 表示
-    std::string hpText = "HP : " + std::to_string(world.GetPlayer()->GetHP());
-    g.DrawTextUI(hpText, 50, 20);
+        int hp = world.GetPlayer()->GetHP();
+        if (hp < 0) hp = 0; else if (hp > 100) hp = 100;
+        float hpRatio = hp / 100.0f;
 
-    // 弾薬表示
-    std::string ammoText =
-        std::to_string(weaponSim.ammo) + " / " +
-        std::to_string(weaponSim.reserve);
-    g.DrawTextUI(ammoText, 50, 50);
+        int myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
+        int enemyRounds = (playerID == 0) ? p1Rounds : p0Rounds;
 
-    if (weaponSim.reloadEndTick != 0)
-        g.DrawTextUI("RELOADING...", 50, 80);
+        g.BeginHUD();
 
+        g.HudCrosshair();
+
+        // HPバー（左下）: 枠 + 下地 + 残量(緑→赤) + 数値
+        const float bx = 40, by = 660, bw = 320, bh = 26;
+        g.HudRect(bx - 2, by - 2, bw + 4, bh + 4, RGBA(0, 0, 0, 0.6f));
+        g.HudRect(bx, by, bw, bh, RGBA(0.15f, 0.15f, 0.15f, 0.85f));
+        g.HudRect(bx, by, bw * hpRatio, bh, RGBA(1.0f - hpRatio, hpRatio, 0.15f, 1.0f));
+        g.HudText(std::to_string(hp), bx + bw + 12, by - 3, RGBA(1, 1, 1, 1), 0.8f);
+
+        // 弾数（右下・右寄せ）
+        std::string ammo = std::to_string(weaponSim.ammo) + " / " + std::to_string(weaponSim.reserve);
+        DirectX::XMFLOAT2 asz = g.HudMeasure(ammo, 1.0f);
+        g.HudText(ammo, 1240 - asz.x, 654, RGBA(1, 1, 1, 1), 1.0f);
+
+        // リロード進捗（弾数の上）
+        if (weaponSim.reloadEndTick != 0)
+        {
+            uint32_t total = GetWeaponDef(weaponSim.weaponId).reloadTicks;
+            uint32_t remain = (weaponSim.reloadEndTick > simTick) ? (weaponSim.reloadEndTick - simTick) : 0;
+            float prog = (total > 0) ? 1.0f - (float)remain / (float)total : 1.0f;
+            const float rx = 1040, ry = 636, rw = 200, rh = 8;
+            g.HudRect(rx, ry, rw, rh, RGBA(0.15f, 0.15f, 0.15f, 0.85f));
+            g.HudRect(rx, ry, rw * prog, rh, RGBA(1.0f, 0.8f, 0.1f, 1.0f));
+        }
+
+        // ラウンドスコア（上中央）: 自分 - 相手
+        std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
+        DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
+        g.HudText(score, 640 - ssz.x * 0.5f, 24, RGBA(1, 1, 1, 1), 1.2f);
+
+        g.EndHUD();
+    }
     // 弾のデバッグ表示
     for (auto& bullet : world.GetBullets())
     {
         DebugRenderer::DrawAABB(
             Collision::SetAABB(bullet.Getposition(), 0.2f, 0.2f, 0.2f));
     }
+
 }
 
 bool GameScene::IsFinished() const

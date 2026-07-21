@@ -346,6 +346,23 @@ bool Graphics::Initialize(HWND hwnd)
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(device.Get(), context.Get());
 
+    // --- 2D HUD (DirectXTK SpriteBatch/SpriteFont) ---
+    spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());
+    spriteFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"hud.spritefont");
+
+    // 1x1白テクスチャ：HPバーやクロスヘアなど単色矩形をSpriteBatchで描くため
+    {
+        uint32_t white = 0xFFFFFFFF;
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = td.Height = 1; td.MipLevels = td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA srd{}; srd.pSysMem = &white; srd.SysMemPitch = 4;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
+        device->CreateTexture2D(&td, &srd, tex.GetAddressOf());
+        device->CreateShaderResourceView(tex.Get(), nullptr, whiteTex.GetAddressOf());
+    }
+
     return true;
 }
 
@@ -385,6 +402,10 @@ void Graphics::BeginFrame()
 
     //EndFrameでImGui用にnullptrにした深度を毎フレーム戻す
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
+    // SpriteBatch など2D描画が変更したパイプラインステートを3D用の既定へ戻す。
+    context->OMSetDepthStencilState(nullptr, 0);          // 深度テスト有効（既定）
+    context->RSSetState(nullptr);                          // ソリッド・背面カリング（既定）
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);// 不透明（既定）
 }
 
 void Graphics::Update(float deltaTime,World& world)
@@ -392,35 +413,7 @@ void Graphics::Update(float deltaTime,World& world)
 
 }
 
-void Graphics::DrawCrosshair()
-{
-    HDC hdc = GetDC(hwnd);
 
-    RECT rect;
-    GetClientRect(hwnd, &rect);
-
-    int centerX = rect.right / 2;
-    int centerY = rect.bottom / 2;
-
-    // 横線
-    MoveToEx(hdc, centerX - 10, centerY, nullptr);
-    LineTo(hdc, centerX + 10, centerY);
-
-    // 縦線
-    MoveToEx(hdc, centerX, centerY - 10, nullptr);
-    LineTo(hdc, centerX, centerY + 10);
-
-    ReleaseDC(hwnd, hdc);
-}
-
-void Graphics::DrawTextUI(const std::string& text, int x, int y)
-{
-    HDC hdc = GetDC(hwnd);
-
-    TextOutA(hdc, x, y, text.c_str(), (int)text.size());
-
-    ReleaseDC(hwnd, hdc);
-}
 
 ID3D11Device* Graphics::GetDevice() const
 {
@@ -462,10 +455,52 @@ float Graphics::GetAspectRatio() const
     return 1280.0f / 720.0f;  // 後で動的
 }
 
+void Graphics::BeginHUD()
+{
+    spriteBatch->Begin();   // 既定: アルファブレンド/リニアクランプ/深度なし
+}
+void Graphics::EndHUD()
+{
+    spriteBatch->End();
+}
+void Graphics::HudText(const std::string& text, float x, float y,
+    DirectX::XMVECTORF32 color, float scale)
+{
+    std::wstring w(text.begin(), text.end());   // ASCII前提の簡易ワイド化
+    spriteFont->DrawString(spriteBatch.get(), w.c_str(),
+        DirectX::XMFLOAT2(x, y), color, 0.0f,
+        DirectX::XMFLOAT2(0, 0), scale);
+}
+void Graphics::HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color)
+{
+    RECT r = { (LONG)x, (LONG)y, (LONG)(x + w), (LONG)(y + h) };
+    spriteBatch->Draw(whiteTex.Get(), r, color);
+}
+DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
+{
+    std::wstring w(text.begin(), text.end());
+    DirectX::XMVECTOR size = spriteFont->MeasureString(w.c_str());
+    return DirectX::XMFLOAT2(DirectX::XMVectorGetX(size) * scale,
+        DirectX::XMVectorGetY(size) * scale);
+}
+void Graphics::DrawTextUI(const std::string& text, int x, int y)
+{
+    std::wstring w(text.begin(), text.end());
+    spriteBatch->Begin();
+    spriteFont->DrawString(spriteBatch.get(), w.c_str(),
+        DirectX::XMFLOAT2((float)x, (float)y), DirectX::Colors::White);
+    spriteBatch->End();
+}
+void Graphics::HudCrosshair()
+{
+    const float cx = 640.0f, cy = 360.0f, len = 10.0f, th = 2.0f;
+    HudRect(cx - len, cy - th * 0.5f, len * 2, th, DirectX::Colors::White);
+    HudRect(cx - th * 0.5f, cy - len, th, len * 2, DirectX::Colors::White);
+}
+
 void Graphics::EndFrame()
 {
-    //クロスヘア表示
-    DrawCrosshair();
+    
 
     // ImGui: 描画（RTV をバインドしてからドローデータを発行）
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);

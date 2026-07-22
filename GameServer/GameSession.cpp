@@ -175,6 +175,8 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.lastSeq1 = lastAppliedTick[1];
         pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
         pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
+        pkt.p0yaw = (uint16_t)lastInput[0].yaw;
+        pkt.p1yaw = (uint16_t)lastInput[1].yaw;
         pkt.p0hp = players[0].hp;
         pkt.p1hp = players[1].hp;
         pkt.atdDeltaMs = (uint32_t)atdDeltaMs;

@@ -105,12 +105,13 @@
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;_DEBUG;_CONSLE</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)imgui;C:\assimp\5.2.5\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>ws2_32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ws2_32.lib;winmm.lib;assimp-vc143-mtd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\assimp\5.2.5\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -160,6 +161,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MatchmakingClient.cpp" />
     <ClCompile Include="MatchmakingScene.cpp" />
+    <ClCompile Include="Model.cpp" />
     <ClCompile Include="NetWorkManager.cpp" />
     <ClCompile Include="Obstacle.cpp" />
     <ClCompile Include="Player.cpp" />
@@ -199,6 +201,7 @@
     <ClInclude Include="MatchmakingScene.h" />
     <ClInclude Include="MatchPackets.h" />
     <ClInclude Include="MatchPacketType.h" />
+    <ClInclude Include="Model.h" />
     <ClInclude Include="NetRand.h" />
     <ClInclude Include="NetworkManager.h" />
     <ClInclude Include="Obstacle.h" />

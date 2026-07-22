@@ -55,6 +55,8 @@ void GameScene::SetNetworkCallbacks()
                 remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp,p.seq);
                 world.GetPlayer()->SetHP(p.p1hp);
             }
+            uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
+            remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
             atdFasterID = p.atdFasterID;

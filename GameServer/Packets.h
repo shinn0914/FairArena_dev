@@ -73,6 +73,7 @@ struct GameStatePacket
 	float p0x, p0y, p0z;
 	float p1x, p1y, p1z;
 	int p0hp, p1hp;
+	uint16_t p0yaw, p1yaw;   ///< 各プレイヤーの向き(Angle16 raw)。モデル描画用
 	uint32_t seq;   ///< 送信連番（クライアントでロス検知）
 	uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
 	uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示

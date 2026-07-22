@@ -3,6 +3,7 @@
 #include "Collider.h"
 #include "RemotePlayerBodyCollider.h"
 #include "RemotePlayerHeadCollider.h"
+#include"Model.h"
 #include <SimpleMath.h>
 #include<d3d11.h>
 #include<wrl/client.h>
@@ -41,6 +42,7 @@ public:
     void Damage(int value);
     bool IsDead() const;
     int GetHP() const;
+    void SetYaw(float radians) { yaw = radians; }
 
     /// @brief 直近窓のパケットロス率(%)。ImGuiデバッグ用。
     double GetLossPct() const { return lossPct; }
@@ -54,8 +56,11 @@ private:
     RemotePlayerBodyCollider bodyCollider;
     RemotePlayerHeadCollider headCollider;
 
+    Model model;
+
     int hp = 100;
     bool dead = false;
+    float yaw = 0.0f;
 
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
 

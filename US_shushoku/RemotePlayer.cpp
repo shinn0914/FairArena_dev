@@ -38,6 +38,7 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 
     CreateMesh(graphics);
+    model.Load(graphics, "assets/Character_model/Individual Characters/glTF/Swat.gltf");
 }
 
 void RemotePlayer::Update(float deltaTime)
@@ -154,6 +155,19 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
 {
+    // モデルが読み込めていれば箱の代わりに Swat を描画
+    if (model.IsLoaded())
+    {
+        // position は補間済み。Quaternius は原点=足元なので y はそのまま床に乗る。
+        // 向きは未送信のため暫定で固定（Stage3 で yaw 追従にする）。
+        XMMATRIX world =
+            XMMatrixScaling(1.0f, 1.0f, 1.0f) *
+            XMMatrixRotationY(yaw + DirectX::XM_PI) *   // ← yaw 追従（+π は向き合わせの暫定オフセット）
+            XMMatrixTranslation(position.x, position.y, position.z);
+        model.Draw(graphics, camera, world);
+        return;
+    }
+
     UINT stride = sizeof(RemoteVertex);
     UINT offset = 0;
 

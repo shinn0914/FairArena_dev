@@ -18,6 +18,7 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net)
     : network(net)
 {
     world.Initialize(graphics);
+    viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
 }
@@ -279,6 +280,18 @@ void GameScene::Update(float dt, Graphics& g)
 void GameScene::Draw(Graphics& g)
 {
     world.Draw(g, camera);
+    // 一人称ビューモデル（カメラ固定・常に最前面）
+    if (viewModel.IsLoaded())
+    {
+        using namespace DirectX;
+        XMMATRIX localOffset =
+            XMMatrixScaling(0.10f, 0.10f, 0.10f) *
+            XMMatrixRotationY(-XM_PIDIV2+0.1f) *                       // 銃口を前へ：要チューニング
+            XMMatrixTranslation(0.18f, -0.15f, 0.35f);       // 右・下・前：要チューニング
+        XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
+        g.ClearDepth();                                      // 銃を常に手前に
+        viewModel.Draw(g, camera, localOffset * camWorld);
+    }
     // ネットコード デバッグ表示
     if (auto* remote = world.GetRemotePlayer())
     {
@@ -294,6 +307,7 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
         ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
         ImGui::Text("Reconciles : %d", reconcileCount);
+        ImGui::Checkbox("Debug AABB", &DebugRenderer::enabled);
         ImGui::End();
 
         ImGui::Begin("NetSim (server)");

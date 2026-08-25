@@ -4,6 +4,7 @@
 #include "DebugRenderer.h"
 #include "Camera.h"
 #include "Debug.h"
+#include "imgui.h"
 #include<chrono>
 #include<cmath>
 
@@ -34,11 +35,15 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 {
     SetPosition(x, y, z);
 
+    model.Play("Idle_Gun");   // まずは待機モーションをループ再生
+    prevPos = position;
+
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 
     CreateMesh(graphics);
     model.Load(graphics, "assets/Character_model/Individual Characters/glTF/Swat.gltf");
+    gunModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
 }
 
 void RemotePlayer::Update(float deltaTime)
@@ -103,6 +108,26 @@ void RemotePlayer::Update(float deltaTime)
 
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
+
+    // 補間後の位置差分から速度を求め、再生クリップを選ぶ（見た目と一致する）
+    DirectX::SimpleMath::Vector3 d = position - prevPos;
+    prevPos = position;
+    float speed = (deltaTime > 0.0f)
+        ? sqrtf(d.x * d.x + d.z * d.z) / deltaTime : 0.0f;
+
+    if (speed > 0.6f)
+    {
+        // 移動方向を本人の向き(yaw)基準へ分解し、前後左右のクリップを選ぶ
+        float fwd = d.x * sinf(yaw) + d.z * cosf(yaw);
+        float rgt = d.x * cosf(yaw) - d.z * sinf(yaw);
+        if (fabsf(fwd) >= fabsf(rgt)) model.Play(fwd >= 0.0f ? "Run" : "Run_Back");
+        else                          model.Play(rgt >= 0.0f ? "Run_Right" : "Run_Left");
+    }
+    else
+    {
+        model.Play("Idle_Gun");
+    }
+    model.Update(deltaTime);   // アニメ時刻を進める
 }
 
 void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
@@ -159,12 +184,36 @@ void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
     if (model.IsLoaded())
     {
         // position は補間済み。Quaternius は原点=足元なので y はそのまま床に乗る。
-        // 向きは未送信のため暫定で固定（Stage3 で yaw 追従にする）。
         XMMATRIX world =
             XMMatrixScaling(1.0f, 1.0f, 1.0f) *
-            XMMatrixRotationY(yaw + DirectX::XM_PI) *   // ← yaw 追従（+π は向き合わせの暫定オフセット）
+            XMMatrixRotationY(yaw + DirectX::XM_PI) *
             XMMatrixTranslation(position.x, position.y, position.z);
         model.Draw(graphics, camera, world);
+
+        // --- 銃アタッチ調整（暫定。値が決まったらハードコードに戻してこのUIは削除）---
+        static float gs = 0.30f;
+        static float gx = -0.9f, gy = 0.0f, gz = 0.0f;
+        static float rx = 0.0f, ry = -XM_PIDIV2, rz = -XM_PIDIV2;
+        ImGui::Begin("GunAttach (dev)");
+        ImGui::SliderFloat("scale", &gs, 0.05f, 1.0f);
+        ImGui::SliderFloat("offX", &gx, -2.0f, 2.0f);
+        ImGui::SliderFloat("offY", &gy, -2.0f, 2.0f);
+        ImGui::SliderFloat("offZ", &gz, -2.0f, 2.0f);
+        ImGui::SliderFloat("rotX", &rx, -3.15f, 3.15f);
+        ImGui::SliderFloat("rotY", &ry, -3.15f, 3.15f);
+        ImGui::SliderFloat("rotZ", &rz, -3.15f, 3.15f);
+        ImGui::End();
+
+        // 右手ボーン(Wrist.R)のモデル空間行列に銃を載せる
+        XMMATRIX hand;
+        if (gunModel.IsLoaded() && model.GetNodeTransform("Wrist.R", hand))
+        {
+            XMMATRIX fix =
+                XMMatrixTranslation(gx, gy, gz) *
+                XMMatrixScaling(gs, gs, gs) *
+                XMMatrixRotationX(rx) * XMMatrixRotationY(ry) * XMMatrixRotationZ(rz);
+            gunModel.Draw(graphics, camera, fix * hand * world);
+        }
         return;
     }
 

@@ -3,20 +3,33 @@
 #include <wrl/client.h>
 #include <vector>
 #include <string>
+#include <map>
 #include <DirectXMath.h>
+#include <assimp/Importer.hpp>
+#include <assimp/scene.h>
 #include "Camera.h"
 
 class Graphics;
 
-/// @brief assimp で読み込んだ静的メッシュ。マテリアル色を頂点へ焼き、既存シェーダで描く。
+/// @brief assimp モデル。スキニング（ボーンアニメ）対応。静的メッシュもそのまま描ける。
 class Model
 {
 public:
-    /// @brief glTF/OBJ 等を読み込む。成功で true。
+    static constexpr int MAX_BONES = 128;   ///< 定数バッファに載せるボーン上限
+
     bool Load(Graphics& graphics, const std::string& path);
-    /// @brief world 変換で描画（view/proj は camera から生成）。
+    /// @brief クリップ名で再生開始（例 "Idle_Gun"）。存在しなければ何もしない。
+    void Play(const std::string& clipName, bool loop = true);
+    /// @brief アニメ時刻を進めてボーン行列を再計算する。
+    void Update(float dt);
     void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world);
-    bool IsLoaded() const { return !meshes.empty(); }
+
+    bool IsLoaded()   const { return !meshes.empty(); }
+    bool HasSkeleton() const { return boneCount > 0; }
+    /// @brief 現在再生中のクリップ名（未再生なら空）。
+    const std::string& CurrentClip() const { return currentName; }
+    /// @brief ノード（ボーン）のモデル空間行列を取得。銃のアタッチ用。
+    bool GetNodeTransform(const std::string& name, DirectX::XMMATRIX& out) const;
 
 private:
     struct Mesh
@@ -26,4 +39,29 @@ private:
         UINT indexCount = 0;
     };
     std::vector<Mesh> meshes;
+
+    Assimp::Importer importer;        ///< aiScene の寿命を保持する（解放させない）
+    const aiScene* scene = nullptr;
+
+    std::map<std::string, int> boneIndex;  ///< ボーン名 -> ID
+    std::vector<aiMatrix4x4>   boneOffset; ///< 逆バインド行列
+    std::vector<aiMatrix4x4>   boneFinal;  ///< スキニング用の最終行列
+    std::map<std::string, aiMatrix4x4> nodeModel; ///< ノード名 -> モデル空間行列（アタッチ用）
+    aiMatrix4x4 globalInverse;
+    int boneCount = 0;
+
+    const aiAnimation* current = nullptr;
+    std::string currentName;
+    float animTime = 0.0f;   ///< tick 単位
+    bool  animLoop = true;
+
+    void ReadHierarchy(float t, const aiNode* node, const aiMatrix4x4& parent);
+
+    static void EnsureShaders(Graphics& graphics);
+    static Microsoft::WRL::ComPtr<ID3D11VertexShader> s_vs;
+    static Microsoft::WRL::ComPtr<ID3D11PixelShader>  s_ps;
+    static Microsoft::WRL::ComPtr<ID3D11InputLayout>  s_layout;
+    static Microsoft::WRL::ComPtr<ID3D11Buffer>       s_boneCB;
+    static Microsoft::WRL::ComPtr<ID3D11VertexShader> s_shadowVS;
+    static bool s_ready;
 };

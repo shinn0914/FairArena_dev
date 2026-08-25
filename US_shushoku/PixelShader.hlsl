@@ -1,15 +1,17 @@
-// ========================================
-// ピクセルシェーダ
-// 受け取った色をそのまま描画
-// ========================================
+#include "Common.hlsli"
 
 struct PS_INPUT
 {
     float4 position : SV_POSITION;
     float4 color : COLOR;
+    float3 worldPos : TEXCOORD0;
 };
 
 float4 main(PS_INPUT input) : SV_TARGET
 {
-    return input.color;
+    // 頂点に法線を持たせず、ワールド座標の画面微分から面法線を作る（フラットシェーディング）
+    float3 N = normalize(cross(ddx(input.worldPos), ddy(input.worldPos)));
+    float ndl = saturate(abs(dot(N, LIGHT_DIR))); // abs で面の表裏を問わない
+    float lit = 0.55f + 0.45f * ndl;
+    return float4(input.color.rgb * lit, input.color.a);
 }

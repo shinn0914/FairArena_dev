@@ -10,6 +10,7 @@
 #include <SpriteFont.h>
 #include <DirectXColors.h>
 #include <memory>
+#include"ShaderUtil.h"
 #include"Collision.h"
 
 #include"Camera.h"
@@ -54,6 +55,8 @@ public:
     void DrawTextUI(const std::string& text, int x, int y);
     void HudCrosshair();
 
+    void ClearDepth();
+
 
     void EndFrame();
 
@@ -67,6 +70,15 @@ public:
         DirectX::XMMATRIX view;
         DirectX::XMMATRIX projection;
     };
+
+    /// @brief 影の深度パスを開始する（成功で true）。以後 GetVertexShader は深度用を返す。
+    bool BeginShadowPass();
+    /// @brief 深度パスを終了し、通常の描画先へ戻す。
+    void EndShadowPass();
+    bool IsShadowPass() const { return shadowPass; }
+    ID3D11ShaderResourceView* GetShadowSRV() const { return shadowSRV.Get(); }
+    ID3D11SamplerState* GetShadowSampler() const { return shadowSampler.Get(); }
+    ID3D11Buffer* GetLightBuffer() const { return lightCB.Get(); }
 
 
 
@@ -120,6 +132,18 @@ private:
     std::unique_ptr<DirectX::SpriteBatch> spriteBatch;
     std::unique_ptr<DirectX::SpriteFont>  spriteFont;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteTex; ///< 1x1白：塗り矩形用
+
+    /// @brief b2 に送るライト行列（深度パスと影判定で共用）
+    struct LightCB { DirectX::XMMATRIX lightView; DirectX::XMMATRIX lightProj; };
+
+    Microsoft::WRL::ComPtr<ID3D11Texture2D>          shadowTex;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView>   shadowDSV;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadowSRV;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState>       shadowSampler;
+    Microsoft::WRL::ComPtr<ID3D11VertexShader>       shadowVS;   ///< 共有頂点形式用の深度シェーダ
+    Microsoft::WRL::ComPtr<ID3D11Buffer>             lightCB;
+    bool shadowPass = false;
+    static constexpr UINT SHADOW_SIZE = 2048;
 
 };
 

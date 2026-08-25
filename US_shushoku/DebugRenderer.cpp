@@ -13,6 +13,7 @@ void DebugRenderer::DrawLine(
     const DirectX::XMFLOAT3& start,
     const DirectX::XMFLOAT3& end)
 {
+    if (!enabled) return;
     Line line;
 
     line.start = start;
@@ -24,6 +25,7 @@ void DebugRenderer::DrawLine(
 void DebugRenderer::DrawAABB(
     const Collision::AABB& aabb)
 {
+    if (!enabled) return;
     auto min = aabb.min;
     auto max = aabb.max;
 

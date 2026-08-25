@@ -25,12 +25,15 @@ public:
 
 	static void DrawAABB(const Collision::AABB& aabb);
 	static void Render(Graphics& graphics,Camera& camera);
+
+	static inline bool enabled = false;   ///< 当たり判定ワイヤーの表示（既定OFF）
 private:
 	struct Line
 	{
 		DirectX::XMFLOAT3 start;
 		DirectX::XMFLOAT3 end;
 	};
+
 	static inline std::vector<Line> lines;
 };
 

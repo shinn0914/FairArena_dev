@@ -11,6 +11,7 @@
 #include "NetworkManager.h"
 #include"MoveSim.h"
 #include"WeaponSim.h"
+#include"Model.h"
 
 class Graphics;
 
@@ -45,6 +46,7 @@ private:
     World          world;
     Camera         camera;
     NetworkManager& network;
+    Model viewModel;   ///< 自分視点の銃（一人称ビューモデル）
 
     bool       finished = false;
 

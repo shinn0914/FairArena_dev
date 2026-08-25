@@ -7,6 +7,7 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
+#include"ShaderUtil.h"
 
 Graphics::~Graphics()
 {
@@ -147,88 +148,18 @@ bool Graphics::Initialize(HWND hwnd)
     // シェーダコンパイル
     // ========================================
 
-    ID3DBlob* vsBlob = nullptr;
-    ID3DBlob* psBlob = nullptr;
-
-    D3DCompileFromFile(
-        L"VertexShader.hlsl",
-        nullptr,
-        nullptr,
-        "main",
-        "vs_5_0",
-        0,
-        0,
-        &vsBlob,
-        nullptr);
-
-    D3DCompileFromFile(
-        L"PixelShader.hlsl",
-        nullptr,
-        nullptr,
-        "main",
-        "ps_5_0",
-        0,
-        0,
-        &psBlob,
-        nullptr);
-
-    // ========================================
-    // 頂点シェーダ作成
-    // ========================================
-
-    device->CreateVertexShader(
-        vsBlob->GetBufferPointer(),
-        vsBlob->GetBufferSize(),
-        nullptr,
-        vertexShader.GetAddressOf());
-
-    // ========================================
-    // ピクセルシェーダ作成
-    // ========================================
-
-    device->CreatePixelShader(
-        psBlob->GetBufferPointer(),
-        psBlob->GetBufferSize(),
-        nullptr,
-        pixelShader.GetAddressOf());
-
-    // ========================================
-    // InputLayout定義
-    // CPU側頂点構造体とShader入力を対応付け
-    // ========================================
+    Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
+    ShaderUtil::CreateVS(device.Get(), L"VertexShader.hlsl", vertexShader.GetAddressOf(), vsBlob.GetAddressOf());
+    ShaderUtil::CreatePS(device.Get(), L"PixelShader.hlsl", pixelShader.GetAddressOf());
+    ShaderUtil::CreateVS(device.Get(), L"ShadowVS.hlsl", shadowVS.GetAddressOf());
 
     D3D11_INPUT_ELEMENT_DESC layout[] =
     {
-        {
-            "POSITION",
-            0,
-            DXGI_FORMAT_R32G32B32_FLOAT,
-            0,
-            0,
-            D3D11_INPUT_PER_VERTEX_DATA,
-            0
-        },
-
-        {
-            "COLOR",
-            0,
-            DXGI_FORMAT_R32G32B32A32_FLOAT,
-            0,
-            12,
-            D3D11_INPUT_PER_VERTEX_DATA,
-            0
-        }
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
     };
-
-    device->CreateInputLayout(
-        layout,
-        2,
-        vsBlob->GetBufferPointer(),
-        vsBlob->GetBufferSize(),
+    device->CreateInputLayout(layout, 2, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(),
         inputLayout.GetAddressOf());
-
-    vsBlob->Release();
-    psBlob->Release();
 
     // ========================================
     // 立方体頂点データ
@@ -496,6 +427,11 @@ void Graphics::HudCrosshair()
     const float cx = 640.0f, cy = 360.0f, len = 10.0f, th = 2.0f;
     HudRect(cx - len, cy - th * 0.5f, len * 2, th, DirectX::Colors::White);
     HudRect(cx - th * 0.5f, cy - len, th, len * 2, DirectX::Colors::White);
+}
+
+void Graphics::ClearDepth()
+{
+    context->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 }
 
 void Graphics::EndFrame()

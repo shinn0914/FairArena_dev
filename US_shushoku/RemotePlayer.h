@@ -58,6 +58,8 @@ private:
 
     Model model;
 
+    Model gunModel;   ///< 相手が持つ銃
+
     int hp = 100;
     bool dead = false;
     float yaw = 0.0f;
@@ -82,7 +84,7 @@ private:
     static constexpr double BUFFER_STEP_MS = 5.0;    ///< バッファ縮小の上限(ms/frame、回復はゆっくり)
     static constexpr double BUFFER_GROW_STEP = 20.0; ///< バッファ拡大の上限(ms/frame、スパイク即応)
 
-    
+    DirectX::SimpleMath::Vector3 prevPos = { 0,0,0 };  ///< 速度推定用（前フレーム位置）
 
     // D: ロス検知（連番の欠番を60パケット窓でカウント）
     uint32_t lastSeq = 0;

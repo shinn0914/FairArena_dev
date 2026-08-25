@@ -1,6 +1,7 @@
 #pragma once
 #include "FixedMath.h"
 #include <vector>
+#include <cstdint>
 
 /**
  * @file MoveSim.h
@@ -54,15 +55,16 @@ struct SimWorld
 /// @brief Movement constants, mirrors of the float values in Player.h.
 namespace SimConst
 {
-    inline constexpr Fixed DT = Fixed::FromRatio(1, 60);
-    inline constexpr Fixed MOVESPEED = Fixed::FromInt(12);
-    inline constexpr Fixed MOVE_ACCEL = Fixed::FromInt(40);
-    inline constexpr Fixed FRICTION = Fixed::FromInt(20);
-    inline constexpr Fixed GRAVITY = Fixed::FromInt(-30);
-    inline constexpr Fixed JUMP = Fixed::FromInt(10);
-    inline constexpr Fixed MAX_FALL = Fixed::FromInt(-20);
-    inline constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
-    inline constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
+    constexpr Fixed DT = Fixed::FromRatio(1, 60);
+    constexpr Fixed MOVESPEED = Fixed::FromInt(12);
+    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(40);
+    constexpr Fixed FRICTION = Fixed::FromInt(20);
+    constexpr Fixed GRAVITY = Fixed::FromInt(-30);
+    constexpr Fixed JUMP = Fixed::FromInt(10);
+    constexpr Fixed MAX_FALL = Fixed::FromInt(-20);
+    constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
+    constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
+    constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5: feet -> eye
 }
 
 /// @brief Player collision box from feet position.

@@ -13,6 +13,7 @@ struct VS_INPUT
     uint4 boneIds : BLENDINDICES;
     float4 weights : BLENDWEIGHT;
 };
+
 struct PS_INPUT
 {
     float4 position : SV_POSITION;
@@ -20,6 +21,7 @@ struct PS_INPUT
     float4 color : COLOR;
     float3 vnormal : TEXCOORD0;
     float3 vpos : TEXCOORD1;
+    float3 worldPos : TEXCOORD2;
 };
 
 PS_INPUT main(VS_INPUT input)
@@ -56,6 +58,7 @@ PS_INPUT main(VS_INPUT input)
     o.normal = wn;
     o.vnormal = normalize(mul(wn, (float3x3) view));
     o.vpos = vp.xyz;
+    o.worldPos = wp.xyz;
     o.color = input.color;
     return o;
 }

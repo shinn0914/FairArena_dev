@@ -11,7 +11,8 @@ float4 main(PS_INPUT input) : SV_TARGET
 {
     // 頂点に法線を持たせず、ワールド座標の画面微分から面法線を作る（フラットシェーディング）
     float3 N = normalize(cross(ddx(input.worldPos), ddy(input.worldPos)));
-    float ndl = saturate(abs(dot(N, LIGHT_DIR))); // abs で面の表裏を問わない
-    float lit = 0.55f + 0.45f * ndl;
+    float ndl = saturate(abs(dot(N, LIGHT_DIR)));
+    float shadow = ShadowFactor(input.worldPos);
+    float lit = 0.55f + 0.45f * ndl * shadow; // 環境光は残すので影も真っ黒にはならない
     return float4(input.color.rgb * lit, input.color.a);
 }

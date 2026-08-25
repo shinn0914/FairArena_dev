@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <cstdint>
 #include "FixedMath.h"
 #include "MoveSim.h"   // Angle16, SimInput, FxVec3, BTN_*
 

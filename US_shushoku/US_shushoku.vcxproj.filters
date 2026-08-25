@@ -284,9 +284,6 @@
     <ClInclude Include="WeaponSim.h">
       <Filter>ヘッダー ファイル\NetWork</Filter>
     </ClInclude>
-    <ClInclude Include="..\GameServer\MoveSim.h">
-      <Filter>ヘッダー ファイル\NetWork</Filter>
-    </ClInclude>
     <ClInclude Include="Model.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
@@ -295,6 +292,9 @@
     </ClInclude>
     <ClInclude Include="MatchmakingScene.h">
       <Filter>ヘッダー ファイル\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="MoveSim.h">
+      <Filter>ヘッダー ファイル\NetWork</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

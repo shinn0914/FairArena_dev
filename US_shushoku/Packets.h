@@ -4,6 +4,7 @@
  *        GameServer ‘¤‚Ì Packets.h ‚Æ\‘¢‚ğˆê’v‚³‚¹‚é‚±‚ÆB
  */
 #pragma once
+#include <cstdint>
 #include "PacketType.h"
 #pragma pack(push, 1)
 

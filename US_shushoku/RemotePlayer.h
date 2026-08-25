@@ -4,6 +4,7 @@
 #include "RemotePlayerBodyCollider.h"
 #include "RemotePlayerHeadCollider.h"
 #include"Model.h"
+#include <cstdint>
 #include <SimpleMath.h>
 #include<d3d11.h>
 #include<wrl/client.h>

@@ -9,6 +9,7 @@
 #include "MatchmakingClient.h"
 #include "NetworkManager.h"
 #include <string>
+#include <cstdint>
 
 class Graphics;
 

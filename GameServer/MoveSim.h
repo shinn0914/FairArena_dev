@@ -1,6 +1,7 @@
 #pragma once
 #include "FixedMath.h"
 #include <vector>
+#include <cstdint>
 
 /**
  * @file MoveSim.h

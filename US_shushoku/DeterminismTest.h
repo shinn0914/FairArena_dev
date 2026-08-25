@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include "FixedMath.h"
 #include "NetRand.h"
 #include "WeaponSim.h"

@@ -294,7 +294,98 @@ bool Graphics::Initialize(HWND hwnd)
         device->CreateShaderResourceView(tex.Get(), nullptr, whiteTex.GetAddressOf());
     }
 
+    // --- シャドウマップ（深度テクスチャ + DSV + SRV + 比較サンプラ + ライト行列CB）---
+    {
+        D3D11_TEXTURE2D_DESC shd = {};
+        shd.Width = shd.Height = SHADOW_SIZE;
+        shd.MipLevels = shd.ArraySize = 1;
+        shd.Format = DXGI_FORMAT_R32_TYPELESS;   // DSV と SRV の両方から見るため TYPELESS
+        shd.SampleDesc.Count = 1;
+        shd.Usage = D3D11_USAGE_DEFAULT;
+        shd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+        device->CreateTexture2D(&shd, nullptr, shadowTex.GetAddressOf());
+
+        D3D11_DEPTH_STENCIL_VIEW_DESC dsd = {};
+        dsd.Format = DXGI_FORMAT_D32_FLOAT;
+        dsd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+        device->CreateDepthStencilView(shadowTex.Get(), &dsd, shadowDSV.GetAddressOf());
+
+        D3D11_SHADER_RESOURCE_VIEW_DESC ssd = {};
+        ssd.Format = DXGI_FORMAT_R32_FLOAT;
+        ssd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        ssd.Texture2D.MipLevels = 1;
+        device->CreateShaderResourceView(shadowTex.Get(), &ssd, shadowSRV.GetAddressOf());
+
+        // 深度比較サンプラ。範囲外(BORDER=1.0)は「影なし」扱いになる
+        D3D11_SAMPLER_DESC smp = {};
+        smp.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+        smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+        smp.BorderColor[0] = smp.BorderColor[1] = smp.BorderColor[2] = smp.BorderColor[3] = 1.0f;
+        smp.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+        device->CreateSamplerState(&smp, shadowSampler.GetAddressOf());
+
+        D3D11_BUFFER_DESC lbd = {};
+        lbd.Usage = D3D11_USAGE_DEFAULT;
+        lbd.ByteWidth = sizeof(LightCB);
+        lbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        device->CreateBuffer(&lbd, nullptr, lightCB.GetAddressOf());
+    }
+
     return true;
+}
+
+bool Graphics::BeginShadowPass()
+{
+    if (!shadowDSV || !shadowVS) return false;
+
+    using namespace DirectX;
+
+    // 影を落とす方向光。Common.hlsli の LIGHT_DIR と向きを合わせること。
+    XMVECTOR dir = XMVector3Normalize(XMVectorSet(0.4f, 0.9f, 0.3f, 0.0f));
+    XMVECTOR center = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
+    XMVECTOR eye = XMVectorAdd(center, XMVectorScale(dir, 40.0f));
+
+    LightCB lcb;
+    lcb.lightView = XMMatrixTranspose(XMMatrixLookAtLH(eye, center, XMVectorSet(0, 1, 0, 0)));
+    lcb.lightProj = XMMatrixTranspose(XMMatrixOrthographicLH(60.0f, 60.0f, 1.0f, 100.0f));
+    context->UpdateSubresource(lightCB.Get(), 0, nullptr, &lcb, 0, 0);
+
+    // 書き込み先になるので、読み取り側(t0)から外しておく
+    ID3D11ShaderResourceView* nullSRV = nullptr;
+    context->PSSetShaderResources(0, 1, &nullSRV);
+
+    context->OMSetRenderTargets(0, nullptr, shadowDSV.Get());
+    context->ClearDepthStencilView(shadowDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+
+    D3D11_VIEWPORT vp = {};
+    vp.Width = (float)SHADOW_SIZE; vp.Height = (float)SHADOW_SIZE;
+    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
+    context->RSSetViewports(1, &vp);
+
+    // オブジェクトは slot0 しか触らないので b2 はこのパス中ずっと保持される
+    ID3D11Buffer* lb = lightCB.Get();
+    context->VSSetConstantBuffers(2, 1, &lb);
+
+    shadowPass = true;
+    return true;
+}
+
+void Graphics::EndShadowPass()
+{
+    shadowPass = false;
+    context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
+
+    D3D11_VIEWPORT vp = {};
+    vp.Width = 1280.0f; vp.Height = 720.0f;
+    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
+    context->RSSetViewports(1, &vp);
+    // 本描画で影を参照できるようにバインド（深度パス直後がちょうど読める瞬間）
+    ID3D11ShaderResourceView* srv = shadowSRV.Get();
+    context->PSSetShaderResources(0, 1, &srv);
+    ID3D11SamplerState* smp = shadowSampler.Get();
+    context->PSSetSamplers(0, 1, &smp);
+    ID3D11Buffer* lb = lightCB.Get();
+    context->PSSetConstantBuffers(2, 1, &lb);
 }
 
 void Graphics::BeginFrame()
@@ -358,12 +449,12 @@ ID3D11DeviceContext* Graphics::GetContext() const
 
 ID3D11VertexShader* Graphics::GetVertexShader() const
 {
-    return vertexShader.Get();
+    return shadowPass ? shadowVS.Get() : vertexShader.Get();
 }
 
 ID3D11PixelShader* Graphics::GetPixelShader() const
 {
-    return pixelShader.Get();
+    return shadowPass ? nullptr : pixelShader.Get();   // 深度パスはPS不要
 }
 
 ID3D11InputLayout* Graphics::GetInputLayout() const

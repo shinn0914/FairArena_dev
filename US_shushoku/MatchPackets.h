@@ -3,6 +3,7 @@
  * @brief クライアント側のマッチメイキングパケット構造体定義。
  */
 #pragma once
+#include <cstdint>
 #include "MatchPacketType.h"
 #pragma pack(push, 1)
 

@@ -279,6 +279,12 @@ void GameScene::Update(float dt, Graphics& g)
 
 void GameScene::Draw(Graphics& g)
 {
+    // 影の深度パス：ライト視点でシーンをもう一度描いて深度だけ焼く
+    if (g.BeginShadowPass())
+    {
+        world.Draw(g, camera);
+        g.EndShadowPass();
+    }
     world.Draw(g, camera);
     // 一人称ビューモデル（カメラ固定・常に最前面）
     if (viewModel.IsLoaded())

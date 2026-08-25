@@ -300,8 +300,17 @@ void Model::Draw(Graphics& g, Camera& camera, const XMMATRIX& world)
 
     ctx->IASetInputLayout(s_layout.Get());
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ctx->VSSetShader(s_vs.Get(), nullptr, 0);
-    ctx->PSSetShader(s_ps.Get(), nullptr, 0);
+    // 深度パス中はライト視点のスキニングシェーダに切り替える（PSは不要）
+    if (g.IsShadowPass())
+    {
+        ctx->VSSetShader(s_shadowVS.Get(), nullptr, 0);
+        ctx->PSSetShader(nullptr, nullptr, 0);
+    }
+    else
+    {
+        ctx->VSSetShader(s_vs.Get(), nullptr, 0);
+        ctx->PSSetShader(s_ps.Get(), nullptr, 0);
+    }
 
     Graphics::ConstantBuffer cb;
     cb.world = XMMatrixTranspose(world);

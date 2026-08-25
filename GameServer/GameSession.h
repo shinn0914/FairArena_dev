@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include"Packets.h"
 #include<deque>
 #include <enet/enet.h>

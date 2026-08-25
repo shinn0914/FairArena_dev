@@ -3,6 +3,7 @@
  * @brief ゲームシーン。Phase3 以降はサーバーから GameState/HitResult/GameEnd を受信して動作する。
  */
 #pragma once
+#include <cstdint>
 #include "Scene.h"
 #include "SceneType.h"
 #include "World.h"

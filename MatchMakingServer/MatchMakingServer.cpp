@@ -23,6 +23,9 @@
 #include <atomic>
 #include <cstring>
 #include <cerrno>
+#include <algorithm>   // std::remove_if
+#include <chrono>      // 計測用
+#include <cstdio>      // printf / fflush
 #include "MatchPackets.h"
 #include "MatchPacketType.h"
 
@@ -63,7 +66,7 @@ void BroadcastThread()
 
     int broadcast = 1;
     setsockopt(sock, SOL_SOCKET, SO_BROADCAST,
-        (char*) & broadcast, sizeof(broadcast));
+        (char*)&broadcast, sizeof(broadcast));
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -161,10 +164,18 @@ int main()
 
     std::vector<ClientInfo> waitingClients;
 
+    // --- 負荷計測 ---
+    using clk = std::chrono::steady_clock;
+    auto   statLast = clk::now();
+    int    statLoops = 0, statMatches = 0, statFailed = 0;
+    double statNotifySum = 0.0, statNotifyMax = 0.0;
+
     while (g_running)
     {
         ENetEvent event{};
-        while (enet_host_service(server, &event, 10) > 0)
+        // タイムアウト0：今キューにあるイベントだけ捌いて必ず抜ける。
+        // 10ms待ちにすると到着が続く限り抜けられず、マッチング処理が飢餓状態になる。
+        while (enet_host_service(server, &event, 0) > 0)
         {
             if (event.type == ENET_EVENT_TYPE_CONNECT)
             {
@@ -202,24 +213,36 @@ int main()
             }
         }
 
-        std::vector<ClientInfo*> readyList;
-        for (auto& c : waitingClients)
-            if (c.ready) readyList.push_back(&c);
-
-        if (readyList.size() >= 2)
+        // 1ループで捌けるだけマッチさせる。
+        // if のままだと ENet の10msタイムアウトに律速され、1周期に1組しか成立しない。
+        // erase で readyList のポインタが無効化されるため、内側で毎回作り直す。
+        while (true)
         {
+            std::vector<ClientInfo*> readyList;
+            for (auto& c : waitingClients)
+                if (c.ready) readyList.push_back(&c);
+            if (readyList.size() < 2) break;
             ENetPeer* p0 = readyList[0]->peer;
             ENetPeer* p1 = readyList[1]->peer;
 
             uint32_t sid = g_sessionID.fetch_add(1);
 
-            if (!NotifyGameServer("127.0.0.1", sid))
+            // GameServer への TCP 通知は同期ブロッキング。所要時間を計測する
+            auto   notifyBegin = clk::now();
+            bool   ok = NotifyGameServer("127.0.0.1", sid);
+            double notifyMs = std::chrono::duration<double, std::milli>(clk::now() - notifyBegin).count();
+            statNotifySum += notifyMs;
+            if (notifyMs > statNotifyMax) statNotifyMax = notifyMs;
+
+            if (!ok)
             {
+                ++statFailed;
                 std::cerr << "[MatchmakingServer] セッション通知失敗。スキップします\n";
                 readyList[0]->ready = false;
                 readyList[1]->ready = false;
                 continue;
             }
+            ++statMatches;
 
             MatchFoundPacket matchPkt{};
             for (ENetPeer* peer : { p0, p1 })
@@ -236,6 +259,28 @@ int main()
                     [&](const ClientInfo& c) { return c.peer == p0 || c.peer == p1; }),
                 waitingClients.end());
         }
+        ++statLoops;
+        double sinceMs = std::chrono::duration<double, std::milli>(clk::now() - statLast).count();
+        if (sinceMs >= 1000.0)
+        {
+            double sec = sinceMs / 1000.0;
+            int ready = 0;
+            for (auto& c : waitingClients) if (c.ready) ++ready;
+            int done = statMatches + statFailed;
+
+            printf("[MMSTAT] queue=%zu ready=%d matches/s=%.1f failed/s=%.1f "
+                "notify(avg/max)=%.2f/%.2fms loopHz=%.1f\n",
+                waitingClients.size(), ready,
+                statMatches / sec, statFailed / sec,
+                done ? statNotifySum / done : 0.0, statNotifyMax,
+                statLoops / sec);
+            fflush(stdout);
+
+            statLast = clk::now();
+            statLoops = 0; statMatches = 0; statFailed = 0;
+            statNotifySum = 0.0; statNotifyMax = 0.0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
     enet_host_destroy(server);

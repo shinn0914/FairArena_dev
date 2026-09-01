@@ -1,4 +1,4 @@
-﻿ /**
+﻿/**
   * @file GameServer.cpp
   * @brief ゲームサーバーのエントリーポイント。Linux 対応版。
   */
@@ -165,8 +165,19 @@ int main()
     std::vector<ENetPeer*>    waitingClients;
     std::vector<GameSession*> sessions;
 
+    // --- 負荷計測 ---
+    using clk = std::chrono::steady_clock;
+    auto     statLast = clk::now();
+    int      statLoops = 0;
+    double   statWorkSum = 0.0, statWorkMax = 0.0;
+    uint32_t lastSentPk = server->totalSentPackets;
+    uint32_t lastRecvPk = server->totalReceivedPackets;
+    uint32_t lastSentB = server->totalSentData;
+    uint32_t lastRecvB = server->totalReceivedData;
+
     while (true)
     {
+        auto loopBegin = clk::now();
         ENetEvent event{};
         while (enet_host_service(server, &event, 0) > 0)
         {
@@ -234,6 +245,41 @@ int main()
                     return false;
                 }),
             sessions.end());
+
+        // このループでの実処理時間（スリープを除く）
+        double workMs = std::chrono::duration<double, std::milli>(clk::now() - loopBegin).count();
+        statWorkSum += workMs;
+        if (workMs > statWorkMax) statWorkMax = workMs;
+        ++statLoops;
+
+        // 1秒ごとに集計を出力
+        double sinceMs = std::chrono::duration<double, std::milli>(clk::now() - statLast).count();
+        if (sinceMs >= 1000.0)
+        {
+            double sec = sinceMs / 1000.0;
+
+            uint32_t sentPk = server->totalSentPackets - lastSentPk;
+            uint32_t recvPk = server->totalReceivedPackets - lastRecvPk;
+            uint32_t sentB = server->totalSentData - lastSentB;
+            uint32_t recvB = server->totalReceivedData - lastRecvB;
+
+            printf("[STAT] sessions=%zu loopHz=%.1f work(avg/max)=%.2f/%.2fms "
+                "in=%.0fpkt/s(%.1fKB/s) out=%.0fpkt/s(%.1fKB/s)\n",
+                sessions.size(),
+                statLoops / sec,
+                statLoops ? statWorkSum / statLoops : 0.0, statWorkMax,
+                recvPk / sec, recvB / sec / 1024.0,
+                sentPk / sec, sentB / sec / 1024.0);
+            fflush(stdout);   // nohup 経由でも即ログに出す
+
+            statLast = clk::now();
+            statLoops = 0; statWorkSum = 0.0; statWorkMax = 0.0;
+            lastSentPk = server->totalSentPackets;
+            lastRecvPk = server->totalReceivedPackets;
+            lastSentB = server->totalSentData;
+            lastRecvB = server->totalReceivedData;
+        }
+
 
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }

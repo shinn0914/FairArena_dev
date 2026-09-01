@@ -132,7 +132,24 @@ void GameScene::SetNetworkCallbacks()
     network.onHitResult = [this](const HitResultPacket& p)
         {
             if (p.targetID == playerID)
+            {
+                // 自分が被弾：HP更新＋赤ビネット＋方向マーカー＋ゴーストバー
                 world.GetPlayer()->SetHP(p.remainingHP);
+                damageTimer = 0.6f;
+                hpGhostDelay = 0.35f;
+                if (auto* r = world.GetRemotePlayer())
+                {
+                    auto rp = r->GetPosition();               // 1v1なので攻撃者＝相手
+                    damageFrom = { rp.x, rp.y, rp.z };
+                }
+            }
+            else
+            {
+                // 自分が命中させた：ヒットマーカー（キルなら専用演出）
+                hitMarkTimer = 0.25f;
+                hitMarkHead = p.isHeadshot;
+                if (p.remainingHP == 0) killTimer = 0.8f;
+            }
         };
 
     // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
@@ -162,6 +179,10 @@ void GameScene::SetNetworkCallbacks()
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
             world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            hpGhost = 100.0f; hpGhostDelay = 0.0f;
+            damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
+            // killTimer / hitMarkTimer はキル演出そのものなので消さない。
+            // インターバル(3秒)より短いので自然に消える。
             world.GetPlayer()->SetHP(100);   // インターバル突入時に自分のHPも満タンへ
         };
 
@@ -275,6 +296,20 @@ void GameScene::Update(float dt, Graphics& g)
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
 
+    // --- 命中フィードバックのタイマー減衰 ---
+    if (hitMarkTimer > 0.0f) hitMarkTimer -= dt;
+    if (killTimer > 0.0f) killTimer -= dt;
+    if (damageTimer > 0.0f) damageTimer -= dt;
+
+    // HPゴーストバー：少し待ってから毎秒60HP分で追いつく
+    float hpNow = (float)world.GetPlayer()->GetHP();
+    if (hpGhost > hpNow)
+    {
+        if (hpGhostDelay > 0.0f) hpGhostDelay -= dt;
+        else                     hpGhost -= 60.0f * dt;
+        if (hpGhost < hpNow) hpGhost = hpNow;
+    }
+    else hpGhost = hpNow;   // 回復・リスポーン時は即追従
 }
 
 void GameScene::Draw(Graphics& g)
@@ -357,13 +392,68 @@ void GameScene::Draw(Graphics& g)
         g.BeginHUD();
 
         g.HudCrosshair();
+        const float cx = 640.0f, cy = 360.0f;
+
+        // ① ヒットマーカー：クロスヘアを囲む4本の斜線
+        if (hitMarkTimer > 0.0f)
+        {
+            float a = hitMarkTimer / 0.25f;                 // フェードアウト
+            auto  c = hitMarkHead ? RGBA(1.0f, 0.35f, 0.2f, a)   // ヘッドショット=橙赤
+                : RGBA(1.0f, 1.0f, 1.0f, a);   // 通常=白
+            const float r0 = 8.0f, len = 10.0f, th = 2.5f;
+            for (int i = 0; i < 4; ++i)
+            {
+                float ang = DirectX::XM_PIDIV4 + i * DirectX::XM_PIDIV2;  // 斜め4方向
+                float mx = cx + cosf(ang) * (r0 + len * 0.5f);
+                float my = cy + sinf(ang) * (r0 + len * 0.5f);
+                g.HudQuad(mx, my, len, th, c, ang);
+            }
+        }
+
+        // ③ キル確定：大きめの X ＋ テキスト
+        if (killTimer > 0.0f)
+        {
+            float a = killTimer > 0.5f ? 1.0f : killTimer / 0.5f;
+            auto  c = RGBA(1.0f, 0.25f, 0.25f, a);
+            const float len = 26.0f, th = 3.5f;
+            g.HudQuad(cx, cy, len, th, c, DirectX::XM_PIDIV4);
+            g.HudQuad(cx, cy, len, th, c, -DirectX::XM_PIDIV4);
+            std::string k = "ELIMINATED";
+            DirectX::XMFLOAT2 ks = g.HudMeasure(k, 0.9f);
+            g.HudText(k, cx - ks.x * 0.5f, cy + 44.0f, c, 0.9f);
+        }
+
+        // ② 被弾：赤ビネット ＋ 攻撃方向マーカ
+        if (damageTimer > 0.0f)
+        {
+            float a = damageTimer / 0.6f;
+            g.HudVignette(RGBA(0.85f, 0.05f, 0.05f, a * 0.75f));
+
+            // 自分の向き基準で攻撃者の方位角を出す（0=正面, +=右）
+            auto  f = camera.GetForward();
+            auto  me = world.GetPlayerPosition();
+            float fx = f.x, fz = f.z;
+            float dx = damageFrom.x - me.x, dz = damageFrom.z - me.z;
+            float fl = sqrtf(fx * fx + fz * fz), dl = sqrtf(dx * dx + dz * dz);
+            if (fl > 0.001f && dl > 0.001f)
+            {
+                fx /= fl; fz /= fl; dx /= dl; dz /= dl;
+                float ang = atan2f(fx * dz - fz * dx, fx * dx + fz * dz);
+                const float R = 110.0f;
+                float mx = cx + sinf(ang) * R;
+                float my = cy - cosf(ang) * R;
+                g.HudQuad(mx, my, 46.0f, 6.0f, RGBA(1.0f, 0.15f, 0.15f, a), ang);
+            }
+        }
+
 
         // HPバー（左下）: 枠 + 下地 + 残量(緑→赤) + 数値
         const float bx = 40, by = 660, bw = 320, bh = 26;
         g.HudRect(bx - 2, by - 2, bw + 4, bh + 4, RGBA(0, 0, 0, 0.6f));
         g.HudRect(bx, by, bw, bh, RGBA(0.15f, 0.15f, 0.15f, 0.85f));
+        // ゴースト（削られた分を白く残す）→ 本体の順に重ねる
+        g.HudRect(bx, by, bw * (hpGhost / 100.0f), bh, RGBA(1.0f, 1.0f, 1.0f, 0.55f));
         g.HudRect(bx, by, bw * hpRatio, bh, RGBA(1.0f - hpRatio, hpRatio, 0.15f, 1.0f));
-        g.HudText(std::to_string(hp), bx + bw + 12, by - 3, RGBA(1, 1, 1, 1), 0.8f);
 
         // 弾数（右下・右寄せ）
         std::string ammo = std::to_string(weaponSim.ammo) + " / " + std::to_string(weaponSim.reserve);

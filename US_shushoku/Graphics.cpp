@@ -278,9 +278,15 @@ bool Graphics::Initialize(HWND hwnd)
     ImGui_ImplDX11_Init(device.Get(), context.Get());
 
     // --- 2D HUD (DirectXTK SpriteBatch/SpriteFont) ---
-    spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());
-    spriteFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"hud.spritefont");
-
+    spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());    try
+    {
+        spriteFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"hud.spritefont");
+    }
+    catch (const std::exception& e)
+    {
+        MessageBoxA(hwnd, e.what(), "hud.spritefont の読み込みに失敗", MB_OK);
+        throw;
+    }
     // 1x1白テクスチャ：HPバーやクロスヘアなど単色矩形をSpriteBatchで描くため
     {
         uint32_t white = 0xFFFFFFFF;
@@ -292,6 +298,33 @@ bool Graphics::Initialize(HWND hwnd)
         Microsoft::WRL::ComPtr<ID3D11Texture2D> tex;
         device->CreateTexture2D(&td, &srd, tex.GetAddressOf());
         device->CreateShaderResourceView(tex.Get(), nullptr, whiteTex.GetAddressOf());
+    }
+
+    // ビネット用テクスチャ：中心が透明、周辺ほど不透明（被弾時に赤く縁取る）
+    {
+        constexpr int VN = 64;
+        std::vector<uint32_t> px(VN * VN);
+        for (int y = 0; y < VN; ++y)
+            for (int x = 0; x < VN; ++x)
+            {
+                float fx = (x + 0.5f) / VN * 2.0f - 1.0f;
+                float fy = (y + 0.5f) / VN * 2.0f - 1.0f;
+                float d = sqrtf(fx * fx + fy * fy) * 0.70710678f;  // 0(中心)?1(隅)
+                float a = d * d * d;                               // 中心を広く空ける
+                if (a > 1.0f) a = 1.0f;
+                uint8_t A = (uint8_t)(a * 255.0f);
+                // 全チャンネルAで「乗算済みアルファの白」。色はDraw時のtintで付ける
+                px[y * VN + x] = ((uint32_t)A << 24) | ((uint32_t)A << 16) | ((uint32_t)A << 8) | A;
+            }
+
+        D3D11_TEXTURE2D_DESC vd = {};
+        vd.Width = vd.Height = VN; vd.MipLevels = vd.ArraySize = 1;
+        vd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; vd.SampleDesc.Count = 1;
+        vd.Usage = D3D11_USAGE_IMMUTABLE; vd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA vsd = {}; vsd.pSysMem = px.data(); vsd.SysMemPitch = VN * 4;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> vtex;
+        device->CreateTexture2D(&vd, &vsd, vtex.GetAddressOf());
+        device->CreateShaderResourceView(vtex.Get(), nullptr, vignetteTex.GetAddressOf());
     }
 
     // --- シャドウマップ（深度テクスチャ + DSV + SRV + 比較サンプラ + ライト行列CB）---
@@ -497,6 +530,20 @@ void Graphics::HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 
 {
     RECT r = { (LONG)x, (LONG)y, (LONG)(x + w), (LONG)(y + h) };
     spriteBatch->Draw(whiteTex.Get(), r, color);
+}
+
+void Graphics::HudQuad(float cx, float cy, float w, float h,
+    DirectX::XMVECTORF32 color, float rotation)
+{
+    // 1x1テクスチャなので scale がそのまま最終サイズ。origin はテクセル中心
+    spriteBatch->Draw(whiteTex.Get(), DirectX::XMFLOAT2(cx, cy), nullptr, color,
+        rotation, DirectX::XMFLOAT2(0.5f, 0.5f), DirectX::XMFLOAT2(w, h));
+}
+
+void Graphics::HudVignette(DirectX::XMVECTORF32 color)
+{
+    RECT r = { 0, 0, 1280, 720 };
+    spriteBatch->Draw(vignetteTex.Get(), r, color);
 }
 DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
 {

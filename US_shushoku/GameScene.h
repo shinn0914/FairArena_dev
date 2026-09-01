@@ -84,6 +84,16 @@ private:
     uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
     int      reconcileCount = 0;       ///< ImGui: how many corrections happened
 
+    // --- 命中フィードバック ---
+    float hitMarkTimer = 0.0f;   ///< ヒットマーカー残り時間(s)
+    bool  hitMarkHead = false;  ///< 直近の命中がヘッドショットか
+    float killTimer = 0.0f;   ///< キル確定演出の残り時間(s)
+    float damageTimer = 0.0f;   ///< 被弾演出の残り時間(s)
+    DirectX::SimpleMath::Vector3 damageFrom = { 0,0,0 }; ///< 被弾時の攻撃者位置
+    float hpGhost = 100.0f; ///< HPバーのゴースト値（遅れて追従）
+    float hpGhostDelay = 0.0f;   ///< ゴーストが動き出すまでの待ち(s)
+
+
     WeaponState weaponSim;  ///< 決定論的武器状態（予測）
 };
 

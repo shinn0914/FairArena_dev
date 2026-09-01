@@ -10,6 +10,7 @@
 #include <SpriteFont.h>
 #include <DirectXColors.h>
 #include <memory>
+#include<cmath>
 #include"ShaderUtil.h"
 #include"Collision.h"
 
@@ -51,6 +52,12 @@ public:
     void EndHUD();
     void HudText(const std::string& text, float x, float y,DirectX::XMVECTORF32 color = DirectX::Colors::White, float scale = 1.0f);
     void HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color);
+    /// @brief 1x1白テクスチャを中心基準で回転描画する（方向マーカー用）
+    void HudQuad(float cx, float cy, float w, float h,
+        DirectX::XMVECTORF32 color, float rotation);
+    /// @brief 画面周辺が濃くなるビネットを全画面に重ねる（被弾演出用）
+    void HudVignette(DirectX::XMVECTORF32 color);
+
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
     void HudCrosshair();
@@ -80,6 +87,7 @@ public:
     ID3D11SamplerState* GetShadowSampler() const { return shadowSampler.Get(); }
     ID3D11Buffer* GetLightBuffer() const { return lightCB.Get(); }
 
+    
 
 
 private:
@@ -142,6 +150,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D11SamplerState>       shadowSampler;
     Microsoft::WRL::ComPtr<ID3D11VertexShader>       shadowVS;   ///< 共有頂点形式用の深度シェーダ
     Microsoft::WRL::ComPtr<ID3D11Buffer>             lightCB;
+
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> vignetteTex; ///< 中心0→周辺1のアルファ勾配
+
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;
 

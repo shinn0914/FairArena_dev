@@ -33,7 +33,7 @@
 static constexpr uint16_t MATCHMAKING_PORT = 7778;
 
 /// @brief 同時接続できるクライアントの最大数
-static constexpr size_t MAX_CLIENTS = 100;
+static constexpr size_t MAX_CLIENTS = 400;
 
 /// @brief LAN ブロードキャスト送信ポート
 static constexpr uint16_t BROADCAST_PORT = 7779;

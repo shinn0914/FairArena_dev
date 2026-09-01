@@ -58,6 +58,7 @@ struct Bot
     double    tSpawn = 0.0;   ///< enet_host_connect を発行した時刻
     double    tJoin = 0.0;    ///< JoinQueue 送信時刻
     double    tMatch = 0.0;   ///< MatchFound 受信時刻
+    double    tInGame = 0.0;  ///< GameServer 接続完了時刻
     uint32_t  tick = 0;
     uint32_t  gsRecv = 0;     ///< 受信した GameState 数
     uint8_t   histBtn[3]{};
@@ -183,6 +184,7 @@ int main(int argc, char** argv)
             }
             else
             {
+                if (b.mmPeer) { enet_peer_disconnect(b.mmPeer, 0); b.mmPeer = nullptr; }
                 b.gamePeer = enet_host_connect(gameHost, &gameAddr, 1, 0);
                 if (b.gamePeer) { b.gamePeer->data = &b; b.state = St::GameConnecting; }
                 else { b.state = St::Failed; }
@@ -193,7 +195,7 @@ int main(int argc, char** argv)
         while (enet_host_service(gameHost, &ev, 0) > 0)
         {
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
-            if (ev.type == ENET_EVENT_TYPE_CONNECT && b) b->state = St::InGame;
+            if (ev.type == ENET_EVENT_TYPE_CONNECT && b) { b->state = St::InGame; b->tInGame = NowMs(); }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
                 if (b) ++b->gsRecv;
@@ -296,7 +298,22 @@ int main(int argc, char** argv)
     if (burstDoneMs > 0.0)
         printf("burst complete: %.1f ms (投入開始から全員マッチまで)\n", burstDoneMs);
     if (mode == Mode::Game)
-        printf("GameState recv: %llu packets total\n", (unsigned long long)gsTotal);
+    {
+        // 1人あたりの GameState 受信レート。サーバーが60Hz配信を保てているかの直接指標
+        double endMs = NowMs();
+        std::vector<double> rates;
+        for (auto& b : bots)
+        {
+            if (b.tInGame <= 0.0) continue;
+            double sec = (endMs - b.tInGame) / 1000.0;
+            if (sec > 1.0) rates.push_back(b.gsRecv / sec);
+        }
+        std::sort(rates.begin(), rates.end());
+        printf("in-game bots  : %zu\n", rates.size());
+        if (!rates.empty())
+            printf("GameState/s   : min=%.1f p50=%.1f max=%.1f  (期待値 60)\n",
+                rates.front(), Pct(rates, 0.50), rates.back());
+    }
     fflush(stdout);
 
     enet_host_destroy(mmHost);

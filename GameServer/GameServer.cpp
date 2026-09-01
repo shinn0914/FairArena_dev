@@ -34,7 +34,7 @@ static constexpr uint16_t GAME_PORT = 7777;
 static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 
 /// @brief 同時接続できるクライアントの最大数
-static constexpr size_t MAX_CLIENTS = 100;
+static constexpr size_t MAX_CLIENTS = 400;
 
 #pragma pack(push, 1)
 
@@ -281,7 +281,13 @@ int main()
         }
 
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        // 60Hz の予算から実処理時間を差し引いた分だけ眠る。
+        // 固定16msだと実周期 = 16ms + 処理時間 になり、
+        // 負荷が増えるほど GameState の配信レートが 60Hz を割る。
+        constexpr double TICK_BUDGET_MS = 1000.0 / 60.0;
+        double sleepMs = TICK_BUDGET_MS - workMs;
+        if (sleepMs > 0.0)
+            std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(sleepMs));
     }
 
     enet_host_destroy(server);

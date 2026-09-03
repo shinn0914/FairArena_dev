@@ -280,15 +280,12 @@ void GameScene::Update(float dt, Graphics& g)
         FireEvent fire = WeaponStep(weaponSim, in, simTick + 1);
 
         // 撃とうとしたが弾が無い（押しっぱなしで鳴り続けないよう立ち上がりのみ）
-        static bool prevShoot = false;
         bool shootNow = (in.buttons & BTN_SHOOT) != 0;
         if (shootNow && !prevShoot && weaponSim.ammo == 0 && weaponSim.reloadEndTick == 0)
             audio.Play("empty", 0.6f);
         prevShoot = shootNow;
 
-
         // リロードの立ち上がりで1回だけ鳴らす
-        static uint32_t prevReloadEnd = 0;
         if (weaponSim.reloadEndTick != 0 && prevReloadEnd == 0) audio.Play("reload", 0.7f);
         prevReloadEnd = weaponSim.reloadEndTick;
 
@@ -335,9 +332,13 @@ void GameScene::Update(float dt, Graphics& g)
     audio.SetListener({ lp.x, lp.y, lp.z }, { lf.x, lf.y, lf.z });
     if (!inInterval)
     {
-        // 足音は5種からランダムに選び、同じ音の連続を避ける
-        auto stepName = []() {
-            char n[16]; sprintf_s(n, "footstep_%02d", 1 + rand() % 5); return std::string(n);
+        // 足音は直前と同じ番号を除いた4種から引くので、同じ音が連続しない
+        auto stepName = [this]() {
+            int i = rand() % 4;
+            if (i >= lastStepIndex) ++i;   // 直前の番号を飛ばす
+            lastStepIndex = i;
+            char n[16]; sprintf_s(n, "footstep_%02d", i + 1);
+            return std::string(n);
             };
 
         // 自分：2Dで小さめ（自分の足音は方向を持たない）

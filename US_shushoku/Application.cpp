@@ -15,6 +15,8 @@ static const std::string SERVER_ADDRESS = "35.75.139.198";
 bool Application::Initialize(HINSTANCE hInstance)
 {
     enet_initialize();
+    // 足音の抽選用。決定論シムは NetRand を使うので srand の影響を受けない
+    srand((unsigned)time(nullptr));
 
     if (!window.Create(hInstance))
         return false;

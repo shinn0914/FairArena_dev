@@ -96,6 +96,9 @@ private:
 
     float footTimerOwn = 0.0f;    ///< 自分の足音インターバル
     float footTimerRemote = 0.0f; ///< 相手の足音インターバル
+    int      lastStepIndex = 0;   ///< 直前に鳴らした足音の番号(0..4)。連続を避けるため
+    bool     prevShoot = false;   ///< 前フレームの射撃ボタン。弾切れ音を立ち上がりだけにする
+    uint32_t prevReloadEnd = 0;   ///< 前フレームの reloadEndTick。リロード音を1回だけ鳴らす
 
 
     WeaponState weaponSim;  ///< 決定論的武器状態（予測）

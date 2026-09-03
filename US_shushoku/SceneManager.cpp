@@ -15,6 +15,26 @@
 SceneManager::SceneManager() = default;
 SceneManager::~SceneManager() = default;
 
+void SceneManager::InitializeAudio()
+{
+    // 音源はアプリ起動時に一度だけ読む（シーンを跨いで鳴らせるようにする）
+    audio.Initialize();
+    audio.Load("gunshot", L"assets/Sound/gunshot.wav", true);   // 3D（モノラル）
+    audio.Load("footstep_01", L"assets/Sound/footstep_01.wav", true);
+    audio.Load("footstep_02", L"assets/Sound/footstep_02.wav", true);
+    audio.Load("footstep_03", L"assets/Sound/footstep_03.wav", true);
+    audio.Load("footstep_04", L"assets/Sound/footstep_04.wav", true);
+    audio.Load("footstep_05", L"assets/Sound/footstep_05.wav", true);
+    audio.Load("hit", L"assets/Sound/hit.wav");
+    audio.Load("hurt", L"assets/Sound/hurt.wav");
+    audio.Load("kill", L"assets/Sound/kill.wav");
+    audio.Load("reload", L"assets/Sound/reload.wav");
+    audio.Load("empty", L"assets/Sound/empty.wav");
+    audio.Load("round_start", L"assets/Sound/round_start.wav");
+    audio.Load("win", L"assets/Sound/win.wav");
+    audio.Load("lose", L"assets/Sound/lose.wav");
+}
+
 void SceneManager::SetScene(std::unique_ptr<Scene> scene)
 {
     currentScene = std::move(scene);
@@ -24,6 +44,8 @@ void SceneManager::Update(float dt, Graphics& g)
 {
     if (!currentScene) return;
 
+    audio.Update();   // シーンに関係なくエンジンを回す
+    
     currentScene->Update(dt, g);
 
     if (currentScene->IsFinished())
@@ -62,7 +84,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         break;
 
     case SceneType::Game:
-        currentScene = std::make_unique<GameScene>(g, *network);
+        currentScene = std::make_unique<GameScene>(g, *network, audio);
         break;
 
     case SceneType::Result:

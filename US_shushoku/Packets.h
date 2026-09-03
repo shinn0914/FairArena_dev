@@ -73,7 +73,8 @@ struct GameStatePacket
     float p0x, p0y, p0z; ///< プレイヤー0 の位置
     float p1x, p1y, p1z; ///< プレイヤー1 の位置
     int   p0hp, p1hp;    ///< 各プレイヤーの HP
-    uint16_t p0yaw, p1yaw;   ///< 各プレイヤーの向き(Angle16 raw)。モデル描画用
+    uint16_t p0yaw, p1yaw;      ///< 各プレイヤーの向き(Angle16 raw)。モデル描画用
+    uint8_t p0Fired, p1Fired;   ///< この配信区間で発砲したか（銃声/エフェクト用）
     uint32_t seq;   ///< 送信連番（クライアントでロス検知）
     uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
     uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示

@@ -177,6 +177,8 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
         pkt.p0yaw = (uint16_t)lastInput[0].yaw;
         pkt.p1yaw = (uint16_t)lastInput[1].yaw;
+        pkt.p0Fired = firedFlag[0] ? 1 : 0;
+        pkt.p1Fired = firedFlag[1] ? 1 : 0;
         pkt.p0hp = players[0].hp;
         pkt.p1hp = players[1].hp;
         pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
@@ -205,6 +207,9 @@ void GameSession::BroadcastGameState(ENetHost* host)
         double delay = (i == fasterID ? atdDeltaMs : 0.0) + simLatencyMs[i] + jit;
         delayQueue[i].push_back({ pkt, now + delay });
     }
+
+    // 両者分のパケットを作り終えてからクリアする
+    firedFlag[0] = firedFlag[1] = false;
 
     for (int i = 0; i < 2; ++i)
     {
@@ -427,7 +432,7 @@ void GameSession::TickSim()
             nextTick[i]++;
             tickBudget[i]--;                 // 進めた分だけクレジットを消費
 
-            if (fire.fired) ResolveShot(i, fire);
+            if (fire.fired) { ResolveShot(i, fire); firedFlag[i] = true; }
         }
 
         players[i].x = simState[i].pos.x.ToFloat();

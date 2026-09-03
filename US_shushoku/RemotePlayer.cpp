@@ -115,6 +115,8 @@ void RemotePlayer::Update(float deltaTime)
     float speed = (deltaTime > 0.0f)
         ? sqrtf(d.x * d.x + d.z * d.z) / deltaTime : 0.0f;
 
+    lastSpeed = speed;
+
     if (speed > 0.6f)
     {
         // 移動方向を本人の向き(yaw)基準へ分解し、前後左右のクリップを選ぶ

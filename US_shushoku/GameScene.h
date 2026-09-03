@@ -12,6 +12,7 @@
 #include "NetworkManager.h"
 #include"MoveSim.h"
 #include"WeaponSim.h"
+#include "AudioManager.h"
 #include"Model.h"
 
 class Graphics;
@@ -30,7 +31,7 @@ public:
      * @param graphics グラフィクス参照
      * @param net      NetworkManager 参照
      */
-    GameScene(Graphics& graphics, NetworkManager& net);
+    GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;
@@ -93,7 +94,12 @@ private:
     float hpGhost = 100.0f; ///< HPバーのゴースト値（遅れて追従）
     float hpGhostDelay = 0.0f;   ///< ゴーストが動き出すまでの待ち(s)
 
+    float footTimerOwn = 0.0f;    ///< 自分の足音インターバル
+    float footTimerRemote = 0.0f; ///< 相手の足音インターバル
+
 
     WeaponState weaponSim;  ///< 決定論的武器状態（予測）
+
+    AudioManager& audio;   ///< SceneManager が所有。ここでは参照するだけ
 };
 

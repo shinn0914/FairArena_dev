@@ -82,6 +82,8 @@ private:
     bool inInterval = false;
     static constexpr int MAX_ROUNDS = 10;
 
+    bool firedFlag[2] = { false, false };   ///< 次の配信までに発砲したか
+
     // Adaptive Time Delay（案A：速い側へ送る GameState を遅延）
     double atdDeltaMs = 0.0;        ///< 現在のΔ(ms、速い側に付与)
     bool   interacting = false;     ///< 交戦中フラグ（ヒステリシス反映）

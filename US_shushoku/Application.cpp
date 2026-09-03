@@ -22,6 +22,8 @@ bool Application::Initialize(HINSTANCE hInstance)
     if (!graphics.Initialize(window.GetHWND()))
         return false;
 
+    sceneManager.InitializeAudio();
+
     // コマンドライン引数でサーバー IP を上書き可能（ローカルテスト用）
     std::string serverIp = SERVER_ADDRESS;
     if (__argc >= 2)

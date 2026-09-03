@@ -14,11 +14,12 @@
 
 using namespace DirectX::SimpleMath;
 
-GameScene::GameScene(Graphics& graphics, NetworkManager& net)
-    : network(net)
+GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef)
+    : network(net), audio(audioRef)
 {
     world.Initialize(graphics);
     viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
+
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
 }
@@ -58,6 +59,19 @@ void GameScene::SetNetworkCallbacks()
             }
             uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
             remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
+            // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
+            uint8_t rFired = (playerID == 0) ? p.p1Fired : p.p0Fired;
+            if (rFired && !inInterval)
+            {
+                auto rp2 = remote->GetPosition();
+                audio.Play3D("gunshot", { rp2.x, rp2.y + 1.5f, rp2.z }, 1.0f);
+                float ry = ryawRaw * (6.283185307179586f / 65536.0f);
+                auto rp = remote->GetPosition();
+                world.GetBullets().emplace_back(
+                    DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
+                    DirectX::SimpleMath::Vector3(sinf(ry), 0.0f, cosf(ry)),
+                    100.0f);
+            }
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
             atdFasterID = p.atdFasterID;
@@ -142,6 +156,7 @@ void GameScene::SetNetworkCallbacks()
                     auto rp = r->GetPosition();               // 1v1なので攻撃者＝相手
                     damageFrom = { rp.x, rp.y, rp.z };
                 }
+                audio.Play("hurt", 0.8f);
             }
             else
             {
@@ -149,12 +164,15 @@ void GameScene::SetNetworkCallbacks()
                 hitMarkTimer = 0.25f;
                 hitMarkHead = p.isHeadshot;
                 if (p.remainingHP == 0) killTimer = 0.8f;
+                audio.Play("hit", 0.6f);
+                if (p.remainingHP == 0) audio.Play("kill", 0.8f);
             }
         };
 
     // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
     network.onGameEnd = [this](uint8_t winnerID)
         {
+            audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
             resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
             finished = true;
         };
@@ -190,6 +208,7 @@ void GameScene::SetNetworkCallbacks()
     network.onRoundStart = [this]()
         {
             inInterval = false;
+            audio.Play("round_start", 0.7f);
         };
 
     // サーバー切断: 試合未終了なら Disconnect 扱いにする
@@ -259,6 +278,20 @@ void GameScene::Update(float dt, Graphics& g)
         SimStep(simState, in, simWorld);
         // 武器シム（発砲イベントを受け取る）
         FireEvent fire = WeaponStep(weaponSim, in, simTick + 1);
+
+        // 撃とうとしたが弾が無い（押しっぱなしで鳴り続けないよう立ち上がりのみ）
+        static bool prevShoot = false;
+        bool shootNow = (in.buttons & BTN_SHOOT) != 0;
+        if (shootNow && !prevShoot && weaponSim.ammo == 0 && weaponSim.reloadEndTick == 0)
+            audio.Play("empty", 0.6f);
+        prevShoot = shootNow;
+
+
+        // リロードの立ち上がりで1回だけ鳴らす
+        static uint32_t prevReloadEnd = 0;
+        if (weaponSim.reloadEndTick != 0 && prevReloadEnd == 0) audio.Play("reload", 0.7f);
+        prevReloadEnd = weaponSim.reloadEndTick;
+
         simTick++;
 
         // リコンシリエーション履歴
@@ -280,6 +313,7 @@ void GameScene::Update(float dt, Graphics& g)
         // 発砲したら視覚用のローカル弾を生成（当たり判定はサーバー権威）
         if (fire.fired && !inInterval)
         {
+            audio.Play("gunshot", 0.7f);
             world.GetBullets().emplace_back(
                 camera.GetPosition(),
                 camera.GetForward(),
@@ -295,6 +329,43 @@ void GameScene::Update(float dt, Graphics& g)
     auto p = world.GetPlayerPosition();
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
+    // 聞き手＝自分。カメラの位置と向きを毎フレーム反映する
+    auto lp = camera.GetPosition();
+    auto lf = camera.GetForward();
+    audio.SetListener({ lp.x, lp.y, lp.z }, { lf.x, lf.y, lf.z });
+    if (!inInterval)
+    {
+        // 足音は5種からランダムに選び、同じ音の連続を避ける
+        auto stepName = []() {
+            char n[16]; sprintf_s(n, "footstep_%02d", 1 + rand() % 5); return std::string(n);
+            };
+
+        // 自分：2Dで小さめ（自分の足音は方向を持たない）
+        float ownSpd = sqrtf(simState.vel.x.ToFloat() * simState.vel.x.ToFloat()
+            + simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
+        if (simState.onGround && ownSpd > 2.0f)
+        {
+            footTimerOwn -= dt;
+            if (footTimerOwn <= 0.0f) { footTimerOwn = 0.34f; audio.Play(stepName(), 0.35f); }
+        }
+        else footTimerOwn = 0.0f;
+
+        // 相手：3D定位（対戦の索敵情報になる）
+        if (auto* r = world.GetRemotePlayer())
+        {
+            if (r->GetSpeed() > 2.0f)
+            {
+                footTimerRemote -= dt;
+                if (footTimerRemote <= 0.0f)
+                {
+                    footTimerRemote = 0.34f;
+                    auto rp = r->GetPosition();
+                    audio.Play3D(stepName(), { rp.x, rp.y, rp.z }, 0.9f);
+                }
+            }
+            else footTimerRemote = 0.0f;
+        }
+    }
 
     // --- 命中フィードバックのタイマー減衰 ---
     if (hitMarkTimer > 0.0f) hitMarkTimer -= dt;

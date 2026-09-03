@@ -7,6 +7,7 @@
 #include<string>
 #include"SceneType.h"
 #include"NetworkManager.h"
+#include"AudioManager.h"
 
 class Scene;
 class Graphics;
@@ -20,6 +21,7 @@ class NetworkManager;
 class SceneManager
 {
 private:
+	AudioManager audio;   ///< アプリで1つ。シーンより長生きさせる
 	std::unique_ptr<Scene> currentScene;
 
 	ResultType resultType = ResultType::Clear;
@@ -29,6 +31,9 @@ public:
 
 	SceneManager();
 	~SceneManager();   
+
+	/// @brief 音源など、ウィンドウ生成後でないと安全でない初期化を行う。
+	void InitializeAudio();
 
 	/// @brief シーンを直接セットする。
 	void SetScene(std::unique_ptr<Scene> scene);

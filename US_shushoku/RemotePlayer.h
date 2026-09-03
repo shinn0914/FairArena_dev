@@ -45,6 +45,9 @@ public:
     int GetHP() const;
     void SetYaw(float radians) { yaw = radians; }
 
+    /// @brief 直近フレームの水平移動速度。足音の再生判定に使う。
+    float GetSpeed() const { return lastSpeed; }
+
     /// @brief 直近窓のパケットロス率(%)。ImGuiデバッグ用。
     double GetLossPct() const { return lossPct; }
 
@@ -64,6 +67,8 @@ private:
     int hp = 100;
     bool dead = false;
     float yaw = 0.0f;
+
+    float lastSpeed = 0.0f;
 
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
 

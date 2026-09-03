@@ -71,7 +71,10 @@ void World::Update(float deltaTime, Camera& camera)
     for (auto& bullet : bullets)
         bullet.Update(deltaTime);
 
-    // ブロックに当たった弾は破棄
+    // 着弾位置は毎フレーム作り直す
+    impacts.clear();
+
+    // ブロック・障害物に当たった弾は破棄し、着弾音を鳴らす位置を残す
     for (auto& bullet : bullets)
     {
         if (bullet.IsDead()) continue;
@@ -80,13 +83,25 @@ void World::Update(float deltaTime, Camera& camera)
         Vector3 vel = bullet.GetVelocity();
         Collision::Segment ray{ pos, pos + vel * deltaTime };
 
+        bool hit = false;
         for (auto& block : blocks)
         {
-            if (Collision::IntersectRayAABB(ray, block->GetAABB()))
+            if (Collision::IntersectRayAABB(ray, block->GetAABB())) { hit = true; break; }
+        }
+        if (!hit)
+        {
+            for (auto& o : obstacles)
             {
-                bullet.Destroy();
-                break;
+                if (Collision::IntersectRayAABB(ray, o->GetAABB())) { hit = true; break; }
             }
+        }
+
+        if (hit)
+        {
+            bullet.Destroy();
+            // IntersectRayAABB は交点を返さないので、この 1 フレーム分の始点で代用する。
+            // 弾速 100 units/s なら誤差は最大 1.7 units 程度で、音の定位には十分。
+            impacts.push_back(pos);
         }
     }
 

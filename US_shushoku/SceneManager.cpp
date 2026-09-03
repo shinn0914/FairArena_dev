@@ -33,6 +33,7 @@ void SceneManager::InitializeAudio()
     audio.Load("round_start", L"assets/Sound/round_start.wav");
     audio.Load("win", L"assets/Sound/win.wav");
     audio.Load("lose", L"assets/Sound/lose.wav");
+    audio.Load("impact", L"assets/Sound/impact.wav", true);   // 3Diƒ‚ƒmƒ‰ƒ‹j
 }
 
 void SceneManager::SetScene(std::unique_ptr<Scene> scene)

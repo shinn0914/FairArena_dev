@@ -53,6 +53,9 @@ public:
     /// @brief RemotePlayer のポインタを返す。
     RemotePlayer* GetRemotePlayer();
 
+    /// @brief このフレームで弾が壁に着弾した位置。GameScene が着弾音に使う。
+    const std::vector<DirectX::SimpleMath::Vector3>& GetImpacts() const { return impacts; }
+
     /**
      * @brief playerID に基づいてスポーン位置を設定する。
      *        GameStart パケット受信後に呼ぶ。
@@ -68,5 +71,7 @@ private:
     std::unique_ptr<RemotePlayer>       remotePlayer;
     std::vector<Bullet>                 bullets;
     std::vector<std::unique_ptr<Obstacle>> obstacles;
+    /// @brief 今フレームの着弾位置。毎フレーム作り直す。
+    std::vector<DirectX::SimpleMath::Vector3> impacts;
 };
 

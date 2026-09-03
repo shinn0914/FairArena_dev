@@ -365,6 +365,9 @@ void GameScene::Update(float dt, Graphics& g)
             }
             else footTimerRemote = 0.0f;
         }
+        // 弾がステージに当たった位置で着弾音。自分・相手どちらの弾でも鳴る
+        for (const auto& ip : world.GetImpacts())
+            audio.Play3D("impact", { ip.x, ip.y, ip.z }, 0.5f);
     }
 
     // --- 命中フィードバックのタイマー減衰 ---

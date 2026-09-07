@@ -1,4 +1,4 @@
-#include "RemotePlayer.h"
+ï»¿#include "RemotePlayer.h"
 #include "RemotePlayer.h"
 #include "Graphics.h"
 #include "DebugRenderer.h"
@@ -11,14 +11,14 @@
 using namespace DirectX;
 using namespace DirectX::SimpleMath;
 
-/// @brief ‚•ª‰ğ”\‚ÌŒ»İ(ms)B•âŠÔƒ^ƒCƒ~ƒ“ƒO—piƒ[ƒJƒ‹ŒvE‘—M‚µ‚È‚¢jB
+/// @brief é«˜åˆ†è§£èƒ½ã®ç¾åœ¨æ™‚åˆ»(ms)ã€‚è£œé–“ã‚¿ã‚¤ãƒŸãƒ³ã‚°ç”¨ï¼ˆãƒ­ãƒ¼ã‚«ãƒ«æ™‚è¨ˆãƒ»é€ä¿¡ã—ãªã„ï¼‰ã€‚
 static double NowMs()
 {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
-/// @brief double ‚ÌƒNƒ‰ƒ“ƒviWindows ‚Ì min/max ƒ}ƒNƒ‰ñ”ğ‚Ì‚½‚ß©‘OÀ‘•jB
+/// @brief double ã®ã‚¯ãƒ©ãƒ³ãƒ—ï¼ˆWindows ã® min/max ãƒã‚¯ãƒ­å›é¿ã®ãŸã‚è‡ªå‰å®Ÿè£…ï¼‰ã€‚
 static double Clampd(double v, double lo, double hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -35,7 +35,7 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 {
     SetPosition(x, y, z);
 
-    model.Play("Idle_Gun");   // ‚Ü‚¸‚Í‘Ò‹@ƒ‚[ƒVƒ‡ƒ“‚ğƒ‹[ƒvÄ¶
+    model.Play("Idle_Gun");   // ã¾ãšã¯å¾…æ©Ÿãƒ¢ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ãƒ«ãƒ¼ãƒ—å†ç”Ÿ
     prevPos = position;
 
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
@@ -43,19 +43,20 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
 
     CreateMesh(graphics);
     model.Load(graphics, "assets/Character_model/Individual Characters/glTF/Swat.gltf");
+    model.HideNodeMeshes("Pistol");   // åŒæ¢±ã®æ‹³éŠƒã‚’æ¶ˆã—ã€è‡ªå‰ã®ARã ã‘æŒãŸã›ã‚‹
     gunModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
 }
 
 void RemotePlayer::Update(float deltaTime)
 {
-    // ƒs[ƒNƒz[ƒ‹ƒhŒ¸ŠiŠÔƒx[ƒXj
+    // ãƒ”ãƒ¼ã‚¯ãƒ›ãƒ¼ãƒ«ãƒ‰æ¸›è¡°ï¼ˆæ™‚é–“ãƒ™ãƒ¼ã‚¹ï¼‰
     jitterMs -= jitterMs * (deltaTime / (float)JITTER_TAU);
     if (jitterMs < 0.0) jitterMs = 0.0;
 
-    // –Ú•Wƒoƒbƒtƒ@ = ƒWƒbƒ^[€ + ƒƒX€
+    // ç›®æ¨™ãƒãƒƒãƒ•ã‚¡ = ã‚¸ãƒƒã‚¿ãƒ¼é … + ãƒ­ã‚¹é …
     double target = Clampd(jitterMs * 2.0 + lossPct * LOSS_COEF, MIN_BUFFER_MS, MAX_BUFFER_MS);
     double diff = target - bufferDelayMs;
-    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_GROW_STEP);  // L‚Ñ‘¬‚­(+20)Ek‚İ’x‚­(-5)
+    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_GROW_STEP);  // ä¼¸ã³é€Ÿã(+20)ãƒ»ç¸®ã¿é…ã(-5)
 
     Vector3 interpTarget = position;
     bool holding = false;
@@ -72,7 +73,7 @@ void RemotePlayer::Update(float deltaTime)
         }
         else if (renderTime >= newest.recvTimeMs)
         {
-            interpTarget = newest.pos;   // ŒÍŠ‰’â~iŠO‘}‚µ‚È‚¢j
+            interpTarget = newest.pos;   // æ¯æ¸‡ï¼åœæ­¢ï¼ˆå¤–æŒ¿ã—ãªã„ï¼‰
             holding = true;
         }
         else
@@ -92,13 +93,13 @@ void RemotePlayer::Update(float deltaTime)
         }
     }
 
-    //  ‚±‚±‚©‚çè‡’lƒXƒ€[ƒWƒ“ƒOi•ª—£‰ÂF‚±‚Ì’i—‚ğÁ‚¹‚Î hold ‚Ì‚İj
+    //  ã“ã“ã‹ã‚‰é–¾å€¤ã‚¹ãƒ ãƒ¼ã‚¸ãƒ³ã‚°ï¼ˆåˆ†é›¢å¯ï¼šã“ã®æ®µè½ã‚’æ¶ˆã›ã° hold ã®ã¿ï¼‰
     if (wasHolding && !holding)
     {
-        Vector3 err = position - interpTarget;         // Œ»•`‰æ‚ÆV–Ú•W‚Ì·
+        Vector3 err = position - interpTarget;         // ç¾æç”»ã¨æ–°ç›®æ¨™ã®å·®
         smoothError = (err.Length() < SNAP_THRESHOLD)
-            ? err                    // ¬‚³‚¢ƒYƒŒ¨“éõ‚Ü‚¹‚éi‰õ“Kj
-            : Vector3::Zero;         // ‘å‚«‚¢ƒYƒŒ¨ƒXƒiƒbƒvi®‡ˆÛj
+            ? err                    // å°ã•ã„ã‚ºãƒ¬â†’é¦´æŸ“ã¾ã›ã‚‹ï¼ˆå¿«é©ï¼‰
+            : Vector3::Zero;         // å¤§ãã„ã‚ºãƒ¬â†’ã‚¹ãƒŠãƒƒãƒ—ï¼ˆæ•´åˆç¶­æŒï¼‰
     }
     wasHolding = holding;
     smoothError *= (1.0f - (float)(deltaTime / SMOOTH_TAU));
@@ -109,7 +110,7 @@ void RemotePlayer::Update(float deltaTime)
     bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
     headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
 
-    // •âŠÔŒã‚ÌˆÊ’u·•ª‚©‚ç‘¬“x‚ğ‹‚ßAÄ¶ƒNƒŠƒbƒv‚ğ‘I‚ÔiŒ©‚½–Ú‚Æˆê’v‚·‚éj
+    // è£œé–“å¾Œã®ä½ç½®å·®åˆ†ã‹ã‚‰é€Ÿåº¦ã‚’æ±‚ã‚ã€å†ç”Ÿã‚¯ãƒªãƒƒãƒ—ã‚’é¸ã¶ï¼ˆè¦‹ãŸç›®ã¨ä¸€è‡´ã™ã‚‹ï¼‰
     DirectX::SimpleMath::Vector3 d = position - prevPos;
     prevPos = position;
     float speed = (deltaTime > 0.0f)
@@ -117,9 +118,16 @@ void RemotePlayer::Update(float deltaTime)
 
     lastSpeed = speed;
 
-    if (speed > 0.6f)
+    if (muzzleTimer > 0.0f) muzzleTimer -= deltaTime;
+
+    // å°„æ’ƒãƒ¢ãƒ¼ã‚·ãƒ§ãƒ³ä¸­ã¯ç§»å‹•ã‚¯ãƒªãƒƒãƒ—ã§ä¸Šæ›¸ãã—ãªã„
+    if (shootTimer > 0.0f)
     {
-        // ˆÚ“®•ûŒü‚ğ–{l‚ÌŒü‚«(yaw)Šî€‚Ö•ª‰ğ‚µA‘OŒã¶‰E‚ÌƒNƒŠƒbƒv‚ğ‘I‚Ô
+        shootTimer -= deltaTime;
+    }
+    else if (speed > 0.6f)
+    {
+        // ç§»å‹•æ–¹å‘ã‚’æœ¬äººã®å‘ã(yaw)åŸºæº–ã«åˆ†è§£ã—ã€å‰å¾Œå·¦å³ã®ã‚¯ãƒªãƒƒãƒ—ã‚’é¸ã¶
         float fwd = d.x * sinf(yaw) + d.z * cosf(yaw);
         float rgt = d.x * cosf(yaw) - d.z * sinf(yaw);
         if (fabsf(fwd) >= fabsf(rgt)) model.Play(fwd >= 0.0f ? "Run" : "Run_Back");
@@ -127,9 +135,10 @@ void RemotePlayer::Update(float deltaTime)
     }
     else
     {
-        model.Play("Idle_Gun");
+        model.Play("Idle_Gun_Pointing");   // å‰æ–¹ã«æ§‹ãˆãŸå¾…æ©Ÿã€‚è…•ãŒä¸ŠãŒã‚‹ã®ã§éŠƒãŒæµ®ã‹ãªã„
     }
-    model.Update(deltaTime);   // ƒAƒjƒ‚ği‚ß‚é
+
+    model.Update(deltaTime);   // ã‚¢ãƒ‹ãƒ¡æ™‚åˆ»ã‚’é€²ã‚ã‚‹
 }
 
 void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
@@ -138,7 +147,7 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
 
     double now = NowMs();
 
-    // ƒƒXŒŸ’mFŒ‡”Ô‚ğ”‚¦‚éi60ƒpƒPƒbƒg=–ñ1•b‘‹j
+    // ãƒ­ã‚¹æ¤œçŸ¥ï¼šæ¬ ç•ªã‚’æ•°ãˆã‚‹ï¼ˆ60ãƒ‘ã‚±ãƒƒãƒˆ=ç´„1ç§’çª“ï¼‰
     if (lastSeq != 0 && seq > lastSeq)
     {
         int gap = (int)(seq - lastSeq) - 1;
@@ -151,7 +160,7 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
         recvWindow = 0; lostWindow = 0;
     }
 
-    // ƒWƒbƒ^[Œv‘ªF“’…ŠÔŠu‚ÌˆÚ“®•½‹Ï‚Æ‚»‚Ì•Î·
+    // ã‚¸ãƒƒã‚¿ãƒ¼è¨ˆæ¸¬ï¼šåˆ°ç€é–“éš”ã®ç§»å‹•å¹³å‡ã¨ãã®åå·®
     if (lastRecvMs > 0.0)
     {
         double interval = now - lastRecvMs;
@@ -161,7 +170,7 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
     }
     lastRecvMs = now;
 
-    // ƒXƒiƒbƒvƒVƒ‡ƒbƒg‚ğ’Ç‰ÁiŒÃ‚¢‚à‚Ì‚ÍŠÔˆø‚­j
+    // ã‚¹ãƒŠãƒƒãƒ—ã‚·ãƒ§ãƒƒãƒˆã‚’è¿½åŠ ï¼ˆå¤ã„ã‚‚ã®ã¯é–“å¼•ãï¼‰
     snapshots.push_back({ pos, now });
     while (snapshots.size() > 32)
         snapshots.pop_front();
@@ -182,39 +191,36 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
 {
-    // ƒ‚ƒfƒ‹‚ª“Ç‚İ‚ß‚Ä‚¢‚ê‚Î” ‚Ì‘ã‚í‚è‚É Swat ‚ğ•`‰æ
+    // ãƒ¢ãƒ‡ãƒ«ãŒèª­ã¿è¾¼ã‚ã¦ã„ã‚Œã°ç®±ã®ä»£ã‚ã‚Šã« Swat ã‚’æç”»
     if (model.IsLoaded())
     {
-        // position ‚Í•âŠÔÏ‚İBQuaternius ‚ÍŒ´“_=‘«Œ³‚È‚Ì‚Å y ‚Í‚»‚Ì‚Ü‚Ü°‚Éæ‚éB
+        // position ã¯è£œé–“æ¸ˆã¿ã€‚Quaternius ã¯åŸç‚¹=è¶³å…ƒãªã®ã§ y ã¯ãã®ã¾ã¾åºŠã«ä¹—ã‚‹ã€‚
         XMMATRIX world =
             XMMatrixScaling(1.0f, 1.0f, 1.0f) *
             XMMatrixRotationY(yaw + DirectX::XM_PI) *
             XMMatrixTranslation(position.x, position.y, position.z);
         model.Draw(graphics, camera, world);
 
-        // --- eƒAƒ^ƒbƒ`’²®ib’èB’l‚ªŒˆ‚Ü‚Á‚½‚çƒn[ƒhƒR[ƒh‚É–ß‚µ‚Ä‚±‚ÌUI‚Ííœj---
-        static float gs = 0.30f;
-        static float gx = -0.9f, gy = 0.0f, gz = 0.0f;
-        static float rx = 0.0f, ry = -XM_PIDIV2, rz = -XM_PIDIV2;
-        ImGui::Begin("GunAttach (dev)");
-        ImGui::SliderFloat("scale", &gs, 0.05f, 1.0f);
-        ImGui::SliderFloat("offX", &gx, -2.0f, 2.0f);
-        ImGui::SliderFloat("offY", &gy, -2.0f, 2.0f);
-        ImGui::SliderFloat("offZ", &gz, -2.0f, 2.0f);
-        ImGui::SliderFloat("rotX", &rx, -3.15f, 3.15f);
-        ImGui::SliderFloat("rotY", &ry, -3.15f, 3.15f);
-        ImGui::SliderFloat("rotZ", &rz, -3.15f, 3.15f);
-        ImGui::End();
+        // --- éŠƒã‚¢ã‚¿ãƒƒãƒ ---
+        // éŠƒèº«ã¯ãƒ¢ãƒ‡ãƒ«ãƒ­ãƒ¼ã‚«ãƒ«ã® +Xï¼ˆãƒã‚¦ãƒ³ãƒ‡ã‚£ãƒ³ã‚°ãƒœãƒƒã‚¯ã‚¹ X ãŒ 3.1 ã¨æœ€é•·ï¼‰
+        // Zè»¸ã¾ã‚ã‚Šã«ç´„69Â°å›ã™ã¨å³æ‰‹ãƒœãƒ¼ãƒ³ã®æŒ‡å…ˆæ–¹å‘ã‚’å‘ã
+        constexpr float GUN_SCALE = 0.30f;
+        constexpr float GUN_ROT_Z = 1.206f;
+        constexpr float MUZZLE_X = 3.136f;   // éŠƒå£ï¼ãƒ¢ãƒ‡ãƒ«å…ˆç«¯(Xâ‰ˆ2.9)ã®ã‚ãšã‹å…ˆ
 
-        // ‰Eèƒ{[ƒ“(Wrist.R)‚Ìƒ‚ƒfƒ‹‹óŠÔs—ñ‚Ée‚ğÚ‚¹‚é
         XMMATRIX hand;
         if (gunModel.IsLoaded() && model.GetNodeTransform("Wrist.R", hand))
         {
             XMMATRIX fix =
-                XMMatrixTranslation(gx, gy, gz) *
-                XMMatrixScaling(gs, gs, gs) *
-                XMMatrixRotationX(rx) * XMMatrixRotationY(ry) * XMMatrixRotationZ(rz);
-            gunModel.Draw(graphics, camera, fix * hand * world);
+                XMMatrixScaling(GUN_SCALE, GUN_SCALE, GUN_SCALE) *
+                XMMatrixRotationZ(GUN_ROT_Z);
+            XMMATRIX gunWorld = fix * hand * world;
+            gunModel.Draw(graphics, camera, gunWorld);
+
+            // éŠƒå£ã®ä½ç½®ã‚’ä¿æŒã—ã¦ãŠãã€ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã‚’ã“ã“ã«å‡ºã™
+            XMVECTOR mz = XMVector3Transform(
+                XMVectorSet(MUZZLE_X, 0.0f, 0.0f, 1.0f), gunWorld);
+            muzzleWorld = { XMVectorGetX(mz), XMVectorGetY(mz), XMVectorGetZ(mz) };
         }
         return;
     }
@@ -296,13 +302,13 @@ XMMatrixTranslation(position.x, position.y + 0.9f, position.z));
         &cbuffer);
 
     // ========================================
-    // •`‰æ
-    // 36’¸“_
+    // æç”»
+    // 36é ‚ç‚¹
     // ========================================
 
     context->Draw(36, 0);
 
-    // “ªƒƒbƒVƒ…•`‰æi‘Ì‚Æ“¯‚¶’¸“_ƒoƒbƒtƒ@‚ğÄ—˜—pj
+    // é ­ãƒ¡ãƒƒã‚·ãƒ¥æç”»ï¼ˆä½“ã¨åŒã˜é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’å†åˆ©ç”¨ï¼‰
     cb.world = XMMatrixTranspose(
         XMMatrixScaling(0.25f, 0.25f, 0.25f) *
         XMMatrixTranslation(position.x, position.y + 2.0f, position.z));
@@ -330,12 +336,14 @@ void RemotePlayer::Damage(int value)
 bool RemotePlayer::IsDead() const { return dead; }
 int RemotePlayer::GetHP() const { return hp; }
 
+
+
 void RemotePlayer::CreateMesh(Graphics& graphics)
 {
     
     RemoteVertex vertices[] =
     {
-        // ‘O–Ê
+        // å‰é¢
 
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
@@ -344,7 +352,7 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1,1,-1), Vector4(0,1,1,1) },
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },
-        // ”w–Ê
+        // èƒŒé¢
         { Vector3(-1,-1,1), Vector4(0,1,1,1) },
         { Vector3(1, 1,1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,1), Vector4(0,1,1,1) },
@@ -353,7 +361,7 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         { Vector3(1,-1,1), Vector4(0,1,1,1) },
         { Vector3(1, 1,1), Vector4(0,1,1,1) },
 
-        // ¶
+        // å·¦
         { Vector3(-1,-1, 1), Vector4(0,1,1,1) },
         { Vector3(-1, 1, 1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
@@ -362,7 +370,7 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
 
-        // ‰E
+        // å³
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1, 1,-1), Vector4(0,1,1,1) },
         { Vector3(1, 1, 1), Vector4(0,1,1,1) },
@@ -371,7 +379,7 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         { Vector3(1, 1, 1), Vector4(0,1,1,1) },
         { Vector3(1,-1, 1), Vector4(0,1,1,1) },
 
-        // ã
+        // ä¸Š
         { Vector3(-1,1,-1), Vector4(0,1,1,1) },
         { Vector3(-1,1, 1), Vector4(0,1,1,1) },
         { Vector3(1,1, 1), Vector4(0,1,1,1) },
@@ -380,7 +388,7 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         { Vector3(1,1, 1), Vector4(0,1,1,1) },
         { Vector3(1,1,-1), Vector4(0,1,1,1) },
 
-        // ‰º
+        // ä¸‹
         { Vector3(-1,-1, 1), Vector4(0,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },
@@ -405,4 +413,18 @@ void RemotePlayer::CreateMesh(Graphics& graphics)
         &bd,
         &data,
         &vertexBuffer);
+}
+
+void RemotePlayer::OnFired()
+{
+    // ç§»å‹•ä¸­ã‹ã©ã†ã‹ã§æ’ƒã¡åˆ†ã‘ã‚‹ã€‚é€£å°„ã§ã‚‚ restart=true ã§é ­ã‹ã‚‰é³´ã‚‰ã—ç›´ã™
+    model.Play(lastSpeed > 0.6f ? "Run_Shoot" : "Gun_Shoot", false, true);
+    shootTimer = SHOOT_HOLD;
+    muzzleTimer = MUZZLE_TIME;
+    muzzleRoll = (float)(rand() % 628) * 0.01f;   // ãƒ©ãƒ³ãƒ€ãƒ ã«
+}
+
+DirectX::SimpleMath::Vector3 RemotePlayer::GetMuzzlePosition() const
+{
+    return muzzleWorld;   // Draw ã§éŠƒã®è¡Œåˆ—ã‹ã‚‰æ±‚ã‚ãŸå®Ÿéš›ã®éŠƒå£
 }

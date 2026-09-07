@@ -14,6 +14,7 @@
 #include"WeaponSim.h"
 #include "AudioManager.h"
 #include"Model.h"
+#include"Billboard.h"
 
 class Graphics;
 
@@ -54,6 +55,13 @@ private:
 
     bool gameStarted = false; ///< GameState を1回以上受信したら true
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
+
+    float recoilTimer = 0.0f;                     ///< ビューモデルの反動の残り時間(s)
+    static constexpr float RECOIL_TIME = 0.08f;   ///< 反動が戻りきるまで(s)
+
+    float muzzleTimer = 0.0f;                     ///< 自分のマズルフラッシュの残り時間(s)
+    float muzzleRoll = 0.0f;                      ///< 面内回転(rad)。撃つたびに変える
+    static constexpr float MUZZLE_TIME = 0.045f;  ///< 光っている時間(s)
 
     ResultType resulttype = ResultType::Clear;
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）

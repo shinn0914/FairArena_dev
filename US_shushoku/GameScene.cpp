@@ -19,6 +19,7 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
 {
     world.Initialize(graphics);
     viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
+    Billboard::Initialize(graphics);
 
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
@@ -63,6 +64,7 @@ void GameScene::SetNetworkCallbacks()
             uint8_t rFired = (playerID == 0) ? p.p1Fired : p.p0Fired;
             if (rFired && !inInterval)
             {
+                remote->OnFired();                 // 射撃モーション
                 auto rp2 = remote->GetPosition();
                 audio.Play3D("gunshot", { rp2.x, rp2.y + 1.5f, rp2.z }, 1.0f);
                 float ry = ryawRaw * (6.283185307179586f / 65536.0f);
@@ -310,6 +312,9 @@ void GameScene::Update(float dt, Graphics& g)
         // 発砲したら視覚用のローカル弾を生成（当たり判定はサーバー権威）
         if (fire.fired && !inInterval)
         {
+            recoilTimer = RECOIL_TIME;   // ビューモデルを後ろ・上へ蹴る
+            muzzleTimer = MUZZLE_TIME;
+            muzzleRoll = (float)(rand() % 628) * 0.01f;
             audio.Play("gunshot", 0.7f);
             world.GetBullets().emplace_back(
                 camera.GetPosition(),
@@ -375,6 +380,8 @@ void GameScene::Update(float dt, Graphics& g)
     if (hitMarkTimer > 0.0f) hitMarkTimer -= dt;
     if (killTimer > 0.0f) killTimer -= dt;
     if (damageTimer > 0.0f) damageTimer -= dt;
+    if (recoilTimer > 0.0f) recoilTimer -= dt;
+    if (muzzleTimer > 0.0f) muzzleTimer -= dt;
 
     // HPゴーストバー：少し待ってから毎秒60HP分で追いつく
     float hpNow = (float)world.GetPlayer()->GetHP();
@@ -396,17 +403,41 @@ void GameScene::Draw(Graphics& g)
         g.EndShadowPass();
     }
     world.Draw(g, camera);
+    // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
+    if (auto* r = world.GetRemotePlayer(); r && r->GetMuzzleTimer() > 0.0f)
+    {
+        auto m = r->GetMuzzlePosition();
+        Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.5f,
+            { 1.0f, 0.85f, 0.45f, 1.0f }, r->GetMuzzleRoll());
+    }
     // 一人称ビューモデル（カメラ固定・常に最前面）
     if (viewModel.IsLoaded())
     {
         using namespace DirectX;
+        // 反動：撃った瞬間に最大、RECOIL_TIME かけて元へ戻る
+        float k = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
         XMMATRIX localOffset =
             XMMatrixScaling(0.10f, 0.10f, 0.10f) *
-            XMMatrixRotationY(-XM_PIDIV2+0.1f) *                       // 銃口を前へ：要チューニング
-            XMMatrixTranslation(0.18f, -0.15f, 0.35f);       // 右・下・前：要チューニング
+            XMMatrixRotationY(-XM_PIDIV2 + 0.1f) *
+            XMMatrixRotationX(-k * 0.12f) *                  // 銃口を跳ね上げる
+            XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);  // 後ろへ引く
         XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
         g.ClearDepth();                                      // 銃を常に手前に
         viewModel.Draw(g, camera, localOffset * camWorld);
+        // 自分のマズルフラッシュ。銃に隠されないようもう一度深度を捨てる
+        if (muzzleTimer > 0.0f)
+        {
+            using namespace DirectX::SimpleMath;
+            auto cp = camera.GetPosition();
+            auto cf = camera.GetForward();
+            Vector3 fwd(cf.x, cf.y, cf.z);           fwd.Normalize();
+            Vector3 right = Vector3(0, 1, 0).Cross(fwd); right.Normalize();
+            Vector3 m = Vector3(cp.x, cp.y, cp.z)
+                + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
+            g.ClearDepth();
+            Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f,
+                { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
+        }
     }
     // ネットコード デバッグ表示
     if (auto* remote = world.GetRemotePlayer())

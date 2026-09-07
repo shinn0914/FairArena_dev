@@ -19,7 +19,9 @@ public:
 
     bool Load(Graphics& graphics, const std::string& path);
     /// @brief クリップ名で再生開始（例 "Idle_Gun"）。存在しなければ何もしない。
-    void Play(const std::string& clipName, bool loop = true);
+    /// @param loop    終端でループするか
+    /// @param restart 同じクリップでも先頭から鳴らし直す（連射の射撃モーション用）
+    void Play(const std::string& clipName, bool loop = true, bool restart = false);
     /// @brief アニメ時刻を進めてボーン行列を再計算する。
     void Update(float dt);
     void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world);
@@ -31,12 +33,18 @@ public:
     /// @brief ノード（ボーン）のモデル空間行列を取得。銃のアタッチ用。
     bool GetNodeTransform(const std::string& name, DirectX::XMMATRIX& out) const;
 
+    /// @brief 指定ノードが参照するメッシュを描画対象から外す。
+    ///        モデルに同梱された武器（Swat の Pistol など）を消すのに使う。
+    void HideNodeMeshes(const std::string& nodeName);
+
 private:
     struct Mesh
     {
         Microsoft::WRL::ComPtr<ID3D11Buffer> vb;
         Microsoft::WRL::ComPtr<ID3D11Buffer> ib;
         UINT indexCount = 0;
+        std::string name;      ///< assimp のメッシュ名。表示の切り替えに使う
+        bool visible = true;   ///< false のメッシュは Draw で飛ばす
     };
     std::vector<Mesh> meshes;
 

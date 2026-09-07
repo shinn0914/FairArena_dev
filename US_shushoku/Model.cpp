@@ -190,6 +190,7 @@ bool Model::Load(Graphics& g, const std::string& path)
 
         Mesh out;
         out.indexCount = (UINT)indices.size();
+        out.name = mesh->mName.C_Str();
 
         D3D11_BUFFER_DESC vbd = {};
         vbd.Usage = D3D11_USAGE_DEFAULT;
@@ -212,15 +213,20 @@ bool Model::Load(Graphics& g, const std::string& path)
     // バインドポーズを1回計算しておく（アニメ未再生でも正しく立つ）
     ReadHierarchy(0.0f, scene->mRootNode, aiMatrix4x4());
 
+    for (size_t i = 0; i < meshes.size(); ++i)
+        Debug::Log("[Model] mesh[" + std::to_string(i) + "] " + meshes[i].name);
+
     Debug::Log("[Model] meshes=" + std::to_string(meshes.size()) +
         " bones=" + std::to_string(boneCount) +
         " anims=" + std::to_string(scene->mNumAnimations));
     return true;
 }
 
-void Model::Play(const std::string& clipName, bool loop)
+void Model::Play(const std::string& clipName, bool loop, bool restart)
 {
-    if (!scene || currentName == clipName) return;
+    if (!scene) return;
+    // 同じクリップの再指定は無視する。ただし restart なら頭から鳴らし直す
+    if (currentName == clipName && !restart) return;
     for (unsigned i = 0; i < scene->mNumAnimations; ++i)
     {
         if (clipName == scene->mAnimations[i]->mName.C_Str())
@@ -333,8 +339,26 @@ void Model::Draw(Graphics& g, Camera& camera, const XMMATRIX& world)
 
     for (auto& mesh : meshes)
     {
+        if (!mesh.visible) continue;   // 非表示にしたメッシュは飛ばす
         ctx->IASetVertexBuffers(0, 1, mesh.vb.GetAddressOf(), &stride, &offset);
         ctx->IASetIndexBuffer(mesh.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
         ctx->DrawIndexed(mesh.indexCount, 0, 0);
     }
+}
+
+void Model::HideNodeMeshes(const std::string& nodeName)
+{
+    if (!scene) return;
+
+    // glTF のメッシュ名は Blender のオブジェクト名（Cube.204 など）で意味を持たないので、
+    // ノード名から引く。meshes[i] は Load が scene->mMeshes を順に積んだものなので添字が一致する。
+    const aiNode* node = scene->mRootNode->FindNode(nodeName.c_str());
+    if (!node)
+    {
+        Debug::Log("[Model] node not found: " + nodeName);
+        return;
+    }
+    for (unsigned i = 0; i < node->mNumMeshes; ++i)
+        if (node->mMeshes[i] < meshes.size())
+            meshes[node->mMeshes[i]].visible = false;
 }

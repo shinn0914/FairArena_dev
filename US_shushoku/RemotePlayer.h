@@ -51,6 +51,16 @@ public:
     /// @brief 直近窓のパケットロス率(%)。ImGuiデバッグ用。
     double GetLossPct() const { return lossPct; }
 
+    /// @brief 相手が発砲した瞬間に呼ぶ。射撃モーションを頭から再生する。
+    void OnFired();
+
+    /// @brief 銃口のおおよそのワールド座標。マズルフラッシュの位置に使う。
+    DirectX::SimpleMath::Vector3 GetMuzzlePosition() const;
+    /// @brief マズルフラッシュの残り時間(s)。0 より大きい間だけ光らせる。
+    float GetMuzzleTimer() const { return muzzleTimer; }
+    /// @brief 発砲ごとに変わる面内回転(rad)。同じ絵の繰り返しに見せない。
+    float GetMuzzleRoll() const { return muzzleRoll; }
+
 private:
     void CreateMesh(Graphics& graphics);
 
@@ -71,6 +81,13 @@ private:
     float lastSpeed = 0.0f;
 
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
+
+    float shootTimer = 0.0f;   ///< 射撃モーションを移動クリップより優先する残り時間(s)
+    static constexpr float SHOOT_HOLD = 0.2f;  ///< 連射間隔(0.1s)の2発分だけ保つ
+
+    float muzzleTimer = 0.0f;   ///< マズルフラッシュの残り時間(s)
+    float muzzleRoll = 0.0f;    ///< マズルフラッシュの面内回転(rad)
+    static constexpr float MUZZLE_TIME = 0.045f;  ///< 光っている時間(s)
 
     /// @brief 補間用スナップショット（受信位置＋ローカル受信時刻）。
     struct Snapshot
@@ -106,5 +123,8 @@ private:
     static constexpr double JITTER_TAU = 0.5;       ///< ピークホールド減衰時定数(s)
     static constexpr double SMOOTH_TAU = 0.15;      ///< スムージング減衰時定数(s)
     static constexpr float  SNAP_THRESHOLD = 0.5f;  ///< これ以上のズレはスナップ(m)
+
+    /// @brief 直近の描画で求めた銃口のワールド座標
+    mutable DirectX::SimpleMath::Vector3 muzzleWorld{ 0.0f, 0.0f, 0.0f };
 };
 

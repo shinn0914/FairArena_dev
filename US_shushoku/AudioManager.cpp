@@ -90,3 +90,9 @@ void AudioManager::SetListener(const XMFLOAT3& pos, const XMFLOAT3& forward)
     listener.SetPosition(pos);
     listener.SetOrientation(forward, XMFLOAT3(0, 1, 0));
 }
+
+void AudioManager::SetMasterVolume(float volume)
+{
+    if (!engine) return;
+    engine->SetMasterVolume(volume);
+}

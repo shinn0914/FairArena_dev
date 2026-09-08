@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include <Audio.h>
 #include <DirectXMath.h>
 #include <memory>
@@ -8,30 +8,33 @@
 
 /**
  * @class AudioManager
- * @brief Œø‰Ê‰¹‚ÌÄ¶‚ğŠÇ—‚·‚éiDirectXTK / XAudio2jB
- *        2Di©•ª‚Ì‰¹EUIj‚Æ 3D ’èˆÊi‘Šè‚ÌeºE‘«‰¹j‚Ì—¼•û‚É‘Î‰‚·‚éB
+ * @brief åŠ¹æœéŸ³ã®å†ç”Ÿã‚’ç®¡ç†ã™ã‚‹ï¼ˆDirectXTK / XAudio2ï¼‰ã€‚
+ *        2Dï¼ˆè‡ªåˆ†ã®éŸ³ãƒ»UIï¼‰ã¨ 3D å®šä½ï¼ˆç›¸æ‰‹ã®éŠƒå£°ãƒ»è¶³éŸ³ï¼‰ã®ä¸¡æ–¹ã«å¯¾å¿œã™ã‚‹ã€‚
  */
 class AudioManager
 {
 public:
     bool Initialize();
-    /// @brief –ˆƒtƒŒ[ƒ€ŒÄ‚ÔBƒfƒoƒCƒXƒƒXƒg‚ÌŒŸ’m‚às‚¤B
+    /// @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å‘¼ã¶ã€‚ãƒ‡ãƒã‚¤ã‚¹ãƒ­ã‚¹ãƒˆã®æ¤œçŸ¥ã‚‚è¡Œã†ã€‚
     void Update();
 
-    /// @brief wav ‚ğ–¼‘O•t‚«‚Å“Ç‚İ‚ŞB
-    /// @param positional true ‚É‚·‚é‚Æ3DÄ¶—p‚ÌƒCƒ“ƒXƒ^ƒ“ƒX‚ğŠm•Û‚·‚éiƒ‚ƒmƒ‰ƒ‹•K{j
+    /// @brief wav ã‚’åå‰ä»˜ãã§èª­ã¿è¾¼ã‚€ã€‚
+    /// @param positional true ã«ã™ã‚‹ã¨3Då†ç”Ÿç”¨ã®ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã‚’ç¢ºä¿ã™ã‚‹ï¼ˆãƒ¢ãƒãƒ©ãƒ«å¿…é ˆï¼‰
     bool Load(const std::string& name, const wchar_t* path, bool positional = false);
 
-    /// @brief 2DÄ¶i©•ª‚ÌeºEUI‰¹‚È‚ÇjB
+    /// @brief 2Då†ç”Ÿï¼ˆè‡ªåˆ†ã®éŠƒå£°ãƒ»UIéŸ³ãªã©ï¼‰ã€‚
     void Play(const std::string& name, float volume = 1.0f);
-    /// @brief 3DÄ¶i‘Šè‚ÌeºE‘«‰¹jB–‘O‚É SetListener ‚ğŒÄ‚ñ‚Å‚¨‚­‚±‚ÆB
+    /// @brief 3Då†ç”Ÿï¼ˆç›¸æ‰‹ã®éŠƒå£°ãƒ»è¶³éŸ³ï¼‰ã€‚äº‹å‰ã« SetListener ã‚’å‘¼ã‚“ã§ãŠãã“ã¨ã€‚
     void Play3D(const std::string& name, const DirectX::XMFLOAT3& pos, float volume = 1.0f);
 
-    /// @brief •·‚«èi©•ªj‚ÌˆÊ’u‚ÆŒü‚«‚ğXV‚·‚éB–ˆƒtƒŒ[ƒ€ŒÄ‚ÔB
+    /// @brief èãæ‰‹ï¼ˆè‡ªåˆ†ï¼‰ã®ä½ç½®ã¨å‘ãã‚’æ›´æ–°ã™ã‚‹ã€‚æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å‘¼ã¶ã€‚
     void SetListener(const DirectX::XMFLOAT3& pos, const DirectX::XMFLOAT3& forward);
 
+    /// @brief ãƒã‚¹ã‚¿ãƒ¼éŸ³é‡(0.0ã€œ1.0)ã€‚ã‚ªãƒ—ã‚·ãƒ§ãƒ³ç”»é¢ã‹ã‚‰å‘¼ã¶ã€‚
+    void SetMasterVolume(float volume);
+
 private:
-    /// @brief 1‰¹Œ¹‚Ô‚ñB3DÄ¶‚ÍÄ¶’†ƒCƒ“ƒXƒ^ƒ“ƒX‚ğ•Û‚·‚é•K—v‚ª‚ ‚é‚Ì‚Åƒv[ƒ‹‚·‚éB
+    /// @brief 1éŸ³æºã¶ã‚“ã€‚3Då†ç”Ÿã¯å†ç”Ÿä¸­ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã‚’ä¿æŒã™ã‚‹å¿…è¦ãŒã‚ã‚‹ã®ã§ãƒ—ãƒ¼ãƒ«ã™ã‚‹ã€‚
     struct Entry
     {
         std::unique_ptr<DirectX::SoundEffect> sfx;
@@ -43,6 +46,6 @@ private:
     std::map<std::string, Entry> sounds;
     DirectX::AudioListener listener;
 
-    static constexpr size_t VOICES_PER_SOUND = 4;   ///< “¯‚¶‰¹‚Ì“¯”­‰¹”
-    static constexpr float  DISTANCE_SCALE = 20.0f; ///< Œ¸Š‚ªŒø‚«n‚ß‚é‹——£‚Ì–ÚˆÀ(’PˆÊ)
+    static constexpr size_t VOICES_PER_SOUND = 4;   ///< åŒã˜éŸ³ã®åŒæ™‚ç™ºéŸ³æ•°
+    static constexpr float  DISTANCE_SCALE = 20.0f; ///< æ¸›è¡°ãŒåŠ¹ãå§‹ã‚ã‚‹è·é›¢ã®ç›®å®‰(å˜ä½)
 };

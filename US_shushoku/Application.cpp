@@ -7,6 +7,7 @@
 #include "SceneManager.h"
 #include "Debug.h"
 #include"DeterminismTest.h"
+#include"GameSettings.h"
 #include <string>
 
  /// @brief 接続先サーバーのドメイン名。Route 53 の A レコードに対応する。
@@ -15,6 +16,9 @@ static const std::string SERVER_ADDRESS = "35.75.139.198";
 bool Application::Initialize(HINSTANCE hInstance)
 {
     enet_initialize();
+
+    GameSettings::Get().Load();   // 感度・音量を前回の値に戻す
+
     // 足音の抽選用。決定論シムは NetRand を使うので srand の影響を受けない
     srand((unsigned)time(nullptr));
 

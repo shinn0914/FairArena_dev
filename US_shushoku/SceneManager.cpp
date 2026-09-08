@@ -11,6 +11,7 @@
 #include "PacketType.h"
 #include "Debug.h"
 #include "MatchmakingScene.h"
+#include"GameSettings.h"
 
 SceneManager::SceneManager() = default;
 SceneManager::~SceneManager() = default;
@@ -34,6 +35,7 @@ void SceneManager::InitializeAudio()
     audio.Load("win", L"assets/Sound/win.wav");
     audio.Load("lose", L"assets/Sound/lose.wav");
     audio.Load("impact", L"assets/Sound/impact.wav", true);   // 3Diƒ‚ƒmƒ‰ƒ‹j
+    audio.SetMasterVolume(GameSettings::Get().masterVolume);
 }
 
 void SceneManager::SetScene(std::unique_ptr<Scene> scene)

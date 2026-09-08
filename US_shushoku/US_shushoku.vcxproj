@@ -181,6 +181,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="EnemyHeadCollider.cpp" />
     <ClCompile Include="GameObject.cpp" />
     <ClCompile Include="GameScene.cpp" />
+    <ClCompile Include="GameSettings.cpp" />
     <ClCompile Include="Graphics.cpp" />
     <ClCompile Include="imgui\imgui.cpp" />
     <ClCompile Include="imgui\imgui_demo.cpp" />
@@ -196,6 +197,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Model.cpp" />
     <ClCompile Include="NetWorkManager.cpp" />
     <ClCompile Include="Obstacle.cpp" />
+    <ClCompile Include="OptionsOverlay.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="RemotePlayer.cpp" />
     <ClCompile Include="RemotePlayerBodyCollider.cpp" />
@@ -228,6 +230,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="FixedMath.h" />
     <ClInclude Include="GameObject.h" />
     <ClInclude Include="GameScene.h" />
+    <ClInclude Include="GameSettings.h" />
     <ClInclude Include="Graphics.h" />
     <ClInclude Include="imgui\imgui.h" />
     <ClInclude Include="Input.h" />
@@ -242,6 +245,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="NetRand.h" />
     <ClInclude Include="NetworkManager.h" />
     <ClInclude Include="Obstacle.h" />
+    <ClInclude Include="OptionsOverlay.h" />
     <ClInclude Include="Packets.h" />
     <ClInclude Include="PacketType.h" />
     <ClInclude Include="Player.h" />

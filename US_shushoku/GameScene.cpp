@@ -23,6 +23,12 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
 
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
+    Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
+}
+
+GameScene::~GameScene()
+{
+    Input::SetWantCapture(false);   // 結果画面ではカーソルを返す
 }
 
 void GameScene::SetNetworkCallbacks()
@@ -241,6 +247,7 @@ void GameScene::SetNetworkCallbacks()
 
 void GameScene::Update(float dt, Graphics& g)
 {
+    options.Update(audio);
     network.Update();
 
     // マップ受信済みならここで障害物を構築（Graphics が要るため Update で）
@@ -259,14 +266,19 @@ void GameScene::Update(float dt, Graphics& g)
         if (inInterval) continue;
 
         SimInput in{};
-        if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
-        if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
-        if (Input::KeyDown('A'))      in.buttons |= BTN_LEFT;
-        if (Input::KeyDown('D'))      in.buttons |= BTN_RIGHT;
-        if (Input::KeyDown(VK_SPACE)) in.buttons |= BTN_JUMP;
-        if (Input::KeyDown(VK_LBUTTON)) in.buttons |= BTN_SHOOT;
-        if (Input::KeyDown('R'))        in.buttons |= BTN_RELOAD;
-
+        // オプションを開いている間は操作を受け付けない。
+        // ただし tick は進めて入力(buttons=0)は送り続ける。
+        // 送信を止めるとサーバー側の予測と入力レート制限が崩れるため。
+        if (!options.IsOpen())
+        {
+            if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
+            if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
+            if (Input::KeyDown('A'))      in.buttons |= BTN_LEFT;
+            if (Input::KeyDown('D'))      in.buttons |= BTN_RIGHT;
+            if (Input::KeyDown(VK_SPACE)) in.buttons |= BTN_JUMP;
+            if (Input::KeyDown(VK_LBUTTON)) in.buttons |= BTN_SHOOT;
+            if (Input::KeyDown('R'))        in.buttons |= BTN_RELOAD;
+        }
         // カメラのヨー/ピッチを Angle16 に量子化
         auto f = camera.GetForward();
         double yawRad = atan2((double)f.x, (double)f.z);
@@ -581,6 +593,8 @@ void GameScene::Draw(Graphics& g)
         std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
         DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
         g.HudText(score, 640 - ssz.x * 0.5f, 24, RGBA(1, 1, 1, 1), 1.2f);
+
+        options.Draw(g);
 
         g.EndHUD();
     }

@@ -15,6 +15,7 @@
 #include "AudioManager.h"
 #include"Model.h"
 #include"Billboard.h"
+#include"OptionsOverlay.h"
 
 class Graphics;
 
@@ -34,6 +35,8 @@ public:
      */
     GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio);
 
+    ~GameScene();
+
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;
     bool IsFinished() const override;
@@ -50,6 +53,7 @@ private:
     Camera         camera;
     NetworkManager& network;
     Model viewModel;   ///< 自分視点の銃（一人称ビューモデル）
+    OptionsOverlay options;   ///< ESC で開く設定画面
 
     bool       finished = false;
 

@@ -1,5 +1,15 @@
 #include "Input.h"
 
+namespace
+{
+    /// @brief ShowCursor は参照カウントなので、境界まで回して確実に目的の状態にする。
+    void ApplyCursorVisible(bool visible)
+    {
+        if (visible) { while (ShowCursor(TRUE) < 0) {} }
+        else { while (ShowCursor(FALSE) >= 0) {} }
+    }
+}
+
 bool Input::KeyDown(int key)
 {
     return GetAsyncKeyState(key) & 0x8000;
@@ -7,59 +17,64 @@ bool Input::KeyDown(int key)
 
 void Input::Update()
 {
-    if (GetAsyncKeyState(VK_ESCAPE) & 0x0001)
-    {
-        mouseCaptured = false;
+    // 捕捉の切り替えはシーンとウィンドウメッセージが決めるので、ここでは何もしない
+}
 
-        ShowCursor(TRUE);
-        // ========================================
-        // カーソル解放
-        // ========================================
+void Input::AttachWindow(HWND hwnd)
+{
+    targetHwnd = hwnd;
+}
 
-        ClipCursor(nullptr);
-    }
+void Input::SetWantCapture(bool want)
+{
+    wantCapture = want;
+    Apply();
+}
 
+void Input::SetFocused(bool f)
+{
+    focused = f;
+    Apply();
+}
 
-    // 左クリックでFPS復帰
-    if (!mouseCaptured &&
-        (GetAsyncKeyState(VK_LBUTTON) & 0x0001))
-    {
-        mouseCaptured = true;
+void Input::Apply()
+{
+    // フォーカスが無い間は掴まない。Windowsキーや Alt+Tab で自動的に解放される
+    bool want = wantCapture && focused;
+    if (want == captured) return;
+    captured = want;
 
-        ShowCursor(FALSE);
-        // ========================================
-        // ウィンドウ内へ閉じ込め
-        // ========================================
+    ApplyCursorVisible(!captured);
+    if (captured) RefreshClip();
+    else          ClipCursor(nullptr);
+}
 
-        RECT rect;
+void Input::RefreshClip()
+{
+    if (!captured || !targetHwnd) return;
 
-        HWND hwnd = GetForegroundWindow();
+    // GetForegroundWindow ではなく登録済みのウィンドウを使う。
+    // フォーカスが他へ移った瞬間に別ウィンドウへ閉じ込めてしまうため。
+    RECT rc;
+    GetClientRect(targetHwnd, &rc);
 
-        GetClientRect(hwnd, &rect);
+    POINT ul{ rc.left, rc.top };
+    POINT lr{ rc.right, rc.bottom };
+    ClientToScreen(targetHwnd, &ul);
+    ClientToScreen(targetHwnd, &lr);
 
-        POINT ul =
-        {
-            rect.left,
-            rect.top
-        };
+    RECT screen{ ul.x, ul.y, lr.x, lr.y };
+    ClipCursor(&screen);
+}
 
-        POINT lr =
-        {
-            rect.right,
-            rect.bottom
-        };
+bool Input::IsMouseCaptured()
+{
+    return captured;
+}
 
-        ClientToScreen(hwnd, &ul);
-        ClientToScreen(hwnd, &lr);
-
-        rect.left = ul.x;
-        rect.top = ul.y;
-
-        rect.right = lr.x;
-        rect.bottom = lr.y;
-
-        ClipCursor(&rect);
-    }
+HWND Input::GetWindow()
+{
+    return targetHwnd;
 }
 
 LONG Input::GetMouseDeltaX()
@@ -93,14 +108,4 @@ void Input::SetMouseDelta(LONG x, LONG y)
 {
     deltaX += x;
     deltaY += y;
-}
-
-bool Input::IsMouseCaptured()
-{
-    return mouseCaptured;
-}
-
-void Input::ToggleMouseCapture()
-{
-    mouseCaptured = !mouseCaptured;
 }

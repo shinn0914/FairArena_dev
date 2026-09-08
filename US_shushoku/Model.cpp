@@ -213,9 +213,6 @@ bool Model::Load(Graphics& g, const std::string& path)
     // バインドポーズを1回計算しておく（アニメ未再生でも正しく立つ）
     ReadHierarchy(0.0f, scene->mRootNode, aiMatrix4x4());
 
-    for (size_t i = 0; i < meshes.size(); ++i)
-        Debug::Log("[Model] mesh[" + std::to_string(i) + "] " + meshes[i].name);
-
     Debug::Log("[Model] meshes=" + std::to_string(meshes.size()) +
         " bones=" + std::to_string(boneCount) +
         " anims=" + std::to_string(scene->mNumAnimations));

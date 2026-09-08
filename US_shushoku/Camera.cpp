@@ -1,5 +1,6 @@
 #include "Camera.h"
 #include"Input.h"
+#include"GameSettings.h"
 
 using namespace DirectX;
 
@@ -20,7 +21,7 @@ void Camera::Update(float deltaTime)
 
     if (Input::IsMouseCaptured())
     {
-        float sensitivity = 0.002f;
+        float sensitivity = GameSettings::Get().mouseSensitivity;
 
         yaw += deltaX * sensitivity;
         pitch -= deltaY * sensitivity;

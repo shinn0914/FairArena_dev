@@ -1,5 +1,6 @@
 #include "Window.h"
 #include"imgui_impl_win32.h"
+#include"Input.h"
 bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
@@ -55,6 +56,8 @@ bool Window::Create(HINSTANCE hInstance)
         &rid,
         1,
         sizeof(rid));
+
+    Input::AttachWindow(hwnd);
 
     ShowWindow(hwnd, SW_SHOW);
 
@@ -127,6 +130,20 @@ LRESULT CALLBACK Window::WindowProc(
     {
         DestroyWindow(hwnd);
         return 0;
+    }
+    case WM_ACTIVATE:
+    {
+        // Windowsキーや Alt+Tab でフォーカスを失ったらカーソルを解放する。
+        // 掴んだままだと他のウィンドウを操作できなくなる。
+        Input::SetFocused(LOWORD(wParam) != WA_INACTIVE);
+        return 0;
+    }
+
+    case WM_MOVE:
+    case WM_SIZE:
+    {
+        Input::RefreshClip();   // ウィンドウが動いたら閉じ込め範囲を貼り直す
+        break;                  // 既定処理にも通す
     }
     }
 

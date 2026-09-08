@@ -20,5 +20,8 @@ Release/
 *.idb
 ipch/
 
+# ImGui のウィンドウ配置（起動するたびに書き換わる）
+imgui.ini
+
 # NuGet packages
 packages/

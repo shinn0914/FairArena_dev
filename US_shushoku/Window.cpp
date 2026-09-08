@@ -1,17 +1,21 @@
 #include "Window.h"
 #include"imgui_impl_win32.h"
 #include"Input.h"
+#include<iostream>
 bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
 
-    FILE* fp;
+    // SubSystem=Windows では起動時 stdout が無効なため、
+    // 一度でも書き込みに失敗していると cout に badbit が残り、
+    // 繋ぎ直しても以降すべて捨てられる。明示的に解除する。
+    FILE* fp = nullptr;
+    freopen_s(&fp, "CONOUT$", "w", stdout);
+    freopen_s(&fp, "CONOUT$", "w", stderr);
+    std::ios::sync_with_stdio(true);
+    std::cout.clear();
+    std::cerr.clear();
 
-    freopen_s(
-        &fp,
-        "CONOUT$",
-        "w",
-        stdout);
     Debug::Log("Debug Console Start");
 
     WNDCLASS wc = {};

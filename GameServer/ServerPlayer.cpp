@@ -35,13 +35,13 @@ bool AABB::Intersects(float ox, float oy, float oz,
 
 void ServerPlayer::UpdateColliders()
 {
-    // 胴体: 足元 y から肩 y+1.4f まで
-    bodyAabb = { x - 0.4f, y, z - 0.4f,
-             x + 0.4f, y + 1.8f, z + 0.4f };
+    // Swat.gltf の実測: Head ボーン(首の付け根) y=1.547 / 頭頂 y=1.854。
+    // body は肩で切り、頭の横の空間を body 判定が拾わないようにする。
+    bodyAabb = { x - 0.4f,  y,          z - 0.4f,
+                 x + 0.4f,  y + 1.55f,  z + 0.4f };
 
-    // 頭部: 肩 y+1.4f から頭頂 y+1.8f まで
-    headAabb = { x - 0.25f, y + 1.75f, z - 0.25f,
-             x + 0.25f, y + 2.25f, z + 0.25f };
+    headAabb = { x - 0.22f, y + 1.55f,  z - 0.22f,
+                 x + 0.22f, y + 1.85f,  z + 0.22f };
 }
 
 void ServerPlayer::SaveHistoryTick(uint32_t serverTick, const FxVec3& p)

@@ -107,8 +107,8 @@ void RemotePlayer::Update(float deltaTime)
 
     position = interpTarget + smoothError;
 
-    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
-    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
+    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.775f, position.z }, 0.8f, 1.55f, 0.8f);
+    headAabb = Collision::SetAABB({ position.x, position.y + 1.70f,  position.z }, 0.44f, 0.30f, 0.44f);
 
     // 補間後の位置差分から速度を求め、再生クリップを選ぶ（見た目と一致する）
     DirectX::SimpleMath::Vector3 d = position - prevPos;
@@ -191,6 +191,14 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
 
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
 {
+    // 当たり判定の可視化はモデル描画の有無に関わらず出す。
+    // 以前は旧描画パスの末尾にあり、モデルが読めていると return で素通りしていた。
+    // 深度パスで呼ぶとワイヤーフレームがシャドウマップに焼き付くので除外する。
+    if (!graphics.IsShadowPass())
+    {
+        DebugRenderer::DrawAABB(GetBodyAABB());
+        DebugRenderer::DrawAABB(GetHeadAABB());
+    }
     // モデルが読み込めていれば箱の代わりに Swat を描画
     if (model.IsLoaded())
     {
@@ -315,10 +323,6 @@ XMMatrixTranslation(position.x, position.y + 0.9f, position.z));
 
     context->UpdateSubresource(graphics.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
     context->Draw(36, 0);
-
-
-    DebugRenderer::DrawAABB(GetBodyAABB());
-    DebugRenderer::DrawAABB(GetHeadAABB());
 }
 
 Collision::AABB RemotePlayer::GetBodyAABB() const { return bodyAabb; }

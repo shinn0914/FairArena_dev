@@ -54,7 +54,14 @@ void ServerPlayer::SaveHistoryTick(uint32_t serverTick, const FxVec3& p)
 FxVec3 ServerPlayer::GetPositionAtTick(uint32_t serverTick) const
 {
     int i = serverTick & (HIST - 1);
-    if (histTick[i] == serverTick) return posHist[i];   // exact tick
-    // fallback: nearest valid entry (large lag / not yet saved)
-    return posHist[i];
+    if (histTick[i] == serverTick) return posHist[i];
+
+    // 履歴に無い＝巻き戻しすぎ、またはまだ保存していない。
+    // 以前はここで別 tick の記録を返しており、見当違いの場所で判定していた。
+    // 一番新しい記録で代用する。
+    uint32_t newest = 0;
+    int best = i;
+    for (int k = 0; k < HIST; ++k)
+        if (histTick[k] > newest) { newest = histTick[k]; best = k; }
+    return posHist[best];
 }

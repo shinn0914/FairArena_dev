@@ -80,6 +80,7 @@ int main(int argc, char** argv)
     std::string host = "127.0.0.1";
     int    count = 10;
     Mode   mode = Mode::Match;
+    bool strafe = false;   ///< ラグ補償の計測用。左右へ全力往復し射撃しない
     double rate = 0.0;
     double duration = 30.0;
 
@@ -87,6 +88,7 @@ int main(int argc, char** argv)
     {
         std::string a = argv[i];
         if (a.rfind("--host=", 0) == 0)          host = a.substr(7);
+        else if (a == "--strafe")                strafe = true;
         else if (a.rfind("--count=", 0) == 0)    count = atoi(a.c_str() + 8);
         else if (a.rfind("--mode=", 0) == 0)     mode = (a.substr(7) == "game") ? Mode::Game : Mode::Match;
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
@@ -217,13 +219,26 @@ int main(int argc, char** argv)
 
                     // xorshift で適当に動き回る入力を作る
                     b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
-                    uint8_t buttons = (uint8_t)(b.rng & 0x0F);            // 移動4方向
-                    if ((b.rng & 0x300) == 0x300) buttons |= BTN_SHOOT;   // たまに射撃
+                    uint8_t  buttons;
+                    uint16_t yaw;
+                    if (strafe)
+                    {
+                        // ラグ補償の計測用：0.5秒ごとに左右へ全力ストレイフし、向きは固定。
+                        // ランダム移動だと移動量が安定せず、乱数ヨーの射撃がログを汚すため撃たせない。
+                        buttons = ((b.tick / 30) & 1) ? BTN_LEFT : BTN_RIGHT;
+                        yaw = 0;
+                    }
+                    else
+                    {
+                        buttons = (uint8_t)(b.rng & 0x0F);                    // 移動4方向
+                        if ((b.rng & 0x300) == 0x300) buttons |= BTN_SHOOT;   // たまに射撃
+                        yaw = (uint16_t)(b.rng >> 16);
+                    }
 
                     ++b.tick;
                     b.histBtn[2] = b.histBtn[1]; b.histBtn[1] = b.histBtn[0]; b.histBtn[0] = buttons;
                     b.histYaw[2] = b.histYaw[1]; b.histYaw[1] = b.histYaw[0];
-                    b.histYaw[0] = (uint16_t)(b.rng >> 16);
+                    b.histYaw[0] = yaw;
                     b.histPitch[2] = b.histPitch[1]; b.histPitch[1] = b.histPitch[0];
                     b.histPitch[0] = 0;
 

@@ -128,7 +128,9 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
-        bufferTicks[senderID] = pkt.bufferTicks;
+        // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
+        bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
+            ? MAX_INTERP_TICKS : pkt.bufferTicks;
         for (int k = 0; k < 3; ++k)
         {
             if (pkt.tick < (uint32_t)k) break;
@@ -138,7 +140,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
             in.buttons = pkt.buttons[k];
             in.yaw = pkt.yaw[k];
             in.pitch = pkt.pitch[k];
-            inputQueue[senderID].emplace(t, in);
+            inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick });
         }
         return;
     }
@@ -263,13 +265,19 @@ void GameSession::UpdateAdaptiveTimeDelay()
     if (atdDeltaMs < 0.0) atdDeltaMs = 0.0;
 }
 
+/// @brief ATD 適用「前」の下り片道遅延。ATD 自身の制御入力なので、
+///        ここに atdDeltaMs を足してはいけない（自己参照で発振する）。
+///        クライアントが実際に受けている総遅延が要るときは RewindRttMs を使う。
 double GameSession::DownLatencyMs(int i) const
 {
     return peers[i]->roundTripTime * 0.5 + simLatencyMs[i];
 }
 double GameSession::RewindRttMs(int i) const
 {
-    return (double)peers[i]->roundTripTime + simLatencyMs[i];
+    // ATD は「速い側」の配信を遅らせて体感差を均す。その遅延ぶんだけ
+    // クライアントが見ている絵も過去になるので、巻き戻しに含める。
+    return (double)peers[i]->roundTripTime + simLatencyMs[i]
+        + ((i == fasterID) ? atdDeltaMs : 0.0);
 }
 
 void GameSession::ApplyMapPattern(uint8_t id)
@@ -329,12 +337,17 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     float ox = eye.x.ToFloat(), oy = eye.y.ToFloat(), oz = eye.z.ToFloat();
     float dx = fire.dir.x.ToFloat(), dy = fire.dir.y.ToFloat(), dz = fire.dir.z.ToFloat();
 
-    // ラグ補償：相手を「撃った側の見ていた過去tick」へ巻き戻す
-    uint32_t rewind = serverSimTick - bufferTicks[shooter];
+    // --- ラグ補償：相手を「撃った側が見ていた過去 tick」へ巻き戻す ---
+    // 巻き戻し量 = 補間遅れ + 往復遅延 + キュー待ち。
+    // 下り(相手の描画がクライアントに届くまで)と上り(入力がサーバーに届くまで)の
+    // 両方が挟まるので往復を引く。RewindRttMs は模擬遅延と ATD の上乗せも含む。
+    uint32_t netTicks = (uint32_t)(RewindRttMs(shooter) / TICK_MS);
+    uint32_t want = bufferTicks[shooter] + netTicks + queueWait[shooter];
+    uint32_t back = (want > MAX_REWIND_TICKS) ? MAX_REWIND_TICKS : want;
+    uint32_t rewind = (back < serverSimTick) ? serverSimTick - back : 0;
     FxVec3 tpos = players[target].GetPositionAtTick(rewind);
 
-    
-
+    // 巻き戻した位置で判定し、終わったら現在位置へ戻す
     float sx = players[target].x, sy = players[target].y, sz = players[target].z;
     players[target].x = tpos.x.ToFloat();
     players[target].y = tpos.y.ToFloat();
@@ -350,6 +363,19 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     players[target].UpdateColliders();
 
     if (!head && !body) return;
+
+    // 遮蔽チェック：命中していても、間に障害物があれば無効にする。
+    // これが無いと壁越しに撃ち抜けてしまい、カバーが機能しない。
+    // 判定は巻き戻した位置で行っているので、遮蔽も同じ位置を基準に見る。
+    {
+        float tx = tpos.x.ToFloat();
+        float ty = tpos.y.ToFloat() + 0.9f;   // 胴の中心あたり
+        float tz = tpos.z.ToFloat();
+        float vx = tx - ox, vy = ty - oy, vz = tz - oz;
+        float distToTarget = std::sqrt(vx * vx + vy * vy + vz * vz);
+        for (const AABB& o : mapObstacles)
+            if (o.Intersects(ox, oy, oz, dx, dy, dz, distToTarget))return;
+    }
 
     int dmg = head ? wd.headDamage : wd.bodyDamage;
     players[target].hp -= dmg;
@@ -423,7 +449,13 @@ void GameSession::TickSim()
         {
             SimInput in = lastInput[i];
             auto it = q.find(nextTick[i]);
-            if (it != q.end()) { in = it->second; lastInput[i] = in; q.erase(it); }
+            if (it != q.end())
+            {
+                in = it->second.in;
+                lastInput[i] = in;
+                queueWait[i] = serverSimTick - it->second.arrivalTick;
+                q.erase(it);
+            }
 
             SimStep(simState[i], in, simWorld);
             FireEvent fire = WeaponStep(weapon[i], in, nextTick[i]);

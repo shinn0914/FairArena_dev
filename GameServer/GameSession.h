@@ -121,7 +121,14 @@ private:
     // --- deterministic server-side simulation (stage 3) ---
     SimState simState[2];                       ///< authoritative motion state
     SimWorld simWorld;                          ///< fixed-point static world
-    std::map<uint32_t, SimInput> inputQueue[2]; ///< tick -> input (dedup by key)
+    /// @brief 受け取った入力と、サーバーに届いた時刻(serverSimTick)。
+    ///        ラグ補償で「どれだけ前に撃たれた入力か」を知るために到着時刻を持つ。
+    struct QueuedInput
+    {
+        SimInput in;
+        uint32_t arrivalTick;
+    };
+    std::map<uint32_t, QueuedInput> inputQueue[2]; ///< tick -> input (dedup by key)
     SimInput lastInput[2];                      ///< reused when the queue starves
     uint32_t nextTick[2] = { 0, 0 };            ///< next tick to consume
     bool     simStarted[2] = { false, false };  ///< false until the queue buffers up
@@ -143,6 +150,11 @@ private:
     WeaponState  weapon[2];           ///< authoritative weapon state
     int          tickBudget[2] = { BURST_MAX, BURST_MAX }; ///< speed validation: real-time advance credits
     uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
+
+    uint32_t     queueWait[2] = {};   ///< 直近に消費した入力がキューで待った tick 数
+
+    static constexpr uint16_t MAX_INTERP_TICKS = 20;  ///< 申告できる補間遅れの上限(333ms)
+    static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< 巻き戻しの上限(1秒)。履歴は128tickある
 
     /// @brief Advance both players by exactly one 60Hz tick.
     void TickSim();

@@ -21,6 +21,8 @@ public:
     DirectX::XMMATRIX GetProjectionMatrix(float aspect) const;
     /// @brief 指定FOVで投影行列を作る。ビューモデルなど世界と別FOVで描くもの用。
     DirectX::XMMATRIX GetProjectionMatrixFov(float aspect, float fovDegrees) const;
+    /// @brief 視点の向きを直接設定する。ラウンド開始時に相手へ正対させるのに使う。
+    void SetLook(float yawRadians, float pitchRadians);
 
     //セッター
     void SetPosition(const DirectX::SimpleMath::Vector3& pos);

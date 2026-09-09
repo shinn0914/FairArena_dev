@@ -3,6 +3,7 @@
 #include "FixedMath.h"
 #include "NetRand.h"
 #include "WeaponSim.h"
+#include "MoveSim.h"
 
 /**
  * @file DeterminismTest.h
@@ -102,5 +103,36 @@ inline uint32_t RunDeterminismTest()
     h = HashU32(h, (uint32_t)pos.z.raw);
     h = HashU32(h, (uint32_t)vel.x.raw);
     h = HashU32(h, (uint32_t)vel.z.raw);
+    // 6) Movement sim: run SimStep against a fixed world so MoveSim changes are covered.
+    //    Sections 1-5 never touch SimStep, so a one-sided MoveSim.h edit used to slip
+    //    through the hash check entirely.
+    {
+        SimWorld mw;
+        FxAABB box;
+        box.min = { Fixed::FromInt(-3), Fixed::FromInt(-1), Fixed::FromRatio(-3, 5) };
+        box.max = { Fixed::FromInt(3),  Fixed::FromInt(2),  Fixed::FromRatio(3, 5) };
+        mw.obstacles.push_back(box);
+
+        SimState ms{};
+        ms.pos = { FX_ZERO, Fixed::FromInt(-1), Fixed::FromInt(-10) };
+
+        NetRand mr(0x1234ABCDu);
+        for (uint32_t t = 0; t < 5000; ++t)
+        {
+            SimInput in{};
+            in.yaw = (Angle16)(t * 97);
+            uint32_t r = mr.NextU32();
+            in.buttons = (uint8_t)(r & 0x0F);
+            if ((r & 0x30) == 0x30) in.buttons |= BTN_JUMP;
+            SimStep(ms, in, mw);
+            h = HashU32(h, (uint32_t)ms.pos.x.raw);
+            h = HashU32(h, (uint32_t)ms.pos.y.raw);
+            h = HashU32(h, (uint32_t)ms.pos.z.raw);
+            h = HashU32(h, (uint32_t)ms.vel.x.raw);
+            h = HashU32(h, (uint32_t)ms.vel.z.raw);
+            h = HashU32(h, ms.onGround ? 1u : 0u);
+            h = HashU32(h, ms.prevJump ? 1u : 0u);
+        }
+    }
     return h;
 }

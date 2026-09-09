@@ -38,6 +38,8 @@ void GameScene::SetNetworkCallbacks()
         {
             playerID = id;
             world.SetPlayerSpawn(playerID);
+            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
+            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
             simState = SimState{};
             simState.pos.x = FX_ZERO;
             simState.pos.y = Fixed::FromInt(-1);
@@ -217,6 +219,8 @@ void GameScene::SetNetworkCallbacks()
             p0Rounds = p0;
             p1Rounds = p1;
             world.SetPlayerSpawn(playerID);
+            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
+            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
             simState = SimState{};
             simState.pos.x = FX_ZERO;
             simState.pos.y = Fixed::FromInt(-1);

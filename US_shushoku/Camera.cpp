@@ -121,6 +121,12 @@ DirectX::XMMATRIX Camera::GetProjectionMatrixFov(float aspect, float fovDegrees)
         DirectX::XMConvertToRadians(fovDegrees), aspect, 0.1f, 100.0f);
 }
 
+void Camera::SetLook(float yawRadians, float pitchRadians)
+{
+    yaw = yawRadians;
+    pitch = pitchRadians;
+}
+
 DirectX::XMMATRIX Camera::GetProjectionMatrix(float aspect) const
 {
     return GetProjectionMatrixFov(aspect, GameSettings::Get().fovDegrees);

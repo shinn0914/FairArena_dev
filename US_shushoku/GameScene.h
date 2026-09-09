@@ -112,6 +112,18 @@ private:
     bool     prevShoot = false;   ///< 前フレームの射撃ボタン。弾切れ音を立ち上がりだけにする
     uint32_t prevReloadEnd = 0;   ///< 前フレームの reloadEndTick。リロード音を1回だけ鳴らす
 
+    // --- 引っかかりの原因切り分け用（特定できたら削除）---
+    float reconFlash = 0.0f;    ///< 補正発生からの点灯時間(s)
+    float reconLastD = 0.0f;    ///< 直近の補正量(m)
+    float dtMax = 0.0f;         ///< 集計中のフレーム時間の最大値(s)
+    float dtWindow = 0.0f;      ///< 集計窓(s)
+    float dtMaxShown = 0.0f;    ///< 表示用に確定した最大フレーム時間(s)
+    char reconWhy[32] = {};   ///< 直近の補正で食い違ったフィールド
+
+    /// @brief 補正で飛んだぶんを見た目だけ吸収するオフセット
+    DirectX::SimpleMath::Vector3 reconcileError{ 0.0f, 0.0f, 0.0f };
+    static constexpr float RECONCILE_TAU = 0.08f;   ///< 誤差が 1/e になるまで(s)
+    static constexpr float RECONCILE_SNAP = 2.0f;   ///< これ以上は隠さず即座に合わせる
 
     WeaponState weaponSim;  ///< 決定論的武器状態（予測）
 

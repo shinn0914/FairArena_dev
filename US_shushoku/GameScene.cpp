@@ -106,6 +106,7 @@ void GameScene::SetNetworkCallbacks()
                 auth.pos = { Fixed::FromRaw(p.auth.px), Fixed::FromRaw(p.auth.py), Fixed::FromRaw(p.auth.pz) };
                 auth.vel = { Fixed::FromRaw(p.auth.vx), Fixed::FromRaw(p.auth.vy), Fixed::FromRaw(p.auth.vz) };
                 auth.onGround = (p.auth.onGround != 0);
+                auth.prevJump = (p.auth.prevJump != 0);
 
                 //サーバー権威の武器状態を復元
                 WeaponState authW{};
@@ -122,7 +123,8 @@ void GameScene::SetNetworkCallbacks()
 
                 bool moveMatch = mine.pos == auth.pos
                     && mine.vel == auth.vel
-                    && mine.onGround == auth.onGround;
+                    && mine.onGround == auth.onGround
+                    && mine.prevJump == auth.prevJump;
                 bool wpnMatch = mineW.weaponId == authW.weaponId
                     && mineW.ammo == authW.ammo
                     && mineW.reserve == authW.reserve
@@ -133,8 +135,24 @@ void GameScene::SetNetworkCallbacks()
 
                 if (!match)
                 {
-                    // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
+                    FxVec3 before = simState.pos;   // 補正前の予測位置
+
                     reconcileCount++;
+
+                    // 【切り分け用】どのフィールドが食い違ったか、どれだけ飛んだか
+                    sprintf_s(reconWhy, "%s%s%s%s%s",
+                        tooOld ? "old " : "",
+                        (mine.pos == auth.pos) ? "" : "pos ",
+                        (mine.vel == auth.vel) ? "" : "vel ",
+                        (mine.onGround == auth.onGround) ? "" : "grd ",
+                        wpnMatch ? "" : "wpn ");
+                    reconLastD = sqrtf(
+                        (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) * (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) +
+                        (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) * (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) +
+                        (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()) * (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()));
+                    reconFlash = 0.4f;
+
+                    // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
                     simState = auth;
                     weaponSim = authW;
                     histState[p.authTick & (HIST - 1)] = auth;
@@ -146,6 +164,13 @@ void GameScene::SetNetworkCallbacks()
                         histState[t & (HIST - 1)] = simState;
                         histWeapon[t & (HIST - 1)] = weaponSim;
                     }
+
+                    // 飛んだぶんを見た目のオフセットへ逃がす。シムは権威のまま
+                    reconcileError.x += before.x.ToFloat() - simState.pos.x.ToFloat();
+                    reconcileError.y += before.y.ToFloat() - simState.pos.y.ToFloat();
+                    reconcileError.z += before.z.ToFloat() - simState.pos.z.ToFloat();
+                    if (reconcileError.Length() > RECONCILE_SNAP)
+                        reconcileError = { 0.0f, 0.0f, 0.0f };   // 壁抜け等は隠さない
                 }
             }
         };
@@ -247,6 +272,12 @@ void GameScene::SetNetworkCallbacks()
 
 void GameScene::Update(float dt, Graphics& g)
 {
+    // フレーム時間のスパイクを拾う。描画側の引っかかりと切り分けるため
+    if (dt > dtMax) dtMax = dt;
+    dtWindow += dt;
+    if (dtWindow >= 1.0f) { dtMaxShown = dtMax; dtMax = 0.0f; dtWindow = 0.0f; }
+    if (reconFlash > 0.0f) reconFlash -= dt;
+
     options.Update(audio);
     network.Update();
 
@@ -334,8 +365,15 @@ void GameScene::Update(float dt, Graphics& g)
                 100.0f);
         }
     }
+    // 補正誤差を指数減衰させ、見た目だけ滑らかに追いつかせる。
+    // expf を使うのは、フレーム落ちで dt が大きいとき線形式だと符号が反転するため。
+    reconcileError *= expf(-dt / RECONCILE_TAU);
+    if (reconcileError.Length() < 0.001f) reconcileError = { 0.0f, 0.0f, 0.0f };
+
     world.GetPlayer()->SetPosition(
-        simState.pos.x.ToFloat(), simState.pos.y.ToFloat(), simState.pos.z.ToFloat());
+        simState.pos.x.ToFloat() + reconcileError.x,
+        simState.pos.y.ToFloat() + reconcileError.y,
+        simState.pos.z.ToFloat() + reconcileError.z);
 
     if (!inInterval)              // ← world.Update をガード
         world.Update(dt, camera);
@@ -595,6 +633,23 @@ void GameScene::Draw(Graphics& g)
         g.HudText(score, 640 - ssz.x * 0.5f, 24, RGBA(1, 1, 1, 1), 1.2f);
 
         options.Draw(g);
+
+        // 【切り分け用】補正と描画スパイクを並べて出す
+        {
+            char b[96];
+            sprintf_s(b, "RECON %.3f x%d [%s]", reconLastD, reconcileCount, reconWhy);
+            g.HudText(b, 20, 560,
+                reconFlash > 0.0f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+
+            sprintf_s(b, "dtMax %.1f ms", dtMaxShown * 1000.0f);
+            g.HudText(b, 20, 590,
+                dtMaxShown > 0.012f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+            float spd = sqrtf(
+                simState.vel.x.ToFloat() * simState.vel.x.ToFloat() +
+                simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
+            sprintf_s(b, "spd %.1f / %d", spd, 16);
+            g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+        }
 
         g.EndHUD();
     }

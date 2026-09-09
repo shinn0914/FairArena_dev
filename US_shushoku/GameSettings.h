@@ -27,6 +27,9 @@ public:
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;
 
+    static constexpr float FOV_MIN = 60.0f;
+    static constexpr float FOV_MAX = 75.0f;
+
 private:
     GameSettings() = default;
 };

@@ -42,6 +42,7 @@ void GameSettings::Load()
     {
         if (key == "sensitivity")  mouseSensitivity = value;
         else if (key == "volume")  masterVolume = value;
+        else if (key == "fov") fovDegrees = value;
     }
     Debug::Log("[Settings] settings.txt Çì«Ç›çûÇ›Ç‹ÇµÇΩ");
 }
@@ -52,4 +53,5 @@ void GameSettings::Save() const
     if (!fs) { Debug::Log("[Settings] ï€ë∂Ç…é∏îsÇµÇ‹ÇµÇΩ"); return; }
     fs << "sensitivity " << mouseSensitivity << "\n";
     fs << "volume " << masterVolume << "\n";
+    fs << "fov " << fovDegrees << "\n";
 }

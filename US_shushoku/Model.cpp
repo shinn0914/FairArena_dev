@@ -295,7 +295,7 @@ bool Model::GetNodeTransform(const std::string& name, XMMATRIX& out) const
     return true;
 }
 
-void Model::Draw(Graphics& g, Camera& camera, const XMMATRIX& world)
+void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,float fovOverrideDeg)
 {
     if (!s_ready) return;
     auto ctx = g.GetContext();
@@ -318,7 +318,10 @@ void Model::Draw(Graphics& g, Camera& camera, const XMMATRIX& world)
     Graphics::ConstantBuffer cb;
     cb.world = XMMatrixTranspose(world);
     cb.view = XMMatrixTranspose(camera.GetViewMatrix());
-    cb.projection = XMMatrixTranspose(camera.GetProjectionMatrix(g.GetAspectRatio()));
+    cb.projection = XMMatrixTranspose(
+        (fovOverrideDeg > 0.0f)
+        ? camera.GetProjectionMatrixFov(g.GetAspectRatio(), fovOverrideDeg)
+        : camera.GetProjectionMatrix(g.GetAspectRatio()));
     ctx->UpdateSubresource(g.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
     ID3D11Buffer* cbuf = g.GetConstantBuffer();
     ctx->VSSetConstantBuffers(0, 1, &cbuf);

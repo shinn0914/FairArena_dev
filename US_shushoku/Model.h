@@ -24,7 +24,9 @@ public:
     void Play(const std::string& clipName, bool loop = true, bool restart = false);
     /// @brief アニメ時刻を進めてボーン行列を再計算する。
     void Update(float dt);
-    void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world);
+    /// @param fovOverrideDeg 0 以外ならその垂直FOVで投影する（ビューモデル用）
+    void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world,
+        float fovOverrideDeg = 0.0f);
 
     bool IsLoaded()   const { return !meshes.empty(); }
     bool HasSkeleton() const { return boneCount > 0; }

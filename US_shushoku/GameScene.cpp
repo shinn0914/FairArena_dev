@@ -473,7 +473,7 @@ void GameScene::Draw(Graphics& g)
             XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);  // 後ろへ引く
         XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
         g.ClearDepth();                                      // 銃を常に手前に
-        viewModel.Draw(g, camera, localOffset * camWorld);
+        viewModel.Draw(g, camera, localOffset * camWorld, VIEWMODEL_FOV);
         // 自分のマズルフラッシュ。銃に隠されないようもう一度深度を捨てる
         if (muzzleTimer > 0.0f)
         {
@@ -505,6 +505,7 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
         ImGui::Text("Reconciles : %d", reconcileCount);
         ImGui::Checkbox("Debug AABB", &DebugRenderer::enabled);
+        ImGui::Checkbox("Sim Debug", &showSimDebug);
         ImGui::End();
 
         ImGui::Begin("NetSim (server)");
@@ -635,6 +636,7 @@ void GameScene::Draw(Graphics& g)
         options.Draw(g);
 
         // 【切り分け用】補正と描画スパイクを並べて出す
+        if (showSimDebug)
         {
             char b[96];
             sprintf_s(b, "RECON %.3f x%d [%s]", reconLastD, reconcileCount, reconWhy);

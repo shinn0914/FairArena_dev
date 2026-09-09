@@ -19,6 +19,8 @@ public:
 
     /// @brief 投影行列。FOV は GameSettings から取る（オプション画面で変更可能）。
     DirectX::XMMATRIX GetProjectionMatrix(float aspect) const;
+    /// @brief 指定FOVで投影行列を作る。ビューモデルなど世界と別FOVで描くもの用。
+    DirectX::XMMATRIX GetProjectionMatrixFov(float aspect, float fovDegrees) const;
 
     //セッター
     void SetPosition(const DirectX::SimpleMath::Vector3& pos);

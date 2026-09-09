@@ -102,9 +102,7 @@ void Billboard::Draw(Graphics& g, Camera& camera, const XMFLOAT3& pos,
     Graphics::ConstantBuffer cb;
     cb.world = XMMatrixTranspose(world);
     cb.view = XMMatrixTranspose(camera.GetViewMatrix());
-    cb.projection = XMMatrixTranspose(
-        XMMatrixPerspectiveFovLH(XMConvertToRadians(45.0f),
-            g.GetAspectRatio(), 0.1f, 100.0f));
+    cb.projection = XMMatrixTranspose(camera.GetProjectionMatrix(g.GetAspectRatio()));
     ctx->UpdateSubresource(g.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
     ID3D11Buffer* cbuf = g.GetConstantBuffer();
     ctx->VSSetConstantBuffers(0, 1, &cbuf);

@@ -22,6 +22,7 @@ public:
 
     float mouseSensitivity = 0.002f;  ///< マウス1カウントあたりのラジアン
     float masterVolume = 1.0f;        ///< 0.0〜1.0
+    float fovDegrees = 70.0f;   ///< 垂直FOV。16:9 で水平約103°
 
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;

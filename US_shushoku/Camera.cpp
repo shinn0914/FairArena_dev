@@ -115,6 +115,12 @@ DirectX::SimpleMath::Vector3 Camera::GetRight() const
     return right;
 }
 
+DirectX::XMMATRIX Camera::GetProjectionMatrix(float aspect) const
+{
+    return DirectX::XMMatrixPerspectiveFovLH(
+    DirectX::XMConvertToRadians(GameSettings::Get().fovDegrees), aspect, 0.1f, 100.0f);
+}
+
 void Camera::SetPosition(const DirectX::SimpleMath::Vector3& pos)
 {
     position = pos;

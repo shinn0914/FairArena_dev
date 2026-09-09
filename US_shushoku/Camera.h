@@ -17,6 +17,9 @@ public:
     DirectX::SimpleMath::Vector3 GetPosition() const;
     DirectX::SimpleMath::Vector3 GetRight() const;
 
+    /// @brief 投影行列。FOV は GameSettings から取る（オプション画面で変更可能）。
+    DirectX::XMMATRIX GetProjectionMatrix(float aspect) const;
+
     //セッター
     void SetPosition(const DirectX::SimpleMath::Vector3& pos);
 

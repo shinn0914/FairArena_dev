@@ -84,9 +84,7 @@ void Obstacle::Draw(Graphics& graphics, Camera& camera)
         XMMatrixScaling(hx, hy, hz) *
         XMMatrixTranslation(position.x, position.y, position.z));
     cb.view = XMMatrixTranspose(camera.GetViewMatrix());
-    cb.projection = XMMatrixTranspose(
-        XMMatrixPerspectiveFovLH(XMConvertToRadians(45.0f),
-            graphics.GetAspectRatio(), 0.1f, 100.0f));
+    cb.projection = XMMatrixTranspose(camera.GetProjectionMatrix(graphics.GetAspectRatio()));
 
     context->UpdateSubresource(graphics.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
     ID3D11Buffer* cbuffer = graphics.GetConstantBuffer();

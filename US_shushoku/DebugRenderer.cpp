@@ -156,13 +156,7 @@ void DebugRenderer::Render(Graphics& graphics,Camera& camera)
             camera.
             GetViewMatrix());
 
-    cb.projection =
-        XMMatrixTranspose(
-            XMMatrixPerspectiveFovLH(
-                XMConvertToRadians(45.0f),
-                1280.0f / 720.0f,
-                0.1f,
-                1000.0f));
+    cb.projection = XMMatrixTranspose(camera.GetProjectionMatrix(graphics.GetAspectRatio()));
 
     context->UpdateSubresource(
         graphics.GetConstantBuffer(),

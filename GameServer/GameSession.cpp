@@ -197,6 +197,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.vy = simState[i].vel.y.raw;
         pkt.auth.vz = simState[i].vel.z.raw;
         pkt.auth.onGround = simState[i].onGround ? 1 : 0;
+        pkt.auth.prevJump = simState[i].prevJump ? 1 : 0;
         pkt.auth.wNextFireTick = weapon[i].nextFireTick;
         pkt.auth.wReloadEndTick = weapon[i].reloadEndTick;
         pkt.auth.wAmmo = weapon[i].ammo;

@@ -49,16 +49,6 @@ private:
 
 	int hp = 100;
 
-	float moveSpeed = 12.0f;
-
-	float acceleration = 40.0f;
-
-	float friction = 20.0f;
-
-	float gravity = -30.0f;
-
-	float jumpPower = 10.0f;
-
 	bool isGround = false;
 
 	Collision::AABB aabb;

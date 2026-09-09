@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "FixedMath.h"
 #include <vector>
 #include <cstdint>
@@ -39,6 +39,7 @@ struct SimState
     FxVec3 pos{};        ///< feet position
     FxVec3 vel{};
     bool   onGround = false;
+    bool   prevJump = false;   ///< 前tickのジャンプボタン。押しっぱなしの連続ジャンプを防ぐ
 };
 
 /// @brief Static world for the sim: floor plane, outer walls, obstacles.
@@ -56,12 +57,12 @@ struct SimWorld
 namespace SimConst
 {
     constexpr Fixed DT = Fixed::FromRatio(1, 60);
-    constexpr Fixed MOVESPEED = Fixed::FromInt(12);
-    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(40);
-    constexpr Fixed FRICTION = Fixed::FromInt(20);
-    constexpr Fixed GRAVITY = Fixed::FromInt(-30);
-    constexpr Fixed JUMP = Fixed::FromInt(10);
-    constexpr Fixed MAX_FALL = Fixed::FromInt(-20);
+    constexpr Fixed MOVESPEED = Fixed::FromInt(16);    // 14 → 16
+    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(640);   // = 16 × 40
+    constexpr Fixed FRICTION = Fixed::FromInt(40);    // 据え置き
+    constexpr Fixed JUMP = Fixed::FromInt(11);   // 9 → 11
+    constexpr Fixed GRAVITY = Fixed::FromInt(-60);  // 据え置き
+    constexpr Fixed MAX_FALL = Fixed::FromInt(-40);   // -20 → -40
     constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
     constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
     constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5: feet -> eye
@@ -103,13 +104,15 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
     if (hasInput) dir = FxNormalize(dir);
 
     // --- horizontal accel / friction / speed clamp (mirror of Player.cpp) ---
-    s.vel.x += dir.x * MOVE_ACCEL * DT;
-    s.vel.z += dir.z * MOVE_ACCEL * DT;
-    if (!hasInput)
+    // 摩擦は加速の「前」に掛ける。後に掛けると定常速度が
+    // ACCEL×(1−FRICTION×DT)÷FRICTION になり、設定値の 1/3 しか出ない。
+    if (s.onGround)
     {
         s.vel.x -= s.vel.x * FRICTION * DT;
         s.vel.z -= s.vel.z * FRICTION * DT;
     }
+    s.vel.x += dir.x * MOVE_ACCEL * DT;
+    s.vel.z += dir.z * MOVE_ACCEL * DT;
     Fixed hlen = FxLength({ s.vel.x, FX_ZERO, s.vel.z });
     if (hlen > MOVESPEED)
     {
@@ -120,11 +123,16 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
     // --- gravity / fall clamp / jump ---
     if (!s.onGround) s.vel.y += GRAVITY * DT;
     if (s.vel.y < MAX_FALL) s.vel.y = MAX_FALL;
-    if (s.onGround && (in.buttons & BTN_JUMP))
+
+    // ジャンプは押した瞬間だけ受け付ける。押しっぱなしだと着地のたびに跳ねてしまう。
+    // prevJump は SimState に持たせ、サーバーとロールバックの両方で一致させる。
+    bool jumpNow = (in.buttons & BTN_JUMP) != 0;
+    if (s.onGround && jumpNow && !s.prevJump)
     {
         s.vel.y = JUMP;
         s.onGround = false;
     }
+    s.prevJump = jumpNow;
 
     s.onGround = false; // re-established by floor/landing below
 

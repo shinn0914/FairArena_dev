@@ -19,60 +19,6 @@ static constexpr float MAX_FALL_SPEED = -20.0f;
 
 void Player::Update(float deltaTime, Camera& camera)
 {
-    // 移動入力
-    Vector3 moveDir = Vector3::Zero;
-
-    Vector3 forward = camera.GetForward();
-    forward.y = 0;
-    forward.Normalize();
-
-    Vector3 right = camera.GetRight();
-    right.y = 0;
-    right.Normalize();
-
-    if (Input::KeyDown('W')) moveDir += forward;
-    if (Input::KeyDown('S')) moveDir -= forward;
-    if (Input::KeyDown('A')) moveDir -= right;
-    if (Input::KeyDown('D')) moveDir += right;
-
-    if (moveDir.LengthSquared() > 0)
-        moveDir.Normalize();
-
-    // 加速
-    velocity.x += moveDir.x * acceleration * deltaTime;
-    velocity.z += moveDir.z * acceleration * deltaTime;
-
-    // 摩擦
-    if (moveDir.LengthSquared() == 0)
-    {
-        velocity.x -= velocity.x * friction * deltaTime;
-        velocity.z -= velocity.z * friction * deltaTime;
-    }
-
-    // 水平速度上限
-    Vector2 h = { velocity.x, velocity.z };
-    if (h.Length() > moveSpeed)
-    {
-        h.Normalize();
-        h *= moveSpeed;
-        velocity.x = h.x;
-        velocity.z = h.y;
-    }
-
-    // 重力（空中のみ）
-    if (!isGround)
-        velocity.y += gravity * deltaTime;
-
-    // 落下速度の上限（トンネリング防止）
-    if (velocity.y < MAX_FALL_SPEED)
-        velocity.y = MAX_FALL_SPEED;
-
-    // ジャンプ
-    if (isGround && Input::KeyDown(VK_SPACE))
-    {
-        velocity.y = jumpPower;
-        isGround = false;
-    }
 }
 
 void Player::Draw(Graphics& graphics)

@@ -43,6 +43,9 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
 
+            // GameServer で本人確認に使う鍵を先に渡しておく
+            network.SetSessionKey(foundPacket.sessionID, foundPacket.token);
+
             if (!network.ConnectToGameServer(serverIp.c_str(), GAME_PORT))
             {
                 Debug::Log("[MatchmakingScene] GameServer への接続に失敗しました");

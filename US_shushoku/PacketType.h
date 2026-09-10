@@ -24,4 +24,5 @@ enum class PacketType : uint8_t
     MapData     = 10, ///< server→client: 選択マップのジオメトリ
     MapSelect   = 11, ///< client→server: 開発用マップ選択
     PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
+    JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
 };

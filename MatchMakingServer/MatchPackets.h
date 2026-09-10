@@ -23,12 +23,14 @@ struct JoinQueuePacket
 
 /**
  * @struct MatchFoundPacket
- * @brief マッチ成立通知パケット。
- *        Phase3 以降クライアントは serverIp:7777 に直接接続するため追加情報は不要。
+ * @brief マッチ成立通知。GameServer で本人確認するための鍵を含む。
  */
 struct MatchFoundPacket
 {
     MatchPacketType type = MatchPacketType::MatchFound;
+    uint32_t sessionID;   ///< 参加するセッション
+    uint64_t token;       ///< このプレイヤーのスロットを証明する鍵
+    uint8_t  slot;        ///< 0 or 1
 };
 
 // ========================================
@@ -37,12 +39,13 @@ struct MatchFoundPacket
 
 /**
  * @struct SessionStartPacket
- * @brief MatchmakingServer が GameServer にセッション開始を要求するパケット。
- *        TCP ポート 7780 で送受信する。
+ * @brief MatchmakingServer → GameServer。両スロットの鍵を預ける。
  */
 struct SessionStartPacket
 {
-    uint32_t sessionID; ///< MatchmakingServer が発行するセッション識別子
+    uint32_t sessionID;
+    uint64_t token0;
+    uint64_t token1;
 };
 
 /**

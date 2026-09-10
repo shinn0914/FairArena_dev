@@ -65,6 +65,8 @@ struct Bot
     uint16_t  histYaw[3]{};
     uint16_t  histPitch[3]{};
     uint32_t  rng = 1;        ///< 入力生成用の xorshift 状態
+    uint32_t sessionID = 0;   ///< MatchFound で受け取ったセッション
+    uint64_t token = 0;       ///< 同スロットの鍵
 };
 
 /// @brief 昇順ソート済み配列からパーセンタイルを取る。
@@ -164,6 +166,10 @@ int main(int argc, char** argv)
                     {
                         b->tMatch = NowMs();
                         b->state = St::Matched;
+                        MatchFoundPacket mf{};
+                        std::memcpy(&mf, ev.packet->data, sizeof(mf));
+                        b->sessionID = mf.sessionID;
+                        b->token = mf.token;
                     }
                 }
                 enet_packet_destroy(ev.packet);
@@ -197,7 +203,18 @@ int main(int argc, char** argv)
         while (enet_host_service(gameHost, &ev, 0) > 0)
         {
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
-            if (ev.type == ENET_EVENT_TYPE_CONNECT && b) { b->state = St::InGame; b->tInGame = NowMs(); }
+            if (ev.type == ENET_EVENT_TYPE_CONNECT && b)
+            {
+                b->state = St::InGame;
+                b->tInGame = NowMs();
+
+                // 接続したら即座に名乗る。これが無いとスロットが埋まらない
+                JoinSessionPacket jp{};
+                jp.sessionID = b->sessionID;
+                jp.token = b->token;
+                enet_peer_send(b->gamePeer, 0,
+                    enet_packet_create(&jp, sizeof(jp), ENET_PACKET_FLAG_RELIABLE));
+            }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
                 if (b) ++b->gsRecv;

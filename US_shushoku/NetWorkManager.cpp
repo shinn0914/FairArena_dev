@@ -43,6 +43,12 @@ bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
     return true;
 }
 
+void NetworkManager::SetSessionKey(uint32_t sessionID, uint64_t token)
+{
+    joinSessionID = sessionID;
+    joinToken = token;
+}
+
 void NetworkManager::Disconnect()
 {
     if (peer)
@@ -75,28 +81,36 @@ void NetworkManager::Update()
         switch (event.type)
         {
         case ENET_EVENT_TYPE_CONNECT:
+        {
             peer = event.peer;
             connected = true;
             // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
             enet_peer_timeout(event.peer, 32, 8000, 20000);
+            // 接続したら即座に名乗る。これが無いとサーバーはスロットを決められない
+            JoinSessionPacket jp{};
+            jp.sessionID = joinSessionID;
+            jp.token = joinToken;
+            SendRaw(&jp, sizeof(jp), true);   // 信頼パケットで送る
             Debug::Log("[NetworkManager] GameServer に接続しました");
             if (onPeerConnected) onPeerConnected();
             break;
-
+        }
         case ENET_EVENT_TYPE_RECEIVE:
+        {
             bwBytesAccum += event.packet->dataLength;
             pktAccum++;
             DispatchPacket(event.packet->data, event.packet->dataLength);
             enet_packet_destroy(event.packet);
             break;
-
+        }
         case ENET_EVENT_TYPE_DISCONNECT:
+        {
             connected = false;
             peer = nullptr;
             Debug::Log("[NetworkManager] GameServer から切断されました");
             if (onPeerDisconnected) onPeerDisconnected();
             break;
-
+        }
         default:
             break;
         }

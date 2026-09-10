@@ -26,6 +26,7 @@
 #include<cstdio>
 #include "GameSession.h"
 #include "DeterminismTest.h"
+#include <mutex>
 
   /// @brief クライアント向け ENet リスンポート
 static constexpr uint16_t GAME_PORT = 7777;
@@ -40,11 +41,13 @@ static constexpr size_t MAX_CLIENTS = 400;
 
 /**
  * @struct SessionStartPacket
- * @brief MatchmakingServer から受信するセッション開始要求。
+ * @brief MatchmakingServer → GameServer。両スロットの鍵を預ける。
  */
 struct SessionStartPacket
 {
     uint32_t sessionID;
+    uint64_t token0;
+    uint64_t token1;
 };
 
 /**
@@ -57,10 +60,36 @@ struct SessionReadyPacket
     uint8_t  accepted;
 };
 
+/**
+ * @struct PendingSession
+ * @brief MatchmakingServer から予約されたが、まだ両者が揃っていないセッション。
+ *        先着順ペアリングを廃し、トークンでスロットを決める。
+ */
+struct PendingSession
+{
+    uint32_t  sessionID = 0;
+    uint64_t  token[2] = {};      ///< 各スロットの鍵
+    ENetPeer* peer[2] = {};       ///< 埋まったピア
+    GameSession* session = nullptr; ///< 2枠揃ったら生成
+    double    createdMs = 0.0;    ///< 期限切れ判定用
+};
+
+/// @brief 予約から両者が揃うまでの猶予。過ぎたら破棄する
+static constexpr double PENDING_TIMEOUT_MS = 30000.0;
+
 #pragma pack(pop)
 
 /// @brief MatchmakingServer から通知された予約済みスロット数
 static std::atomic<int> g_pendingSlots{ 0 };
+
+static std::vector<PendingSession> g_pending;
+static std::mutex                  g_pendingMutex;
+
+static double NowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
 
 /**
  * @brief MatchmakingServer からの TCP 接続を受け付けるスレッド関数。
@@ -118,7 +147,15 @@ void TcpListenerThread()
         std::cout << "[GameServer] SessionStart 受信 sessionID="
             << startPkt.sessionID << "\n";
 
-        g_pendingSlots.fetch_add(1);
+        {
+            std::lock_guard<std::mutex> lock(g_pendingMutex);
+            PendingSession ps{};
+            ps.sessionID = startPkt.sessionID;
+            ps.token[0] = startPkt.token0;
+            ps.token[1] = startPkt.token1;
+            ps.createdMs = NowMs();
+            g_pending.push_back(ps);
+        }
 
         SessionReadyPacket readyPkt{};
         readyPkt.sessionID = startPkt.sessionID;
@@ -132,6 +169,44 @@ void TcpListenerThread()
     }
 
     close(listenSock);
+}
+
+/**
+ * @brief JoinSession を照合し、スロットへ割り当てる。
+ *        2枠揃ったら GameSession を生成する。トークンが合わなければ切断。
+ */
+static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
+    const JoinSessionPacket& jp, std::vector<GameSession*>& sessions)
+{
+    std::lock_guard<std::mutex> lock(g_pendingMutex);
+
+    for (auto& ps : g_pending)
+    {
+        if (ps.sessionID != jp.sessionID) continue;
+
+        for (int s = 0; s < 2; ++s)
+        {
+            if (ps.token[s] != jp.token) continue;
+            if (ps.peer[s]) return;          // 既に埋まっている枠
+
+            ps.peer[s] = peer;
+            std::cout << "[GameServer] JoinSession sid=" << jp.sessionID
+                << " slot=" << s << "\n";
+
+            if (ps.peer[0] && ps.peer[1] && !ps.session)
+            {
+                ps.session = new GameSession(ps.peer[0], ps.peer[1]);
+                ps.session->Start();
+                sessions.push_back(ps.session);
+                std::cout << "[GameServer] セッション開始 sid=" << jp.sessionID << "\n";
+            }
+            return;
+        }
+    }
+
+    // 知らないセッション、または鍵違い。居座らせない
+    std::cout << "[GameServer] JoinSession 拒否 sid=" << jp.sessionID << "\n";
+    enet_peer_disconnect_later(peer, 0);
 }
 
 int main()
@@ -184,38 +259,28 @@ int main()
             if (event.type == ENET_EVENT_TYPE_CONNECT)
             {
                 std::cout << "[GameServer] クライアント接続\n";
-                // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
                 enet_peer_timeout(event.peer, 32, 8000, 20000);
-                waitingClients.push_back(event.peer);
-
-                if (waitingClients.size() >= 2 && g_pendingSlots > 0)
-                {
-                    g_pendingSlots.fetch_sub(1);
-
-                    ENetPeer* p0 = waitingClients[0];
-                    ENetPeer* p1 = waitingClients[1];
-                    waitingClients.erase(
-                        waitingClients.begin(),
-                        waitingClients.begin() + 2);
-
-                    GameSession* session = new GameSession(p0, p1);
-                    session->Start();
-                    sessions.push_back(session);
-
-                    std::cout << "[GameServer] セッション開始 残りスロット: "
-                        << g_pendingSlots << "\n";
-                }
+                // ここではまだ何もしない。JoinSession を受け取ってから
+                // トークンでスロットを決める（先着順ペアリングは廃止）
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
-                for (auto* session : sessions)
+                // まだセッションに属していないピアからの JoinSession を先に処理する
+                PacketType pt{};
+                if (event.packet->dataLength >= sizeof(PacketType))
+                    std::memcpy(&pt, event.packet->data, sizeof(pt));
+
+                if (pt == PacketType::JoinSession
+                    && event.packet->dataLength >= sizeof(JoinSessionPacket))
                 {
-                    if (session->HasPeer(event.peer))
-                    {
-                        session->OnReceive(event.peer, event.packet);
-                        break;
-                    }
+                    JoinSessionPacket jp{};
+                    std::memcpy(&jp, event.packet->data, sizeof(jp));
+                    HandleJoinSession(server, event.peer, jp, sessions);
+                    enet_packet_destroy(event.packet);
+                    continue;
                 }
+
+                for (auto* session : sessions) { /* 既存の振り分け */ }
                 enet_packet_destroy(event.packet);
             }
             else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
@@ -247,6 +312,18 @@ int main()
                     return false;
                 }),
             sessions.end());
+
+        // 30秒経っても揃わない予約は捨てる。生成済みのものは sessions 側が管理する
+        {
+            std::lock_guard<std::mutex> lock(g_pendingMutex);
+            double now = NowMs();
+            g_pending.erase(
+                std::remove_if(g_pending.begin(), g_pending.end(),
+                    [now](const PendingSession& ps) {
+                        return !ps.session && (now - ps.createdMs) > PENDING_TIMEOUT_MS;
+                    }),
+                g_pending.end());
+        }
 
         // このループでの実処理時間（スリープを除く）
         double workMs = std::chrono::duration<double, std::milli>(clk::now() - loopBegin).count();

@@ -26,8 +26,17 @@
 #include <algorithm>   // std::remove_if
 #include <chrono>      // 計測用
 #include <cstdio>      // printf / fflush
+#include<random>
 #include "MatchPackets.h"
 #include "MatchPacketType.h"
+
+ /// @brief セッション用トークンを作る。決定論シムの NetRand は
+ ///        シードから予測できるので使わない（スロット乗っ取りを防ぐ）。
+static uint64_t MakeToken()
+{
+    static std::mt19937_64 rng(std::random_device{}());
+    return rng();
+}
 
  /// @brief クライアント向け ENet リスンポート
 static constexpr uint16_t MATCHMAKING_PORT = 7778;
@@ -90,7 +99,7 @@ void BroadcastThread()
  * @return 受け付けられた場合 true
  */
 
-bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID)
+bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID,uint64_t token0,uint64_t token1)
 {
 #ifdef _WIN32
     SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -118,6 +127,8 @@ bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID)
 
     SessionStartPacket startPkt{};
     startPkt.sessionID = sessionID;
+    startPkt.token0 = token0;
+    startPkt.token1 = token1;    
     send(sock, (char*)&startPkt, sizeof(startPkt), 0);
     std::cout << "[MatchmakingServer] SessionStart 送信 sessionID=" << sessionID << "\n";
 
@@ -226,10 +237,12 @@ int main()
             ENetPeer* p1 = readyList[1]->peer;
 
             uint32_t sid = g_sessionID.fetch_add(1);
+            uint64_t tok0 = MakeToken();
+            uint64_t tok1 = MakeToken();
 
             // GameServer への TCP 通知は同期ブロッキング。所要時間を計測する
             auto   notifyBegin = clk::now();
-            bool   ok = NotifyGameServer("127.0.0.1", sid);
+            bool   ok = NotifyGameServer("127.0.0.1", sid, tok0, tok1);
             double notifyMs = std::chrono::duration<double, std::milli>(clk::now() - notifyBegin).count();
             statNotifySum += notifyMs;
             if (notifyMs > statNotifyMax) statNotifyMax = notifyMs;
@@ -244,12 +257,17 @@ int main()
             }
             ++statMatches;
 
-            MatchFoundPacket matchPkt{};
-            for (ENetPeer* peer : { p0, p1 })
+            ENetPeer* slotPeer[2] = { p0, p1 };
+            uint64_t  slotTok[2] = { tok0, tok1 };
+            for (int s = 0; s < 2; ++s)
             {
+                MatchFoundPacket matchPkt{};
+                matchPkt.sessionID = sid;
+                matchPkt.token = slotTok[s];
+                matchPkt.slot = (uint8_t)s;
                 ENetPacket* ep = enet_packet_create(
                     &matchPkt, sizeof(matchPkt), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(peer, 0, ep);
+                enet_peer_send(slotPeer[s], 0, ep);
             }
             enet_host_flush(server);
             std::cout << "[MatchmakingServer] MatchFound 送信 sessionID=" << sid << "\n";

@@ -166,6 +166,17 @@ struct MapSelectPacket {
     uint8_t patternID;
 };
 
+/**
+ * @struct JoinSessionPacket
+ * @brief GameServer 接続直後に送り、どのセッションの誰かを名乗る。
+ *        先着順ペアリングを廃し、再接続の土台にもなる。
+ */
+struct JoinSessionPacket
+{
+    PacketType type = PacketType::JoinSession;
+    uint32_t   sessionID;
+    uint64_t   token;
+};
 
 #pragma pack(pop)
 

@@ -17,6 +17,7 @@ enum class PacketType :uint8_t
 	MapData		= 10,	///< server→client: 選択マップのジオメトリ
 	MapSelect	= 11,	///< client→server: 開発用マップ選択
 	PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
+	JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
 };
 
 /// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
@@ -145,6 +146,16 @@ struct MapSelectPacket {
 	uint8_t patternID;
 };
 
-
+/**
+ * @struct JoinSessionPacket
+ * @brief GameServer 接続直後に送り、どのセッションの誰かを名乗る。
+ *        先着順ペアリングを廃し、再接続の土台にもなる。
+ */
+struct JoinSessionPacket
+{
+	PacketType type = PacketType::JoinSession;
+	uint32_t   sessionID;
+	uint64_t   token;
+};
 
 #pragma pack(pop)

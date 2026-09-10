@@ -31,6 +31,9 @@ public:
      */
     bool ConnectToGameServer(const char* ip, uint16_t port = 7777);
 
+    /// @brief JoinSession で名乗る鍵。ConnectToGameServer より前に設定する。
+    void SetSessionKey(uint32_t sessionID, uint64_t token);
+
     /// @brief 接続を切断し ENetHost を解放する。
     void Disconnect();
 
@@ -123,6 +126,9 @@ private:
     ENetHost* matchHost = nullptr; ///< マッチメイキング用一時ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
+
+    uint32_t joinSessionID = 0;   ///< MatchFound で受け取ったセッション
+    uint64_t joinToken = 0;       ///< 同スロットの鍵
 
     double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
     double bandwidthKBps = 0; double pktPerSec = 0;

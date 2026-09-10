@@ -25,6 +25,9 @@ struct JoinQueuePacket
 struct MatchFoundPacket
 {
     MatchPacketType type = MatchPacketType::MatchFound;
+    uint32_t sessionID;   ///< 参加するセッション
+    uint64_t token;       ///< このプレイヤーのスロットを証明する鍵
+    uint8_t  slot;        ///< 0 or 1
 };
 
 #pragma pack(pop)

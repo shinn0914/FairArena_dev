@@ -108,6 +108,18 @@ struct GameEndPacket
 };
 
 /**
+ * @struct PeerStatusPacket
+ * @brief 相手が切断したことと、試合が終わるまでの猶予を残った側へ伝える。
+ *        猶予中はサーバーがシムを止めるので、受け取った側も入力を止める。
+ */
+struct PeerStatusPacket
+{
+    PacketType type = PacketType::PeerStatus;
+    uint8_t    disconnected;    ///< 1=相手が切断中
+    uint16_t   graceRemainMs;   ///< 猶予の残り(ms)
+};
+
+/**
  * @struct RoundEndPacket
  * @brief ラウンド終了時にサーバーから送信されるパケット。
  *        ラウンド勝者と両プレイヤーの現在スコアを含む。

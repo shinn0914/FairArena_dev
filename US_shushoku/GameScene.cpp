@@ -37,6 +37,9 @@ void GameScene::SetNetworkCallbacks()
     network.onGameStart = [this](uint8_t id)
         {
             playerID = id;
+            char b[64];
+            sprintf_s(b, "[GameScene] GameStart playerID=%u", id);
+            Debug::Log(b);
             world.SetPlayerSpawn(playerID);
             // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
             camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
@@ -257,6 +260,12 @@ void GameScene::SetNetworkCallbacks()
                 finished = true;
             }
         };
+
+    network.onPeerStatus = [this](bool disconnected, uint16_t graceMs)
+        {
+            peerDropped = disconnected;
+            peerGraceMs = graceMs;
+        };
     // マップ受信：Graphics が必要なので、ここでは保存だけして Update で構築する
     network.onMapData = [this](const MapDataPacket& p) 
         {
@@ -304,7 +313,7 @@ void GameScene::Update(float dt, Graphics& g)
         // オプションを開いている間は操作を受け付けない。
         // ただし tick は進めて入力(buttons=0)は送り続ける。
         // 送信を止めるとサーバー側の予測と入力レート制限が崩れるため。
-        if (!options.IsOpen())
+        if (!options.IsOpen() && !peerDropped)
         {
             if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
             if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
@@ -647,6 +656,11 @@ void GameScene::Draw(Graphics& g)
             g.HudText(b, 20, 560,
                 reconFlash > 0.0f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
 
+            sprintf_s(b, "start=%d intv=%d drop=%d opt=%d tick=%u",
+                gameStarted ? 1 : 0, inInterval ? 1 : 0, peerDropped ? 1 : 0,
+                options.IsOpen() ? 1 : 0, simTick);
+            g.HudText(b, 20, 650, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+
             sprintf_s(b, "dtMax %.1f ms", dtMaxShown * 1000.0f);
             g.HudText(b, 20, 590,
                 dtMaxShown > 0.012f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
@@ -655,6 +669,20 @@ void GameScene::Draw(Graphics& g)
                 simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
             sprintf_s(b, "spd %.1f / %d", spd, 16);
             g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+        }
+
+        // 相手が切断中。猶予が切れると自分の勝ちで試合が終わる
+        if (peerDropped)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
+            const char* msg = "OPPONENT DISCONNECTED";
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 300, RGBA(1.0f, 0.5f, 0.3f, 1.0f), 1.2f);
+
+            char b[64];
+            sprintf_s(b, "%d", (peerGraceMs + 999) / 1000);
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 2.0f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 350, RGBA(1, 1, 1, 1), 2.0f);
         }
 
         g.EndHUD();

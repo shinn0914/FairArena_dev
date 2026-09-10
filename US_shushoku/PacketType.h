@@ -23,4 +23,5 @@ enum class PacketType : uint8_t
     NetSim      = 9, ///< クライアント→サーバー: 疑似ネット設定（デバッグ）
     MapData     = 10, ///< server→client: 選択マップのジオメトリ
     MapSelect   = 11, ///< client→server: 開発用マップ選択
+    PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
 };

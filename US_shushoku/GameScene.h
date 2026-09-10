@@ -56,6 +56,8 @@ private:
     OptionsOverlay options;   ///< ESC で開く設定画面
 
     bool       finished = false;
+    bool     peerDropped = false;   ///< 相手が切断中。入力を止めて表示を出す
+    uint16_t peerGraceMs = 0;       ///< 猶予の残り(ms)
 
     bool gameStarted = false; ///< GameState を1回以上受信したら true
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する

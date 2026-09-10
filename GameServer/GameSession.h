@@ -75,6 +75,11 @@ private:
     ENetPeer* peers[2];   ///< 各クライアントのピア
     ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
+    int droppedIndex = -1;   ///< 切断したプレイヤー。-1 で両者健在
+    int graceTicks = 0;      ///< 猶予の残り tick
+
+    /// @brief 切断から試合を畳むまでの猶予。段階2で再接続を入れたら伸ばす
+    static constexpr int GRACE_TICKS = 180;   ///< 3秒
 
     /// ラウンド状態
     int p0Rounds = 0;

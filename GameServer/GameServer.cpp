@@ -184,6 +184,8 @@ int main()
             if (event.type == ENET_EVENT_TYPE_CONNECT)
             {
                 std::cout << "[GameServer] クライアント接続\n";
+                // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
+                enet_peer_timeout(event.peer, 32, 8000, 20000);
                 waitingClients.push_back(event.peer);
 
                 if (waitingClients.size() >= 2 && g_pendingSlots > 0)

@@ -83,6 +83,44 @@ void GameSession::Update(ENetHost* host)
             }
             continue;
         }
+        // 切断中はシムを止め、猶予を減らしながら残った側へ状況を送る。
+        // 動かし続けると落ちた側が lastInput の使い回しで滑り、
+        // 残った側は無抵抗の的を撃ててしまう。
+        if (droppedIndex >= 0)
+        {
+            int alive = 1 - droppedIndex;
+            --graceTicks;
+
+            if (graceTicks <= 0)
+            {
+                GameEndPacket gp{};
+                gp.winnerID = (uint8_t)alive;
+                ENetPacket* ep = enet_packet_create(
+                    &gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(peers[alive], 0, ep);
+                std::cout << "[GameSession] grace expired. player" << alive << " wins\n";
+                // 残ったピアも明示的に切る。GameEnd が届かないと
+                // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
+                // disconnect_later なので送信済みの信頼パケットは流し切られる。
+                for (auto p : peers)
+                    if (p && p->state == ENET_PEER_STATE_CONNECTED)
+                        enet_peer_disconnect_later(p, 0);
+                finished = true;
+                return;
+            }
+
+            // 毎秒だけ送る。60Hzで送る必要はない
+            if (graceTicks % 60 == 0)
+            {
+                PeerStatusPacket sp{};
+                sp.disconnected = 1;
+                sp.graceRemainMs = (uint16_t)(graceTicks * 1000 / 60);
+                ENetPacket* ep = enet_packet_create(
+                    &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
+                enet_peer_send(peers[alive], 0, ep);
+            }
+            continue;
+        }
 
         TickSim();
         UpdateAdaptiveTimeDelay();
@@ -148,8 +186,12 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
 void GameSession::OnDisconnect(ENetPeer* peer)
 {
-    std::cout << "[GameSession] プレイヤー切断\n";
-    finished = true;
+    if (finished || droppedIndex >= 0) return;   // 既に処理済み
+
+    droppedIndex = (peer == peers[0]) ? 0 : 1;
+    graceTicks = GRACE_TICKS;
+    std::cout << "[GameSession] player" << droppedIndex
+        << " disconnected. grace " << (GRACE_TICKS * 1000 / 60) << "ms\n";
 }
 
 bool GameSession::HasPeer(ENetPeer* peer) const
@@ -417,6 +459,12 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
                 ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
                 enet_peer_send(p, 0, ep);
             }
+            // 残ったピアも明示的に切る。GameEnd が届かないと
+            // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
+            // disconnect_later なので送信済みの信頼パケットは流し切られる。
+            for (auto p : peers)
+                if (p && p->state == ENET_PEER_STATE_CONNECTED)
+                    enet_peer_disconnect_later(p, 0);
             finished = true;
         }
         else

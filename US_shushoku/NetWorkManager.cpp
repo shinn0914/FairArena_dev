@@ -77,6 +77,8 @@ void NetworkManager::Update()
         case ENET_EVENT_TYPE_CONNECT:
             peer = event.peer;
             connected = true;
+            // ”•b‚Ìu’f‚ÅØ’fˆµ‚¢‚É‚µ‚È‚¢BENet ‚ÍÄ‘—‚ÅM—ŠƒpƒPƒbƒg‚ð•ÛŽ‚·‚é
+            enet_peer_timeout(event.peer, 32, 8000, 20000);
             Debug::Log("[NetworkManager] GameServer ‚ÉÚ‘±‚µ‚Ü‚µ‚½");
             if (onPeerConnected) onPeerConnected();
             break;
@@ -192,6 +194,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         if (size >= sizeof(MapDataPacket) && onMapData) 
         {
             MapDataPacket p{}; std::memcpy(&p, data, sizeof(p)); onMapData(p);
+        }
+        break;
+    case PacketType::PeerStatus:
+        if (size >= sizeof(PeerStatusPacket) && onPeerStatus)
+        {
+            PeerStatusPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onPeerStatus(p.disconnected != 0, p.graceRemainMs);
         }
         break;
     default:

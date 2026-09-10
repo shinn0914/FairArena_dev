@@ -16,6 +16,7 @@ enum class PacketType :uint8_t
 	NetSim		= 9,	///< クライアント→サーバー: 疑似ネット設定（デバッグ）
 	MapData		= 10,	///< server→client: 選択マップのジオメトリ
 	MapSelect	= 11,	///< client→server: 開発用マップ選択
+	PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
 };
 
 /// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
@@ -97,6 +98,18 @@ struct GameEndPacket
 {
 	PacketType type = PacketType::GameEnd;
 	uint8_t winnerID;
+};
+
+/**
+ * @struct PeerStatusPacket
+ * @brief 相手が切断したことと、試合が終わるまでの猶予を残った側へ伝える。
+ *        猶予中はサーバーがシムを止めるので、受け取った側も入力を止める。
+ */
+struct PeerStatusPacket
+{
+	PacketType type = PacketType::PeerStatus;
+	uint8_t    disconnected;    ///< 1=相手が切断中
+	uint16_t   graceRemainMs;   ///< 猶予の残り(ms)
 };
 
 struct RoundEndPacket {

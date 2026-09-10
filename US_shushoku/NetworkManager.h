@@ -84,6 +84,9 @@ public:
     /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
+    /// @brief 相手の接続状態が変わった。第2引数は猶予の残り(ms)
+    std::function<void(bool disconnected, uint16_t graceMs)> onPeerStatus;
+
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 

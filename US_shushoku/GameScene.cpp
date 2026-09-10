@@ -15,17 +15,20 @@
 
 using namespace DirectX::SimpleMath;
 
-GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef)
-    : network(net), audio(audioRef)
+GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef,
+    const std::string& ip)
+    : network(net), audio(audioRef), serverIp(ip)
 {
     world.Initialize(graphics);
     viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
     Billboard::Initialize(graphics);
 
+
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
     Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
 }
+
 
 GameScene::~GameScene()
 {
@@ -54,7 +57,7 @@ void GameScene::SetNetworkCallbacks()
     // 毎フレームの GameState: RemotePlayer 位置・HP を更新する
     network.onGameState = [this](const GameStatePacket& p)
         {
-            gameStarted = true;
+            if (!resyncPending) gameStarted = true;
             if (inInterval) return;
             
             auto* remote = world.GetRemotePlayer();
@@ -89,25 +92,9 @@ void GameScene::SetNetworkCallbacks()
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
             atdFasterID = p.atdFasterID;
-            // 自分の位置補正（指数平滑化）
-            // 自分の位置補正（大きなデsyncのみスナップ）
-            /*auto serverPos = (playerID == 0)
-                ? DirectX::SimpleMath::Vector3(p.p0x, p.p0y, p.p0z)
-                : DirectX::SimpleMath::Vector3(p.p1x, p.p1y, p.p1z);
-
-            auto clientPos = world.GetPlayerPosition();
-            float diff = DirectX::SimpleMath::Vector3::Distance(serverPos, clientPos);
-
-            // 3.0f 以上のずれのみスナップ（壁抜けや瞬間移動の防止）
-            if (diff > 3.0f)
-            {
-                world.GetPlayer()->SetPosition(serverPos.x, serverPos.y, serverPos.z);
-            }*/
             // --- reconciliation: compare our prediction at authTick with the server ---
-            if (p.authTick != 0 && p.authTick > lastAuthTick && p.authTick <= simTick)
+            if (p.authTick != 0)
             {
-                lastAuthTick = p.authTick;
-
                 SimState auth{};
                 auth.pos = { Fixed::FromRaw(p.auth.px), Fixed::FromRaw(p.auth.py), Fixed::FromRaw(p.auth.pz) };
                 auth.vel = { Fixed::FromRaw(p.auth.vx), Fixed::FromRaw(p.auth.vy), Fixed::FromRaw(p.auth.vz) };
@@ -123,60 +110,80 @@ void GameScene::SetNetworkCallbacks()
                 authW.reloadEndTick = p.auth.wReloadEndTick;
                 authW.prevReload = (p.auth.wPrevReload != 0);
 
-                bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
-                const SimState& mine = histState[p.authTick & (HIST - 1)];
-                const WeaponState& mineW = histWeapon[p.authTick & (HIST - 1)];
-
-                bool moveMatch = mine.pos == auth.pos
-                    && mine.vel == auth.vel
-                    && mine.onGround == auth.onGround
-                    && mine.prevJump == auth.prevJump;
-                bool wpnMatch = mineW.weaponId == authW.weaponId
-                    && mineW.ammo == authW.ammo
-                    && mineW.reserve == authW.reserve
-                    && mineW.nextFireTick == authW.nextFireTick
-                    && mineW.reloadEndTick == authW.reloadEndTick
-                    && mineW.prevReload == authW.prevReload;
-                bool match = !tooOld && moveMatch && wpnMatch;
-
-                if (!match)
+                if (resyncPending)
                 {
-                    FxVec3 before = simState.pos;   // 補正前の予測位置
-
-                    reconcileCount++;
-
-                    // 【切り分け用】どのフィールドが食い違ったか、どれだけ飛んだか
-                    sprintf_s(reconWhy, "%s%s%s%s%s",
-                        tooOld ? "old " : "",
-                        (mine.pos == auth.pos) ? "" : "pos ",
-                        (mine.vel == auth.vel) ? "" : "vel ",
-                        (mine.onGround == auth.onGround) ? "" : "grd ",
-                        wpnMatch ? "" : "wpn ");
-                    reconLastD = sqrtf(
-                        (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) * (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) +
-                        (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) * (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) +
-                        (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()) * (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()));
-                    reconFlash = 0.4f;
-
-                    // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
+                    // 復帰直後は未ack入力の履歴が無効。再適用せず権威状態をそのまま採用する
                     simState = auth;
                     weaponSim = authW;
-                    histState[p.authTick & (HIST - 1)] = auth;
-                    histWeapon[p.authTick & (HIST - 1)] = authW;
-                    for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
-                    {
-                        SimStep(simState, histInput[t & (HIST - 1)], simWorld);
-                        WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
-                        histState[t & (HIST - 1)] = simState;
-                        histWeapon[t & (HIST - 1)] = weaponSim;
-                    }
+                    simTick = p.authTick;
+                    lastAuthTick = p.authTick;
+                    histState[simTick & (HIST - 1)] = auth;
+                    histWeapon[simTick & (HIST - 1)] = authW;
+                    reconcileError = { 0.0f, 0.0f, 0.0f };
+                    simAccum = 0.0f;
+                    gameStarted = true;
+                    resyncPending = false;
+                    reconnecting = false;
+                }
+                else if (p.authTick > lastAuthTick && p.authTick <= simTick)
+                {
+                    lastAuthTick = p.authTick;
 
-                    // 飛んだぶんを見た目のオフセットへ逃がす。シムは権威のまま
-                    reconcileError.x += before.x.ToFloat() - simState.pos.x.ToFloat();
-                    reconcileError.y += before.y.ToFloat() - simState.pos.y.ToFloat();
-                    reconcileError.z += before.z.ToFloat() - simState.pos.z.ToFloat();
-                    if (reconcileError.Length() > RECONCILE_SNAP)
-                        reconcileError = { 0.0f, 0.0f, 0.0f };   // 壁抜け等は隠さない
+                    bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
+                    const SimState& mine = histState[p.authTick & (HIST - 1)];
+                    const WeaponState& mineW = histWeapon[p.authTick & (HIST - 1)];
+
+                    bool moveMatch = mine.pos == auth.pos
+                        && mine.vel == auth.vel
+                        && mine.onGround == auth.onGround
+                        && mine.prevJump == auth.prevJump;
+                    bool wpnMatch = mineW.weaponId == authW.weaponId
+                        && mineW.ammo == authW.ammo
+                        && mineW.reserve == authW.reserve
+                        && mineW.nextFireTick == authW.nextFireTick
+                        && mineW.reloadEndTick == authW.reloadEndTick
+                        && mineW.prevReload == authW.prevReload;
+                    bool match = !tooOld && moveMatch && wpnMatch;
+
+                    if (!match)
+                    {
+                        FxVec3 before = simState.pos;   // 補正前の予測位置
+
+                        reconcileCount++;
+
+                        // 【切り分け用】どのフィールドが食い違ったか、どれだけ飛んだか
+                        sprintf_s(reconWhy, "%s%s%s%s%s",
+                            tooOld ? "old " : "",
+                            (mine.pos == auth.pos) ? "" : "pos ",
+                            (mine.vel == auth.vel) ? "" : "vel ",
+                            (mine.onGround == auth.onGround) ? "" : "grd ",
+                            wpnMatch ? "" : "wpn ");
+                        reconLastD = sqrtf(
+                            (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) * (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) +
+                            (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) * (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) +
+                            (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()) * (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()));
+                        reconFlash = 0.4f;
+
+                        // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
+                        simState = auth;
+                        weaponSim = authW;
+                        histState[p.authTick & (HIST - 1)] = auth;
+                        histWeapon[p.authTick & (HIST - 1)] = authW;
+                        for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
+                        {
+                            SimStep(simState, histInput[t & (HIST - 1)], simWorld);
+                            WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
+                            histState[t & (HIST - 1)] = simState;
+                            histWeapon[t & (HIST - 1)] = weaponSim;
+                        }
+
+                        // 飛んだぶんを見た目のオフセットへ逃がす。シムは権威のまま
+                        reconcileError.x += before.x.ToFloat() - simState.pos.x.ToFloat();
+                        reconcileError.y += before.y.ToFloat() - simState.pos.y.ToFloat();
+                        reconcileError.z += before.z.ToFloat() - simState.pos.z.ToFloat();
+                        if (reconcileError.Length() > RECONCILE_SNAP)
+                            reconcileError = { 0.0f, 0.0f, 0.0f };   // 壁抜け等は隠さない
+                    }
                 }
             }
         };
@@ -255,11 +262,13 @@ void GameScene::SetNetworkCallbacks()
     // サーバー切断: 試合未終了なら Disconnect 扱いにする
     network.onPeerDisconnected = [this]()
         {
-            if (!finished)
-            {
-                resulttype = ResultType::Disconnect;
-                finished = true;
-            }
+            if (finished) return;
+
+            // すぐリザルトへ行かず、猶予の間サーバーへ繋ぎ直しに行く
+            reconnecting = true;
+            reconnectTimer = 0.0f;
+            reconnectElapsed = 0.0f;
+            gameStarted = false;   // 復帰して同期し直すまで入力は送らない
         };
 
     network.onPeerStatus = [this](bool disconnected, uint16_t graceMs)
@@ -282,10 +291,47 @@ void GameScene::SetNetworkCallbacks()
                 simWorld.obstacles.push_back(b);
             }
         };
+    network.onResumeSession = [this](uint8_t id, uint8_t r0, uint8_t r1)
+        {
+            playerID = id;
+            p0Rounds = r0;
+            p1Rounds = r1;
+            resyncPending = true;
+            peerDropped = false;
+        };
 }
 
 void GameScene::Update(float dt, Graphics& g)
 {
+    if (reconnecting)
+    {
+        // 接続完了と ResumeSession を受け取るため、先に ENet を回す。
+        // これが無いと接続成功を検知できず、際限なく接続を重ねてしまう
+        network.Update();
+
+        reconnectElapsed += dt;
+        reconnectTimer -= dt;
+
+        if (reconnectElapsed >= RECONNECT_GIVEUP)
+        {
+            // 猶予切れ。サーバーは既に相手の勝ちで畳んでいる
+            reconnecting = false;
+            resulttype = ResultType::Disconnect;
+            finished = true;
+            return;
+        }
+
+        // 既に繋がっているなら重ねて呼ばない。呼ぶたびにサーバー側へピアが積み上がる
+        if (!network.IsConnected() && reconnectTimer <= 0.0f)
+        {
+            reconnectTimer = RECONNECT_INTERVAL;
+            // 鍵は NetworkManager が保持したままなので、接続すれば
+            // JoinSession が自動で飛び、サーバーが復帰と判断する
+            network.ConnectToGameServer(serverIp.c_str(), 7777);
+        }
+        return;   // 復帰するまでシムは進めない
+    }
+
     // フレーム時間のスパイクを拾う。描画側の引っかかりと切り分けるため
     if (dt > dtMax) dtMax = dt;
     dtWindow += dt;
@@ -690,6 +736,19 @@ void GameScene::Draw(Graphics& g)
             sprintf_s(b, "%d", (peerGraceMs + 999) / 1000);
             DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 2.0f);
             g.HudText(b, 640 - nsz.x * 0.5f, 350, RGBA(1, 1, 1, 1), 2.0f);
+        }
+
+        if (reconnecting)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            const char* msg = "RECONNECTING...";
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
+
+            char b[32];
+            sprintf_s(b, "%d", (int)(RECONNECT_GIVEUP - reconnectElapsed));
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
         }
 
         g.EndHUD();

@@ -21,6 +21,14 @@ NetworkManager::~NetworkManager()
 
 bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
 {
+    // 再接続で二重に作らないよう、古いホストを畳んでから作り直す
+    if (host)
+    {
+        enet_host_destroy(host);
+        host = nullptr;
+        peer = nullptr;
+        connected = false;
+    }
     host = enet_host_create(nullptr, 1, 1, 0, 0);
     if (!host)
     {
@@ -216,6 +224,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             PeerStatusPacket p{};
             std::memcpy(&p, data, sizeof(p));
             onPeerStatus(p.disconnected != 0, p.graceRemainMs);
+        }
+        break;
+    case PacketType::ResumeSession:
+        if (size >= sizeof(ResumeSessionPacket) && onResumeSession)
+        {
+            ResumeSessionPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onResumeSession(p.playerID, p.p0Rounds, p.p1Rounds);
         }
         break;
     default:

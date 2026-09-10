@@ -33,7 +33,8 @@ public:
      * @param graphics グラフィクス参照
      * @param net      NetworkManager 参照
      */
-    GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio);
+    GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio,
+        const std::string& serverIp);
 
     ~GameScene();
 
@@ -54,6 +55,15 @@ private:
     NetworkManager& network;
     Model viewModel;   ///< 自分視点の銃（一人称ビューモデル）
     OptionsOverlay options;   ///< ESC で開く設定画面
+
+    std::string serverIp;        ///< 再接続先
+    bool  reconnecting = false;  ///< 切断後、復帰を試みている
+    float reconnectTimer = 0.0f; ///< 次の試行までの残り(s)
+    float reconnectElapsed = 0.0f; ///< 切断からの経過(s)
+    bool  resyncPending = false; ///< 復帰直後。次の権威状態をそのまま採用する
+
+    static constexpr float RECONNECT_INTERVAL = 1.0f;  ///< 試行間隔(s)
+    static constexpr float RECONNECT_GIVEUP = 35.0f; ///< 猶予30秒＋余裕
 
     bool       finished = false;
     bool     peerDropped = false;   ///< 相手が切断中。入力を止めて表示を出す

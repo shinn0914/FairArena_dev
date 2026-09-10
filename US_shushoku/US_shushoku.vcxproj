@@ -223,6 +223,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Debug.h" />
     <ClInclude Include="DebugRenderer.h" />
     <ClInclude Include="DeterminismTest.h" />
+    <ClInclude Include="DevTools.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="EnemyBodyCollider.h" />
     <ClInclude Include="EnemyHeadCollider.h" />

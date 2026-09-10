@@ -178,5 +178,18 @@ struct JoinSessionPacket
     uint64_t   token;
 };
 
+/**
+ * @struct ResumeSessionPacket
+ * @brief 再接続したクライアントへ送る。GameStart と違いスポーンへ戻さない。
+ *        受け取った側は次の GameState の権威状態をそのまま採用する。
+ */
+struct ResumeSessionPacket
+{
+    PacketType type = PacketType::ResumeSession;
+    uint8_t    playerID;
+    uint8_t    p0Rounds;
+    uint8_t    p1Rounds;
+};
+
 #pragma pack(pop)
 

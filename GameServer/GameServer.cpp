@@ -187,7 +187,18 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
         for (int s = 0; s < 2; ++s)
         {
             if (ps.token[s] != jp.token) continue;
-            if (ps.peer[s]) return;          // 既に埋まっている枠
+
+            // 切断中のスロットなら復帰として受け入れる
+            if (ps.session && !ps.session->IsFinished() && ps.session->IsSlotDropped(s))
+            {
+                ps.peer[s] = peer;
+                ps.session->Reconnect(s, peer);
+                std::cout << "[GameServer] Reconnect sid=" << jp.sessionID
+                    << " slot=" << s << "\n";
+                return;
+            }
+
+            if (ps.peer[s]) return;          // 生きている枠は拒否
 
             ps.peer[s] = peer;
             std::cout << "[GameServer] JoinSession sid=" << jp.sessionID
@@ -280,7 +291,14 @@ int main()
                     continue;
                 }
 
-                for (auto* session : sessions) { /* 既存の振り分け */ }
+                for (auto* session : sessions)
+                {
+                    if (session->HasPeer(event.peer))
+                    {
+                        session->OnReceive(event.peer, event.packet);
+                        break;
+                    }
+                }
                 enet_packet_destroy(event.packet);
             }
             else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
@@ -304,6 +322,20 @@ int main()
 
         for (auto* session : sessions)
             session->Update(server);
+
+        // 終わったセッションの予約と、揃わないまま期限切れになった予約を捨てる。
+    // sessions の delete より前に実行すること（ポインタが生きている間に判定する）
+        {
+            std::lock_guard<std::mutex> lock(g_pendingMutex);
+            double now = NowMs();
+            g_pending.erase(
+                std::remove_if(g_pending.begin(), g_pending.end(),
+                    [now](const PendingSession& ps) {
+                        if (ps.session) return ps.session->IsFinished();
+                        return (now - ps.createdMs) > PENDING_TIMEOUT_MS;
+                    }),
+                g_pending.end());
+        }
 
         sessions.erase(
             std::remove_if(sessions.begin(), sessions.end(),

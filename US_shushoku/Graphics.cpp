@@ -8,6 +8,7 @@
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
 #include"ShaderUtil.h"
+#include"DevTools.h"
 
 Graphics::~Graphics()
 {
@@ -270,13 +271,14 @@ bool Graphics::Initialize(HWND hwnd)
     // ImGui 初期化（DX11 + Win32 バックエンド）
     // ========================================
     IMGUI_CHECKVERSION();
+#if DEV_TOOLS
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; ///< FPS側のカーソル制御を尊重
     ImGui::StyleColorsDark();
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(device.Get(), context.Get());
-
+#endif
     // --- 2D HUD (DirectXTK SpriteBatch/SpriteFont) ---
     spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());    try
     {
@@ -424,9 +426,11 @@ void Graphics::EndShadowPass()
 void Graphics::BeginFrame()
 {
     // ImGui: 新規フレーム開始（以降 ImGui:: 呼び出しが可能になる）
+#if DEV_TOOLS
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+#endif
 
     // ========================================
     // 画面クリア
@@ -578,9 +582,10 @@ void Graphics::EndFrame()
 
     // ImGui: 描画（RTV をバインドしてからドローデータを発行）
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+#if DEV_TOOLS
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-
+#endif
     // ========================================
     // バックバッファ表示
     // ========================================

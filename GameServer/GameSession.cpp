@@ -204,6 +204,40 @@ bool GameSession::IsFinished() const
     return finished;
 }
 
+void GameSession::Reconnect(int slot, ENetPeer* newPeer)
+{
+    peers[slot] = newPeer;
+    droppedIndex = -1;
+    graceTicks = 0;
+
+    // 復帰した側は tick を権威状態に貼り替えるので、サーバーも
+    // このスロットの入力を次に届いたものから組み直す。
+    inputQueue[slot].clear();
+    simStarted[slot] = false;
+    tickBudget[slot] = BURST_MAX;
+    queueWait[slot] = 0;
+
+    // 本人へ: playerID とラウンド数。GameStart と違いスポーンへは戻さない
+    ResumeSessionPacket rp{};
+    rp.playerID = (uint8_t)slot;
+    rp.p0Rounds = p0Rounds;
+    rp.p1Rounds = p1Rounds;
+    enet_peer_send(newPeer, 0,
+        enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
+
+    // 相手へ: 復帰した
+    PeerStatusPacket sp{};
+    sp.disconnected = 0;
+    sp.graceRemainMs = 0;
+    enet_peer_send(peers[1 - slot], 0,
+        enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
+
+    // 障害物を失っているので配り直す
+    BroadcastMapData();
+
+    std::cout << "[GameSession] player" << slot << " reconnected\n";
+}
+
 void GameSession::BroadcastGameState(ENetHost* host)
 {
     double now = NowMs();

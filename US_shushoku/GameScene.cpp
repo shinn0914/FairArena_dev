@@ -10,6 +10,7 @@
 #include "Collision.h"
 #include"Debug.h"
 #include "imgui.h"
+#include"DevTools.h"
 #include<cmath>
 
 using namespace DirectX::SimpleMath;
@@ -505,6 +506,7 @@ void GameScene::Draw(Graphics& g)
     // ネットコード デバッグ表示
     if (auto* remote = world.GetRemotePlayer())
     {
+#if DEV_TOOLS
         ImGui::Begin("NetDebug");
         ImGui::Text("RTT        : %u ms", network.GetRTT());
         ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
@@ -540,6 +542,7 @@ void GameScene::Draw(Graphics& g)
             ImGui::SameLine();
         }
         ImGui::End();
+#endif
     }
 
     DebugRenderer::Render(g, camera);
@@ -669,6 +672,10 @@ void GameScene::Draw(Graphics& g)
                 simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
             sprintf_s(b, "spd %.1f / %d", spd, 16);
             g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+            DirectX::SimpleMath::Vector3 rp{ 0, 0, 0 };
+            if (auto* r = world.GetRemotePlayer()) rp = r->GetPosition();
+            sprintf_s(b, "auth=%u remote=(%.1f,%.1f)", lastAuthTick, rp.x, rp.z);
+            g.HudText(b, 20, 680, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
         }
 
         // 相手が切断中。猶予が切れると自分の勝ちで試合が終わる

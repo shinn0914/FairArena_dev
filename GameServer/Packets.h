@@ -18,6 +18,7 @@ enum class PacketType :uint8_t
 	MapSelect	= 11,	///< client→server: 開発用マップ選択
 	PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
 	JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
+	ResumeSession = 14, ///< server→client: 試合途中への復帰
 };
 
 /// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
@@ -156,6 +157,19 @@ struct JoinSessionPacket
 	PacketType type = PacketType::JoinSession;
 	uint32_t   sessionID;
 	uint64_t   token;
+};
+
+/**
+ * @struct ResumeSessionPacket
+ * @brief 再接続したクライアントへ送る。GameStart と違いスポーンへ戻さない。
+ *        受け取った側は次の GameState の権威状態をそのまま採用する。
+ */
+struct ResumeSessionPacket
+{
+	PacketType type = PacketType::ResumeSession;
+	uint8_t    playerID;
+	uint8_t    p0Rounds;
+	uint8_t    p1Rounds;
 };
 
 #pragma pack(pop)

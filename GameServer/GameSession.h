@@ -61,6 +61,10 @@ public:
      * @return 終了している場合 true
      */
     bool IsFinished() const;
+    /// @brief そのスロットが切断中か。再接続の受け入れ判定に使う。
+    bool IsSlotDropped(int slot) const { return droppedIndex == slot; }
+    /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
+    void Reconnect(int slot, ENetPeer* newPeer);
 
 private:
     /**
@@ -79,7 +83,7 @@ private:
     int graceTicks = 0;      ///< 猶予の残り tick
 
     /// @brief 切断から試合を畳むまでの猶予。段階2で再接続を入れたら伸ばす
-    static constexpr int GRACE_TICKS = 180;   ///< 3秒
+     static constexpr int GRACE_TICKS = 1800;   ///< 30秒。再起動して復帰する余地を残す
 
     /// ラウンド状態
     int p0Rounds = 0;

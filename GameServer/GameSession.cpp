@@ -83,22 +83,31 @@ void GameSession::Update(ENetHost* host)
             }
             continue;
         }
-        // 切断中はシムを止め、猶予を減らしながら残った側へ状況を送る。
+        // どちらかが切断中はシムを止め、猶予を減らしながら生きている側へ状況を送る。
         // 動かし続けると落ちた側が lastInput の使い回しで滑り、
         // 残った側は無抵抗の的を撃ててしまう。
-        if (droppedIndex >= 0)
+        if (dropped[0] || dropped[1])
         {
-            int alive = 1 - droppedIndex;
             --graceTicks;
 
             if (graceTicks <= 0)
             {
-                GameEndPacket gp{};
-                gp.winnerID = (uint8_t)alive;
-                ENetPacket* ep = enet_packet_create(
-                    &gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(peers[alive], 0, ep);
-                std::cout << "[GameSession] grace expired. player" << alive << " wins\n";
+                if (dropped[0] && dropped[1])
+                {
+                    // 両者不在。勝者を決めずに畳む
+                    std::cout << "[GameSession] grace expired. both gone\n";
+                }
+                else
+                {
+                    int alive = dropped[0] ? 1 : 0;
+                    GameEndPacket gp{};
+                    gp.winnerID = (uint8_t)alive;
+                    ENetPacket* ep = enet_packet_create(
+                        &gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
+                    enet_peer_send(peers[alive], 0, ep);
+                    std::cout << "[GameSession] grace expired. player" << alive << " wins\n";
+                }
+
                 // 残ったピアも明示的に切る。GameEnd が届かないと
                 // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
                 // disconnect_later なので送信済みの信頼パケットは流し切られる。
@@ -109,15 +118,19 @@ void GameSession::Update(ENetHost* host)
                 return;
             }
 
-            // 毎秒だけ送る。60Hzで送る必要はない
-            if (graceTicks % 60 == 0)
+            // 初回は即座に、その後は毎秒。生きている側にだけ送る
+            if (graceTicks == GRACE_TICKS - 1 || graceTicks % 60 == 0)
             {
                 PeerStatusPacket sp{};
                 sp.disconnected = 1;
                 sp.graceRemainMs = (uint16_t)(graceTicks * 1000 / 60);
-                ENetPacket* ep = enet_packet_create(
-                    &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(peers[alive], 0, ep);
+                for (int i = 0; i < 2; ++i)
+                {
+                    if (dropped[i]) continue;
+                    ENetPacket* ep = enet_packet_create(
+                        &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
+                    enet_peer_send(peers[i], 0, ep);
+                }
             }
             continue;
         }
@@ -186,12 +199,19 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
 void GameSession::OnDisconnect(ENetPeer* peer)
 {
-    if (finished || droppedIndex >= 0) return;   // 既に処理済み
+    if (finished) return;
 
-    droppedIndex = (peer == peers[0]) ? 0 : 1;
-    graceTicks = GRACE_TICKS;
-    std::cout << "[GameSession] player" << droppedIndex
-        << " disconnected. grace " << (GRACE_TICKS * 1000 / 60) << "ms\n";
+    int slot = (peer == peers[0]) ? 0 : 1;
+    if (dropped[slot]) return;   // 既に記録済み
+
+    dropped[slot] = true;
+
+    // 猶予は最初の切断で開始し、2人目が落ちても延長しない。
+    // 試合を止めておける時間に上限を設ける意図。
+    if (graceTicks <= 0) graceTicks = GRACE_TICKS;
+
+    std::cout << "[GameSession] player" << slot
+        << " disconnected. grace " << (graceTicks * 1000 / 60) << "ms\n";
 }
 
 bool GameSession::HasPeer(ENetPeer* peer) const
@@ -207,8 +227,10 @@ bool GameSession::IsFinished() const
 void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 {
     peers[slot] = newPeer;
-    droppedIndex = -1;
-    graceTicks = 0;
+    dropped[slot] = false;
+
+    // 相手も戻っていれば猶予を解除して再開。まだ落ちていれば計時を続ける
+    if (!dropped[0] && !dropped[1]) graceTicks = 0;
 
     // 復帰した側は tick を権威状態に貼り替えるので、サーバーも
     // このスロットの入力を次に届いたものから組み直す。
@@ -225,12 +247,15 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
 
-    // 相手へ: 復帰した
-    PeerStatusPacket sp{};
-    sp.disconnected = 0;
-    sp.graceRemainMs = 0;
-    enet_peer_send(peers[1 - slot], 0,
-        enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
+    // 相手が生きていれば復帰を知らせる
+    if (!dropped[1 - slot])
+    {
+        PeerStatusPacket sp{};
+        sp.disconnected = 0;
+        sp.graceRemainMs = 0;
+        enet_peer_send(peers[1 - slot], 0,
+            enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
+    }
 
     // 障害物を失っているので配り直す
     BroadcastMapData();

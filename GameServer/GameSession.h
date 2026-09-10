@@ -62,7 +62,7 @@ public:
      */
     bool IsFinished() const;
     /// @brief そのスロットが切断中か。再接続の受け入れ判定に使う。
-    bool IsSlotDropped(int slot) const { return droppedIndex == slot; }
+    bool IsSlotDropped(int slot) const { return dropped[slot]; }
     /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
     void Reconnect(int slot, ENetPeer* newPeer);
 
@@ -79,8 +79,8 @@ private:
     ENetPeer* peers[2];   ///< 各クライアントのピア
     ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
-    int droppedIndex = -1;   ///< 切断したプレイヤー。-1 で両者健在
-    int graceTicks = 0;      ///< 猶予の残り tick
+    bool dropped[2] = { false, false };  ///< スロットごとの切断状態
+    int  graceTicks = 0;                 ///< 猶予の残り tick。どちらかが落ちている間だけ減る
 
     /// @brief 切断から試合を畳むまでの猶予。段階2で再接続を入れたら伸ばす
      static constexpr int GRACE_TICKS = 1800;   ///< 30秒。再起動して復帰する余地を残す

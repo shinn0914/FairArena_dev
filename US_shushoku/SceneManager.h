@@ -27,6 +27,8 @@ private:
 	ResultType resultType = ResultType::Clear;
 	NetworkManager* network = nullptr;
 	std::string serverIp = "127.0.0.1"; ///< マッチメイキングサーバーIP
+
+	bool resumeNextGame = false;
 public:
 
 	SceneManager();
@@ -62,5 +64,8 @@ public:
 
 	/// @brief 現在のシーンポインタを返す。
 	Scene* GetCurrentScene();
+
+	/// @brief 次に作る GameScene を復帰モードで開始する。
+	void SetResumeNextGame(bool v) { resumeNextGame = v; }
 };
 

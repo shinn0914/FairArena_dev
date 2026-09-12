@@ -7,6 +7,7 @@
 #include "Graphics.h"
 #include "Input.h"
 #include "Debug.h"
+#include"SessionStore.h"
 
 MatchmakingScene::MatchmakingScene(
     Graphics& graphics,
@@ -45,6 +46,9 @@ void MatchmakingScene::Update(float dt, Graphics& g)
 
             // GameServer で本人確認に使う鍵を先に渡しておく
             network.SetSessionKey(foundPacket.sessionID, foundPacket.token);
+
+            // クラッシュしても次回起動で戻れるよう鍵を残す
+            SessionStore::Save(foundPacket.sessionID, foundPacket.token, serverIp);
 
             if (!network.ConnectToGameServer(serverIp.c_str(), GAME_PORT))
             {

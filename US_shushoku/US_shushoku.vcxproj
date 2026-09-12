@@ -205,6 +205,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="ResultScene.cpp" />
     <ClCompile Include="SceneManager.cpp" />
     <ClCompile Include="ServerDiscovery.cpp" />
+    <ClCompile Include="SessionStore.cpp" />
     <ClCompile Include="ShaderUtil.cpp" />
     <ClCompile Include="Timer.cpp" />
     <ClCompile Include="TitleScene.cpp" />
@@ -258,6 +259,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="SceneManager.h" />
     <ClInclude Include="SceneType.h" />
     <ClInclude Include="ServerDiscovery.h" />
+    <ClInclude Include="SessionStore.h" />
     <ClInclude Include="ShaderUtil.h" />
     <ClInclude Include="Timer.h" />
     <ClInclude Include="TitleScene.h" />

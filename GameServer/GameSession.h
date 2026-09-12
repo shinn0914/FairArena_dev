@@ -66,6 +66,11 @@ public:
     /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
     void Reconnect(int slot, ENetPeer* newPeer);
 
+    /// @brief 切断から試合を畳むまでの猶予(tick)。既定は30秒。
+    ///        検証時は GameServer の --grace-ms で変更できる。
+    ///        クライアントからは変更できない（運用者のみ）。
+    static int graceTicksSetting;
+
 private:
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
@@ -82,8 +87,7 @@ private:
     bool dropped[2] = { false, false };  ///< スロットごとの切断状態
     int  graceTicks = 0;                 ///< 猶予の残り tick。どちらかが落ちている間だけ減る
 
-    /// @brief 切断から試合を畳むまでの猶予。段階2で再接続を入れたら伸ばす
-     static constexpr int GRACE_TICKS = 1800;   ///< 30秒。再起動して復帰する余地を残す
+
 
     /// ラウンド状態
     int p0Rounds = 0;

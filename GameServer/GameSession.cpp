@@ -119,7 +119,7 @@ void GameSession::Update(ENetHost* host)
             }
 
             // 初回は即座に、その後は毎秒。生きている側にだけ送る
-            if (graceTicks == GRACE_TICKS - 1 || graceTicks % 60 == 0)
+            if (graceTicks == graceTicksSetting - 1 || graceTicks % 60 == 0)
             {
                 PeerStatusPacket sp{};
                 sp.disconnected = 1;
@@ -201,14 +201,20 @@ void GameSession::OnDisconnect(ENetPeer* peer)
 {
     if (finished) return;
 
-    int slot = (peer == peers[0]) ? 0 : 1;
+    // 差し替え済みの古いピアの通知は無視する。
+    // そのまま slot を引くと、生きている側を切断扱いにしてしまう。
+    int slot = -1;
+    if (peer == peers[0]) slot = 0;
+    else if (peer == peers[1]) slot = 1;
+    if (slot < 0) return;
+
     if (dropped[slot]) return;   // 既に記録済み
 
     dropped[slot] = true;
 
     // 猶予は最初の切断で開始し、2人目が落ちても延長しない。
     // 試合を止めておける時間に上限を設ける意図。
-    if (graceTicks <= 0) graceTicks = GRACE_TICKS;
+    if (graceTicks <= 0) graceTicks = graceTicksSetting;
 
     std::cout << "[GameSession] player" << slot
         << " disconnected. grace " << (graceTicks * 1000 / 60) << "ms\n";

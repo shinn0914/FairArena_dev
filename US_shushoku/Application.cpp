@@ -8,6 +8,8 @@
 #include "Debug.h"
 #include"DeterminismTest.h"
 #include"GameSettings.h"
+#include"SessionStore.h"
+#include"DevTools.h"
 #include <string>
 
  /// @brief 接続先サーバーのドメイン名。Route 53 の A レコードに対応する。
@@ -32,12 +34,42 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     // コマンドライン引数でサーバー IP を上書き可能（ローカルテスト用）
     std::string serverIp = SERVER_ADDRESS;
+    std::string profile;
+#if DEV_TOOLS
+    // デバッグ専用: 同じPCで2つ起動して対戦テストするとき、
+    // session.txt の奪い合いを避けるために保存先を分ける。
+    // 製品では1台1インスタンスなので不要。
+    for (int i = 1; i < __argc; ++i)
+    {
+        std::string a = __argv[i];
+        if (a.rfind("--profile=", 0) == 0) { profile = a.substr(10); continue; }
+        serverIp = a;
+    }
+#else
     if (__argc >= 2)
         serverIp = __argv[1];
+#endif
 
     Debug::Log("接続先サーバー: " + serverIp);
 
-    sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);
+    SessionStore::SetProfile(profile);
+
+    uint32_t    resumeSid = 0;
+    uint64_t    resumeTok = 0;
+    std::string resumeIp;
+    if (SessionStore::Load(resumeSid, resumeTok, resumeIp, 60))
+    {
+        // 進行中の試合が残っている。タイトルを飛ばして復帰へ
+        Debug::Log("[Application] 進行中の試合を検出。復帰を試みます");
+        serverIp = resumeIp;
+        network.SetSessionKey(resumeSid, resumeTok);
+        sceneManager.SetResumeNextGame(true);
+        sceneManager.ChangeScene(SceneType::Game, graphics, network, serverIp);
+    }
+    else
+    {
+        sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);
+    }
 
     // 決定性セルフチェック: サーバー起動ログのハッシュと一致すること
     char detBuf[16];

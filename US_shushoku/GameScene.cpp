@@ -11,12 +11,13 @@
 #include"Debug.h"
 #include "imgui.h"
 #include"DevTools.h"
+#include"SessionStore.h"
 #include<cmath>
 
 using namespace DirectX::SimpleMath;
 
 GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef,
-    const std::string& ip)
+    const std::string& ip,bool resume)
     : network(net), audio(audioRef), serverIp(ip)
 {
     world.Initialize(graphics);
@@ -27,6 +28,14 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
     Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
+    if (resume)
+    {
+        // 起動直後の復帰。既存の再接続ループにそのまま乗せる
+        reconnecting = true;
+        reconnectTimer = 0.0f;
+        reconnectElapsed = 0.0f;
+        gameStarted = false;
+    }
 }
 
 
@@ -220,6 +229,7 @@ void GameScene::SetNetworkCallbacks()
         {
             audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
             resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+            SessionStore::Clear();   // 決着したので復帰対象から外す
             finished = true;
         };
 
@@ -268,6 +278,7 @@ void GameScene::SetNetworkCallbacks()
             reconnecting = true;
             reconnectTimer = 0.0f;
             reconnectElapsed = 0.0f;
+            SessionStore::Clear();   // 戻れなかったので記録を破棄
             gameStarted = false;   // 復帰して同期し直すまで入力は送らない
         };
 

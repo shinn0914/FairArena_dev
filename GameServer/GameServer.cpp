@@ -85,6 +85,8 @@ static std::atomic<int> g_pendingSlots{ 0 };
 static std::vector<PendingSession> g_pending;
 static std::mutex                  g_pendingMutex;
 
+int GameSession::graceTicksSetting = 1800;   ///< 30秒
+
 static double NowMs()
 {
     using namespace std::chrono;
@@ -188,9 +190,19 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
         {
             if (ps.token[s] != jp.token) continue;
 
-            // 切断中のスロットなら復帰として受け入れる
-            if (ps.session && !ps.session->IsFinished() && ps.session->IsSlotDropped(s))
+            // 同じピアからの再送。二重処理を避ける
+            if (ps.peer[s] == peer) return;
+
+            // 鍵を持っているのは本人だけなので、枠が埋まっていても差し替える。
+            // Alt+F4 はプロセスが即死して ENet の切断通知が飛ばないため、
+            // タイムアウト(8秒)より早く復帰すると、サーバーがまだ切断を
+            // 認識していない状態で JoinSession が届く。
+            if (ps.session && !ps.session->IsFinished())
             {
+                ENetPeer* old = ps.peer[s];
+                if (old && old != peer && old->state == ENET_PEER_STATE_CONNECTED)
+                    enet_peer_disconnect_later(old, 0);
+
                 ps.peer[s] = peer;
                 ps.session->Reconnect(s, peer);
                 std::cout << "[GameServer] Reconnect sid=" << jp.sessionID
@@ -198,7 +210,13 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
                 return;
             }
 
-            if (ps.peer[s]) return;          // 生きている枠は拒否
+            // セッション生成前の入室。ここで埋まっているのは異常なので拒否する
+            if (ps.peer[s])
+            {
+                std::cout << "[GameServer] JoinSession 拒否(枠使用中) sid="
+                    << jp.sessionID << " slot=" << s << "\n";
+                return;
+            }
 
             ps.peer[s] = peer;
             std::cout << "[GameServer] JoinSession sid=" << jp.sessionID
@@ -220,8 +238,24 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
     enet_peer_disconnect_later(peer, 0);
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
+    // 伸ばせばアプリ再起動からの復帰も試せる。
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string a = argv[i];
+        if (a.rfind("--grace-ms=", 0) == 0)
+        {
+            int ms = std::atoi(a.c_str() + 11);
+            if (ms > 0)
+            {
+                GameSession::graceTicksSetting = ms * 60 / 1000;
+                std::cout << "[GameServer] grace override: " << ms << "ms\n";
+            }
+        }
+    }
+
     if (enet_initialize() != 0)
     {
         std::cerr << "[GameServer] ENet の初期化に失敗しました\n";

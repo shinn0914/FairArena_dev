@@ -34,7 +34,7 @@ public:
      * @param net      NetworkManager QÆ
      */
     GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio,
-        const std::string& serverIp);
+        const std::string& serverIp, bool resume = false);
 
     ~GameScene();
 

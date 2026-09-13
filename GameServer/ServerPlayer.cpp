@@ -1,6 +1,6 @@
 /**
  * @file ServerPlayer.cpp
- * @brief ServerPlayer ‚¨‚æ‚Ñ AABB ‚ÌÀ‘•B
+ * @brief ServerPlayer ãŠã‚ˆã³ AABB ã®å®Ÿè£…ã€‚
  */
 #include "ServerPlayer.h"
 #include <algorithm>
@@ -14,8 +14,8 @@ bool AABB::Intersects(float ox, float oy, float oz,
     float tmax = maxDist;
 
     /**
-     * @brief 1²•ª‚ÌƒXƒ‰ƒu”»’èBtmin/tmax ‚ği‚è‚ŞB
-     * @return ²ã‚ÅŒğ·‚µ‚Ä‚¢‚éê‡ true
+     * @brief 1è»¸åˆ†ã®ã‚¹ãƒ©ãƒ–åˆ¤å®šã€‚tmin/tmax ã‚’çµã‚Šè¾¼ã‚€ã€‚
+     * @return è»¸ä¸Šã§äº¤å·®ã—ã¦ã„ã‚‹å ´åˆ true
      */
     auto check = [&](float o, float d, float bmin, float bmax) -> bool {
         if (std::abs(d) < 1e-6f)
@@ -35,8 +35,8 @@ bool AABB::Intersects(float ox, float oy, float oz,
 
 void ServerPlayer::UpdateColliders()
 {
-    // Swat.gltf ‚ÌÀ‘ª: Head ƒ{[ƒ“(ñ‚Ì•t‚¯ª) y=1.547 / “ª’¸ y=1.854B
-    // body ‚ÍŒ¨‚ÅØ‚èA“ª‚Ì‰¡‚Ì‹óŠÔ‚ğ body ”»’è‚ªE‚í‚È‚¢‚æ‚¤‚É‚·‚éB
+    // Swat.gltf ã®å®Ÿæ¸¬: Head ãƒœãƒ¼ãƒ³(é¦–ã®ä»˜ã‘æ ¹) y=1.547 / é ­é ‚ y=1.854ã€‚
+    // body ã¯è‚©ã§åˆ‡ã‚Šã€é ­ã®æ¨ªã®ç©ºé–“ã‚’ body åˆ¤å®šãŒæ‹¾ã‚ãªã„ã‚ˆã†ã«ã™ã‚‹ã€‚
     bodyAabb = { x - 0.4f,  y,          z - 0.4f,
                  x + 0.4f,  y + 1.55f,  z + 0.4f };
 
@@ -56,9 +56,9 @@ FxVec3 ServerPlayer::GetPositionAtTick(uint32_t serverTick) const
     int i = serverTick & (HIST - 1);
     if (histTick[i] == serverTick) return posHist[i];
 
-    // —š—ğ‚É–³‚¢Šª‚«–ß‚µ‚·‚¬A‚Ü‚½‚Í‚Ü‚¾•Û‘¶‚µ‚Ä‚¢‚È‚¢B
-    // ˆÈ‘O‚Í‚±‚±‚Å•Ê tick ‚Ì‹L˜^‚ğ•Ô‚µ‚Ä‚¨‚èAŒ©“–ˆá‚¢‚ÌêŠ‚Å”»’è‚µ‚Ä‚¢‚½B
-    // ˆê”ÔV‚µ‚¢‹L˜^‚Å‘ã—p‚·‚éB
+    // å±¥æ­´ã«ç„¡ã„ï¼å·»ãæˆ»ã—ã™ãã€ã¾ãŸã¯ã¾ã ä¿å­˜ã—ã¦ã„ãªã„ã€‚
+    // ä»¥å‰ã¯ã“ã“ã§åˆ¥ tick ã®è¨˜éŒ²ã‚’è¿”ã—ã¦ãŠã‚Šã€è¦‹å½“é•ã„ã®å ´æ‰€ã§åˆ¤å®šã—ã¦ã„ãŸã€‚
+    // ä¸€ç•ªæ–°ã—ã„è¨˜éŒ²ã§ä»£ç”¨ã™ã‚‹ã€‚
     uint32_t newest = 0;
     int best = i;
     for (int k = 0; k < HIST; ++k)

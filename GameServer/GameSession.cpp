@@ -1,6 +1,6 @@
 /**
  * @file GameSession.cpp
- * @brief GameSession ‚ÌÀ‘•B“ü—ÍóME“–‚½‚è”»’èEŸ”s”»’è‚ğs‚¤B
+ * @brief GameSession ã®å®Ÿè£…ã€‚å…¥åŠ›å—ä¿¡ãƒ»å½“ãŸã‚Šåˆ¤å®šãƒ»å‹æ•—åˆ¤å®šã‚’è¡Œã†ã€‚
  */
 #include "GameSession.h"
 #include "Packets.h"
@@ -13,16 +13,16 @@
 #include<cstdlib>
 
 
- /// @brief “·‘Ì”í’e‚Ìƒ_ƒ[ƒW—Ê
+ /// @brief èƒ´ä½“è¢«å¼¾æ™‚ã®ãƒ€ãƒ¡ãƒ¼ã‚¸é‡
 static constexpr int BODY_DAMAGE = 10;
 
-/// @brief “ª•””í’e‚Ìƒ_ƒ[ƒW—Ê
+/// @brief é ­éƒ¨è¢«å¼¾æ™‚ã®ãƒ€ãƒ¡ãƒ¼ã‚¸é‡
 static constexpr int HEAD_DAMAGE = 30;
 
-/// @brief ’e‚ÌÅ‘å”ò‹——£
+/// @brief å¼¾ã®æœ€å¤§é£›è·é›¢
 static constexpr float BULLET_MAX_DIST = 100.0f;
 
-/// @brief ƒT[ƒo[‚Ì’P’²Œv‚ÌŒ»İ(ms)Bƒ‰ƒO•â‚ÌŠî€B
+/// @brief ã‚µãƒ¼ãƒãƒ¼ã®å˜èª¿æ™‚è¨ˆã®ç¾åœ¨æ™‚åˆ»(ms)ã€‚ãƒ©ã‚°è£œå„Ÿã®åŸºæº–æ™‚åˆ»ã€‚
 static double NowMs()
 {
     using namespace std::chrono;
@@ -44,7 +44,7 @@ void GameSession::Start()
         pkt.playerID = i;
         ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         enet_peer_send(peers[i], 0, ep);
-        std::cout << "[GameSession] GameStart ‘—M playerID=" << (int)i << "\n";
+        std::cout << "[GameSession] GameStart é€ä¿¡ playerID=" << (int)i << "\n";
     }
 
     activePattern = (uint8_t)(rand() % MapPatternCount());
@@ -83,9 +83,9 @@ void GameSession::Update(ENetHost* host)
             }
             continue;
         }
-        // ‚Ç‚¿‚ç‚©‚ªØ’f’†‚ÍƒVƒ€‚ğ~‚ßA—P—\‚ğŒ¸‚ç‚µ‚È‚ª‚ç¶‚«‚Ä‚¢‚é‘¤‚Öó‹µ‚ğ‘—‚éB
-        // “®‚©‚µ‘±‚¯‚é‚Æ—‚¿‚½‘¤‚ª lastInput ‚Ìg‚¢‰ñ‚µ‚ÅŠŠ‚èA
-        // c‚Á‚½‘¤‚Í–³’ïR‚Ì“I‚ğŒ‚‚Ä‚Ä‚µ‚Ü‚¤B
+        // ã©ã¡ã‚‰ã‹ãŒåˆ‡æ–­ä¸­ã¯ã‚·ãƒ ã‚’æ­¢ã‚ã€çŒ¶äºˆã‚’æ¸›ã‚‰ã—ãªãŒã‚‰ç”Ÿãã¦ã„ã‚‹å´ã¸çŠ¶æ³ã‚’é€ã‚‹ã€‚
+        // å‹•ã‹ã—ç¶šã‘ã‚‹ã¨è½ã¡ãŸå´ãŒ lastInput ã®ä½¿ã„å›ã—ã§æ»‘ã‚Šã€
+        // æ®‹ã£ãŸå´ã¯ç„¡æŠµæŠ—ã®çš„ã‚’æ’ƒã¦ã¦ã—ã¾ã†ã€‚
         if (dropped[0] || dropped[1])
         {
             --graceTicks;
@@ -94,7 +94,7 @@ void GameSession::Update(ENetHost* host)
             {
                 if (dropped[0] && dropped[1])
                 {
-                    // —¼Ò•sİBŸÒ‚ğŒˆ‚ß‚¸‚Éô‚Ş
+                    // ä¸¡è€…ä¸åœ¨ã€‚å‹è€…ã‚’æ±ºã‚ãšã«ç•³ã‚€
                     std::cout << "[GameSession] grace expired. both gone\n";
                 }
                 else
@@ -108,9 +108,9 @@ void GameSession::Update(ENetHost* host)
                     std::cout << "[GameSession] grace expired. player" << alive << " wins\n";
                 }
 
-                // c‚Á‚½ƒsƒA‚à–¾¦“I‚ÉØ‚éBGameEnd ‚ª“Í‚©‚È‚¢‚Æ
-                // ƒNƒ‰ƒCƒAƒ“ƒg‚ª€‚ñ‚¾‡‚É—¯‚Ü‚èAŸ‚Ì‡‚ÉŒÃ‚¢Ú‘±‚ª¬‚´‚éB
-                // disconnect_later ‚È‚Ì‚Å‘—MÏ‚İ‚ÌM—ŠƒpƒPƒbƒg‚Í—¬‚µØ‚ç‚ê‚éB
+                // æ®‹ã£ãŸãƒ”ã‚¢ã‚‚æ˜ç¤ºçš„ã«åˆ‡ã‚‹ã€‚GameEnd ãŒå±Šã‹ãªã„ã¨
+                // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆãŒæ­»ã‚“ã è©¦åˆã«ç•™ã¾ã‚Šã€æ¬¡ã®è©¦åˆã«å¤ã„æ¥ç¶šãŒæ··ã–ã‚‹ã€‚
+                // disconnect_later ãªã®ã§é€ä¿¡æ¸ˆã¿ã®ä¿¡é ¼ãƒ‘ã‚±ãƒƒãƒˆã¯æµã—åˆ‡ã‚‰ã‚Œã‚‹ã€‚
                 for (auto p : peers)
                     if (p && p->state == ENET_PEER_STATE_CONNECTED)
                         enet_peer_disconnect_later(p, 0);
@@ -118,7 +118,7 @@ void GameSession::Update(ENetHost* host)
                 return;
             }
 
-            // ‰‰ñ‚Í‘¦À‚ÉA‚»‚ÌŒã‚Í–ˆ•bB¶‚«‚Ä‚¢‚é‘¤‚É‚¾‚¯‘—‚é
+            // åˆå›ã¯å³åº§ã«ã€ãã®å¾Œã¯æ¯ç§’ã€‚ç”Ÿãã¦ã„ã‚‹å´ã«ã ã‘é€ã‚‹
             if (graceTicks == graceTicksSetting - 1 || graceTicks % 60 == 0)
             {
                 PeerStatusPacket sp{};
@@ -159,7 +159,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         simLatencyMs[t] = pkt.enabled ? (float)pkt.latencyMs : 0.0f;
         simJitterMs[t] = pkt.enabled ? (float)pkt.jitterMs : 0.0f;
         simLossPct[t] = pkt.enabled ? (float)pkt.lossPct : 0.0f;
-        // ‘ÎÛ‚Í•Ğ•û‚Ì‚İ—ò‰»‚³‚¹‚éi”ñ‘ÎÌ‚ğì‚é‚½‚ß‘Šè‚ÍƒNƒŠƒAj
+        // å¯¾è±¡ã¯ç‰‡æ–¹ã®ã¿åŠ£åŒ–ã•ã›ã‚‹ï¼ˆéå¯¾ç§°ã‚’ä½œã‚‹ãŸã‚ç›¸æ‰‹ã¯ã‚¯ãƒªã‚¢ï¼‰
         simLatencyMs[1 - t] = simJitterMs[1 - t] = simLossPct[1 - t] = 0.0f;
         return;
     }
@@ -171,7 +171,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         return;
     }
 
-    if (inInterval) return; // NetSim ˆÈŠO‚ÍƒCƒ“ƒ^[ƒoƒ‹’†–³‹
+    if (inInterval) return; // NetSim ä»¥å¤–ã¯ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«ä¸­ç„¡è¦–
 
     if (type == PacketType::PlayerInput
         && packet->dataLength >= sizeof(PlayerInputPacket))
@@ -179,7 +179,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
-        // ƒNƒ‰ƒCƒAƒ“ƒg\’l‚È‚Ì‚ÅãŒÀ‚ğİ‚¯‚éi‘å‚«‚­\‚·‚é‚Ù‚Ç‰ß‹‚ÖŠª‚«–ß‚¹‚Ä—L—˜‚É‚È‚é‚½‚ßj
+        // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆç”³å‘Šå€¤ãªã®ã§ä¸Šé™ã‚’è¨­ã‘ã‚‹ï¼ˆå¤§ããç”³å‘Šã™ã‚‹ã»ã©éå»ã¸å·»ãæˆ»ã›ã¦æœ‰åˆ©ã«ãªã‚‹ãŸã‚ï¼‰
         bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
             ? MAX_INTERP_TICKS : pkt.bufferTicks;
         for (int k = 0; k < 3; ++k)
@@ -201,19 +201,19 @@ void GameSession::OnDisconnect(ENetPeer* peer)
 {
     if (finished) return;
 
-    // ·‚µ‘Ö‚¦Ï‚İ‚ÌŒÃ‚¢ƒsƒA‚Ì’Ê’m‚Í–³‹‚·‚éB
-    // ‚»‚Ì‚Ü‚Ü slot ‚ğˆø‚­‚ÆA¶‚«‚Ä‚¢‚é‘¤‚ğØ’fˆµ‚¢‚É‚µ‚Ä‚µ‚Ü‚¤B
+    // å·®ã—æ›¿ãˆæ¸ˆã¿ã®å¤ã„ãƒ”ã‚¢ã®é€šçŸ¥ã¯ç„¡è¦–ã™ã‚‹ã€‚
+    // ãã®ã¾ã¾ slot ã‚’å¼•ãã¨ã€ç”Ÿãã¦ã„ã‚‹å´ã‚’åˆ‡æ–­æ‰±ã„ã«ã—ã¦ã—ã¾ã†ã€‚
     int slot = -1;
     if (peer == peers[0]) slot = 0;
     else if (peer == peers[1]) slot = 1;
     if (slot < 0) return;
 
-    if (dropped[slot]) return;   // Šù‚É‹L˜^Ï‚İ
+    if (dropped[slot]) return;   // æ—¢ã«è¨˜éŒ²æ¸ˆã¿
 
     dropped[slot] = true;
 
-    // —P—\‚ÍÅ‰‚ÌØ’f‚ÅŠJn‚µA2l–Ú‚ª—‚¿‚Ä‚à‰„’·‚µ‚È‚¢B
-    // ‡‚ğ~‚ß‚Ä‚¨‚¯‚éŠÔ‚ÉãŒÀ‚ğİ‚¯‚éˆÓ}B
+    // çŒ¶äºˆã¯æœ€åˆã®åˆ‡æ–­ã§é–‹å§‹ã—ã€2äººç›®ãŒè½ã¡ã¦ã‚‚å»¶é•·ã—ãªã„ã€‚
+    // è©¦åˆã‚’æ­¢ã‚ã¦ãŠã‘ã‚‹æ™‚é–“ã«ä¸Šé™ã‚’è¨­ã‘ã‚‹æ„å›³ã€‚
     if (graceTicks <= 0) graceTicks = graceTicksSetting;
 
     std::cout << "[GameSession] player" << slot
@@ -235,17 +235,17 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     peers[slot] = newPeer;
     dropped[slot] = false;
 
-    // ‘Šè‚à–ß‚Á‚Ä‚¢‚ê‚Î—P—\‚ğ‰ğœ‚µ‚ÄÄŠJB‚Ü‚¾—‚¿‚Ä‚¢‚ê‚ÎŒv‚ğ‘±‚¯‚é
+    // ç›¸æ‰‹ã‚‚æˆ»ã£ã¦ã„ã‚Œã°çŒ¶äºˆã‚’è§£é™¤ã—ã¦å†é–‹ã€‚ã¾ã è½ã¡ã¦ã„ã‚Œã°è¨ˆæ™‚ã‚’ç¶šã‘ã‚‹
     if (!dropped[0] && !dropped[1]) graceTicks = 0;
 
-    // •œ‹A‚µ‚½‘¤‚Í tick ‚ğŒ ˆĞó‘Ô‚É“\‚è‘Ö‚¦‚é‚Ì‚ÅAƒT[ƒo[‚à
-    // ‚±‚ÌƒXƒƒbƒg‚Ì“ü—Í‚ğŸ‚É“Í‚¢‚½‚à‚Ì‚©‚ç‘g‚İ’¼‚·B
+    // å¾©å¸°ã—ãŸå´ã¯ tick ã‚’æ¨©å¨çŠ¶æ…‹ã«è²¼ã‚Šæ›¿ãˆã‚‹ã®ã§ã€ã‚µãƒ¼ãƒãƒ¼ã‚‚
+    // ã“ã®ã‚¹ãƒ­ãƒƒãƒˆã®å…¥åŠ›ã‚’æ¬¡ã«å±Šã„ãŸã‚‚ã®ã‹ã‚‰çµ„ã¿ç›´ã™ã€‚
     inputQueue[slot].clear();
     simStarted[slot] = false;
     tickBudget[slot] = BURST_MAX;
     queueWait[slot] = 0;
 
-    // –{l‚Ö: playerID ‚Æƒ‰ƒEƒ“ƒh”BGameStart ‚Æˆá‚¢ƒXƒ|[ƒ“‚Ö‚Í–ß‚³‚È‚¢
+    // æœ¬äººã¸: playerID ã¨ãƒ©ã‚¦ãƒ³ãƒ‰æ•°ã€‚GameStart ã¨é•ã„ã‚¹ãƒãƒ¼ãƒ³ã¸ã¯æˆ»ã•ãªã„
     ResumeSessionPacket rp{};
     rp.playerID = (uint8_t)slot;
     rp.p0Rounds = p0Rounds;
@@ -253,7 +253,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
 
-    // ‘Šè‚ª¶‚«‚Ä‚¢‚ê‚Î•œ‹A‚ğ’m‚ç‚¹‚é
+    // ç›¸æ‰‹ãŒç”Ÿãã¦ã„ã‚Œã°å¾©å¸°ã‚’çŸ¥ã‚‰ã›ã‚‹
     if (!dropped[1 - slot])
     {
         PeerStatusPacket sp{};
@@ -263,7 +263,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
             enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
     }
 
-    // áŠQ•¨‚ğ¸‚Á‚Ä‚¢‚é‚Ì‚Å”z‚è’¼‚·
+    // éšœå®³ç‰©ã‚’å¤±ã£ã¦ã„ã‚‹ã®ã§é…ã‚Šç›´ã™
     BroadcastMapData();
 
     std::cout << "[GameSession] player" << slot << " reconnected\n";
@@ -318,7 +318,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
         delayQueue[i].push_back({ pkt, now + delay });
     }
 
-    // —¼Ò•ª‚ÌƒpƒPƒbƒg‚ğì‚èI‚¦‚Ä‚©‚çƒNƒŠƒA‚·‚é
+    // ä¸¡è€…åˆ†ã®ãƒ‘ã‚±ãƒƒãƒˆã‚’ä½œã‚Šçµ‚ãˆã¦ã‹ã‚‰ã‚¯ãƒªã‚¢ã™ã‚‹
     firedFlag[0] = firedFlag[1] = false;
 
     for (int i = 0; i < 2; ++i)
@@ -337,14 +337,14 @@ void GameSession::UpdateAdaptiveTimeDelay()
 {
     const double tickMs = 1000.0 / 60.0;
 
-    // ‘¬‚¢‘¤iRTT¬j‚ğ”»’è
+    // é€Ÿã„å´ï¼ˆRTTå°ï¼‰ã‚’åˆ¤å®š
     fasterID = (DownLatencyMs(0) <= DownLatencyMs(1)) ? 0 : 1;
 
 
     float dx = players[0].x - players[1].x;
     float dz = players[0].z - players[1].z;
     float dist = std::sqrt(dx * dx + dz * dz);
-    bool interact = (dist <= ENGAGE_RANGE) && !RayBlocked(0, 1);  // ‹——£{‹ü
+    bool interact = (dist <= ENGAGE_RANGE) && !RayBlocked(0, 1);  // è·é›¢ï¼‹è¦–ç·š
     if (interact)
     {
         interacting = true;
@@ -355,16 +355,16 @@ void GameSession::UpdateAdaptiveTimeDelay()
         interactTimerMs -= tickMs;
         if (interactTimerMs <= 0.0) interacting = false;
     }
-    // ƒ¢–Ú•WFŒğí’†‚Í•Ğ“¹latency·A”ñŒğí‚Í0
+    // Î”ç›®æ¨™ï¼šäº¤æˆ¦ä¸­ã¯ç‰‡é“latencyå·®ã€éäº¤æˆ¦ã¯0
     double targetDelta = 0.0;
     if (interacting)
     {
-        targetDelta = DownLatencyMs(1 - fasterID) - DownLatencyMs(fasterID); // down-link·
+        targetDelta = DownLatencyMs(1 - fasterID) - DownLatencyMs(fasterID); // down-linkå·®
         if (targetDelta > ATD_MAX_MS) targetDelta = ATD_MAX_MS;
         if (targetDelta < 0.0) targetDelta = 0.0;
     }
 
-    // rampi‹}•Ï–h~j
+    // rampï¼ˆæ€¥å¤‰é˜²æ­¢ï¼‰
     double rampStep = tickMs * (ATD_MAX_MS / ATD_RAMP_MS);
     double diff = targetDelta - atdDeltaMs;
     if (diff > rampStep) diff = rampStep;
@@ -373,17 +373,17 @@ void GameSession::UpdateAdaptiveTimeDelay()
     if (atdDeltaMs < 0.0) atdDeltaMs = 0.0;
 }
 
-/// @brief ATD “K—pu‘Ov‚Ì‰º‚è•Ğ“¹’x‰„BATD ©g‚Ì§Œä“ü—Í‚È‚Ì‚ÅA
-///        ‚±‚±‚É atdDeltaMs ‚ğ‘«‚µ‚Ä‚Í‚¢‚¯‚È‚¢i©ŒÈQÆ‚Å”­U‚·‚éjB
-///        ƒNƒ‰ƒCƒAƒ“ƒg‚ªÀÛ‚Éó‚¯‚Ä‚¢‚é‘’x‰„‚ª—v‚é‚Æ‚«‚Í RewindRttMs ‚ğg‚¤B
+/// @brief ATD é©ç”¨ã€Œå‰ã€ã®ä¸‹ã‚Šç‰‡é“é…å»¶ã€‚ATD è‡ªèº«ã®åˆ¶å¾¡å…¥åŠ›ãªã®ã§ã€
+///        ã“ã“ã« atdDeltaMs ã‚’è¶³ã—ã¦ã¯ã„ã‘ãªã„ï¼ˆè‡ªå·±å‚ç…§ã§ç™ºæŒ¯ã™ã‚‹ï¼‰ã€‚
+///        ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆãŒå®Ÿéš›ã«å—ã‘ã¦ã„ã‚‹ç·é…å»¶ãŒè¦ã‚‹ã¨ãã¯ RewindRttMs ã‚’ä½¿ã†ã€‚
 double GameSession::DownLatencyMs(int i) const
 {
     return peers[i]->roundTripTime * 0.5 + simLatencyMs[i];
 }
 double GameSession::RewindRttMs(int i) const
 {
-    // ATD ‚Íu‘¬‚¢‘¤v‚Ì”zM‚ğ’x‚ç‚¹‚Ä‘ÌŠ´·‚ğ‹Ï‚·B‚»‚Ì’x‰„‚Ô‚ñ‚¾‚¯
-    // ƒNƒ‰ƒCƒAƒ“ƒg‚ªŒ©‚Ä‚¢‚éŠG‚à‰ß‹‚É‚È‚é‚Ì‚ÅAŠª‚«–ß‚µ‚ÉŠÜ‚ß‚éB
+    // ATD ã¯ã€Œé€Ÿã„å´ã€ã®é…ä¿¡ã‚’é…ã‚‰ã›ã¦ä½“æ„Ÿå·®ã‚’å‡ã™ã€‚ãã®é…å»¶ã¶ã‚“ã ã‘
+    // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆãŒè¦‹ã¦ã„ã‚‹çµµã‚‚éå»ã«ãªã‚‹ã®ã§ã€å·»ãæˆ»ã—ã«å«ã‚ã‚‹ã€‚
     return (double)peers[i]->roundTripTime + simLatencyMs[i]
         + ((i == fasterID) ? atdDeltaMs : 0.0);
 }
@@ -395,12 +395,12 @@ void GameSession::ApplyMapPattern(uint8_t id)
     simWorld.obstacles.clear();
     for (const MapObstacle& o : GetMapPattern(id))
     {
-        // LoS —pifloatEƒT[ƒo[ê—pj
+        // LoS ç”¨ï¼ˆfloatãƒ»ã‚µãƒ¼ãƒãƒ¼å°‚ç”¨ï¼‰
         mapObstacles.push_back({
             Fixed::FromRaw(o.cx - o.hx).ToFloat(), Fixed::FromRaw(o.cy - o.hy).ToFloat(), Fixed::FromRaw(o.cz - o.hz).ToFloat(),
             Fixed::FromRaw(o.cx + o.hx).ToFloat(), Fixed::FromRaw(o.cy + o.hy).ToFloat(), Fixed::FromRaw(o.cz + o.hz).ToFloat() });
 
-        // ƒVƒ€—pifixedEŒˆ’è˜_j
+        // ã‚·ãƒ ç”¨ï¼ˆfixedãƒ»æ±ºå®šè«–ï¼‰
         FxAABB b;
         b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
         b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
@@ -423,7 +423,7 @@ void GameSession::BroadcastMapData()
 
 bool GameSession::RayBlocked(int a, int b) const
 {
-    float ox = players[a].x, oy = players[a].y + 1.2f, oz = players[a].z; // ‹¹‚Ì‚‚³
+    float ox = players[a].x, oy = players[a].y + 1.2f, oz = players[a].z; // èƒ¸ã®é«˜ã•
     float ex = players[b].x, ey = players[b].y + 1.2f, ez = players[b].z;
     float dx = ex - ox, dy = ey - oy, dz = ez - oz;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -439,23 +439,23 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     int target = 1 - shooter;
     if (!players[target].alive) return;
 
-    // Œ´“_FŒ‚‚Á‚½‘¤‚ÌŒ ˆĞˆÊ’u + –Ú‚Ì‚‚³i¼Ì•s‰Âj
+    // åŸç‚¹ï¼šæ’ƒã£ãŸå´ã®æ¨©å¨ä½ç½® + ç›®ã®é«˜ã•ï¼ˆè©ç§°ä¸å¯ï¼‰
     FxVec3 eye = simState[shooter].pos;
     eye.y += SimConst::EYE_HEIGHT;
     float ox = eye.x.ToFloat(), oy = eye.y.ToFloat(), oz = eye.z.ToFloat();
     float dx = fire.dir.x.ToFloat(), dy = fire.dir.y.ToFloat(), dz = fire.dir.z.ToFloat();
 
-    // --- ƒ‰ƒO•âF‘Šè‚ğuŒ‚‚Á‚½‘¤‚ªŒ©‚Ä‚¢‚½‰ß‹ tickv‚ÖŠª‚«–ß‚· ---
-    // Šª‚«–ß‚µ—Ê = •âŠÔ’x‚ê + ‰•œ’x‰„ + ƒLƒ…[‘Ò‚¿B
-    // ‰º‚è(‘Šè‚Ì•`‰æ‚ªƒNƒ‰ƒCƒAƒ“ƒg‚É“Í‚­‚Ü‚Å)‚Æã‚è(“ü—Í‚ªƒT[ƒo[‚É“Í‚­‚Ü‚Å)‚Ì
-    // —¼•û‚ª‹²‚Ü‚é‚Ì‚Å‰•œ‚ğˆø‚­BRewindRttMs ‚Í–Í‹[’x‰„‚Æ ATD ‚Ìãæ‚¹‚àŠÜ‚ŞB
+    // --- ãƒ©ã‚°è£œå„Ÿï¼šç›¸æ‰‹ã‚’ã€Œæ’ƒã£ãŸå´ãŒè¦‹ã¦ã„ãŸéå» tickã€ã¸å·»ãæˆ»ã™ ---
+    // å·»ãæˆ»ã—é‡ = è£œé–“é…ã‚Œ + å¾€å¾©é…å»¶ + ã‚­ãƒ¥ãƒ¼å¾…ã¡ã€‚
+    // ä¸‹ã‚Š(ç›¸æ‰‹ã®æç”»ãŒã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã«å±Šãã¾ã§)ã¨ä¸Šã‚Š(å…¥åŠ›ãŒã‚µãƒ¼ãƒãƒ¼ã«å±Šãã¾ã§)ã®
+    // ä¸¡æ–¹ãŒæŒŸã¾ã‚‹ã®ã§å¾€å¾©ã‚’å¼•ãã€‚RewindRttMs ã¯æ¨¡æ“¬é…å»¶ã¨ ATD ã®ä¸Šä¹—ã›ã‚‚å«ã‚€ã€‚
     uint32_t netTicks = (uint32_t)(RewindRttMs(shooter) / TICK_MS);
     uint32_t want = bufferTicks[shooter] + netTicks + queueWait[shooter];
     uint32_t back = (want > MAX_REWIND_TICKS) ? MAX_REWIND_TICKS : want;
     uint32_t rewind = (back < serverSimTick) ? serverSimTick - back : 0;
     FxVec3 tpos = players[target].GetPositionAtTick(rewind);
 
-    // Šª‚«–ß‚µ‚½ˆÊ’u‚Å”»’è‚µAI‚í‚Á‚½‚çŒ»İˆÊ’u‚Ö–ß‚·
+    // å·»ãæˆ»ã—ãŸä½ç½®ã§åˆ¤å®šã—ã€çµ‚ã‚ã£ãŸã‚‰ç¾åœ¨ä½ç½®ã¸æˆ»ã™
     float sx = players[target].x, sy = players[target].y, sz = players[target].z;
     players[target].x = tpos.x.ToFloat();
     players[target].y = tpos.y.ToFloat();
@@ -466,18 +466,18 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     bool head = players[target].headAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
     bool body = !head && players[target].bodyAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
 
-    // ˆÊ’u‚ğ–ß‚·
+    // ä½ç½®ã‚’æˆ»ã™
     players[target].x = sx; players[target].y = sy; players[target].z = sz;
     players[target].UpdateColliders();
 
     if (!head && !body) return;
 
-    // Õ•Áƒ`ƒFƒbƒNF–½’†‚µ‚Ä‚¢‚Ä‚àAŠÔ‚ÉáŠQ•¨‚ª‚ ‚ê‚Î–³Œø‚É‚·‚éB
-    // ‚±‚ê‚ª–³‚¢‚Æ•Ç‰z‚µ‚ÉŒ‚‚¿”²‚¯‚Ä‚µ‚Ü‚¢AƒJƒo[‚ª‹@”\‚µ‚È‚¢B
-    // ”»’è‚ÍŠª‚«–ß‚µ‚½ˆÊ’u‚Ås‚Á‚Ä‚¢‚é‚Ì‚ÅAÕ•Á‚à“¯‚¶ˆÊ’u‚ğŠî€‚ÉŒ©‚éB
+    // é®è”½ãƒã‚§ãƒƒã‚¯ï¼šå‘½ä¸­ã—ã¦ã„ã¦ã‚‚ã€é–“ã«éšœå®³ç‰©ãŒã‚ã‚Œã°ç„¡åŠ¹ã«ã™ã‚‹ã€‚
+    // ã“ã‚ŒãŒç„¡ã„ã¨å£è¶Šã—ã«æ’ƒã¡æŠœã‘ã¦ã—ã¾ã„ã€ã‚«ãƒãƒ¼ãŒæ©Ÿèƒ½ã—ãªã„ã€‚
+    // åˆ¤å®šã¯å·»ãæˆ»ã—ãŸä½ç½®ã§è¡Œã£ã¦ã„ã‚‹ã®ã§ã€é®è”½ã‚‚åŒã˜ä½ç½®ã‚’åŸºæº–ã«è¦‹ã‚‹ã€‚
     {
         float tx = tpos.x.ToFloat();
-        float ty = tpos.y.ToFloat() + 0.9f;   // “·‚Ì’†S‚ ‚½‚è
+        float ty = tpos.y.ToFloat() + 0.9f;   // èƒ´ã®ä¸­å¿ƒã‚ãŸã‚Š
         float tz = tpos.z.ToFloat();
         float vx = tx - ox, vy = ty - oy, vz = tz - oz;
         float distToTarget = std::sqrt(vx * vx + vy * vy + vz * vz);
@@ -503,7 +503,7 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
         uint8_t winner = (uint8_t)shooter;
         if (winner == 0) p0Rounds++; else p1Rounds++;
 
-        // ƒ‰ƒEƒ“ƒhI—¹‚ğ—¼Ò‚Ö’Ê’m
+        // ãƒ©ã‚¦ãƒ³ãƒ‰çµ‚äº†ã‚’ä¸¡è€…ã¸é€šçŸ¥
         RoundEndPacket rp{};
         rp.roundWinnerID = winner;
         rp.p0Rounds = p0Rounds;
@@ -514,7 +514,7 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
             enet_peer_send(p, 0, ep);
         }
 
-        // MAX_ROUNDS “’B‚Å‡I—¹A‚»‚¤‚Å‚È‚¯‚ê‚ÎƒCƒ“ƒ^[ƒoƒ‹ŠJn
+        // MAX_ROUNDS åˆ°é”ã§è©¦åˆçµ‚äº†ã€ãã†ã§ãªã‘ã‚Œã°ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«é–‹å§‹
         if (p0Rounds >= MAX_ROUNDS || p1Rounds >= MAX_ROUNDS)
         {
             GameEndPacket gp{};
@@ -524,9 +524,9 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
                 ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
                 enet_peer_send(p, 0, ep);
             }
-            // c‚Á‚½ƒsƒA‚à–¾¦“I‚ÉØ‚éBGameEnd ‚ª“Í‚©‚È‚¢‚Æ
-            // ƒNƒ‰ƒCƒAƒ“ƒg‚ª€‚ñ‚¾‡‚É—¯‚Ü‚èAŸ‚Ì‡‚ÉŒÃ‚¢Ú‘±‚ª¬‚´‚éB
-            // disconnect_later ‚È‚Ì‚Å‘—MÏ‚İ‚ÌM—ŠƒpƒPƒbƒg‚Í—¬‚µØ‚ç‚ê‚éB
+            // æ®‹ã£ãŸãƒ”ã‚¢ã‚‚æ˜ç¤ºçš„ã«åˆ‡ã‚‹ã€‚GameEnd ãŒå±Šã‹ãªã„ã¨
+            // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆãŒæ­»ã‚“ã è©¦åˆã«ç•™ã¾ã‚Šã€æ¬¡ã®è©¦åˆã«å¤ã„æ¥ç¶šãŒæ··ã–ã‚‹ã€‚
+            // disconnect_later ãªã®ã§é€ä¿¡æ¸ˆã¿ã®ä¿¡é ¼ãƒ‘ã‚±ãƒƒãƒˆã¯æµã—åˆ‡ã‚‰ã‚Œã‚‹ã€‚
             for (auto p : peers)
                 if (p && p->state == ENET_PEER_STATE_CONNECTED)
                     enet_peer_disconnect_later(p, 0);
@@ -556,7 +556,7 @@ void GameSession::TickSim()
 
         if (tickBudget[i] < BURST_MAX) tickBudget[i]++;
 
-        int want = (q.size() > QUEUE_MAX) ? 2 : 1;   // 2‚ÍƒWƒbƒ^[backlogÁ‰»‚Ì‚İ
+        int want = (q.size() > QUEUE_MAX) ? 2 : 1;   // 2ã¯ã‚¸ãƒƒã‚¿ãƒ¼backlogæ¶ˆåŒ–æ™‚ã®ã¿
         int consume = (want < tickBudget[i]) ? want : tickBudget[i];
 
         for (int c = 0; c < consume; ++c)
@@ -576,7 +576,7 @@ void GameSession::TickSim()
 
             lastAppliedTick[i] = nextTick[i];
             nextTick[i]++;
-            tickBudget[i]--;                 // i‚ß‚½•ª‚¾‚¯ƒNƒŒƒWƒbƒg‚ğÁ”ï
+            tickBudget[i]--;                 // é€²ã‚ãŸåˆ†ã ã‘ã‚¯ãƒ¬ã‚¸ãƒƒãƒˆã‚’æ¶ˆè²»
 
             if (fire.fired) { ResolveShot(i, fire); firedFlag[i] = true; }
         }
@@ -587,7 +587,7 @@ void GameSession::TickSim()
         players[i].UpdateColliders();
     }
 
-    // ‘SƒvƒŒƒCƒ„[‚ÌˆÊ’u‚ğ¡‰ñ‚Ì serverSimTick ‚Å—š—ğ•Û‘¶i”­–C”»’è‚æ‚èŒãj
+    // å…¨ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ä½ç½®ã‚’ä»Šå›ã® serverSimTick ã§å±¥æ­´ä¿å­˜ï¼ˆç™ºç ²åˆ¤å®šã‚ˆã‚Šå¾Œï¼‰
     for (int i = 0; i < 2; ++i)
         players[i].SaveHistoryTick(serverSimTick, simState[i].pos);
 }
@@ -612,7 +612,7 @@ void GameSession::ResetRound()
         simStarted[i] = false;
         lastInput[i] = SimInput{};
         WeaponInit(weapon[i], weapon[i].weaponId);
-        tickBudget[i] = BURST_MAX;   // ƒ‰ƒEƒ“ƒhŠJn‚Í’™‹à–ƒ^ƒ“
+        tickBudget[i] = BURST_MAX;   // ãƒ©ã‚¦ãƒ³ãƒ‰é–‹å§‹æ™‚ã¯è²¯é‡‘æº€ã‚¿ãƒ³
     }
 
     atdDeltaMs = 0.0;

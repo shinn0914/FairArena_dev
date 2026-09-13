@@ -85,7 +85,7 @@ static std::atomic<int> g_pendingSlots{ 0 };
 static std::vector<PendingSession> g_pending;
 static std::mutex                  g_pendingMutex;
 
-int GameSession::graceTicksSetting = 1800;   ///< 30秒
+int GameSession::graceTicksSetting = 2700;   ///< 45秒
 
 static double NowMs()
 {

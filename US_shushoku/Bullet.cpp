@@ -3,11 +3,14 @@
 
 using namespace DirectX::SimpleMath;
 
-Bullet::Bullet(const DirectX::SimpleMath::Vector3& startPos, const DirectX::SimpleMath::Vector3& direction, float speed)
+Bullet::Bullet(const DirectX::SimpleMath::Vector3& startPos, const DirectX::SimpleMath::Vector3& direction, float speed, bool fromLocalPlayer)
 {
-	position = startPos;
+    position = startPos;
+    origin = startPos;
 
-	velocity = direction * speed;
+    velocity = direction * speed;
+
+    local = fromLocalPlayer;
 }
 
 void Bullet::Update(float dt)
@@ -43,4 +46,14 @@ DirectX::SimpleMath::Vector3 Bullet::Getposition() const
 DirectX::SimpleMath::Vector3 Bullet::GetVelocity() const
 {
     return velocity;
+}
+
+DirectX::SimpleMath::Vector3 Bullet::GetOrigin() const
+{
+    return origin;
+}
+
+bool Bullet::IsLocal() const
+{
+    return local;
 }

@@ -125,3 +125,78 @@ void Billboard::Draw(Graphics& g, Camera& camera, const XMFLOAT3& pos,
     ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     ctx->OMSetDepthStencilState(nullptr, 0);
 }
+
+void Billboard::DrawStretched(Graphics& g, Camera& camera,
+    const XMFLOAT3& a, const XMFLOAT3& b, float width, const XMFLOAT4& color)
+{
+    if (!s_ready) return;
+    if (g.IsShadowPass()) return;   // 光は影を落とさない
+
+    XMVECTOR va = XMLoadFloat3(&a);
+    XMVECTOR vb = XMLoadFloat3(&b);
+    XMVECTOR seg = XMVectorSubtract(vb, va);
+
+    float length = XMVectorGetX(XMVector3Length(seg));
+    if (length < 1e-4f) return;     // 発射直後は長さが無い
+
+    XMVECTOR axis = XMVector3Normalize(seg);
+    XMVECTOR mid = XMVectorScale(XMVectorAdd(va, vb), 0.5f);
+
+    // 幅の方向は「線の軸」と「カメラへの向き」の両方に直交する。
+    // これで板を軸まわりに回してカメラへ向けたことになる
+    auto cp = camera.GetPosition();
+    XMVECTOR toCam = XMVector3Normalize(
+        XMVectorSubtract(XMVectorSet(cp.x, cp.y, cp.z, 0.0f), mid));
+
+    XMVECTOR side = XMVector3Cross(axis, toCam);
+    float sideLen = XMVectorGetX(XMVector3Length(side));
+    // 線が視線とほぼ平行＝自分の射線。真正面から見た線は幅を持たないので描かない
+    if (sideLen < 1e-3f) return;
+    side = XMVectorScale(side, 1.0f / sideLen);
+
+    // 一辺 1.0 のクアッド。PS は uv の放射減衰なので、細長く伸ばすと
+    // 両端がすっと消える細い楕円になり曳光弾として都合が良い
+    const BVertex v[4] =
+    {
+        { -0.5f,  0.5f, 0.0f, 0.0f, 0.0f, color.x, color.y, color.z, color.w },
+        {  0.5f,  0.5f, 0.0f, 1.0f, 0.0f, color.x, color.y, color.z, color.w },
+        { -0.5f, -0.5f, 0.0f, 0.0f, 1.0f, color.x, color.y, color.z, color.w },
+        {  0.5f, -0.5f, 0.0f, 1.0f, 1.0f, color.x, color.y, color.z, color.w },
+    };
+    auto ctx = g.GetContext();
+    ctx->UpdateSubresource(s_vb.Get(), 0, nullptr, v, 0, 0);
+
+    // ローカルの x を幅、y を長さへ写す基底をそのまま world 行列にする。
+    // Draw() の faceCamera とは違い、こちらは軸が世界座標で固定される
+    XMMATRIX world;
+    world.r[0] = XMVectorScale(side, width);
+    world.r[1] = XMVectorScale(axis, length);
+    world.r[2] = XMVector3Cross(side, axis);   // 面の法線。板なので大きさは問わない
+    world.r[3] = XMVectorSetW(mid, 1.0f);
+
+    Graphics::ConstantBuffer cb;
+    cb.world = XMMatrixTranspose(world);
+    cb.view = XMMatrixTranspose(camera.GetViewMatrix());
+    cb.projection = XMMatrixTranspose(camera.GetProjectionMatrix(g.GetAspectRatio()));
+    ctx->UpdateSubresource(g.GetConstantBuffer(), 0, nullptr, &cb, 0, 0);
+    ID3D11Buffer* cbuf = g.GetConstantBuffer();
+    ctx->VSSetConstantBuffers(0, 1, &cbuf);
+
+    UINT stride = sizeof(BVertex), offset = 0;
+    ctx->IASetInputLayout(s_layout.Get());
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ctx->IASetVertexBuffers(0, 1, s_vb.GetAddressOf(), &stride, &offset);
+    ctx->VSSetShader(s_vs.Get(), nullptr, 0);
+    ctx->PSSetShader(s_ps.Get(), nullptr, 0);
+
+    ctx->RSSetState(s_noCull.Get());
+    ctx->OMSetBlendState(s_additive.Get(), nullptr, 0xffffffff);
+    ctx->OMSetDepthStencilState(s_noWrite.Get(), 0);
+
+    ctx->Draw(4, 0);
+
+    // 後続の描画に影響しないよう既定へ戻す
+    ctx->RSSetState(nullptr);
+    ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    ctx->OMSetDepthStencilState(nullptr, 0);
+}

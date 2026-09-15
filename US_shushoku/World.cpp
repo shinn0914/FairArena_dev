@@ -1,7 +1,7 @@
-/**
+﻿/**
  * @file World.cpp
- * @brief World �̎����BPhase3 �ȍ~�A�e�̓����蔻��̓T�[�o�[���S������
- *        �N���C�A���g���� RemotePlayer �Փˏ����͎����Ȃ��B
+ * @brief World の実装。Phase3 以降、弾の当たり判定はサーバーが担うため
+ *        クライアント側の RemotePlayer 衝突処理は持たない。
  */
 #include "World.h"
 #include <algorithm>
@@ -9,18 +9,28 @@
 #include "Block.h"
 #include "Player.h"
 #include "Debug.h"
+#include "Billboard.h"
 
 using namespace DirectX::SimpleMath;
 
+namespace
+{
+    /// 曳光弾の見た目。長さは1tickの移動量(250/60 = 4.17)より長くして線が途切れないようにする
+    constexpr float TRACER_LENGTH = 8.0f;
+    constexpr float TRACER_WIDTH = 0.08f;        ///< 相手の弾。横から見るので細くて良い
+    constexpr float TRACER_WIDTH_LOCAL = 0.18f;  ///< 自分の弾。ほぼ真正面から見るので太くしないと潰れる
+    const DirectX::XMFLOAT4 TRACER_COLOR{ 1.0f, 0.85f, 0.4f, 0.9f };
+}
+
 void World::Initialize(Graphics& graphics)
 {
-    // �n��
+    // 地面
     for (int z = -10; z < 10; z++)
         for (int x = -10; x < 10; x++)
             blocks.push_back(std::make_unique<Block>(
                 graphics, (float)x * 2.0f, -2.0f, (float)z * 2.0f));
 
-    // �ǁi�k�E��E���E���j
+    // 壁（北・南・東・西）
     for (int y = 0; y < 3; y++)
         for (int x = -10; x < 10; x++)
             blocks.push_back(std::make_unique<Block>(
@@ -41,7 +51,7 @@ void World::Initialize(Graphics& graphics)
             blocks.push_back(std::make_unique<Block>(
                 graphics, -20.0f, (float)y * 2.0f, (float)z * 2.0f));
 
-    // �v���C���[�ERemotePlayer�iGameStart ��M��� SetPlayerSpawn �ŏ㏑���j
+    // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
     player = std::make_unique<Player>();
     remotePlayer = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
     player->SetPosition(0.0f, 10.0f, 0.0f);
@@ -64,24 +74,31 @@ void World::SetObstacles(const MapDataPacket& p, Graphics& g)
 
 void World::Update(float deltaTime, Camera& camera)
 {
-    // �v���C���[�ړ��͌���_�V��(SimStep)���S���B�����ł͓������Ȃ��B
+    // プレイヤー移動は決定論シム(SimStep)が担当。ここでは動かさない。
     remotePlayer->Update(deltaTime);
 
-    // �e�̈ړ��i���o�t�B�[�h�o�b�N�p�j
-    for (auto& bullet : bullets)
-        bullet.Update(deltaTime);
+    // 死んだ弾の破棄は「次フレームの頭」で行う。当たったフレームのうちに消すと
+    // その弾は一度も Draw に渡らず、壁際の曳光弾が丸ごと出なくなる
+    bullets.erase(
+        std::remove_if(bullets.begin(), bullets.end(),
+            [](const Bullet& b) { return b.IsDead(); }),
+        bullets.end());
 
-    // ���e�ʒu�͖��t���[����蒼��
+    // 着弾位置は毎フレーム作り直す
     impacts.clear();
 
-    // �u���b�N�E��Q���ɓ��������e�͔j�����A���e����炷�ʒu���c��
+    // ブロック・障害物に当たった弾は破棄し、着弾音を鳴らす位置を残す
     for (auto& bullet : bullets)
     {
-        if (bullet.IsDead()) continue;
+        // 「今フレームで実際に通った線分」で判定する。移動後の位置からさらに
+        // 1フレーム先を見ていると、弾速250では壁の4〜8ユニット手前で破棄されてしまう
+        Vector3 prev = bullet.Getposition();
+        bullet.Update(deltaTime);
+        Vector3 now = bullet.Getposition();
 
-        Vector3 pos = bullet.Getposition();
-        Vector3 vel = bullet.GetVelocity();
-        Collision::Segment ray{ pos, pos + vel * deltaTime };
+        if (bullet.IsDead()) continue;   // 寿命切れ。次フレームの頭で消える
+
+        Collision::Segment ray{ prev, now };
 
         bool hit = false;
         for (auto& block : blocks)
@@ -99,16 +116,12 @@ void World::Update(float deltaTime, Camera& camera)
         if (hit)
         {
             bullet.Destroy();
-            // IntersectRayAABB �͌�_��Ԃ��Ȃ��̂ŁA���� 1 �t���[�����̎n�_�ő�p����B
-            // �e�� 100 units/s �Ȃ�덷�͍ő� 1.7 units ���x�ŁA���̒�ʂɂ͏\���B
-            impacts.push_back(pos);
+            // IntersectRayAABB は交点を返さないので線分の終端で代用する。
+            // 壁を最大 4.17 units(=250/60) 越えるが、曳光弾は深度テストで壁に
+            // 隠されるため、見た目には壁で止まって見える。音の定位もこの距離なら実用上問題ない
+            impacts.push_back(now);
         }
     }
-
-    bullets.erase(
-        std::remove_if(bullets.begin(), bullets.end(),
-            [](const Bullet& b) { return b.IsDead(); }),
-        bullets.end());
 }
 
 void World::Draw(Graphics& graphics, Camera& camera)
@@ -119,6 +132,30 @@ void World::Draw(Graphics& graphics, Camera& camera)
     for (auto& o : obstacles) o->Draw(graphics, camera);
 
     remotePlayer->Draw(graphics, camera);
+
+    // 曳光弾。弾の現在位置から後方へ線を伸ばすが、発射点より手前へは伸ばさない。
+    // 打ち切らないと発射直後に尾がカメラの後ろへ突き抜けて視界を塞ぐ
+    for (auto& bullet : bullets)
+    {
+        Vector3 head = bullet.Getposition();
+        Vector3 vel = bullet.GetVelocity();
+
+        float speed = vel.Length();
+        if (speed < 1e-4f) continue;
+        Vector3 dir = vel / speed;
+
+        Vector3 origin = bullet.GetOrigin();
+        Vector3 tail = origin;
+        if ((head - origin).Length() > TRACER_LENGTH)
+            tail = head - dir * TRACER_LENGTH;
+
+        // 自分の弾は視線とほぼ平行で画面上の太さが潰れるので、太さを変えて補う
+        float width = bullet.IsLocal() ? TRACER_WIDTH_LOCAL : TRACER_WIDTH;
+
+        Billboard::DrawStretched(graphics, camera,
+            { tail.x, tail.y, tail.z }, { head.x, head.y, head.z },
+            width, TRACER_COLOR);
+    }
 }
 
 Player* World::GetPlayer()

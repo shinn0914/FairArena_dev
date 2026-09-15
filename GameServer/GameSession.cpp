@@ -305,6 +305,8 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
         pkt.p0yaw = (uint16_t)lastInput[0].yaw;
         pkt.p1yaw = (uint16_t)lastInput[1].yaw;
+        pkt.p0pitch = (uint16_t)lastInput[0].pitch;
+        pkt.p1pitch = (uint16_t)lastInput[1].pitch;
         pkt.p0Fired = firedFlag[0] ? 1 : 0;
         pkt.p1Fired = firedFlag[1] ? 1 : 0;
         pkt.p0hp = players[0].hp;

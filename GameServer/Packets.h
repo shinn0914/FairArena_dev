@@ -78,6 +78,7 @@ struct GameStatePacket
 	float p1x, p1y, p1z;
 	int p0hp, p1hp;
 	uint16_t p0yaw, p1yaw;		///< 各プレイヤーの向き(Angle16 raw)。モデル描画用
+	uint16_t p0pitch, p1pitch;  ///< pitch (Angle16 raw). The tracer needs the vertical aim
 	uint8_t p0Fired, p1Fired;	///< この配信区間で発砲したか（銃声/エフェクト用）
 	uint32_t seq;   ///< 送信連番（クライアントでロス検知）
 	uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示

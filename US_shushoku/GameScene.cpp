@@ -85,20 +85,27 @@ void GameScene::SetNetworkCallbacks()
                 world.GetPlayer()->SetHP(p.p1hp);
             }
             uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
+            uint16_t rpitchRaw = (playerID == 0) ? p.p1pitch : p.p0pitch;
             remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
             // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
             uint8_t rFired = (playerID == 0) ? p.p1Fired : p.p0Fired;
             if (rFired && !inInterval)
             {
                 remote->OnFired();                 // 射撃モーション
-                auto rp2 = remote->GetPosition();
-                audio.Play3D("gunshot", { rp2.x, rp2.y + 1.5f, rp2.z }, 1.0f);
-                float ry = ryawRaw * (6.283185307179586f / 65536.0f);
                 auto rp = remote->GetPosition();
+                audio.Play3D("gunshot", { rp.x, rp.y + 1.5f, rp.z }, 1.0f);
+
+                // Angle16 は uint16 だが pitch は負を取る。sin/cos は周期的なので
+                // 符号を戻さずそのまま換算しても向きは一致する。
+                // 式は WeaponSim.h の AimDir と同じ＝サーバーが実際に使ったレイと揃う
+                float ryaw = ryawRaw * (6.283185307179586f / 65536.0f);
+                float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
+                float cp = cosf(rpitch);
+
                 world.GetBullets().emplace_back(
                     DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
-                    DirectX::SimpleMath::Vector3(sinf(ry), 0.0f, cosf(ry)),
-                    100.0f);
+                    DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
+                    BULLET_SPEED);
             }
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
@@ -281,6 +288,7 @@ void GameScene::SetNetworkCallbacks()
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
             world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            world.GetBullets().clear();   // インターバル中は Update が止まるので空中で固まる
             hpGhost = 100.0f; hpGhostDelay = 0.0f;
             damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
             // killTimer / hitMarkTimer はキル演出そのものなので消さない。
@@ -470,9 +478,10 @@ void GameScene::Update(float dt, Graphics& g)
             muzzleRoll = (float)(rand() % 628) * 0.01f;
             audio.Play("gunshot", 0.7f);
             world.GetBullets().emplace_back(
-                camera.GetPosition(),
+                MuzzleWorldPos(),
                 camera.GetForward(),
-                100.0f);
+                BULLET_SPEED,
+                true);          // 自分の弾。曳光弾を太く描く
         }
     }
     // 補正誤差を指数減衰させ、見た目だけ滑らかに追いつかせる。
@@ -554,6 +563,21 @@ void GameScene::Update(float dt, Graphics& g)
     else hpGhost = hpNow;   // 回復・リスポーン時は即追従
 }
 
+DirectX::SimpleMath::Vector3 GameScene::MuzzleWorldPos()
+{
+    using namespace DirectX::SimpleMath;
+
+    auto cp = camera.GetPosition();
+    auto cf = camera.GetForward();
+
+    Vector3 fwd(cf.x, cf.y, cf.z);                fwd.Normalize();
+    Vector3 right = Vector3(0, 1, 0).Cross(fwd);  right.Normalize();
+
+    // ビューモデルの銃口。localOffset の平行移動(0.18, -0.15, 0.35)に対応する実測値
+    return Vector3(cp.x, cp.y, cp.z)
+        + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
+}
+
 void GameScene::Draw(Graphics& g)
 {
     // 影の深度パス：ライト視点でシーンをもう一度描いて深度だけ焼く
@@ -587,13 +611,7 @@ void GameScene::Draw(Graphics& g)
         // 自分のマズルフラッシュ。銃に隠されないようもう一度深度を捨てる
         if (muzzleTimer > 0.0f)
         {
-            using namespace DirectX::SimpleMath;
-            auto cp = camera.GetPosition();
-            auto cf = camera.GetForward();
-            Vector3 fwd(cf.x, cf.y, cf.z);           fwd.Normalize();
-            Vector3 right = Vector3(0, 1, 0).Cross(fwd); right.Normalize();
-            Vector3 m = Vector3(cp.x, cp.y, cp.z)
-                + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
+            DirectX::SimpleMath::Vector3 m = MuzzleWorldPos();
             g.ClearDepth();
             Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f,
                 { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);

@@ -50,6 +50,10 @@ private:
     /// @brief NetworkManager のコールバックをセットする。
     void SetNetworkCallbacks();
 
+    /// @brief ビューモデルの銃口のワールド位置。
+    ///        マズルフラッシュと曳光弾の発射点で共有する（ズレると不自然になる）。
+    DirectX::SimpleMath::Vector3 MuzzleWorldPos();
+
     World          world;
     Camera         camera;
     NetworkManager& network;
@@ -78,6 +82,7 @@ private:
     float muzzleTimer = 0.0f;                     ///< 自分のマズルフラッシュの残り時間(s)
     float muzzleRoll = 0.0f;                      ///< 面内回転(rad)。撃つたびに変える
     static constexpr float MUZZLE_TIME = 0.045f;  ///< 光っている時間(s)
+    static constexpr float BULLET_SPEED = 250.0f;  ///< 見た目の弾速(units/s)。判定はヒットスキャンなので飾り
 
     ResultType resulttype = ResultType::Clear;
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）

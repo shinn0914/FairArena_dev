@@ -26,6 +26,14 @@ public:
         const DirectX::XMFLOAT3& pos, float size,
         const DirectX::XMFLOAT4& color, float roll = 0.0f);
 
+    /// @brief 線分 a→b に沿って伸びるクアッドを1枚描く（円筒ビルボード）。曳光弾に使う。
+    ///        長い軸は世界座標の a→b に固定し、その軸まわりにだけカメラを向く。
+    /// @param width 線の太さ（ワールド単位）
+    /// @param color rgb=光の色 / a=強さ
+    static void DrawStretched(Graphics& graphics, Camera& camera,
+        const DirectX::XMFLOAT3& a, const DirectX::XMFLOAT3& b,
+        float width, const DirectX::XMFLOAT4& color);
+
 private:
     struct BVertex { float x, y, z; float u, v; float r, g, b, a; };
 

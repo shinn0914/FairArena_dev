@@ -57,8 +57,8 @@ struct SimWorld
 namespace SimConst
 {
     constexpr Fixed DT = Fixed::FromRatio(1, 60);
-    constexpr Fixed MOVESPEED = Fixed::FromInt(16);    // 14 → 16
-    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(640);   // = 16 × 40
+    constexpr Fixed MOVESPEED = Fixed::FromInt(10);    // 16 → 10
+    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(400);   // = 10 × 40
     constexpr Fixed FRICTION = Fixed::FromInt(40);    // 据え置き
     constexpr Fixed JUMP = Fixed::FromInt(11);   // 9 → 11
     constexpr Fixed GRAVITY = Fixed::FromInt(-60);  // 据え置き

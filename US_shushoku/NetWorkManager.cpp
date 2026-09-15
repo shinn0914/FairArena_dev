@@ -206,7 +206,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             RoundEndPacket pkt{};
             std::memcpy(&pkt, data, sizeof(pkt));
-            onRoundEnd(pkt.roundWinnerID, pkt.p0Rounds, pkt.p1Rounds);
+            onRoundEnd(pkt.roundWinnerID, pkt.p0Rounds, pkt.p1Rounds, pkt.intervalMs);
         }
         break;
     case PacketType::RoundStart:

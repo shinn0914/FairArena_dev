@@ -25,5 +25,6 @@ enum class ResultType
 {
     Clear,
     Gameover,
-    Disconnect
+    Disconnect,
+    Draw        ///< 消化ラウンド上限にスコア同点で到達した
 };

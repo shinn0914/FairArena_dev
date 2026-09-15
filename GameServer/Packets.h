@@ -85,6 +85,7 @@ struct GameStatePacket
 	uint8_t  atdFasterID;    ///< 速い側ID(0/1) ※デバッグ表示
 	uint32_t  authTick;   ///< tick that 'auth' corresponds to (this receiver only)
 	AuthState auth;       ///< authoritative state of the receiving player
+	uint16_t  roundRemainTicks; ///< remaining round time in ticks (ms would overflow u16 past 65s)
 };
 
 struct HitResultPacket
@@ -102,6 +103,10 @@ struct GameEndPacket
 	uint8_t winnerID;
 };
 
+/// @brief GameEndPacket::winnerID: the match ended level
+///        (round cap reached with an equal score). Layout is unchanged.
+static constexpr uint8_t MATCH_DRAW = 0xFF;
+
 /**
  * @struct PeerStatusPacket
  * @brief 相手が切断したことと、試合が終わるまでの猶予を残った側へ伝える。
@@ -116,10 +121,15 @@ struct PeerStatusPacket
 
 struct RoundEndPacket {
 	PacketType type = PacketType::RoundEnd;
-	uint8_t roundWinnerID;
-	uint8_t p0Rounds;
-	uint8_t p1Rounds;
+	uint8_t roundWinnerID; ///< round winner (0/1), or ROUND_DRAW
+	uint8_t p0Rounds;      ///< プレイヤー0の獲得ラウンド数
+	uint8_t p1Rounds;      ///< プレイヤー1の獲得ラウンド数
+	uint16_t intervalMs;   ///< interval length; the client counts it down locally
+	///< because GameState is not sent during the interval
 };
+
+/// @brief RoundEndPacket::roundWinnerID: nobody won this round (equal HP at time up).
+static constexpr uint8_t ROUND_DRAW = 0xFF;
 
 struct RoundStartPacket {
 	PacketType type = PacketType::RoundStart;

@@ -83,6 +83,9 @@ private:
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
     uint8_t p0Rounds = 0; ///< プレイヤー0の獲得ラウンド数
     uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
+    uint16_t roundRemainTicks = 0;   ///< remaining round time in ticks (from GameState)
+    float    intervalRemain = 0.0f;  ///< remaining interval in seconds (counted locally)
+    bool     roundWasDraw = false;   ///< last round ended in a draw (equal HP at time up)
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
     bool     atdInteracting = false; ///< 交戦中 ※デバッグ

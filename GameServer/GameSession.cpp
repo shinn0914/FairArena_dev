@@ -135,6 +135,25 @@ void GameSession::Update(ENetHost* host)
             continue;
         }
 
+        // ラウンド時間の消費。インターバル中と切断猶予中は上で continue しているので、
+        // 「シムが実際に進んだ tick」だけが減る。猶予でラウンド時間は溶けない
+        if (--roundTicks <= 0)
+        {
+            // 時間切れ。HP の多い方の勝ち。同値は引き分けでスコアを増やさない
+            int w = -1;
+            if (players[0].hp > players[1].hp)      w = 0;
+            else if (players[1].hp > players[0].hp) w = 1;
+
+            std::cout << "[GameSession] round time up. winner=" << w
+                << " hp=" << players[0].hp << "/" << players[1].hp << "\n";
+
+            EndRound(w);
+            // EndRound は finished か inInterval のどちらかを必ず立てる。
+            // finished のときに抜けないと roundTicks が負のまま再入して二重終了する
+            if (finished) return;
+            continue;   // この tick はシムを進めない
+        }
+
         TickSim();
         UpdateAdaptiveTimeDelay();
         BroadcastGameState(host);
@@ -293,6 +312,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
         pkt.atdInteracting = interacting ? 1 : 0;
         pkt.atdFasterID = (uint8_t)fasterID;
+        pkt.roundRemainTicks = (uint16_t)(roundTicks > 0 ? roundTicks : 0);
 
         // --- per-receiver part: sequence + authoritative state ---
         pkt.seq = ++gameStateSeq[i];
@@ -500,43 +520,67 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     if (players[target].hp == 0)
     {
         players[target].alive = false;
-        uint8_t winner = (uint8_t)shooter;
-        if (winner == 0) p0Rounds++; else p1Rounds++;
+        EndRound(shooter);
+    }
+}
 
-        // ラウンド終了を両者へ通知
-        RoundEndPacket rp{};
-        rp.roundWinnerID = winner;
-        rp.p0Rounds = p0Rounds;
-        rp.p1Rounds = p1Rounds;
+void GameSession::EndRound(int winnerID)
+{
+    // 引き分けでもラウンドは消化したものとして数える。
+    // これが無いと無効ラウンドが無限に続き、試合が終わらない
+    roundsPlayed++;
+
+    // winnerID < 0 は引き分け。どちらのスコアも加算しない
+    if (winnerID == 0)      p0Rounds++;
+    else if (winnerID == 1) p1Rounds++;
+
+    // ラウンド終了を両者へ通知
+    RoundEndPacket rp{};
+    rp.roundWinnerID = (winnerID < 0) ? ROUND_DRAW : (uint8_t)winnerID;
+    rp.p0Rounds = (uint8_t)p0Rounds;
+    rp.p1Rounds = (uint8_t)p1Rounds;
+    rp.intervalMs = (uint16_t)(INTERVAL_TICKS * 1000 / 60);
+    for (auto p : peers)
+    {
+        ENetPacket* ep = enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(p, 0, ep);
+    }
+
+    // 先取到達、または消化ラウンド上限で試合終了
+    bool matchOver = (p0Rounds >= MAX_ROUNDS)
+        || (p1Rounds >= MAX_ROUNDS)
+        || (roundsPlayed >= MAX_ROUNDS_PLAYED);
+
+    if (matchOver)
+    {
+        // 試合の勝者はラウンド勝者ではなくスコアから導出する。
+        // 上限で終わる場合は誰も先取していないので、スコア比較でしか決まらない
+        GameEndPacket gp{};
+        if (p0Rounds > p1Rounds)      gp.winnerID = 0;
+        else if (p1Rounds > p0Rounds) gp.winnerID = 1;
+        else                          gp.winnerID = MATCH_DRAW;
+
+        std::cout << "[GameSession] match over. score=" << p0Rounds << "-" << p1Rounds
+            << " played=" << roundsPlayed
+            << " winner=" << (int)gp.winnerID << "\n";
+
         for (auto p : peers)
         {
-            ENetPacket* ep = enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
+            ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
             enet_peer_send(p, 0, ep);
         }
-
-        // MAX_ROUNDS 到達で試合終了、そうでなければインターバル開始
-        if (p0Rounds >= MAX_ROUNDS || p1Rounds >= MAX_ROUNDS)
-        {
-            GameEndPacket gp{};
-            gp.winnerID = winner;
-            for (auto p : peers)
-            {
-                ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(p, 0, ep);
-            }
-            // 残ったピアも明示的に切る。GameEnd が届かないと
-            // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
-            // disconnect_later なので送信済みの信頼パケットは流し切られる。
-            for (auto p : peers)
-                if (p && p->state == ENET_PEER_STATE_CONNECTED)
-                    enet_peer_disconnect_later(p, 0);
-            finished = true;
-        }
-        else
-        {
-            inInterval = true;
-            intervalTicks = 0;
-        }
+        // 残ったピアも明示的に切る。GameEnd が届かないと
+        // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
+        // disconnect_later なので送信済みの信頼パケットは流し切られる。
+        for (auto p : peers)
+            if (p && p->state == ENET_PEER_STATE_CONNECTED)
+                enet_peer_disconnect_later(p, 0);
+        finished = true;
+    }
+    else
+    {
+        inInterval = true;
+        intervalTicks = 0;
     }
 }
 
@@ -615,6 +659,7 @@ void GameSession::ResetRound()
         tickBudget[i] = BURST_MAX;   // ラウンド開始時は貯金満タン
     }
 
+    roundTicks = ROUND_TICKS;   // インターバル終了時に呼ばれるのでここだけで足りる
     atdDeltaMs = 0.0;
     interacting = false;
     delayQueue[0].clear();

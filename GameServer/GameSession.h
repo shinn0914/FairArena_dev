@@ -89,11 +89,15 @@ private:
 
 
 
-    /// ラウンド状態
+    /// ラウンド情報
     int p0Rounds = 0;
     int p1Rounds = 0;
     bool inInterval = false;
-    static constexpr int MAX_ROUNDS = 10;
+    static constexpr int MAX_ROUNDS = 5;
+    static constexpr int MAX_ROUNDS_PLAYED = 9;  ///< hard cap: repeated draws must not stall the match
+    static constexpr int ROUND_TICKS = 3600;     ///< 60s at 60Hz
+    int roundTicks = ROUND_TICKS;                ///< remaining round time in ticks
+    int roundsPlayed = 0;                        ///< rounds finished, draws included
 
     bool firedFlag[2] = { false, false };   ///< 次の配信までに発砲したか
 
@@ -130,6 +134,10 @@ private:
     bool RayBlocked(int a, int b) const;  ///< a→b の視線が障害物で遮られるか
 
     void ResolveShot(int shooter, const FireEvent& fire);
+
+    /// @brief End the current round. winnerID < 0 means a draw (no score awarded).
+    ///        Called both from a kill and from the round timer running out.
+    void EndRound(int winnerID);
 
     // --- deterministic server-side simulation (stage 3) ---
     SimState simState[2];                       ///< authoritative motion state

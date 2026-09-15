@@ -68,6 +68,8 @@ void GameScene::SetNetworkCallbacks()
         {
             if (!resyncPending) gameStarted = true;
             if (inInterval) return;
+
+            roundRemainTicks = p.roundRemainTicks;
             
             auto* remote = world.GetRemotePlayer();
             if (!remote) return;
@@ -227,14 +229,23 @@ void GameScene::SetNetworkCallbacks()
     // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
     network.onGameEnd = [this](uint8_t winnerID)
         {
-            audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
-            resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+            if (winnerID == MATCH_DRAW)
+            {
+                // 引き分け専用のSEが無いのでここでは鳴らさない。
+                // win/lose のどちらを鳴らしても誤った結果を伝えてしまう
+                resulttype = ResultType::Draw;
+            }
+            else
+            {
+                audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
+                resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+            }
             SessionStore::Clear();   // 決着したので復帰対象から外す
             finished = true;
         };
 
     // ラウンド終了: スコアを更新し自スポーン位置をリセット
-    network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1)
+    network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1, uint16_t intervalMs)
         {
             inInterval = true; // インターバル凍結開始
             p0Rounds = p0;
@@ -248,6 +259,21 @@ void GameScene::SetNetworkCallbacks()
             simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
             WeaponInit(weaponSim, weaponSim.weaponId);
 
+            // 予測履歴を「リセット直後の状態・入力なし」で埋める。
+            // tick 番号はラウンドを跨いでも進み続けるが状態はリセットされるため、
+            // 前ラウンドの履歴を残すとラウンド境界の tick で必ず不一致になり、
+            // 前ラウンドの入力（射撃を含む）が再適用されて弾数が狂う。
+            // サーバーも ResetRound で simStarted を false に戻し、冗長送信の
+            // 最も古い tick (= simTick-2) から作り直すため、境界の tick は
+            // 必ず照合対象になる。
+            for (int i = 0; i < HIST; ++i)
+            {
+                histInput[i] = SimInput{};
+                histState[i] = simState;
+                histWeapon[i] = weaponSim;
+            }
+            reconcileError = { 0.0f, 0.0f, 0.0f };   // 見た目のオフセットも持ち越さない
+
             // 相手のリスポーン位置を即時反映
             int remoteID = 1 - playerID;
             DirectX::SimpleMath::Vector3 remoteSpawn =
@@ -260,6 +286,13 @@ void GameScene::SetNetworkCallbacks()
             // killTimer / hitMarkTimer はキル演出そのものなので消さない。
             // インターバル(3秒)より短いので自然に消える。
             world.GetPlayer()->SetHP(100);   // インターバル突入時に自分のHPも満タンへ
+
+            // インターバルの残りはローカルで減算する。
+            // インターバル中は GameState が飛んでこないため
+            intervalRemain = intervalMs / 1000.0f;
+            roundWasDraw = (winnerID == ROUND_DRAW);
+            // 次の GameState が来るまで前ラウンドの残り時間を出さない
+            roundRemainTicks = 0;
         };
 
     // ラウンド開始: 入力凍結を解除する
@@ -267,6 +300,11 @@ void GameScene::SetNetworkCallbacks()
         {
             inInterval = false;
             audio.Play("round_start", 0.7f);
+            // 冗長送信の履歴を捨てる。残すとインターバル前の射撃入力が
+            // 最も古い tick として再生され、開始と同時に1発撃たれてしまう。
+            // 向きは現在値を保つ（0 にすると視点が一瞬飛ぶ）
+            histBtn[0] = histBtn[1] = histBtn[2] = 0;
+            intervalRemain = 0.0f;
         };
 
     // サーバー切断: 試合未終了なら Disconnect 扱いにする
@@ -348,6 +386,7 @@ void GameScene::Update(float dt, Graphics& g)
     dtWindow += dt;
     if (dtWindow >= 1.0f) { dtMaxShown = dtMax; dtMax = 0.0f; dtWindow = 0.0f; }
     if (reconFlash > 0.0f) reconFlash -= dt;
+    if (intervalRemain > 0.0f) intervalRemain -= dt;
 
     options.Update(audio);
     network.Update();
@@ -705,6 +744,41 @@ void GameScene::Draw(Graphics& g)
         std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
         DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
         g.HudText(score, 640 - ssz.x * 0.5f, 24, RGBA(1, 1, 1, 1), 1.2f);
+
+        // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
+        // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。
+        // 試合開始直後とラウンド開始直後に 0:00 が赤く出るのを防ぐ
+        if (inInterval || roundRemainTicks > 0)
+        {
+            char t[24];
+            DirectX::XMVECTORF32 tc = RGBA(1, 1, 1, 1);
+            if (inInterval)
+            {
+                int s = (int)ceilf(intervalRemain);
+                if (s < 0) s = 0;
+                if (roundWasDraw)
+                {
+                    // 引き分けはスコアが動かないので、理由を明示しないと
+                    // 「何も起きなかった」ように見える
+                    sprintf_s(t, "DRAW - NEXT %d", s);
+                    tc = RGBA(1.0f, 0.8f, 0.2f, 1.0f);
+                }
+                else
+                {
+                    sprintf_s(t, "NEXT %d", s);
+                    tc = RGBA(0.6f, 0.8f, 1.0f, 1.0f);
+                }
+            }
+            else
+            {
+                // 切り上げ。開始直後に 1:00 と出し、0 は時間切れの瞬間だけにする
+                int s = (roundRemainTicks + 59) / 60;
+                sprintf_s(t, "%d:%02d", s / 60, s % 60);
+                if (s <= 10) tc = RGBA(1.0f, 0.3f, 0.2f, 1.0f);   // 残り10秒で赤
+            }
+            DirectX::XMFLOAT2 tsz = g.HudMeasure(t, 1.0f);
+            g.HudText(t, 640 - tsz.x * 0.5f, 56, tc, 1.0f);
+        }
 
         options.Draw(g);
 

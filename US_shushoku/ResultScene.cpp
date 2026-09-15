@@ -2,7 +2,7 @@
 #include"Input.h"
 #include"Debug.h"
 
-ResultScene::ResultScene(Graphics& graphics,ResultType result)
+ResultScene::ResultScene(Graphics& graphics, ResultType result)
 {
     resultType = result;
     if (resultType == ResultType::Clear)
@@ -16,6 +16,10 @@ ResultScene::ResultScene(Graphics& graphics,ResultType result)
     else if (resultType == ResultType::Disconnect)
     {
         Debug::Log("OPPONENT DISCONNECTED");
+    }
+    else if (resultType == ResultType::Draw)
+    {
+        Debug::Log("DRAW");
     }
 }
 
@@ -40,6 +44,10 @@ void ResultScene::Draw(Graphics& g)
     else if (resultType == ResultType::Disconnect)
     {
         g.DrawTextUI("OPPONENT DISCONNECTED", 50, 20);
+    }
+    else if (resultType == ResultType::Draw)
+    {
+        g.DrawTextUI("DRAW", 50, 20);
     }
 
     g.DrawTextUI("PRESS ENTER TO TITLE", 50, 60);

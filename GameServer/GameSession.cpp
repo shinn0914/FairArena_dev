@@ -47,7 +47,12 @@ void GameSession::Start()
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
 
-    activePattern = (uint8_t)(rand() % MapPatternCount());
+    // パターン0(Open)は遮蔽が無く検証専用なので、通常の試合では選ばない。
+    // playable が 0 になる将来の編集に備えて剰余のゼロ除算も塞いでおく
+    uint8_t playable = (uint8_t)(MapPatternCount() - PATTERN_FIRST_PLAYABLE);
+    activePattern = (playable > 0)
+        ? (uint8_t)(PATTERN_FIRST_PLAYABLE + rand() % playable)
+        : PATTERN_OPEN;
     ApplyMapPattern(activePattern);
     ResetRound();
     BroadcastMapData();
@@ -172,6 +177,9 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
     if (type == PacketType::NetSim
         && packet->dataLength >= sizeof(NetSimPacket))
     {
+        // 開発用。--allow-dev が無ければ無視する
+        if (!allowDevPackets) return;
+
         NetSimPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
         int t = pkt.targetID & 1;
@@ -184,6 +192,10 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
     }
 
     if (type == PacketType::MapSelect && packet->dataLength >= sizeof(MapSelectPacket)) {
+        // 開発用。開けたままだと改造クライアントが試合中に Open へ切り替えて
+        // 相手の遮蔽物を消せてしまう
+        if (!allowDevPackets) return;
+
         MapSelectPacket pkt{}; std::memcpy(&pkt, packet->data, sizeof(pkt));
         ApplyMapPattern(pkt.patternID);
         BroadcastMapData();

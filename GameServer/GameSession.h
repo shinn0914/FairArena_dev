@@ -71,6 +71,13 @@ public:
     ///        クライアントからは変更できない（運用者のみ）。
     static int graceTicksSetting;
 
+    /// @brief Accept the development packets (MapSelect / NetSim)?
+    ///        Off by default; GameServer --allow-dev turns it on.
+    ///        The server cannot tell a Debug client from a Release one, so a
+    ///        modified client could otherwise switch to the empty map mid match
+    ///        and strip the opponent's cover. Same reasoning as --grace-ms.
+    static bool allowDevPackets;
+
 private:
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。

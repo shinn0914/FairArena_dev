@@ -650,7 +650,10 @@ void GameScene::Draw(Graphics& g)
                 (uint32_t)simLatency, (uint32_t)simJitter, (uint32_t)simLoss);
         ImGui::End();
         ImGui::Begin("Map (dev)");
-        for (uint8_t i = 0; i < 2; ++i) {   // パターン数
+        // サーバーの MapPatterns.h の MapPatternCount() と合わせること。
+        // 0=Open(遮蔽なし・検証用) / 1=Skirmish / 2=Ledge
+        constexpr uint8_t MAP_PATTERN_COUNT = 3;
+        for (uint8_t i = 0; i < MAP_PATTERN_COUNT; ++i) {
             char label[16]; sprintf_s(label, "Pattern %d", i);
             if (ImGui::Button(label)) network.SendMapSelect(i);
             ImGui::SameLine();

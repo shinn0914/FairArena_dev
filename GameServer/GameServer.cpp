@@ -86,6 +86,7 @@ static std::vector<PendingSession> g_pending;
 static std::mutex                  g_pendingMutex;
 
 int GameSession::graceTicksSetting = 2700;   ///< 45秒
+bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
 
 static double NowMs()
 {
@@ -240,7 +241,7 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
 
 int main(int argc, char** argv)
 {
-    // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
+        // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
     for (int i = 1; i < argc; ++i)
     {
@@ -253,6 +254,14 @@ int main(int argc, char** argv)
                 GameSession::graceTicksSetting = ms * 60 / 1000;
                 std::cout << "[GameServer] grace override: " << ms << "ms\n";
             }
+        }
+        else if (a == "--allow-dev")
+        {
+            // 開発用パケット(MapSelect / NetSim)を開ける。本番では付けないこと。
+            // クライアントの DEV_TOOLS はサーバーから判別できないので、
+            // 運用者だけが開けられる鍵をサーバー側にも置く
+            GameSession::allowDevPackets = true;
+            std::cout << "[GameServer] dev packets enabled (MapSelect / NetSim)\n";
         }
     }
 

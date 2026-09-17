@@ -834,7 +834,7 @@ void GameScene::Draw(Graphics& g)
             float spd = sqrtf(
                 simState.vel.x.ToFloat() * simState.vel.x.ToFloat() +
                 simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
-            sprintf_s(b, "spd %.1f / %d", spd, 16);
+            sprintf_s(b, "spd %.1f / %d", spd, 10);
             g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
             DirectX::SimpleMath::Vector3 rp{ 0, 0, 0 };
             if (auto* r = world.GetRemotePlayer()) rp = r->GetPosition();

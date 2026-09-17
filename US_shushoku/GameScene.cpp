@@ -324,7 +324,6 @@ void GameScene::SetNetworkCallbacks()
             reconnecting = true;
             reconnectTimer = 0.0f;
             reconnectElapsed = 0.0f;
-            SessionStore::Clear();   // 戻れなかったので記録を破棄
             gameStarted = false;   // 復帰して同期し直すまで入力は送らない
         };
 
@@ -372,6 +371,7 @@ void GameScene::Update(float dt, Graphics& g)
         if (reconnectElapsed >= RECONNECT_GIVEUP)
         {
             // 猶予切れ。サーバーは既に相手の勝ちで畳んでいる
+            SessionStore::Clear();   // 戻れなかったので記録を破棄
             reconnecting = false;
             resulttype = ResultType::Disconnect;
             finished = true;
@@ -387,6 +387,18 @@ void GameScene::Update(float dt, Graphics& g)
             network.ConnectToGameServer(serverIp.c_str(), 7777);
         }
         return;   // 復帰するまでシムは進めない
+    }
+
+    // 試合中は復帰記録の時刻を更新し続ける。
+    // 再接続中は上の return で通らないので、時刻は「切断した時点」で止まる
+    if (gameStarted && !finished)
+    {
+        sessionTouchTimer -= dt;
+        if (sessionTouchTimer <= 0.0f)
+        {
+            sessionTouchTimer = SESSION_TOUCH_INTERVAL;
+            SessionStore::Touch();
+        }
     }
 
     // フレーム時間のスパイクを拾う。描画側の引っかかりと切り分けるため

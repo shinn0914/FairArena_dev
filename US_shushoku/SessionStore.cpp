@@ -8,6 +8,7 @@
 #include <fstream>
 #include <cstdio>
 #include <ctime>
+#include <limits>
 
 namespace
 {
@@ -51,6 +52,16 @@ void SessionStore::Save(uint32_t sessionID, uint64_t token, const std::string& s
 void SessionStore::Clear()
 {
     _wremove(StorePath().c_str());
+}
+
+void SessionStore::Touch()
+{
+    uint32_t    sid = 0;
+    uint64_t    tok = 0;
+    std::string ip;
+    // 古さで消されないよう上限を最大にして読み、同じ鍵で書き直す（時刻だけが新しくなる）
+    if (Load(sid, tok, ip, (std::numeric_limits<int>::max)()))
+        Save(sid, tok, ip);
 }
 
 bool SessionStore::Load(uint32_t& sessionID, uint64_t& token, std::string& serverIp,

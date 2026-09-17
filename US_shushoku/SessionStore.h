@@ -19,6 +19,11 @@ public:
     /// @brief 試合が決着したら呼ぶ。記録を消す。
     static void Clear();
 
+    /// @brief 試合中に定期的に呼ぶ。記録の鍵はそのままで、時刻だけを今に更新する。
+    ///        起動時の「古すぎる記録は使わない」判定を、マッチ成立からではなく
+    ///        最後に試合中だった時刻から数えるため。
+    static void Touch();
+
     /// @brief 有効な記録があれば true。古すぎるものは無効として消す。
     /// @param maxAgeSec これより古い記録は復帰に使わない
     static bool Load(uint32_t& sessionID, uint64_t& token, std::string& serverIp,

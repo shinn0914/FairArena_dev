@@ -67,7 +67,9 @@ private:
     bool  resyncPending = false; ///< •œ‹A’¼ŒãBŽŸ‚ÌŒ ˆÐó‘Ô‚ð‚»‚Ì‚Ü‚ÜÌ—p‚·‚é
 
     static constexpr float RECONNECT_INTERVAL = 1.0f;  ///< ŽŽsŠÔŠu(s)
-    static constexpr float RECONNECT_GIVEUP = 35.0f; ///< —P—\30•b{—]—T
+    static constexpr float RECONNECT_GIVEUP = 50.0f; ///< ƒT[ƒo[‚Ì—P—\45•b{—]—T
+    static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< •œ‹A‹L˜^‚ÌŽž‚ðXV‚·‚éŠÔŠu(s)
+    float sessionTouchTimer = 0.0f;                       ///< ŽŸ‚ÌXV‚Ü‚Å‚ÌŽc‚è(s)
 
     bool       finished = false;
     bool     peerDropped = false;   ///< ‘ŠŽè‚ªØ’f’†B“ü—Í‚ðŽ~‚ß‚Ä•\Ž¦‚ðo‚·

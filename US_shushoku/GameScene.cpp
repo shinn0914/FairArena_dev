@@ -320,10 +320,15 @@ void GameScene::SetNetworkCallbacks()
         {
             if (finished) return;
 
-            // すぐリザルトへ行かず、猶予の間サーバーへ繋ぎ直しに行く
-            reconnecting = true;
+            // すぐリザルトへ行かず、猶予の間サーバーへ繋ぎ直しに行く。
+            // 既に再接続中なら計時を巻き戻さない。戻すと諦める条件に
+            // 到達できず、繋ぎ直しを永久に繰り返す
+            if (!reconnecting)
+            {
+                reconnecting = true;
+                reconnectElapsed = 0.0f;
+            }
             reconnectTimer = 0.0f;
-            reconnectElapsed = 0.0f;
             gameStarted = false;   // 復帰して同期し直すまで入力は送らない
         };
 
@@ -424,7 +429,7 @@ void GameScene::Update(float dt, Graphics& g)
     while (simAccum >= TICK)
     {
         simAccum -= TICK;
-        if (inInterval) continue;
+        if (inInterval || peerDropped) continue;
 
         SimInput in{};
         // オプションを開いている間は操作を受け付けない。
@@ -810,7 +815,7 @@ void GameScene::Draw(Graphics& g)
                 if (s <= 10) tc = RGBA(1.0f, 0.3f, 0.2f, 1.0f);   // 残り10秒で赤
             }
             DirectX::XMFLOAT2 tsz = g.HudMeasure(t, 1.0f);
-            g.HudText(t, 640 - tsz.x * 0.5f, 56, tc, 1.0f);
+            g.HudText(t, 640 - tsz.x * 0.5f, 70, tc, 1.0f);
         }
 
         options.Draw(g);

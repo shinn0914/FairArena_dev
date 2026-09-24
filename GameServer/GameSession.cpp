@@ -33,6 +33,8 @@ GameSession::GameSession(ENetPeer* p0, ENetPeer* p1)
 {
     peers[0] = p0;
     peers[1] = p1;
+    peerIds[0] = p0->connectID;
+    peerIds[1] = p1->connectID;
 }
 
 void GameSession::Start()
@@ -94,6 +96,9 @@ void GameSession::Update(ENetHost* host)
         if (dropped[0] || dropped[1])
         {
             --graceTicks;
+            // 予算も同時に減らす。復帰で余った分は予算に残るので、
+            // 「実際に試合を止めた合計時間」で上限が掛かる
+            if (graceBudgetTicks > 0) --graceBudgetTicks;
 
             if (graceTicks <= 0)
             {
@@ -171,7 +176,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
     PacketType type;
     std::memcpy(&type, packet->data, sizeof(PacketType));
-    int senderID = (peer == peers[0]) ? 0 : 1;
+    int senderID = IsSamePeer(0, peer) ? 0 : 1;
     int targetID = 1 - senderID;
 
     if (type == PacketType::NetSim
@@ -204,6 +209,10 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
     if (inInterval) return; // NetSim 以外はインターバル中無視
 
+    // 猶予中はシムが止まっているので溜めても消費されない。
+    // 溜め続けると復帰後に猶予の長さぶんだけ入力が遅れて適用される
+    if (dropped[0] || dropped[1]) return;
+
     if (type == PacketType::PlayerInput
         && packet->dataLength >= sizeof(PlayerInputPacket))
     {
@@ -232,28 +241,38 @@ void GameSession::OnDisconnect(ENetPeer* peer)
 {
     if (finished) return;
 
-    // 差し替え済みの古いピアの通知は無視する。
-    // そのまま slot を引くと、生きている側を切断扱いにしてしまう。
+    // ENet はこのイベントを渡す前にピアを reset しており、connectID は既に 0。
+    // そのため切断の判定だけはポインタで行う。差し替え済みの古いピアは
+    // Reconnect で peers[] から外れているので、ここで一致しない
     int slot = -1;
-    if (peer == peers[0]) slot = 0;
-    else if (peer == peers[1]) slot = 1;
+    if (peers[0] == peer) slot = 0;
+    else if (peers[1] == peer) slot = 1;
     if (slot < 0) return;
 
     if (dropped[slot]) return;   // 既に記録済み
 
     dropped[slot] = true;
 
-    // 猶予は最初の切断で開始し、2人目が落ちても延長しない。
-    // 試合を止めておける時間に上限を設ける意図。
-    if (graceTicks <= 0) graceTicks = graceTicksSetting;
+    // この枠の接続は終わった。ENetPeer が再利用されても、パケットの
+    // 振り分けで別人と一致しないよう識別子を落としておく
+    peerIds[slot] = 0;
+
+    // 猶予は試合全体の予算から切り出す。最初の切断で開始し、2人目が落ちても
+    // 延長しない。予算が尽きていれば 0 のままなので、次の tick で試合が畳まれる
+    if (graceTicks <= 0)
+    {
+        graceTicks = (graceBudgetTicks < graceTicksSetting)
+            ? graceBudgetTicks : graceTicksSetting;
+    }
 
     std::cout << "[GameSession] player" << slot
-        << " disconnected. grace " << (graceTicks * 1000 / 60) << "ms\n";
+        << " disconnected. grace " << (graceTicks * 1000 / 60)
+        << "ms (budget " << (graceBudgetTicks * 1000 / 60) << "ms)\n";
 }
 
 bool GameSession::HasPeer(ENetPeer* peer) const
 {
-    return peers[0] == peer || peers[1] == peer;
+    return IsSamePeer(0, peer) || IsSamePeer(1, peer);
 }
 
 bool GameSession::IsFinished() const
@@ -264,6 +283,7 @@ bool GameSession::IsFinished() const
 void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 {
     peers[slot] = newPeer;
+    peerIds[slot] = newPeer->connectID;
     dropped[slot] = false;
 
     // 相手も戻っていれば猶予を解除して再開。まだ落ちていれば計時を続ける
@@ -271,10 +291,15 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 
     // 復帰した側は tick を権威状態に貼り替えるので、サーバーも
     // このスロットの入力を次に届いたものから組み直す。
-    inputQueue[slot].clear();
-    simStarted[slot] = false;
-    tickBudget[slot] = BURST_MAX;
-    queueWait[slot] = 0;
+    // 生き残っていた側も、猶予のあいだ tick が進んでいないので同じ扱いにする。
+    // ここを片側だけにすると、残った側の入力が猶予の長さぶん遅れ続ける
+    for (int i = 0; i < 2; ++i)
+    {
+        inputQueue[i].clear();
+        simStarted[i] = false;
+        tickBudget[i] = BURST_MAX;
+        queueWait[i] = 0;
+    }
 
     // 本人へ: playerID とラウンド数。GameStart と違いスポーンへは戻さない
     ResumeSessionPacket rp{};

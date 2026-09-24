@@ -55,6 +55,14 @@ public:
      * @return 属する場合 true
      */
     bool HasPeer(ENetPeer* peer) const;
+    /// @brief Does this pointer currently sit in one of the slots?
+    ///        ENet resets a peer before handing out the disconnect event, so
+    ///        connectID is already 0 by then and the pointer is all that is
+    ///        left to match on. Use this for disconnects; HasPeer for packets.
+    bool OwnsPeerPointer(const ENetPeer* p) const
+    {
+        return p && (peers[0] == p || peers[1] == p);
+    }
 
     /**
      * @brief セッションが終了しているか返す。
@@ -89,10 +97,27 @@ private:
     void UpdateAdaptiveTimeDelay();
 
     ENetPeer* peers[2];   ///< 各クライアントのピア
+    /// @brief connectID of each peer. ENet hands out ENetPeer structs from a
+    ///        fixed array and reuses them, so a bare pointer can match a
+    ///        different connection that happened to land in the same slot.
+    uint32_t peerIds[2] = { 0, 0 };
+
+    /// @brief Does this connection still occupy the slot?
+    ///        The pointer alone is not enough once a peer has been reset.
+    bool IsSamePeer(int slot, const ENetPeer* p) const
+    {
+        return p && peers[slot] == p && peerIds[slot] == p->connectID;
+    }
     ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
     bool dropped[2] = { false, false };  ///< スロットごとの切断状態
-    int  graceTicks = 0;                 ///< 猶予の残り tick。どちらかが落ちている間だけ減る
+    int  graceTicks = 0;                 ///< 猶予の残り tick。落ちている間だけ減る
+
+    /// @brief How much grace the whole match may spend, as a multiple of one
+    ///        drop's grace. Each pause is carved out of this budget, so
+    ///        alternating disconnects can no longer stall a match for ever.
+    static constexpr int GRACE_BUDGET_MULT = 2;
+    int graceBudgetTicks = graceTicksSetting * GRACE_BUDGET_MULT;
 
 
 

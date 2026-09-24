@@ -352,13 +352,22 @@ int main(int argc, char** argv)
                     std::remove(waitingClients.begin(), waitingClients.end(), event.peer),
                     waitingClients.end());
 
+                // 切断時点では ENet が既にピアを reset していて connectID が 0 なので、
+                // ここだけはポインタで探す（HasPeer は connectID も見るので一致しない）。
+                // 再利用された枠が古いセッションにも一致することがあるが、そちらは
+                // dropped 済みで何もしない。break せず全セッションに渡す
                 for (auto* session : sessions)
-                {
-                    if (session->HasPeer(event.peer))
-                    {
+                    if (session->OwnsPeerPointer(event.peer))
                         session->OnDisconnect(event.peer);
-                        break;
-                    }
+
+                // 予約表からも外す。ENetPeer はホストの配列から再利用されるので、
+                // 切断済みのポインタを残すと、同じ枠を割り当てられた次の接続が
+                // 「同じピアからの再送」と誤判定され、無言で捨てられる
+                {
+                    std::lock_guard<std::mutex> lock(g_pendingMutex);
+                    for (auto& ps : g_pending)
+                        for (int s = 0; s < 2; ++s)
+                            if (ps.peer[s] == event.peer) ps.peer[s] = nullptr;
                 }
             }
         }
@@ -367,7 +376,7 @@ int main(int argc, char** argv)
             session->Update(server);
 
         // 終わったセッションの予約と、揃わないまま期限切れになった予約を捨てる。
-    // sessions の delete より前に実行すること（ポインタが生きている間に判定する）
+        // sessions の delete より前に実行すること（ポインタが生きている間に判定する）
         {
             std::lock_guard<std::mutex> lock(g_pendingMutex);
             double now = NowMs();
@@ -387,18 +396,6 @@ int main(int argc, char** argv)
                     return false;
                 }),
             sessions.end());
-
-        // 30秒経っても揃わない予約は捨てる。生成済みのものは sessions 側が管理する
-        {
-            std::lock_guard<std::mutex> lock(g_pendingMutex);
-            double now = NowMs();
-            g_pending.erase(
-                std::remove_if(g_pending.begin(), g_pending.end(),
-                    [now](const PendingSession& ps) {
-                        return !ps.session && (now - ps.createdMs) > PENDING_TIMEOUT_MS;
-                    }),
-                g_pending.end());
-        }
 
         // このループでの実処理時間（スリープを除く）
         double workMs = std::chrono::duration<double, std::milli>(clk::now() - loopBegin).count();

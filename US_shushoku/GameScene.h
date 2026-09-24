@@ -66,7 +66,7 @@ private:
     float reconnectElapsed = 0.0f; ///< 切断からの経過(s)
     bool  resyncPending = false; ///< 復帰直後。次の権威状態をそのまま採用する
 
-    static constexpr float RECONNECT_INTERVAL = 1.0f;  ///< 試行間隔(s)
+    static constexpr float RECONNECT_INTERVAL = 3.0f;  ///< 試行間隔(s)
     static constexpr float RECONNECT_GIVEUP = 50.0f; ///< サーバーの猶予45秒＋余裕
     static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< 復帰記録の時刻を更新する間隔(s)
     float sessionTouchTimer = 0.0f;                       ///< 次の更新までの残り(s)
@@ -118,7 +118,7 @@ private:
     WeaponState histWeapon[HIST]{};    ///< weapon state AFTER applying histInput[tick]
     uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
     int      reconcileCount = 0;       ///< ImGui: how many corrections happened
-
+    
     // --- 命中フィードバック ---
     float hitMarkTimer = 0.0f;   ///< ヒットマーカー残り時間(s)
     bool  hitMarkHead = false;  ///< 直近の命中がヘッドショットか

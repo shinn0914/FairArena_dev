@@ -1,0 +1,27 @@
+@echo off
+rem Bot check: two servers, one bot, one client. Debug build so the Sim Debug
+rem overlay is available while tuning the bot.
+
+setlocal
+set BIN=%~dp0x64\Debug
+
+if not exist "%BIN%\LoadTestClient.exe" (
+    echo [bot_test] LoadTestClient.exe not found in %BIN%
+    pause
+    exit /b 1
+)
+
+taskkill /f /im GameServer.exe >nul 2>&1
+taskkill /f /im MatchMakingServer.exe >nul 2>&1
+taskkill /f /im LoadTestClient.exe >nul 2>&1
+if exist "%BIN%\session_a.txt" del "%BIN%\session_a.txt"
+
+start "MatchMaking" /d "%BIN%" MatchMakingServer.exe
+start "GameServer"  /d "%BIN%" GameServer.exe --allow-dev
+
+timeout /t 2 /nobreak >nul
+
+start "Bot"     /d "%BIN%" LoadTestClient.exe --host=127.0.0.1 --demo
+start "ClientA" /d "%BIN%" US_shushoku.exe 127.0.0.1 --profile=a
+
+endlocal

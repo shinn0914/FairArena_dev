@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <cmath>
 
 #include "../MatchMakingServer/MatchPackets.h"
 #include "../GameServer/Packets.h"
@@ -33,6 +34,13 @@
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr uint16_t GAME_PORT = 7777;
 static constexpr double   TICK_MS = 1000.0 / 60.0;
+
+/// Demo opponent tuning. Both values make the bot weaker as they grow.
+/// Start weak: a visitor who never lands a hit will just walk away.
+static constexpr double   BOT_AIM_ERROR = 0.10;   ///< aim scatter, radians
+static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< ticks between direction flips
+static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< ticks between shots
+static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< pause before queueing again
 
 using clk = std::chrono::steady_clock;
 static clk::time_point g_t0;
@@ -67,6 +75,15 @@ struct Bot
     uint32_t  rng = 1;        ///< 入力生成用の xorshift 状態
     uint32_t sessionID = 0;   ///< MatchFound で受け取ったセッション
     uint64_t token = 0;       ///< 同スロットの鍵
+    uint8_t  slot = 0;          ///< 自分が p0 か p1 か。GameStart で確定する
+    float    myX = 0, myZ = 0;
+    float    oppX = 0, oppZ = 0;
+    int      myAmmo = 30;       ///< auth から読む自分の残弾
+    bool     haveState = false;
+    uint32_t fireCooldown = 0;
+    uint32_t strafeTimer = 0;
+    int      strafeDir = 1;
+    double   requeueAtMs = 0.0; ///< demo: 並び直す時刻。0 は予定なし
 };
 
 /// @brief 昇順ソート済み配列からパーセンタイルを取る。
@@ -82,7 +99,8 @@ int main(int argc, char** argv)
     std::string host = "127.0.0.1";
     int    count = 10;
     Mode   mode = Mode::Match;
-    bool strafe = false;   ///< ラグ補償の計測用。左右へ全力往復し射撃しない
+    bool strafe = false;    ///< ラグ補償の計測用。左右へ全力往復し射撃しない
+    bool demo = false;      ///< exhibition opponent: one bot that queues for ever
     double rate = 0.0;
     double duration = 30.0;
 
@@ -91,11 +109,16 @@ int main(int argc, char** argv)
         std::string a = argv[i];
         if (a.rfind("--host=", 0) == 0)          host = a.substr(7);
         else if (a == "--strafe")                strafe = true;
+        else if (a == "--demo")                  demo = true;
         else if (a.rfind("--count=", 0) == 0)    count = atoi(a.c_str() + 8);
         else if (a.rfind("--mode=", 0) == 0)     mode = (a.substr(7) == "game") ? Mode::Game : Mode::Match;
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
     }
+
+    // The exhibition opponent is a single bot that never stops, so the other
+// switches are forced rather than trusted to the command line.
+    if (demo) { mode = Mode::Game; count = 1; duration = 1e9; }
 
     if (enet_initialize() != 0) { printf("enet_initialize failed\n"); return 1; }
     g_t0 = clk::now();
@@ -105,8 +128,8 @@ int main(int argc, char** argv)
     enet_address_set_host(&gameAddr, host.c_str()); gameAddr.port = GAME_PORT;
 
     // マッチング用と対戦用でホストを分ける（実クライアントと同じ構成）
-    ENetHost* mmHost = enet_host_create(nullptr, count, 1, 0, 0);
-    ENetHost* gameHost = enet_host_create(nullptr, count, 1, 0, 0);
+    ENetHost* mmHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
+    ENetHost* gameHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
     if (!mmHost || !gameHost) { printf("enet_host_create failed\n"); return 1; }
 
     // 実体は最初に確保し、以後リサイズしない（peer->data のポインタを安定させるため）
@@ -170,13 +193,19 @@ int main(int argc, char** argv)
                         std::memcpy(&mf, ev.packet->data, sizeof(mf));
                         b->sessionID = mf.sessionID;
                         b->token = mf.token;
+                        printf("[DEMO] MatchFound sid=%u\n", mf.sessionID); fflush(stdout);
                     }
                 }
                 enet_packet_destroy(ev.packet);
             }
             else if (ev.type == ENET_EVENT_TYPE_DISCONNECT && b)
             {
-                if (b->state == St::MMConnecting || b->state == St::Queued) b->state = St::Failed;
+                // Ignore the notice for a peer we have already replaced. Without
+                // this, the late disconnect of the old peer kills the attempt we
+                // just started when queueing again.
+                if (ev.peer != b->mmPeer) { /* stale peer */ }
+                else if (b->state == St::MMConnecting || b->state == St::Queued)
+                    b->state = St::Failed;
             }
         }
 
@@ -195,7 +224,12 @@ int main(int argc, char** argv)
                 if (b.mmPeer) { enet_peer_disconnect(b.mmPeer, 0); b.mmPeer = nullptr; }
                 b.gamePeer = enet_host_connect(gameHost, &gameAddr, 1, 0);
                 if (b.gamePeer) { b.gamePeer->data = &b; b.state = St::GameConnecting; }
-                else { b.state = St::Failed; }
+                else
+                {
+                    printf("[DEMO] game connect failed (no free peer slot)\n");
+                    fflush(stdout);
+                    b.state = St::Failed;
+                }
             }
         }
 
@@ -217,16 +251,90 @@ int main(int argc, char** argv)
             }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
-                if (b) ++b->gsRecv;
+                if (b && ev.packet->dataLength >= sizeof(PacketType))
+                {
+                    PacketType pt{};
+                    std::memcpy(&pt, ev.packet->data, sizeof(pt));
+
+                    if (pt == PacketType::GameStart
+                        && ev.packet->dataLength >= sizeof(GameStartPacket))
+                    {
+                        GameStartPacket gp{};
+                        std::memcpy(&gp, ev.packet->data, sizeof(gp));
+                        b->slot = gp.playerID;
+                    }
+                    else if (pt == PacketType::GameState
+                        && ev.packet->dataLength >= sizeof(GameStatePacket))
+                    {
+                        GameStatePacket gs{};
+                        std::memcpy(&gs, ev.packet->data, sizeof(gs));
+                        if (b->slot == 0)
+                        {
+                            b->myX = gs.p0x; b->myZ = gs.p0z; b->oppX = gs.p1x; b->oppZ = gs.p1z;
+                        }
+                        else
+                        {
+                            b->myX = gs.p1x; b->myZ = gs.p1z; b->oppX = gs.p0x; b->oppZ = gs.p0z;
+                        }
+                        b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
+                        b->haveState = true;
+                        ++b->gsRecv;
+                    }
+                    else if (pt == PacketType::GameEnd)
+                    {
+                        b->state = St::Failed;   // demo: the cue to queue again
+                    }
+                }
                 enet_packet_destroy(ev.packet);
             }
-            else if (ev.type == ENET_EVENT_TYPE_DISCONNECT && b) b->state = St::Failed;
+            else if (ev.type == ENET_EVENT_TYPE_DISCONNECT && b)
+            {
+                if (ev.peer == b->gamePeer) b->state = St::Failed;
+            }
+        }
+
+        // --- demo: queue again once the match is over, so the next visitor
+        //     always has an opponent waiting ---
+        if (demo && bots[0].state == St::Failed)
+        {
+            Bot& b = bots[0];
+            if (b.gamePeer) { enet_peer_disconnect_now(b.gamePeer, 0); b.gamePeer = nullptr; }
+            if (b.mmPeer) { enet_peer_disconnect_now(b.mmPeer, 0);   b.mmPeer = nullptr; }
+
+            if (b.requeueAtMs == 0.0)
+            {
+                // Queueing straight away races the server tearing the old
+                // session down, and it also gives the visitor time to read the
+                // result screen.
+                b.requeueAtMs = now + DEMO_REQUEUE_MS;
+            }
+            else if (now >= b.requeueAtMs)
+            {
+                b.tick = 0; b.gsRecv = 0; b.slot = 0;
+                b.myAmmo = 30; b.haveState = false;
+                b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
+                b.sessionID = 0; b.token = 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;
+                }
+                b.requeueAtMs = 0.0;
+
+                b.tSpawn = now;
+                b.mmPeer = enet_host_connect(mmHost, &mmAddr, 1, 0);
+                if (b.mmPeer) { b.mmPeer->data = &b; b.state = St::MMConnecting; }
+            }
         }
 
         // --- 60Hz で PlayerInput を送る（対戦モードのみ）---
         if (mode == Mode::Game)
         {
             inputAccum += dt;
+            // The console blocks the whole process while its window is in
+            // selection mode, and the scheduler can stall us too. Without this
+            // the bot dumps every missed tick at once, which the server cannot
+            // drain because catch-up is capped. Same clamp the client has.
+            if (inputAccum > 250.0) inputAccum = 250.0;
             while (inputAccum >= TICK_MS)
             {
                 inputAccum -= TICK_MS;
@@ -244,6 +352,49 @@ int main(int argc, char** argv)
                         // ランダム移動だと移動量が安定せず、乱数ヨーの射撃がログを汚すため撃たせない。
                         buttons = ((b.tick / 30) & 1) ? BTN_LEFT : BTN_RIGHT;
                         yaw = 0;
+                    }
+                    else if (demo)
+                    {
+                        buttons = 0;
+                        yaw = b.histYaw[0];
+
+                        if (b.haveState)
+                        {
+                            float dx = b.oppX - b.myX, dz = b.oppZ - b.myZ;
+                            float dist = std::sqrt(dx * dx + dz * dz);
+
+                            // Face the opponent. Angle16: 0 is +Z, 16384 is +X.
+                            double aim = std::atan2((double)dx, (double)dz);
+
+                            // Miss on purpose. Perfect aim makes the match pointless.
+                            b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
+                            double err = ((double)(b.rng & 0xFFFF) / 65536.0 - 0.5) * BOT_AIM_ERROR;
+                            yaw = (uint16_t)(int32_t)llround(
+                                (aim + err) * (65536.0 / 6.283185307179586));
+
+                            // Keep a distance: close in when far, back off when near.
+                            if (dist > 14.0f)     buttons |= BTN_FWD;
+                            else if (dist < 6.0f) buttons |= BTN_BACK;
+
+                            // Keep moving sideways. Standing still is just a target.
+                            if (++b.strafeTimer >= BOT_STRAFE_TICKS)
+                            {
+                                b.strafeTimer = 0; b.strafeDir = -b.strafeDir;
+                            }
+                            buttons |= (b.strafeDir > 0) ? BTN_RIGHT : BTN_LEFT;
+
+                            // Reload when dry. The press is edge triggered, so
+                            // holding it down is harmless.
+                            if (b.myAmmo <= 0)
+                            {
+                                buttons |= BTN_RELOAD;
+                            }
+                            else if (b.fireCooldown > 0) --b.fireCooldown;
+                            else if (dist < 25.0f)
+                            {
+                                buttons |= BTN_SHOOT; b.fireCooldown = BOT_FIRE_TICKS;
+                            }
+                        }
                     }
                     else
                     {

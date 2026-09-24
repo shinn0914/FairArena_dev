@@ -169,12 +169,23 @@ void GameScene::SetNetworkCallbacks()
 
                         reconcileCount++;
 
+                        // 原因の内訳。資料で「原因不明」としている補正回数を、
+                        // どの項目で食い違ったかまで分解する。
+                        // 1回の補正が複数に該当するので、合計は回数を超える
+                        if (tooOld)                         reconCause[0]++;
+                        if (!(mine.pos == auth.pos))        reconCause[1]++;
+                        if (!(mine.vel == auth.vel))        reconCause[2]++;
+                        if (mine.onGround != auth.onGround) reconCause[3]++;
+                        if (mine.prevJump != auth.prevJump) reconCause[4]++;
+                        if (!wpnMatch)                      reconCause[5]++;
+
                         // 【切り分け用】どのフィールドが食い違ったか、どれだけ飛んだか
-                        sprintf_s(reconWhy, "%s%s%s%s%s",
+                        sprintf_s(reconWhy, "%s%s%s%s%s%s",
                             tooOld ? "old " : "",
                             (mine.pos == auth.pos) ? "" : "pos ",
                             (mine.vel == auth.vel) ? "" : "vel ",
                             (mine.onGround == auth.onGround) ? "" : "grd ",
+                            (mine.prevJump == auth.prevJump) ? "" : "jmp ",
                             wpnMatch ? "" : "wpn ");
                         reconLastD = sqrtf(
                             (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) * (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) +
@@ -264,6 +275,7 @@ void GameScene::SetNetworkCallbacks()
             simState.pos.x = FX_ZERO;
             simState.pos.y = Fixed::FromInt(-1);
             simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
+            simState.onGround = true;   // スポーンは床の上。サーバーが返す状態と揃える
             WeaponInit(weaponSim, weaponSim.weaponId);
 
             // 予測履歴を「リセット直後の状態・入力なし」で埋める。
@@ -425,6 +437,10 @@ void GameScene::Update(float dt, Graphics& g)
 
     // 決定論的移動シム（60Hz固定tick）
     simAccum += dt;
+    // ウィンドウのドラッグなどでメッセージループが止まると dt が数秒になる。
+    // そのまま回すと数百tickを一度に送り、サーバーの追いつき上限を超えて
+    // 差が永久に閉じなくなる。サーバー側と同じ 250ms で頭打ちにする
+    if (simAccum > 0.25f) simAccum = 0.25f;
     const float TICK = 1.0f / 60.0f;
     while (simAccum >= TICK)
     {
@@ -824,10 +840,12 @@ void GameScene::Draw(Graphics& g)
         if (showSimDebug)
         {
             char b[96];
-            sprintf_s(b, "RECON %.3f x%d [%s]", reconLastD, reconcileCount, reconWhy);
+            sprintf_s(b, "RECON %.3f x%d [%s] old%d pos%d vel%d grd%d jmp%d wpn%d",
+                reconLastD, reconcileCount, reconWhy,
+                reconCause[0], reconCause[1], reconCause[2],
+                reconCause[3], reconCause[4], reconCause[5]);
             g.HudText(b, 20, 560,
                 reconFlash > 0.0f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
-
             sprintf_s(b, "start=%d intv=%d drop=%d opt=%d tick=%u",
                 gameStarted ? 1 : 0, inInterval ? 1 : 0, peerDropped ? 1 : 0,
                 options.IsOpen() ? 1 : 0, simTick);

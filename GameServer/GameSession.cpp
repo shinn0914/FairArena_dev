@@ -222,6 +222,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
         bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
             ? MAX_INTERP_TICKS : pkt.bufferTicks;
+        if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
         for (int k = 0; k < 3; ++k)
         {
             if (pkt.tick < (uint32_t)k) break;
@@ -299,6 +300,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
         simStarted[i] = false;
         tickBudget[i] = BURST_MAX;
         queueWait[i] = 0;
+        starveRun[i] = 0;
     }
 
     // 本人へ: playerID とラウンド数。GameStart と違いスポーンへは戻さない
@@ -652,6 +654,26 @@ void GameSession::TickSim()
                 lastInput[i] = in;
                 queueWait[i] = serverSimTick - it->second.arrivalTick;
                 q.erase(it);
+                starveRun[i] = 0;
+            }
+            else
+            {
+                // キューが枯れたので前 tick の入力を流用した。遅れて届いた本物は
+                // t < nextTick で捨てられるため、クライアント側に補正として現れる
+                starveCount[i]++;
+
+                // 受信済みの最新 tick より先へ出ていたら追い越し。待っても
+                // 永久に届かないので、連続回数を待たずその場で組み直す
+                bool overrun = (lastRecvTick[i] != 0) && (lastRecvTick[i] < nextTick[i]);
+
+                if (overrun || ++starveRun[i] >= STARVE_RESYNC_TICKS)
+                {
+                    inputQueue[i].clear();
+                    simStarted[i] = false;
+                    starveRun[i] = 0;
+                    std::cout << "[GameSession] input resync p" << i
+                        << (overrun ? " (overrun)" : " (starved)") << "\n";
+                }
             }
 
             SimStep(simState[i], in, simWorld);
@@ -693,9 +715,11 @@ void GameSession::ResetRound()
         // Re-sync to whatever tick the client resumes at
         inputQueue[i].clear();
         simStarted[i] = false;
+        lastAppliedTick[i] = 0;      // 状態をリセットしたので tick 番号も無効にする
         lastInput[i] = SimInput{};
         WeaponInit(weapon[i], weapon[i].weaponId);
         tickBudget[i] = BURST_MAX;   // ラウンド開始時は貯金満タン
+        starveRun[i] = 0;            // 番号を組み直すので連続カウントも畳む
     }
 
     roundTicks = ROUND_TICKS;   // インターバル終了時に呼ばれるのでここだけで足りる

@@ -118,7 +118,8 @@ private:
     WeaponState histWeapon[HIST]{};    ///< weapon state AFTER applying histInput[tick]
     uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
     int      reconcileCount = 0;       ///< ImGui: how many corrections happened
-    
+    int  reconCause[6] = {};   ///< old / pos / vel / grd / jmp / wpn
+
     // --- 命中フィードバック ---
     float hitMarkTimer = 0.0f;   ///< ヒットマーカー残り時間(s)
     bool  hitMarkHead = false;  ///< 直近の命中がヘッドショットか

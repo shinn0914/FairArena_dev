@@ -303,6 +303,7 @@ int main(int argc, char** argv)
     uint32_t lastRecvPk = server->totalReceivedPackets;
     uint32_t lastSentB = server->totalSentData;
     uint32_t lastRecvB = server->totalReceivedData;
+    uint32_t lastStarve0 = 0, lastStarve1 = 0;
 
     while (true)
     {
@@ -413,14 +414,28 @@ int main(int argc, char** argv)
             uint32_t recvPk = server->totalReceivedPackets - lastRecvPk;
             uint32_t sentB = server->totalSentData - lastSentB;
             uint32_t recvB = server->totalReceivedData - lastRecvB;
+            uint32_t sv0 = 0, sv1 = 0;
+            for (auto* s : sessions) { sv0 += s->GetStarveCount(0); sv1 += s->GetStarveCount(1); }
+            uint32_t q0 = 0, q1 = 0; int32_t lag0 = 0, lag1 = 0;
+            for (auto* s : sessions)
+            {
+                q0 += s->GetQueueSize(0); q1 += s->GetQueueSize(1);
+                lag0 = s->GetTickLag(0);  lag1 = s->GetTickLag(1);
+            }
+            // 決着したセッションが消えると合計が減るので、その場合は 0 扱いにする
+            uint32_t starve0 = (sv0 >= lastStarve0) ? sv0 - lastStarve0 : 0;
+            uint32_t starve1 = (sv1 >= lastStarve1) ? sv1 - lastStarve1 : 0;
+            lastStarve0 = sv0; lastStarve1 = sv1;
 
             printf("[STAT] sessions=%zu loopHz=%.1f work(avg/max)=%.2f/%.2fms "
-                "in=%.0fpkt/s(%.1fKB/s) out=%.0fpkt/s(%.1fKB/s)\n",
+                "in=%.0fpkt/s(%.1fKB/s) out=%.0fpkt/s(%.1fKB/s) "
+                "starve=%u/%u tot=%u/%u q=%u/%u lag=%d/%d\n",
                 sessions.size(),
                 statLoops / sec,
                 statLoops ? statWorkSum / statLoops : 0.0, statWorkMax,
                 recvPk / sec, recvB / sec / 1024.0,
-                sentPk / sec, sentB / sec / 1024.0);
+                sentPk / sec, sentB / sec / 1024.0,
+                starve0, starve1, sv0, sv1, q0, q1, lag0, lag1);
             fflush(stdout);   // nohup 経由でも即ログに出す
 
             statLast = clk::now();

@@ -86,6 +86,21 @@ public:
     ///        and strip the opponent's cover. Same reasoning as --grace-ms.
     static bool allowDevPackets;
 
+    /// @brief Ticks where the queue held nothing for the tick and the previous
+    ///        input was reused. A direct measure of how much input the network
+    ///        is losing; the client sees each one as a reconcile correction.
+    uint32_t GetStarveCount(int slot) const { return starveCount[slot & 1]; }
+
+    /// @brief Pending inputs for the slot, and how far the newest tick we have
+    ///        received runs ahead of the one we are about to consume.
+    ///        Negative lag means the server has overrun the client, after which
+    ///        every arrival is discarded as too old.
+    uint32_t GetQueueSize(int slot) const { return (uint32_t)inputQueue[slot & 1].size(); }
+    int32_t  GetTickLag(int slot) const
+    {
+        int i = slot & 1;
+        return (int32_t)((int64_t)lastRecvTick[i] - (int64_t)nextTick[i]);
+    }
 private:
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
@@ -153,6 +168,13 @@ private:
     float simLatencyMs[2] = { 0, 0 };
     float simJitterMs[2] = { 0, 0 };
     float simLossPct[2] = { 0, 0 };
+
+    uint32_t starveCount[2] = { 0, 0 };
+    uint32_t lastRecvTick[2] = { 0, 0 };  ///< newest tick number seen from each slot
+    uint32_t starveRun[2] = { 0, 0 };   ///< consecutive starved ticks per slot
+    /// @brief Starving this long means the tick numbering has drifted apart,
+    ///        not that a few packets were lost. Rebuild from whatever arrives next.
+    static constexpr uint32_t STARVE_RESYNC_TICKS = 60;
 
     /// @brief 対象への down-link 片道遅延(ms) = 実測RTT/2 + 疑似latency。ATDのΔ算出用。
     double DownLatencyMs(int i) const;

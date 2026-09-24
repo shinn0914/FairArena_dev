@@ -74,7 +74,6 @@ private:
     ///        先に諦めると、サーバーがまだ受け入れる状態で復帰を捨ててしまう
     static constexpr float RECONNECT_MARGIN = 5.0f;
     float reconnectGiveup = RECONNECT_GIVEUP_DEFAULT;
-    static constexpr float RECONNECT_GIVEUP = 50.0f; ///< サーバーの猶予45秒＋余裕
     static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< 復帰記録の時刻を更新する間隔(s)
     float sessionTouchTimer = 0.0f;                       ///< 次の更新までの残り(s)
 

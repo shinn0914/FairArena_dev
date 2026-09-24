@@ -229,6 +229,17 @@ int main()
         // erase で readyList のポインタが無効化されるため、内側で毎回作り直す。
         while (true)
         {
+            // 切断済み・切断中のピアを掴んだまま MatchFound を送っても届かない。
+            // ENetPeer はホストの配列から再利用されるので、待機列に残った
+            // ポインタが死んだ接続を指していることがある。
+            // 相手側は正常に試合へ進むため、片側だけ埋まった卓ができてしまう
+            waitingClients.erase(
+                std::remove_if(waitingClients.begin(), waitingClients.end(),
+                    [](const ClientInfo& c) {
+                        return !c.peer || c.peer->state != ENET_PEER_STATE_CONNECTED;
+                    }),
+                waitingClients.end());
+
             std::vector<ClientInfo*> readyList;
             for (auto& c : waitingClients)
                 if (c.ready) readyList.push_back(&c);
@@ -270,7 +281,9 @@ int main()
                 enet_peer_send(slotPeer[s], 0, ep);
             }
             enet_host_flush(server);
-            std::cout << "[MatchmakingServer] MatchFound 送信 sessionID=" << sid << "\n";
+            std::cout << "[MatchmakingServer] MatchFound 送信 sessionID=" << sid
+                << " peers=" << (int)p0->incomingPeerID << "," << (int)p1->incomingPeerID
+                << " state=" << (int)p0->state << "," << (int)p1->state << "\n";
 
             waitingClients.erase(
                 std::remove_if(waitingClients.begin(), waitingClients.end(),

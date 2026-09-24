@@ -640,6 +640,20 @@ void GameSession::TickSim()
     for (int i = 0; i < 2; ++i)
     {
         auto& q = inputQueue[i];
+
+        // 溜まりすぎ。回線やプロセスが数秒詰まると数百tickぶんが一度に届くが、
+        // 追いつきは tickBudget で real-time に絞ってあるので、古い方から
+        // 消化しても永久に消えない。starve / overrun と向きが逆なだけの
+        // 同じ暴走なので、同じように番号を組み直す
+        if (q.size() > QUEUE_RESYNC)
+        {
+            q.clear();
+            simStarted[i] = false;
+            starveRun[i] = 0;
+            std::cout << "[GameSession] input resync p" << i << " (backlog)\n";
+            continue;
+        }
+
         if (!simStarted[i])
         {
             if (q.size() < QUEUE_TARGET) continue;

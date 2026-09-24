@@ -216,9 +216,12 @@ private:
     static constexpr double TICK_MS = 1000.0 / 60.0;
     static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
-    static constexpr size_t QUEUE_MAX = 8;         ///< above this, consume 2 per tick
+    static constexpr size_t QUEUE_MAX = 4;         ///< above this, consume 2 per tick
     static constexpr int    BURST_MAX = 12;        ///< catch-up credits cap (=200ms). bursts ok, sustained rate = real time
-
+    /// @brief Catch-up is capped at BURST_MAX credits, so anything deeper than
+    ///        that can never drain and the slot stays behind for good.
+    ///        A client whose network stalls for seconds lands here.
+    static constexpr size_t QUEUE_RESYNC = 60;     ///< 1 second of input
     uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
 
     uint32_t     serverSimTick = 0;   ///< server-wide sim counter (lag comp key)

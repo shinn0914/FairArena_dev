@@ -67,6 +67,13 @@ private:
     bool  resyncPending = false; ///< 復帰直後。次の権威状態をそのまま採用する
 
     static constexpr float RECONNECT_INTERVAL = 3.0f;  ///< 試行間隔(s)
+    /// @brief 諦めるまでの既定値(s)。GameStart / ResumeSession を受け取った
+    ///        時点で、サーバーの猶予に合わせて上書きされる
+    static constexpr float RECONNECT_GIVEUP_DEFAULT = 50.0f;
+    /// @brief サーバーの猶予への上乗せ(s)。必ずサーバーより長く保つこと。
+    ///        先に諦めると、サーバーがまだ受け入れる状態で復帰を捨ててしまう
+    static constexpr float RECONNECT_MARGIN = 5.0f;
+    float reconnectGiveup = RECONNECT_GIVEUP_DEFAULT;
     static constexpr float RECONNECT_GIVEUP = 50.0f; ///< サーバーの猶予45秒＋余裕
     static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< 復帰記録の時刻を更新する間隔(s)
     float sessionTouchTimer = 0.0f;                       ///< 次の更新までの残り(s)

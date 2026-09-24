@@ -38,6 +38,9 @@ struct GameStartPacket
 {
     PacketType type = PacketType::GameStart;
     uint8_t    playerID; ///< 0 or 1
+    uint32_t graceMs;	///< how long the server holds a dropped slot.
+                        ///< The client must outlast this, so that the server
+                        ///< is the one that decides the match is over.
 };
 
 /**
@@ -200,6 +203,9 @@ struct ResumeSessionPacket
     uint8_t    playerID;
     uint8_t    p0Rounds;
     uint8_t    p1Rounds;
+    uint32_t   graceMs;		///< as in GameStart. A client that restarted after a
+                            ///< crash never saw GameStart, so it learns it here.
+
 };
 
 #pragma pack(pop)

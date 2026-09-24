@@ -47,9 +47,11 @@ GameScene::~GameScene()
 void GameScene::SetNetworkCallbacks()
 {
     // ゲーム開始通知: playerID を受け取りスポーン位置を設定する
-    network.onGameStart = [this](uint8_t id)
+    network.onGameStart = [this](uint8_t id, uint32_t graceMs)
         {
             playerID = id;
+            // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
+            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             char b[64];
             sprintf_s(b, "[GameScene] GameStart playerID=%u", id);
             Debug::Log(b);
@@ -364,11 +366,12 @@ void GameScene::SetNetworkCallbacks()
                 simWorld.obstacles.push_back(b);
             }
         };
-    network.onResumeSession = [this](uint8_t id, uint8_t r0, uint8_t r1)
+    network.onResumeSession = [this](uint8_t id, uint8_t r0, uint8_t r1, uint32_t graceMs)
         {
             playerID = id;
             p0Rounds = r0;
             p1Rounds = r1;
+            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             resyncPending = true;
             peerDropped = false;
         };
@@ -385,7 +388,7 @@ void GameScene::Update(float dt, Graphics& g)
         reconnectElapsed += dt;
         reconnectTimer -= dt;
 
-        if (reconnectElapsed >= RECONNECT_GIVEUP)
+        if (reconnectElapsed >= reconnectGiveup)
         {
             // 猶予切れ。サーバーは既に相手の勝ちで畳んでいる
             SessionStore::Clear();   // 戻れなかったので記録を破棄
@@ -887,7 +890,7 @@ void GameScene::Draw(Graphics& g)
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
 
             char b[32];
-            sprintf_s(b, "%d", (int)(RECONNECT_GIVEUP - reconnectElapsed));
+            sprintf_s(b, "%d", (int)(reconnectGiveup - reconnectElapsed));
             DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
             g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
         }

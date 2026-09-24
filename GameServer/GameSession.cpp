@@ -44,6 +44,7 @@ void GameSession::Start()
     {
         GameStartPacket pkt{};
         pkt.playerID = i;
+        pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
         ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         enet_peer_send(peers[i], 0, ep);
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
@@ -308,6 +309,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     rp.playerID = (uint8_t)slot;
     rp.p0Rounds = p0Rounds;
     rp.p1Rounds = p1Rounds;
+    rp.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
 

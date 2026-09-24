@@ -170,7 +170,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             GameStartPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onGameStart(p.playerID);
+            onGameStart(p.playerID, p.graceMs);
         }
         break;
 
@@ -231,7 +231,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             ResumeSessionPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onResumeSession(p.playerID, p.p0Rounds, p.p1Rounds);
+            onResumeSession(p.playerID, p.p0Rounds, p.p1Rounds,p.graceMs);
         }
         break;
     default:

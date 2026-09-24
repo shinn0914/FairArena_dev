@@ -61,7 +61,8 @@ public:
     // ========================================
 
     /// @brief ゲーム開始通知。playerID(0 or 1) を受け取る。
-    std::function<void(uint8_t playerID)>          onGameStart;
+    /// @param graceMs サーバーが切断スロットを保持する時間
+    std::function<void(uint8_t playerID, uint32_t graceMs)> onGameStart;
 
     /// @brief 毎フレームの GameState 受信。
     std::function<void(const GameStatePacket&)>    onGameState;
@@ -88,6 +89,7 @@ public:
     /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
+
     /// @brief 相手の接続状態が変わった。第2引数は猶予の残り(ms)
     std::function<void(bool disconnected, uint16_t graceMs)> onPeerStatus;
 
@@ -95,7 +97,8 @@ public:
     uint32_t GetRTT() const;
 
     /// @brief 試合途中への復帰。playerID とラウンド数を受け取る。
-    std::function<void(uint8_t playerID, uint8_t p0Rounds, uint8_t p1Rounds)> onResumeSession;
+    std::function<void(uint8_t playerID, uint8_t p0Rounds, uint8_t p1Rounds,
+        uint32_t graceMs)> onResumeSession;
 
     /// @brief 疑似ネット設定をサーバーへ送る（デバッグ）。
     void SendNetSim(uint8_t targetID, bool enabled,

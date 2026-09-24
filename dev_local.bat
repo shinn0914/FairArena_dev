@@ -31,7 +31,7 @@ rem Keep the copy in step with the build.
 copy /y "%BIN%\US_shushoku.exe" "%BIN%\US_shushoku_B.exe" >nul
 
 start "MatchMaking" /d "%BIN%" MatchMakingServer.exe
-start "GameServer"  /d "%BIN%" GameServer.exe --allow-dev --grace-ms=30000
+start "GameServer"  /d "%BIN%" GameServer.exe --allow-dev
 
 rem Give the servers a moment to open their sockets before the clients dial in.
 timeout /t 2 /nobreak >nul

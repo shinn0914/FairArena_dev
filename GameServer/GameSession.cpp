@@ -657,7 +657,16 @@ void GameSession::TickSim()
         if (!simStarted[i])
         {
             if (q.size() < QUEUE_TARGET) continue;
-            nextTick[i] = q.begin()->first;
+
+            // 最新側から数えて QUEUE_TARGET 個目から始め、それより古い分は捨てる。
+            // 組み直しは回線が詰まった直後に起きるので、待っている間に
+            // 遅れた入力がまとめて届いている。最古から始めると、詰まっていた
+            // 時間がそのままキューの深さ＝入力遅延として残り、
+            // 追いつきは tickBudget で絞ってあるので後から吸い出すこともできない
+            uint32_t newest = q.rbegin()->first;
+            uint32_t start = newest - (uint32_t)(QUEUE_TARGET - 1);
+            q.erase(q.begin(), q.lower_bound(start));
+            nextTick[i] = start;
             simStarted[i] = true;
         }
 
@@ -684,9 +693,13 @@ void GameSession::TickSim()
                 // t < nextTick で捨てられるため、クライアント側に補正として現れる
                 starveCount[i]++;
 
-                // 受信済みの最新 tick より先へ出ていたら追い越し。待っても
-                // 永久に届かないので、連続回数を待たずその場で組み直す
-                bool overrun = (lastRecvTick[i] != 0) && (lastRecvTick[i] < nextTick[i]);
+                // 受信済みの最新 tick から OVERRUN_TICKS 以上先へ出ていたら追い越し。
+                // 1tick 届いていないだけなら回線の揺れで、遅れて届いた分は
+                // t < nextTick で捨てられ、次の到着から普通に続く。
+                // ここで組み直すとその間シムを止めて待つことになり、
+                // 詰まっていた時間がそのまま入力遅延として残る
+                bool overrun = (lastRecvTick[i] != 0)
+                    && (lastRecvTick[i] + OVERRUN_TICKS < nextTick[i]);
 
                 if (overrun || ++starveRun[i] >= STARVE_RESYNC_TICKS)
                 {

@@ -175,6 +175,11 @@ private:
     /// @brief Starving this long means the tick numbering has drifted apart,
     ///        not that a few packets were lost. Rebuild from whatever arrives next.
     static constexpr uint32_t STARVE_RESYNC_TICKS = 60;
+    /// @brief How far the server may run past the newest input it has received
+    ///        before that counts as an overrun. On the first starved tick a
+    ///        late packet looks exactly like an overrun; only an overrun keeps
+    ///        the gap open. 15 ticks matches the client's 250ms clamp.
+    static constexpr uint32_t OVERRUN_TICKS = 15;
 
     /// @brief ‘ÎÛ‚Ö‚Ì down-link •Ğ“¹’x‰„(ms) = À‘ªRTT/2 + ‹^—latencyBATD‚Ìƒ¢Zo—pB
     double DownLatencyMs(int i) const;

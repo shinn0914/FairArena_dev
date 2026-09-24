@@ -66,6 +66,7 @@ namespace SimConst
     constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
     constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
     constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5: feet -> eye
+    constexpr Fixed GROUND_EPS = Fixed::FromRatio(1, 256); ///< ground probe depth (0.0039)
 }
 
 /// @brief Player collision box from feet position.
@@ -174,5 +175,23 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
         if (s.vel.z > FX_ZERO) s.pos.z = o.min.z - HALF_W;
         else if (s.vel.z < FX_ZERO) s.pos.z = o.max.z + HALF_W;
         s.vel.z = FX_ZERO;
+    }
+    // --- ground probe ---
+    // 箱の上面にちょうど乗ると BoxOverlap の厳密不等号で重なりが消え、
+    // onGround が 1tick おきに落ちる。そうなるとジャンプの立ち上がりが
+    // 半分取りこぼされ、摩擦も半分しか掛からない。
+    // 足元をわずかに探って接地を拾い直す。位置と速度は一切動かさない
+    if (!s.onGround && s.vel.y <= FX_ZERO)
+    {
+        FxVec3 probe = s.pos;
+        probe.y -= GROUND_EPS;
+
+        if (probe.y <= w.floorY) s.onGround = true;
+        else
+        {
+            FxAABB pb = PlayerBox(probe);
+            for (const FxAABB& o : w.obstacles)
+                if (BoxOverlap(pb, o)) { s.onGround = true; break; }
+        }
     }
 }

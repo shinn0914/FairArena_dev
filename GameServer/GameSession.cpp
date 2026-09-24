@@ -484,8 +484,14 @@ void GameSession::BroadcastMapData()
 
 bool GameSession::RayBlocked(int a, int b) const
 {
-    float ox = players[a].x, oy = players[a].y + 1.2f, oz = players[a].z; // 胸の高さ
-    float ex = players[b].x, ey = players[b].y + 1.2f, ez = players[b].z;
+    // 目の高さで見る。胸の高さだと、上端が胸より高く目より低い障害物
+    // （Ledge の台2など）で「撃ち合えるのに交戦と判定されない」場所ができる。
+    // ATD が入らなければ速い側の有利がそのまま残るので、
+    // 判定は「見えているか」に寄せて、入りそこねるより入りすぎる側に倒す
+    const float eye = SimConst::EYE_HEIGHT.ToFloat();
+    float ox = players[a].x, oy = players[a].y + eye, oz = players[a].z;
+    float ex = players[b].x, ey = players[b].y + eye, ez = players[b].z;
+
     float dx = ex - ox, dy = ey - oy, dz = ez - oz;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (dist < 1e-3f) return false;

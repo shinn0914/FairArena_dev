@@ -189,11 +189,16 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         NetSimPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
         int t = pkt.targetID & 1;
-        simLatencyMs[t] = pkt.enabled ? (float)pkt.latencyMs : 0.0f;
-        simJitterMs[t] = pkt.enabled ? (float)pkt.jitterMs : 0.0f;
-        simLossPct[t] = pkt.enabled ? (float)pkt.lossPct : 0.0f;
+        // 上りと下りは別々の値。1つの値を両方へ掛けると往復で2倍になる
+        simDownLatencyMs[t] = pkt.enabled ? (float)pkt.downLatencyMs : 0.0f;
+        simDownJitterMs[t] = pkt.enabled ? (float)pkt.downJitterMs : 0.0f;
+        simDownLossPct[t] = pkt.enabled ? (float)pkt.downLossPct : 0.0f;
+        simUpLatencyMs[t] = pkt.enabled ? (float)pkt.upLatencyMs : 0.0f;
+        simUpJitterMs[t] = pkt.enabled ? (float)pkt.upJitterMs : 0.0f;
+        simUpLossPct[t] = pkt.enabled ? (float)pkt.upLossPct : 0.0f;
         // 対象は片方のみ劣化させる（非対称を作るため相手はクリア）
-        simLatencyMs[1 - t] = simJitterMs[1 - t] = simLossPct[1 - t] = 0.0f;
+        simDownLatencyMs[1 - t] = simDownJitterMs[1 - t] = simDownLossPct[1 - t] = 0.0f;
+        simUpLatencyMs[1 - t] = simUpJitterMs[1 - t] = simUpLossPct[1 - t] = 0.0f;
         return;
     }
 
@@ -220,22 +225,52 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         PlayerInputPacket pkt{};
         std::memcpy(&pkt, packet->data, sizeof(pkt));
 
-        // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
-        bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
-            ? MAX_INTERP_TICKS : pkt.bufferTicks;
-        if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
-        for (int k = 0; k < 3; ++k)
+        // 模擬回線（上り）。下りとは別の値で、ここ1か所でしか掛けない。
+        // キューに残りがある間は設定を切っても積む。後から来た分を先に通すと順番が逆転する
+        bool upSim = simUpLatencyMs[senderID] > 0.0f
+            || simUpJitterMs[senderID] > 0.0f
+            || simUpLossPct[senderID] > 0.0f;
+        if (upSim || !inDelayQueue[senderID].empty())
         {
-            if (pkt.tick < (uint32_t)k) break;
-            uint32_t t = pkt.tick - k;
-            if (simStarted[senderID] && t < nextTick[senderID]) continue;
-            SimInput in;
-            in.buttons = pkt.buttons[k];
-            in.yaw = pkt.yaw[k];
-            in.pitch = pkt.pitch[k];
-            inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick });
+            if (simUpLossPct[senderID] > 0.0f
+                && (rand() % 100) < (int)simUpLossPct[senderID]) return;
+            double jit = (simUpJitterMs[senderID] > 0.0f)
+                ? (rand() % ((int)simUpJitterMs[senderID] + 1)) : 0.0;
+            inDelayQueue[senderID].push_back(
+                { pkt, NowMs() + simUpLatencyMs[senderID] + jit });
+            return;
         }
+
+        ApplyPlayerInput(senderID, pkt);
         return;
+    }
+}
+
+void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
+{
+    // 模擬回線で遅らせた分は、積んだ時から状況が変わっていることがある。
+    // インターバル中や切断中に解放された入力は OnReceive と同じく捨てる
+    if (inInterval || dropped[0] || dropped[1]) return;
+
+    // ここを通った時点を「届いた」とみなす。lastRecvTick も arrivalTick も
+    // ここで記録されるので、模擬した上り遅延は queueWait に紛れ込まず
+    // （巻き戻しでは RewindRttMs で1回だけ数える）、追い越しの判定も
+    // 遅れて届いた現実どおりの状態を見る
+
+    // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
+    bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
+        ? MAX_INTERP_TICKS : pkt.bufferTicks;
+    if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
+    for (int k = 0; k < 3; ++k)
+    {
+        if (pkt.tick < (uint32_t)k) break;
+        uint32_t t = pkt.tick - k;
+        if (simStarted[senderID] && t < nextTick[senderID]) continue;
+        SimInput in;
+        in.buttons = pkt.buttons[k];
+        in.yaw = pkt.yaw[k];
+        in.pitch = pkt.pitch[k];
+        inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick });
     }
 }
 
@@ -298,6 +333,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     for (int i = 0; i < 2; ++i)
     {
         inputQueue[i].clear();
+        inDelayQueue[i].clear();   // 模擬回線（上り）で止めていた分も古い番号なので捨てる
         simStarted[i] = false;
         tickBudget[i] = BURST_MAX;
         queueWait[i] = 0;
@@ -336,7 +372,8 @@ void GameSession::BroadcastGameState(ENetHost* host)
     for (int i = 0; i < 2; ++i)
     {
         // Packet loss simulation (NetSim)
-        if (simLossPct[i] > 0.0f && (rand() % 100) < (int)simLossPct[i]) continue;
+                // Packet loss simulation (NetSim, down)
+        if (simDownLossPct[i] > 0.0f && (rand() % 100) < (int)simDownLossPct[i]) continue;
 
         GameStatePacket pkt{};
         // --- shared part: both players' render positions / HP / ATD debug ---
@@ -375,9 +412,9 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.wWeaponId = weapon[i].weaponId;
         pkt.auth.wPrevReload = weapon[i].prevReload ? 1 : 0;
 
-        // Delay = ATD (faster side only) + sim latency + sim jitter
-        double jit = (simJitterMs[i] > 0.0f) ? (rand() % ((int)simJitterMs[i] + 1)) : 0.0;
-        double delay = (i == fasterID ? atdDeltaMs : 0.0) + simLatencyMs[i] + jit;
+        // Delay = ATD (faster side only) + sim down latency + sim down jitter
+        double jit = (simDownJitterMs[i] > 0.0f) ? (rand() % ((int)simDownJitterMs[i] + 1)) : 0.0;
+        double delay = (i == fasterID ? atdDeltaMs : 0.0) + simDownLatencyMs[i] + jit;
         delayQueue[i].push_back({ pkt, now + delay });
     }
 
@@ -438,16 +475,22 @@ void GameSession::UpdateAdaptiveTimeDelay()
 
 /// @brief ATD 適用「前」の下り片道遅延。ATD 自身の制御入力なので、
 ///        ここに atdDeltaMs を足してはいけない（自己参照で発振する）。
+///        上りの模擬遅延も足さない。ATD は下りの遅延差で動く設計で、
+///        作り直しは 2vs2 の時に回している。
 ///        クライアントが実際に受けている総遅延が要るときは RewindRttMs を使う。
 double GameSession::DownLatencyMs(int i) const
 {
-    return peers[i]->roundTripTime * 0.5 + simLatencyMs[i];
+    return peers[i]->roundTripTime * 0.5 + simDownLatencyMs[i];
 }
 double GameSession::RewindRttMs(int i) const
 {
+    // 往復 = 実測 RTT + 模擬の下り + 模擬の上り。どれも1回ずつ数える。
+    // ENet の RTT はライブラリ内部の ping で測るので、アプリ側で遅らせた分は含まない。
+    // 模擬の上りは解放した時点を到着として扱うので、queueWait にも入らない。
     // ATD は「速い側」の配信を遅らせて体感差を均す。その遅延ぶんだけ
     // クライアントが見ている絵も過去になるので、巻き戻しに含める。
-    return (double)peers[i]->roundTripTime + simLatencyMs[i]
+    return (double)peers[i]->roundTripTime
+        + simDownLatencyMs[i] + simUpLatencyMs[i]
         + ((i == fasterID) ? atdDeltaMs : 0.0);
 }
 
@@ -633,8 +676,27 @@ void GameSession::EndRound(int winnerID)
     }
 }
 
+void GameSession::DrainUplink(double nowMs)
+{
+    // 先入れ先出し。先頭が解放前なら後ろも待たせる（下りの delayQueue と同じ）。
+    // 順番を入れ替えないので、揺れはパケットの塊として届く
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& dq = inDelayQueue[i];
+        while (!dq.empty() && dq.front().releaseAtMs <= nowMs)
+        {
+            ApplyPlayerInput(i, dq.front().pkt);
+            dq.pop_front();
+        }
+    }
+}
+
 void GameSession::TickSim()
 {
+    // 模擬回線（上り）で止めていた入力のうち、解放時刻が来た分を「今届いた」ことにする。
+    // serverSimTick を進める前に行うのは、普通に届いた入力と到着 tick を揃えるため
+    DrainUplink(NowMs());
+
     serverSimTick++;
 
     for (int i = 0; i < 2; ++i)
@@ -762,4 +824,6 @@ void GameSession::ResetRound()
     interacting = false;
     delayQueue[0].clear();
     delayQueue[1].clear();
+    inDelayQueue[0].clear();   // 前のラウンドの tick 番号なので持ち越さない
+    inDelayQueue[1].clear();
 }

@@ -100,9 +100,11 @@ public:
     std::function<void(uint8_t playerID, uint8_t p0Rounds, uint8_t p1Rounds,
         uint32_t graceMs)> onResumeSession;
 
-    /// @brief 疑似ネット設定をサーバーへ送る（デバッグ）。
+    /// @brief Send the NetSim settings to the server (debug). Down is server to
+    ///        client and up is client to server; each only touches its own direction.
     void SendNetSim(uint8_t targetID, bool enabled,
-        uint32_t latencyMs, uint32_t jitterMs, uint32_t lossPct);
+        uint32_t downLatencyMs, uint32_t downJitterMs, uint32_t downLossPct,
+        uint32_t upLatencyMs, uint32_t upJitterMs, uint32_t upLossPct);
 
     double GetBandwidthKBps() const { return bandwidthKBps; }
     double GetPktPerSec() const { return pktPerSec; }

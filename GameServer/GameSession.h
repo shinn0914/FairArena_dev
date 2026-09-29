@@ -164,10 +164,19 @@ private:
     static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
 
 
-    // 疑似ネット（デバッグ）: 対象プレイヤーの down-link を劣化させる
-    float simLatencyMs[2] = { 0, 0 };
-    float simJitterMs[2] = { 0, 0 };
-    float simLossPct[2] = { 0, 0 };
+    // NetSim (debug): degrade the target player's link, each direction on its
+    // own. Every value is applied at exactly one point so no delay is charged
+    // twice. Down feeds RewindRttMs and DownLatencyMs; up feeds RewindRttMs only.
+    float simDownLatencyMs[2] = { 0, 0 };
+    float simDownJitterMs[2] = { 0, 0 };
+    float simDownLossPct[2] = { 0, 0 };
+    float simUpLatencyMs[2] = { 0, 0 };
+    float simUpJitterMs[2] = { 0, 0 };
+    float simUpLossPct[2] = { 0, 0 };
+
+    /// @brief An input held back by the uplink NetSim until releaseAtMs.
+    struct DelayedInput { PlayerInputPacket pkt; double releaseAtMs; };
+    std::deque<DelayedInput> inDelayQueue[2];
 
     uint32_t starveCount[2] = { 0, 0 };
     uint32_t lastRecvTick[2] = { 0, 0 };  ///< newest tick number seen from each slot
@@ -181,9 +190,12 @@ private:
     ///        the gap open. 15 ticks matches the client's 250ms clamp.
     static constexpr uint32_t OVERRUN_TICKS = 15;
 
-    /// @brief 対象への down-link 片道遅延(ms) = 実測RTT/2 + 疑似latency。ATDのΔ算出用。
+    /// @brief One-way down-link delay (ms) before ATD: measured RTT/2 + sim
+    ///        down latency. ATD's own input, so it holds neither ATD nor the
+    ///        uplink; ATD is driven by the down-link difference by design.
     double DownLatencyMs(int i) const;
-    /// @brief 巻き戻し用の実効RTT(ms) = 実測RTT + 疑似latency。ラグ補償用。
+    /// @brief Full delay behind what the shooter saw (ms): measured RTT + sim
+    ///        down + sim up latency, plus ATD on the faster side. Lag compensation.
     double RewindRttMs(int i) const;
 
     uint8_t activePattern = 0;
@@ -241,6 +253,12 @@ private:
 
     /// @brief Advance both players by exactly one 60Hz tick.
     void TickSim();
+    /// @brief File an input as if it had just arrived: newest tick seen, the
+    ///        client's interp delay, and the three redundant ticks. Shared by
+    ///        the direct path and the uplink NetSim, so both count the same.
+    void ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt);
+    /// @brief Hand over every uplink-delayed input whose release time has come.
+    void DrainUplink(double nowMs);
     /// @brief Reset sim state and input queues to the round spawn.
     void ResetRound();
 };

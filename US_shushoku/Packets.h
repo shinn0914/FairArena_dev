@@ -153,14 +153,19 @@ struct RoundStartPacket {
     PacketType type = PacketType::RoundStart;
 };
 
-/// @brief 疑似ネット設定。対象プレイヤーの回線を劣化させる（デバッグ用）。
+/// @brief NetSim settings: degrade the target player's link (debug only).
+///        Down and up are separate values, and the server applies each one
+///        in a single place, so a delay is never charged twice.
 struct NetSimPacket {
     PacketType type = PacketType::NetSim;
-    uint8_t  targetID;   ///< 劣化させる対象(0/1)。相手側はクリアされる
-    uint8_t  enabled;    ///< 0=無効
-    uint32_t latencyMs;  ///< down-link 追加遅延
-    uint32_t jitterMs;   ///< down-link 追加ジッター（0..jitter を毎回加算）
-    uint32_t lossPct;    ///< パケットロス率(%)
+    uint8_t  targetID;       ///< player to degrade (0/1); the other is cleared
+    uint8_t  enabled;        ///< 0 = off
+    uint32_t downLatencyMs;  ///< server -> client, added delay
+    uint32_t downJitterMs;   ///< server -> client, extra 0..jitter per packet
+    uint32_t downLossPct;    ///< server -> client, drop rate (%)
+    uint32_t upLatencyMs;    ///< client -> server, added delay
+    uint32_t upJitterMs;     ///< client -> server, extra 0..jitter per packet
+    uint32_t upLossPct;      ///< client -> server, drop rate (%)
 };
 
 /// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).

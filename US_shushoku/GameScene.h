@@ -105,7 +105,8 @@ private:
     uint8_t  atdFasterID = 0;        ///< 速い側ID ※デバッグ
     int   simTarget = 0;      ///< 劣化対象 P0/P1
     bool  simEnabled = false;
-    float simLatency = 0, simJitter = 0, simLoss = 0; ///< NetSim スライダー値
+    float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim sliders, server -> client
+    float simUpLatency = 0, simUpJitter = 0, simUpLoss = 0;       ///< NetSim sliders, client -> server
 
     MapDataPacket pendingMap{};   ///< 受信したマップ（Update で構築するため保持）
     bool          hasPendingMap = false;

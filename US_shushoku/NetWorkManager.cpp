@@ -138,12 +138,15 @@ uint32_t NetworkManager::GetRTT() const
     return peer ? peer->roundTripTime : 0;
 }
 
-void NetworkManager::SendNetSim(uint8_t targetID, bool enabled, uint32_t latencyMs, uint32_t jitterMs, uint32_t lossPct)
+void NetworkManager::SendNetSim(uint8_t targetID, bool enabled,
+    uint32_t downLatencyMs, uint32_t downJitterMs, uint32_t downLossPct,
+    uint32_t upLatencyMs, uint32_t upJitterMs, uint32_t upLossPct)
 {
     NetSimPacket p{};
     p.targetID = targetID;
     p.enabled = enabled ? 1 : 0;
-    p.latencyMs = latencyMs; p.jitterMs = jitterMs; p.lossPct = lossPct;
+    p.downLatencyMs = downLatencyMs; p.downJitterMs = downJitterMs; p.downLossPct = downLossPct;
+    p.upLatencyMs = upLatencyMs;     p.upJitterMs = upJitterMs;     p.upLossPct = upLossPct;
     SendRaw(&p, sizeof(p), true);
 }
 

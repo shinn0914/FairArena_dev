@@ -659,6 +659,9 @@ void GameScene::Draw(Graphics& g)
 #if DEV_TOOLS
         ImGui::Begin("NetDebug");
         ImGui::Text("RTT        : %u ms", network.GetRTT());
+        // 入力を送ってから、その tick の権威状態が返るまでの往復（上り＋キュー待ち＋下り）。
+        // 上の RTT は ENet の実測で模擬遅延を含まないので、NetSim の効き具合はこちらで見る
+        ImGui::Text("Loop       : %d ticks", (int)(simTick - lastAuthTick));
         ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
         ImGui::Text("Interp buf : %.1f ms", remote->GetBufferMs());
         ImGui::Text("ATD delta  : %u ms", atdDelta);
@@ -678,12 +681,26 @@ void GameScene::Draw(Graphics& g)
         changed |= ImGui::Checkbox("Enabled", &simEnabled);
         changed |= ImGui::RadioButton("P0", &simTarget, 0); ImGui::SameLine();
         changed |= ImGui::RadioButton("P1", &simTarget, 1);
-        changed |= ImGui::SliderFloat("Latency ms", &simLatency, 0.0f, 300.0f);
-        changed |= ImGui::SliderFloat("Jitter ms", &simJitter, 0.0f, 100.0f);
-        changed |= ImGui::SliderFloat("Loss %", &simLoss, 0.0f, 30.0f);
+        // 下り（サーバー→クライアント）と上り（クライアント→サーバー）は別の値。
+        // 1つの値を両方へ掛けると往復で2倍になるので、方向ごとに持たせる
+        ImGui::Separator();
+        ImGui::Text("Down (server -> client)");
+        changed |= ImGui::SliderFloat("Down latency ms", &simDownLatency, 0.0f, 300.0f);
+        changed |= ImGui::SliderFloat("Down jitter ms", &simDownJitter, 0.0f, 100.0f);
+        changed |= ImGui::SliderFloat("Down loss %", &simDownLoss, 0.0f, 30.0f);
+        ImGui::Separator();
+        ImGui::Text("Up (client -> server)");
+        changed |= ImGui::SliderFloat("Up latency ms", &simUpLatency, 0.0f, 300.0f);
+        changed |= ImGui::SliderFloat("Up jitter ms", &simUpJitter, 0.0f, 100.0f);
+        changed |= ImGui::SliderFloat("Up loss %", &simUpLoss, 0.0f, 30.0f);
+        ImGui::Separator();
+        // 揺れは足さない。先入れ先出しなので平均が単純に半分にはならず、表示が嘘になる
+        ImGui::Text("RTT +%.0f ms (up %.0f + down %.0f)",
+            simUpLatency + simDownLatency, simUpLatency, simDownLatency);
         if (changed)
             network.SendNetSim((uint8_t)simTarget, simEnabled,
-                (uint32_t)simLatency, (uint32_t)simJitter, (uint32_t)simLoss);
+                (uint32_t)simDownLatency, (uint32_t)simDownJitter, (uint32_t)simDownLoss,
+                (uint32_t)simUpLatency, (uint32_t)simUpJitter, (uint32_t)simUpLoss);
         ImGui::End();
         ImGui::Begin("Map (dev)");
         // サーバーの MapPatterns.h の MapPatternCount() と合わせること。

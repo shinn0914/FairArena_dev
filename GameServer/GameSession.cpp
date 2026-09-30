@@ -261,17 +261,94 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
     bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
         ? MAX_INTERP_TICKS : pkt.bufferTicks;
     if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
+
+    // パケットの中身が丸ごと（いちばん新しい tick まで）推測で進めた後なら、
+    // サーバーが入力の流れより先に出ている。連続したら TickSim が組み直す
+    if (simStarted[senderID])
+    {
+        if (pkt.tick < nextTick[senderID]) lateRun[senderID]++;
+        else lateRun[senderID] = 0;
+    }
+
+    // 推測の採点用に、いちばん新しいパケットの向きを覚えておく。
+    // 1パケットに3tick分入っているので、直近2tickの差から回転の速さが出る
+    if (pkt.tick >= recvAimTick[senderID])
+    {
+        recvAimTick[senderID] = pkt.tick;
+        recvYaw[senderID][0] = pkt.yaw[0];
+        recvYaw[senderID][1] = pkt.yaw[1];
+    }
+
     for (int k = 0; k < 3; ++k)
     {
         if (pkt.tick < (uint32_t)k) break;
         uint32_t t = pkt.tick - k;
-        if (simStarted[senderID] && t < nextTick[senderID]) continue;
         SimInput in;
         in.buttons = pkt.buttons[k];
         in.yaw = pkt.yaw[k];
         in.pitch = pkt.pitch[k];
+        if (simStarted[senderID] && t < nextTick[senderID])
+        {
+            // もう推測で進めた tick の本物。捨てる前に、推測がどれだけ外れていたかを数える
+            JudgeGuess(senderID, t, in);
+            continue;
+        }
         inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick });
     }
+}
+
+void GameSession::ResetAdaptiveBuffer(int i)
+{
+    holdDebt[i] = 0;
+    holdRun[i] = 0;
+    lateRun[i] = 0;
+    qMinWindow[i] = 0xFFFFFFFFu;
+    windowTicks[i] = 0;
+    shrinkPending[i] = false;
+}
+
+void GameSession::RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons)
+{
+    GuessEntry& e = guessLog[i][tick % GUESS_LOG];
+    e.tick = tick;
+    e.used = used;
+    e.reuseButtons = reuseButtons;
+
+    // 裏で採点するだけの別案：視点を直近の回転の速さのまま延ばす。
+    // 延ばすのは MAX_HOLD_TICKS 先まで。それより先は当てずっぽうになる
+    int16_t rate = (int16_t)(recvYaw[i][0] - recvYaw[i][1]);
+    uint32_t ahead = (tick > recvAimTick[i]) ? tick - recvAimTick[i] : 0;
+    if (ahead > MAX_HOLD_TICKS) ahead = MAX_HOLD_TICKS;
+    e.extrapYaw = (Angle16)(recvYaw[i][0] + rate * (int32_t)ahead);
+    e.judged = false;
+}
+
+void GameSession::JudgeGuess(int i, uint32_t tick, const SimInput& real)
+{
+    GuessEntry& e = guessLog[i][tick % GUESS_LOG];
+    // 推測していない tick か、冗長送信で同じ tick が2回目以降に届いた
+    if (e.judged || e.tick != tick) return;
+    e.judged = true;
+
+    GuessStats& s = guessStats[i];
+    s.judged++;
+
+    const int MOVE = BTN_FWD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP;
+    if ((real.buttons & MOVE) != (e.used.buttons & MOVE)) s.moveMiss++;
+    // 推測では撃たないので、本人が撃っていたら外れ
+    if ((real.buttons & BTN_SHOOT) != 0) s.fireMissMasked++;
+    // 射撃ごと使い回していた場合に外れていたか（撃っていない弾、または撃ち漏らし）
+    if ((real.buttons & BTN_SHOOT) != (e.reuseButtons & BTN_SHOOT)) s.fireMissReuse++;
+
+    // 角度は一周で折り返すので、差は int16 で取る
+    int errHold = (int16_t)(real.yaw - e.used.yaw);
+    int errExtrap = (int16_t)(real.yaw - e.extrapYaw);
+    if (errHold < 0) errHold = -errHold;
+    if (errExtrap < 0) errExtrap = -errExtrap;
+    s.aimErrHold += (uint64_t)errHold;
+    s.aimErrExtrap += (uint64_t)errExtrap;
+    if (errHold > AIM_MISS_UNITS) s.aimMissHold++;
+    if (errExtrap > AIM_MISS_UNITS) s.aimMissExtrap++;
 }
 
 void GameSession::OnDisconnect(ENetPeer* peer)
@@ -656,6 +733,24 @@ void GameSession::EndRound(int winnerID)
             << " played=" << roundsPlayed
             << " winner=" << (int)gp.winnerID << "\n";
 
+
+        // 待つ・縮める・推測の回数と、推測の採点。
+        for (int i = 0; i < 2; ++i)
+        {
+            const GuessStats& s = guessStats[i];
+            double n = s.judged ? (double)s.judged : 1.0;
+            double degHold = (s.aimErrHold / n) * 360.0 / 65536.0;
+            double degExtrap = (s.aimErrExtrap / n) * 360.0 / 65536.0;
+            std::cout << "[GameSession] p" << i
+                << " hold=" << holdCount[i] << " shrink=" << shrinkCount[i]
+                << " guess=" << starveCount[i] << " judged=" << s.judged
+                << " move=" << s.moveMiss
+                << " fire(masked/reuse)=" << s.fireMissMasked << "/" << s.fireMissReuse
+                << " aim>1deg(hold/extrap)=" << s.aimMissHold << "/" << s.aimMissExtrap
+                << " aimErr(hold/extrap)=" << (int)(degHold * 100 + 0.5) / 100.0
+                << "/" << (int)(degExtrap * 100 + 0.5) / 100.0 << "deg\n";
+        }
+
         for (auto p : peers)
         {
             ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
@@ -730,11 +825,25 @@ void GameSession::TickSim()
             q.erase(q.begin(), q.lower_bound(start));
             nextTick[i] = start;
             simStarted[i] = true;
+            // ラウンド開始・復帰・組み直しはすべてここを通るので、
+            // 待った量の記録もここで一度だけ初期化すれば足りる
+            ResetAdaptiveBuffer(i);
         }
 
         if (tickBudget[i] < BURST_MAX) tickBudget[i]++;
 
-        int want = (q.size() > QUEUE_MAX) ? 2 : 1;   // 2はジッターbacklog消化時のみ
+        // 縮めるかどうか。消費する直前のキューの長さの最小値を SHRINK_WINDOW_TICKS の間取り、
+        // 2 以上なら、その間ずっと1つ余っていた＝1tick 浅くしても間に合った。
+        // 次の tick に2つ消費して1tick 縮める（以前の QUEUE_MAX の代わり）
+        if (q.size() < qMinWindow[i]) qMinWindow[i] = (uint32_t)q.size();
+        if (++windowTicks[i] >= SHRINK_WINDOW_TICKS)
+        {
+            if (qMinWindow[i] >= 2) shrinkPending[i] = true;
+            qMinWindow[i] = 0xFFFFFFFFu;
+            windowTicks[i] = 0;
+        }
+
+        int want = shrinkPending[i] ? 2 : 1;
         int consume = (want < tickBudget[i]) ? want : tickBudget[i];
 
         for (int c = 0; c < consume; ++c)
@@ -748,20 +857,55 @@ void GameSession::TickSim()
                 queueWait[i] = serverSimTick - it->second.arrivalTick;
                 q.erase(it);
                 starveRun[i] = 0;
+                holdRun[i] = 0;          // 本物が来たので、次の遅れはまた最大まで待てる
+                if (c == 1)
+                {
+                    // 2つ目も本物の入力で進めた＝1tick 縮めた
+                    shrinkPending[i] = false;
+                    if (holdDebt[i] > 0) holdDebt[i]--;
+                    shrinkCount[i]++;
+                }
             }
             else
             {
-                // キューが枯れたので前 tick の入力を流用した。遅れて届いた本物は
-                // t < nextTick で捨てられるため、クライアント側に補正として現れる
-                starveCount[i]++;
+                // 縮めるための2つ目が無いなら、推測してまで進めない。次の tick にまた試す
+                if (c > 0) break;
 
-                // 受信済みの最新 tick から OVERRUN_TICKS 以上先へ出ていたら追い越し。
+                // この tick 以降を1つも受け取っていない＝失われたのではなく遅れているだけ。
+                // 1回の詰まりにつき MAX_HOLD_TICKS までは、このプレイヤーをこの tick だけ
+                // 進めずに待つ。上限は合計ではなく連続回数で数える。合計にすると、
+                // 遅延が一段増えた時に追いつくために待った分が残り続け、
+                // 揺れのための枠を使い切ってしまう。
+                // 本物の入力で進めるので、自分の画面が引き戻されることも、
+                // 撃っていない弾が出ることもない。進めないぶん tickBudget が1回復し、
+                // 揺れが収まったら縮めるのに使う（シムが実時間より先に出ることはない）
+                bool late = lastRecvTick[i] < nextTick[i];
+                if (late && holdRun[i] < MAX_HOLD_TICKS)
+                {
+                    holdRun[i]++;
+                    holdDebt[i]++;
+                    holdCount[i]++;
+                    break;
+                }
+
+                // ここから推測。待つ上限を超えたか、パケット自体が失われた。
+                // 前の入力を使い回すが、射撃だけは外す。本人の入力なしに弾は出さない。
+                // 遅れて届いた本物は t < nextTick で捨てられる前に JudgeGuess で採点される
+                starveCount[i]++;
+                uint8_t reuseButtons = in.buttons;
+                in.buttons = (uint8_t)(in.buttons & ~BTN_SHOOT);
+                RecordGuess(i, nextTick[i], in, reuseButtons);
+
+                // 追い越しの判定は2通り。
+                // ・届くパケットが丸ごと推測済みの tick ばかり、が LATE_RESYNC_PACKETS 回続いた。
+                //   入力は届き続けているのに間に合わない＝流れより先に出ている。詰まりの間は
+                //   何も届かないので揺れとは取り違えない。15tick 未満のずれもすぐ拾える
+                // ・受信済みの最新 tick から OVERRUN_TICKS 以上先へ出た（何も届かない場合の保険）。
                 // 1tick 届いていないだけなら回線の揺れで、遅れて届いた分は
-                // t < nextTick で捨てられ、次の到着から普通に続く。
-                // ここで組み直すとその間シムを止めて待つことになり、
-                // 詰まっていた時間がそのまま入力遅延として残る
-                bool overrun = (lastRecvTick[i] != 0)
-                    && (lastRecvTick[i] + OVERRUN_TICKS < nextTick[i]);
+                // t < nextTick で捨てられ、次の到着から普通に続く
+                bool overrun = (lateRun[i] >= LATE_RESYNC_PACKETS)
+                    || ((lastRecvTick[i] != 0)
+                        && (lastRecvTick[i] + OVERRUN_TICKS < nextTick[i]));
 
                 if (overrun || ++starveRun[i] >= STARVE_RESYNC_TICKS)
                 {

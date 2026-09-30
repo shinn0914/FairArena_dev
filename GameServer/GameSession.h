@@ -101,6 +101,10 @@ public:
         int i = slot & 1;
         return (int32_t)((int64_t)lastRecvTick[i] - (int64_t)nextTick[i]);
     }
+    /// @brief Ticks the slot was held back to wait for a late input instead of
+    ///        guessing it, and how many ticks of buffer the holds add right now.
+    uint32_t GetHoldCount(int slot) const { return holdCount[slot & 1]; }
+    uint32_t GetHoldDebt(int slot) const { return holdDebt[slot & 1]; }
 private:
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
@@ -190,6 +194,51 @@ private:
     ///        the gap open. 15 ticks matches the client's 250ms clamp.
     static constexpr uint32_t OVERRUN_TICKS = 15;
 
+
+    // --- adaptive input buffer: hold on a late input, shrink when calm ---
+    uint32_t holdDebt[2] = { 0, 0 };        ///< net ticks pushed back by holds (display only)
+    uint32_t holdRun[2] = { 0, 0 };         ///< consecutive holds waiting for one late input
+    uint32_t lateRun[2] = { 0, 0 };         ///< consecutive packets that arrived entirely too late
+    uint32_t holdCount[2] = { 0, 0 };       ///< total holds (STAT)
+    uint32_t shrinkCount[2] = { 0, 0 };     ///< total shrinks (match summary)
+    uint32_t qMinWindow[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu }; ///< smallest queue seen this window
+    uint32_t windowTicks[2] = { 0, 0 };
+    bool     shrinkPending[2] = { false, false };
+    /// @brief Forget what the adaptive buffer learned. Called when the queue
+    ///        starts up, since every rebuild passes through there.
+    void ResetAdaptiveBuffer(int i);
+
+    // --- guess scoring: compare each guessed tick with its late real input ---
+    uint32_t recvAimTick[2] = { 0, 0 };     ///< tick of the newest packet seen
+    Angle16  recvYaw[2][2] = {};            ///< its yaw: [0] = recvAimTick, [1] = one tick before
+    struct GuessEntry
+    {
+        uint32_t tick = 0;
+        SimInput used{};           ///< what the sim ran (fire removed)
+        uint8_t  reuseButtons = 0; ///< the previous input's buttons, fire included
+        Angle16  extrapYaw = 0;    ///< shadow guess: yaw carried on at its last rate
+        bool     judged = true;    ///< nothing to judge until a guess is written
+    };
+    static constexpr uint32_t GUESS_LOG = 64;
+    GuessEntry guessLog[2][GUESS_LOG];
+    struct GuessStats
+    {
+        uint32_t judged = 0;
+        uint32_t moveMiss = 0;        ///< movement or jump differed
+        uint32_t fireMissMasked = 0;  ///< the player was firing but the guess held fire
+        uint32_t fireMissReuse = 0;   ///< reusing fire as well would have been wrong
+        uint32_t aimMissHold = 0;     ///< held yaw off by more than a degree
+        uint32_t aimMissExtrap = 0;   ///< extrapolated yaw off by more than a degree
+        uint64_t aimErrHold = 0;      ///< sum of |error| in Angle16 units
+        uint64_t aimErrExtrap = 0;
+    };
+    GuessStats guessStats[2];
+    static constexpr int AIM_MISS_UNITS = 182;   ///< one degree in Angle16
+    /// @brief Remember a guessed tick so its real input can be scored later.
+    void RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons);
+    /// @brief Score a guess once the real input for that tick turns up late.
+    void JudgeGuess(int i, uint32_t tick, const SimInput& real);
+
     /// @brief One-way down-link delay (ms) before ATD: measured RTT/2 + sim
     ///        down latency. ATD's own input, so it holds neither ATD nor the
     ///        uplink; ATD is driven by the down-link difference by design.
@@ -233,7 +282,17 @@ private:
     static constexpr double TICK_MS = 1000.0 / 60.0;
     static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
-    static constexpr size_t QUEUE_MAX = 4;         ///< above this, consume 2 per tick
+    /// @brief Longest single wait for one late input. Counted per stall, not in
+    ///        total: a latency step must not use up the room kept for jitter.
+    ///        A longer stall is guessed through instead. 6 ticks = 100ms.
+    static constexpr uint32_t MAX_HOLD_TICKS = 6;
+    /// @brief Packets keep arriving but each one is already entirely behind the
+    ///        tick being simulated: the server has run ahead of the stream. A
+    ///        stall cannot look like this, since nothing arrives during one.
+    static constexpr uint32_t LATE_RESYNC_PACKETS = 3;
+    /// @brief If the queue never dropped below two over this many ticks, one
+    ///        tick of buffer was never needed and can be given back.
+    static constexpr uint32_t SHRINK_WINDOW_TICKS = 60;
     static constexpr int    BURST_MAX = 12;        ///< catch-up credits cap (=200ms). bursts ok, sustained rate = real time
     /// @brief Catch-up is capped at BURST_MAX credits, so anything deeper than
     ///        that can never drain and the slot stays behind for good.

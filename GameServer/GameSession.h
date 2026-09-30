@@ -196,11 +196,14 @@ private:
 
 
     // --- adaptive input buffer: hold on a late input, shrink when calm ---
-    uint32_t holdDebt[2] = { 0, 0 };        ///< net ticks pushed back by holds (display only)
+    uint32_t holdDebt[2] = { 0, 0 };        ///< net ticks pushed back by holds; capped by MAX_HOLD_DEBT
     uint32_t holdRun[2] = { 0, 0 };         ///< consecutive holds waiting for one late input
     uint32_t lateRun[2] = { 0, 0 };         ///< consecutive packets that arrived entirely too late
     uint32_t holdCount[2] = { 0, 0 };       ///< total holds (STAT)
     uint32_t shrinkCount[2] = { 0, 0 };     ///< total shrinks (match summary)
+    uint32_t payback[2] = { 0, 0 };         ///< holds to give back at once: their stall was guessed through anyway
+    uint32_t paybackCount[2] = { 0, 0 };    ///< total ticks given back that way (match summary)
+    bool     stallGuessed[2] = { false, false }; ///< the current stall has already needed a guess
     uint32_t qMinWindow[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu }; ///< smallest queue seen this window
     uint32_t windowTicks[2] = { 0, 0 };
     bool     shrinkPending[2] = { false, false };
@@ -214,9 +217,9 @@ private:
     struct GuessEntry
     {
         uint32_t tick = 0;
-        SimInput used{};           ///< what the sim ran (fire removed)
+        SimInput used{};           ///< what the sim ran: fire removed, yaw extrapolated
         uint8_t  reuseButtons = 0; ///< the previous input's buttons, fire included
-        Angle16  extrapYaw = 0;    ///< shadow guess: yaw carried on at its last rate
+        Angle16  holdYaw = 0;      ///< shadow guess: the previous input's yaw, held
         bool     judged = true;    ///< nothing to judge until a guess is written
     };
     static constexpr uint32_t GUESS_LOG = 64;
@@ -234,8 +237,12 @@ private:
     };
     GuessStats guessStats[2];
     static constexpr int AIM_MISS_UNITS = 182;   ///< one degree in Angle16
+    /// @brief Yaw for a guessed tick: the newest packet's rate of turn carried on,
+    ///        at most MAX_HOLD_TICKS ahead. Half the error of holding it on EC2.
+    Angle16 ExtrapolateYaw(int i, uint32_t tick) const;
     /// @brief Remember a guessed tick so its real input can be scored later.
-    void RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons);
+    void RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons,
+        Angle16 holdYaw);
     /// @brief Score a guess once the real input for that tick turns up late.
     void JudgeGuess(int i, uint32_t tick, const SimInput& real);
 
@@ -282,10 +289,16 @@ private:
     static constexpr double TICK_MS = 1000.0 / 60.0;
     static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
-    /// @brief Longest single wait for one late input. Counted per stall, not in
-    ///        total: a latency step must not use up the room kept for jitter.
+    /// @brief Longest single wait for one late input. Counted per stall, so a
+    ///        latency step followed by jitter still gets its full wait.
     ///        A longer stall is guessed through instead. 6 ticks = 100ms.
     static constexpr uint32_t MAX_HOLD_TICKS = 6;
+    /// @brief Most the holds may add in total before inputs are guessed instead.
+    ///        Needed as well as the per-stall limit: on EC2 a line that only
+    ///        trickled packets through kept every stall short, and the holds
+    ///        piled up to 70 ticks (1.2s). Every rebuild resets it, so a latency
+    ///        step cannot use it up for good. 12 ticks = 200ms.
+    static constexpr uint32_t MAX_HOLD_DEBT = 12;
     /// @brief Packets keep arriving but each one is already entirely behind the
     ///        tick being simulated: the server has run ahead of the stream. A
     ///        stall cannot look like this, since nothing arrives during one.
@@ -294,10 +307,12 @@ private:
     ///        tick of buffer was never needed and can be given back.
     static constexpr uint32_t SHRINK_WINDOW_TICKS = 60;
     static constexpr int    BURST_MAX = 12;        ///< catch-up credits cap (=200ms). bursts ok, sustained rate = real time
-    /// @brief Catch-up is capped at BURST_MAX credits, so anything deeper than
-    ///        that can never drain and the slot stays behind for good.
-    ///        A client whose network stalls for seconds lands here.
-    static constexpr size_t QUEUE_RESYNC = 60;     ///< 1 second of input
+    /// @brief A queue this deep is a stale backlog, not a jitter buffer: the
+    ///        holds keep the buffer at what the jitter needs, so anything past
+    ///        this arrived in a clump after a stall. Draining it at a tick a
+    ///        second left 380ms of extra input delay for 20s on EC2.
+    ///        18 ticks = 300ms, above the 12 seen under 80ms of local jitter.
+    static constexpr size_t QUEUE_RESYNC = 18;
     uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
 
     uint32_t     serverSimTick = 0;   ///< server-wide sim counter (lag comp key)

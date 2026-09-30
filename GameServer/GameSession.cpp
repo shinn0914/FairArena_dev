@@ -302,24 +302,31 @@ void GameSession::ResetAdaptiveBuffer(int i)
     holdDebt[i] = 0;
     holdRun[i] = 0;
     lateRun[i] = 0;
+    payback[i] = 0;
+    stallGuessed[i] = false;
     qMinWindow[i] = 0xFFFFFFFFu;
     windowTicks[i] = 0;
     shrinkPending[i] = false;
 }
 
-void GameSession::RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons)
+Angle16 GameSession::ExtrapolateYaw(int i, uint32_t tick) const
+{
+    // 最新パケットの直近2tick の差＝回転の速さ。延ばすのは MAX_HOLD_TICKS 先まで。
+    // それより先は当てずっぽうになる
+    int16_t rate = (int16_t)(recvYaw[i][0] - recvYaw[i][1]);
+    uint32_t ahead = (tick > recvAimTick[i]) ? tick - recvAimTick[i] : 0;
+    if (ahead > MAX_HOLD_TICKS) ahead = MAX_HOLD_TICKS;
+    return (Angle16)(recvYaw[i][0] + rate * (int32_t)ahead);
+}
+
+void GameSession::RecordGuess(int i, uint32_t tick, const SimInput& used, uint8_t reuseButtons,
+    Angle16 holdYaw)
 {
     GuessEntry& e = guessLog[i][tick % GUESS_LOG];
     e.tick = tick;
     e.used = used;
     e.reuseButtons = reuseButtons;
-
-    // 裏で採点するだけの別案：視点を直近の回転の速さのまま延ばす。
-    // 延ばすのは MAX_HOLD_TICKS 先まで。それより先は当てずっぽうになる
-    int16_t rate = (int16_t)(recvYaw[i][0] - recvYaw[i][1]);
-    uint32_t ahead = (tick > recvAimTick[i]) ? tick - recvAimTick[i] : 0;
-    if (ahead > MAX_HOLD_TICKS) ahead = MAX_HOLD_TICKS;
-    e.extrapYaw = (Angle16)(recvYaw[i][0] + rate * (int32_t)ahead);
+    e.holdYaw = holdYaw;      // 裏で採点する別案：前の入力の向きのまま
     e.judged = false;
 }
 
@@ -340,9 +347,10 @@ void GameSession::JudgeGuess(int i, uint32_t tick, const SimInput& real)
     // 射撃ごと使い回していた場合に外れていたか（撃っていない弾、または撃ち漏らし）
     if ((real.buttons & BTN_SHOOT) != (e.reuseButtons & BTN_SHOOT)) s.fireMissReuse++;
 
-    // 角度は一周で折り返すので、差は int16 で取る
-    int errHold = (int16_t)(real.yaw - e.used.yaw);
-    int errExtrap = (int16_t)(real.yaw - e.extrapYaw);
+    // 角度は一周で折り返すので、差は int16 で取る。
+    // 本番は外挿（used.yaw）で、使い回し（holdYaw）は裏の比較
+    int errHold = (int16_t)(real.yaw - e.holdYaw);
+    int errExtrap = (int16_t)(real.yaw - e.used.yaw);
     if (errHold < 0) errHold = -errHold;
     if (errExtrap < 0) errExtrap = -errExtrap;
     s.aimErrHold += (uint64_t)errHold;
@@ -743,6 +751,7 @@ void GameSession::EndRound(int winnerID)
             double degExtrap = (s.aimErrExtrap / n) * 360.0 / 65536.0;
             std::cout << "[GameSession] p" << i
                 << " hold=" << holdCount[i] << " shrink=" << shrinkCount[i]
+                << " payback=" << paybackCount[i]
                 << " guess=" << starveCount[i] << " judged=" << s.judged
                 << " move=" << s.moveMiss
                 << " fire(masked/reuse)=" << s.fireMissMasked << "/" << s.fireMissReuse
@@ -798,10 +807,11 @@ void GameSession::TickSim()
     {
         auto& q = inputQueue[i];
 
-        // 溜まりすぎ。回線やプロセスが数秒詰まると数百tickぶんが一度に届くが、
-        // 追いつきは tickBudget で real-time に絞ってあるので、古い方から
-        // 消化しても永久に消えない。starve / overrun と向きが逆なだけの
-        // 同じ暴走なので、同じように番号を組み直す
+        // 溜まりすぎ。待つ処理がバッファを揺れに必要な深さに保つので、
+        // QUEUE_RESYNC を超えるキューは揺れの吸収ではなく、詰まりの後に
+        // まとめて届いた古い入力の溜まり。縮めるのは1秒に1tick なので、
+        // 残すとその分の入力遅延が何十秒も続く（EC2 で 380ms が約20秒）。
+        // 最新側で組み直して捨てる
         if (q.size() > QUEUE_RESYNC)
         {
             q.clear();
@@ -843,7 +853,9 @@ void GameSession::TickSim()
             windowTicks[i] = 0;
         }
 
-        int want = shrinkPending[i] ? 2 : 1;
+        // 2つ消費するのは、1秒間ずっと余っていた（縮める）か、
+        // 推測で抜けた詰まりで待った分を返す（payback）とき
+        int want = (shrinkPending[i] || payback[i] > 0) ? 2 : 1;
         int consume = (want < tickBudget[i]) ? want : tickBudget[i];
 
         for (int c = 0; c < consume; ++c)
@@ -857,13 +869,22 @@ void GameSession::TickSim()
                 queueWait[i] = serverSimTick - it->second.arrivalTick;
                 q.erase(it);
                 starveRun[i] = 0;
+                // 詰まりが明けた。その詰まりで待ったのに結局推測していたなら、
+                // 待った分は何の役にも立っていない。1秒に1tick ずつ縮めるのを待たず、
+                // 次の tick から2つずつ消費してすぐ返す（待った回数だけ tickBudget が
+                // 回復しているので、シムが実時間より先に出ることはない）
+                if (stallGuessed[i])
+                {
+                    payback[i] += holdRun[i];
+                    stallGuessed[i] = false;
+                }
                 holdRun[i] = 0;          // 本物が来たので、次の遅れはまた最大まで待てる
                 if (c == 1)
                 {
-                    // 2つ目も本物の入力で進めた＝1tick 縮めた
-                    shrinkPending[i] = false;
+                    // 2つ目も本物の入力で進めた＝1tick 返した／縮めた
+                    if (payback[i] > 0) { payback[i]--; paybackCount[i]++; }
+                    else { shrinkPending[i] = false; shrinkCount[i]++; }
                     if (holdDebt[i] > 0) holdDebt[i]--;
-                    shrinkCount[i]++;
                 }
             }
             else
@@ -872,15 +893,17 @@ void GameSession::TickSim()
                 if (c > 0) break;
 
                 // この tick 以降を1つも受け取っていない＝失われたのではなく遅れているだけ。
-                // 1回の詰まりにつき MAX_HOLD_TICKS までは、このプレイヤーをこの tick だけ
-                // 進めずに待つ。上限は合計ではなく連続回数で数える。合計にすると、
-                // 遅延が一段増えた時に追いつくために待った分が残り続け、
-                // 揺れのための枠を使い切ってしまう。
+                // このプレイヤーをこの tick だけ進めずに待つ。上限は2つ。
+                // ・1回の詰まりにつき MAX_HOLD_TICKS まで（連続回数）。合計だけで数えると、
+                //   遅延が一段増えた時に追いつくために待った分が残り、揺れの分を待てなくなる
+                // ・待った合計が MAX_HOLD_DEBT まで。1回ごとの上限だけだと、パケットが
+                //   途切れ途切れに届く詰まりで1回ずつは短く済み、遅延が際限なく積み上がる
+                //   （EC2 で 70tick＝1.2秒）。合計は組み直しで 0 に戻る
                 // 本物の入力で進めるので、自分の画面が引き戻されることも、
                 // 撃っていない弾が出ることもない。進めないぶん tickBudget が1回復し、
                 // 揺れが収まったら縮めるのに使う（シムが実時間より先に出ることはない）
                 bool late = lastRecvTick[i] < nextTick[i];
-                if (late && holdRun[i] < MAX_HOLD_TICKS)
+                if (late && holdRun[i] < MAX_HOLD_TICKS && holdDebt[i] < MAX_HOLD_DEBT)
                 {
                     holdRun[i]++;
                     holdDebt[i]++;
@@ -890,11 +913,16 @@ void GameSession::TickSim()
 
                 // ここから推測。待つ上限を超えたか、パケット自体が失われた。
                 // 前の入力を使い回すが、射撃だけは外す。本人の入力なしに弾は出さない。
+                // 視点は直近の回転の速さのまま延ばす。EC2 の実プレイで、使い回しより
+                // 誤差が約半分だった（4.0° → 1.9〜2.6°）。使い回しは裏で採点を続ける。
                 // 遅れて届いた本物は t < nextTick で捨てられる前に JudgeGuess で採点される
                 starveCount[i]++;
+                stallGuessed[i] = true;
                 uint8_t reuseButtons = in.buttons;
+                Angle16 holdYaw = in.yaw;
                 in.buttons = (uint8_t)(in.buttons & ~BTN_SHOOT);
-                RecordGuess(i, nextTick[i], in, reuseButtons);
+                in.yaw = ExtrapolateYaw(i, nextTick[i]);
+                RecordGuess(i, nextTick[i], in, reuseButtons, holdYaw);
 
                 // 追い越しの判定は2通り。
                 // ・届くパケットが丸ごと推測済みの tick ばかり、が LATE_RESYNC_PACKETS 回続いた。

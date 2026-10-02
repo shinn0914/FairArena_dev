@@ -691,17 +691,23 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     vs.shots++;
 
     double back = estBack;
+    double declView = 0.0;   // 診断用：申告そのもの（切り詰め前）
     if (viewTick[shooter] != 0)
     {
-        back = nowT - (double)viewTick[shooter] / (double)VIEW_TICK_ONE;
+        declView = (double)viewTick[shooter] / (double)VIEW_TICK_ONE;
+        back = nowT - declView;
         vs.declared++;
         vs.sumDiff += back - estBack;
         vs.sumAbs += std::fabs(back - estBack);
 
-        // 申告値なので範囲を絞る。古い tick を申告するほど、相手が隠れる前の位置を撃てる。
-        // 回線とキュー待ちはサーバーが測った値（baseBack）を基準にし、そこへ足せるのは
-        // 補間の遅れの上限（MAX_INTERP_TICKS）まで。VIEW_SLACK_TICKS は推定側の誤差の分
-        const double lo = baseBack - (double)VIEW_SLACK_TICKS;
+        // 申告値なので範囲を絞る。不正に使えるのは古い側だけ（古い tick を申告するほど、
+        // 相手が隠れる前の位置を撃てる）。古い側の上限は、サーバーが測った回線とキュー待ち
+        // （baseBack）に、補間の遅れの上限（MAX_INTERP_TICKS）と VIEW_SLACK_TICKS を足した所。
+        // 新しい側は推定を基準にしない。EC2 では推定が実際より大きくなる場面があり
+        // （1試合で 146発中 53発）、正しい申告を古い側へ切り詰めて幽霊ヒットを出していた。
+        // 新しい側は物理的な下限だけを見る：この入力がサーバーに届いた tick
+        // （＝今から queueWait 前）より新しい相手は、画面に出ていたはずがない
+        const double lo = (double)queueWait[shooter];
         const double hi = baseBack + (double)MAX_INTERP_TICKS + (double)VIEW_SLACK_TICKS;
         if (back < lo) { back = lo; vs.clamped++; }
         else if (back > hi) { back = hi; vs.clamped++; }
@@ -757,9 +763,10 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     if (players[target].hp < 0) players[target].hp = 0;
     // 診断用：クライアントの [Late] 行と tick で突き合わせる。申告のある射撃（人間）だけ出す
     if (viewTick[shooter] != 0)
-        std::printf("[Hit] p%d tick=%u view=%.2f pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) %s\n",
-            shooter, lastAppliedTick[shooter], viewT, rx, ry, rz, ox, oy, oz,
-            head ? "head" : "body");
+        std::printf("[Hit] p%d tick=%u view=%.2f used=%.2f est=%.2f rtt=%u qw=%u pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) %s\n",
+            shooter, lastAppliedTick[shooter], declView, viewT, nowT - estBack,
+            peers[shooter]->roundTripTime, queueWait[shooter],
+            rx, ry, rz, ox, oy, oz, head ? "head" : "body");
 
     HitResultPacket hit{};
     hit.targetID = (uint8_t)target;

@@ -338,10 +338,11 @@ private:
     uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
 
     uint32_t     viewTick[2] = {};    ///< view tick of the input applied last (1/256 tick, 0 = not declared)
-    /// @brief How far a declared view tick may fall outside what the server
-    ///        measured itself (link delay + queue wait, plus at most
-    ///        MAX_INTERP_TICKS of interpolation). Covers the error of that
-    ///        measurement: jitter, and ATD while it ramps. 6 ticks = 100ms.
+    /// @brief How much older than the server's own measurement (link delay +
+    ///        queue wait + at most MAX_INTERP_TICKS of interpolation) a declared
+    ///        view tick may be. Only the old side is limited by the estimate:
+    ///        that is the side a cheat would use, and the estimate ran high on
+    ///        EC2. The new side is bounded by the queue wait alone. 6 ticks = 100ms.
     static constexpr uint32_t VIEW_SLACK_TICKS = 6;
     /// @brief Lag compensation per shooter: how often the declared view tick
     ///        was used, and how far it sat from the old estimate.

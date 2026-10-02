@@ -118,6 +118,7 @@ private:
     uint8_t  histBtn[3] = {};    ///< [0]=newest
     uint16_t histYaw[3] = {};
     uint16_t histPitch[3] = {};
+    uint32_t histView[3] = {};   ///< server tick of the opponent on screen at each input (1/256 tick)
 
     static constexpr int HIST = 128;   ///< ~2s of history (power of two: tick & 127)
     SimInput histInput[HIST]{};        ///< input applied at that tick
@@ -135,6 +136,44 @@ private:
     DirectX::SimpleMath::Vector3 damageFrom = { 0,0,0 }; ///< 被弾時の攻撃者位置
     float hpGhost = 100.0f; ///< HPバーのゴースト値（遅れて追従）
     float hpGhostDelay = 0.0f;   ///< ゴーストが動き出すまでの待ち(s)
+
+    // --- client-side hit prediction ---
+    /// @brief How far each face of the hit boxes is pulled in when predicting.
+    ///        A shot that only grazes the edge is left for the server to
+    ///        confirm: a late marker in exchange for fewer ghost hits.
+    static constexpr float PREDICT_SHRINK = 0.02f;
+    static constexpr uint32_t SHOT_LOG = 128;   ///< as many ticks as the input history
+    enum : uint8_t { SHOT_PENDING, SHOT_CONFIRMED, SHOT_GHOST, SHOT_DONE };
+    struct ShotEntry
+    {
+        uint32_t tick = 0;       ///< tick of the input that fired; 0 = unused
+        uint8_t  predicted = 0;  ///< 0 miss, 1 body, 2 head
+        uint8_t  state = SHOT_DONE;
+        // --- diagnosis: why a shot the server confirmed was predicted a miss ---
+        uint8_t  why = 0;        ///< 1 only the margin, 2 cover, 3 outside the full-size box
+        uint32_t view = 0;       ///< view tick sent with this input (1/256 tick)
+        float    tx = 0, ty = 0, tz = 0;   ///< target position the prediction used
+        float    ex = 0, ey = 0, ez = 0;   ///< eye position the prediction used
+    };
+    ShotEntry shotLog[SHOT_LOG];
+    struct HitPredStats
+    {
+        uint32_t shots = 0;         ///< shots fired
+        uint32_t predHit = 0;       ///< marker shown on prediction
+        uint32_t matched = 0;       ///< predicted, and the server confirmed it
+        uint32_t ghost = 0;         ///< predicted, but the server judged a miss
+        uint32_t late = 0;          ///< not predicted, confirmed by the server
+        uint32_t lateMargin = 0;    ///< late: the full-size box was hit, only the margin missed
+        uint32_t lateCover = 0;     ///< late: the client saw cover the server did not
+        uint32_t lateOutside = 0;   ///< late: missed even the full-size box
+        uint32_t headMismatch = 0;  ///< head/body differed from the server's
+        uint32_t confirmTicks = 0;  ///< sum of ticks from a shot to its confirmation
+        uint32_t confirmCount = 0;
+    };
+    HitPredStats hitPred;
+    /// @brief Judge the shot on this screen the way the server will, and show
+    ///        the hit marker at once if it lands.
+    void PredictHit(uint32_t fireTick, const FireEvent& fire);
 
     float footTimerOwn = 0.0f;    ///< 自分の足音インターバル
     float footTimerRemote = 0.0f; ///< 相手の足音インターバル

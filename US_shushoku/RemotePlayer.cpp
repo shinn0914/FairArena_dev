@@ -5,6 +5,7 @@
 #include "Camera.h"
 #include "Debug.h"
 #include "imgui.h"
+#include "Hitbox.h"
 #include<chrono>
 #include<cmath>
 
@@ -24,6 +25,16 @@ static double Clampd(double v, double lo, double hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/// @brief 共有の箱をクライアントの AABB に移す。寸法はサーバーと共有の Hitbox.h から取り、
+///        ここには数字を書かない（以前は3か所に書かれていて、2か所が古い値のままだった）。
+static Collision::AABB ToAABB(const Hitbox::Box& b)
+{
+    Collision::AABB a;
+    a.min = Vector3(b.minX, b.minY, b.minZ);
+    a.max = Vector3(b.maxX, b.maxY, b.maxZ);
+    return a;
+}
+
 struct RemoteVertex
 {
     Vector3 position;
@@ -38,8 +49,8 @@ RemotePlayer::RemotePlayer(Graphics& graphics, float x, float y, float z)
     model.Play("Idle_Gun");   // まずは待機モーションをループ再生
     prevPos = position;
 
-    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
-    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
+    bodyAabb = ToAABB(Hitbox::BodyBox(position.x, position.y, position.z));
+    headAabb = ToAABB(Hitbox::HeadBox(position.x, position.y, position.z));
 
     CreateMesh(graphics);
     model.Load(graphics, "assets/Character_model/Individual Characters/glTF/Swat.gltf");
@@ -60,6 +71,9 @@ void RemotePlayer::Update(float deltaTime)
 
     Vector3 interpTarget = position;
     bool holding = false;
+    // いま画面に出す相手が、サーバーの何 tick 目のものか。
+    // 位置を決めたのと同じ分岐で決める。スナップショットが無い間は 0＝申告なし
+    viewTick = 0.0;
 
     if (!snapshots.empty())
     {
@@ -70,11 +84,13 @@ void RemotePlayer::Update(float deltaTime)
         if (renderTime <= oldest.recvTimeMs)
         {
             interpTarget = oldest.pos;
+            viewTick = (double)oldest.tick;
         }
         else if (renderTime >= newest.recvTimeMs)
         {
             interpTarget = newest.pos;   // 枯渇＝停止（外挿しない）
             holding = true;
+            viewTick = (double)newest.tick;
         }
         else
         {
@@ -87,6 +103,10 @@ void RemotePlayer::Update(float deltaTime)
                     double span = s1.recvTimeMs - s0.recvTimeMs;
                     float t = (span > 1e-3) ? (float)((renderTime - s0.recvTimeMs) / span) : 0.0f;
                     interpTarget = Vector3::Lerp(s0.pos, s1.pos, t);
+                    // 位置と同じ割合で tick も補間する。サーバーはこの値へ履歴を補間して
+                    // 巻き戻すので、画面と判定が同じ位置を見る。
+                    // 順番が入れ替わって届くと s1 の方が古いことがあるので、差は double で取る
+                    viewTick = (double)s0.tick + ((double)s1.tick - (double)s0.tick) * t;
                     break;
                 }
             }
@@ -107,8 +127,8 @@ void RemotePlayer::Update(float deltaTime)
 
     position = interpTarget + smoothError;
 
-    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.775f, position.z }, 0.8f, 1.55f, 0.8f);
-    headAabb = Collision::SetAABB({ position.x, position.y + 1.70f,  position.z }, 0.44f, 0.30f, 0.44f);
+    bodyAabb = ToAABB(Hitbox::BodyBox(position.x, position.y, position.z));
+    headAabb = ToAABB(Hitbox::HeadBox(position.x, position.y, position.z));
 
     // 補間後の位置差分から速度を求め、再生クリップを選ぶ（見た目と一致する）
     DirectX::SimpleMath::Vector3 d = position - prevPos;
@@ -141,7 +161,7 @@ void RemotePlayer::Update(float deltaTime)
     model.Update(deltaTime);   // アニメ時刻を進める
 }
 
-void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
+void RemotePlayer::SetNetworkState(const Vector3& pos, int hp, uint32_t seq, uint32_t serverTick)
 {
     this->hp = hp;
 
@@ -171,7 +191,7 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp,uint32_t seq)
     lastRecvMs = now;
 
     // スナップショットを追加（古いものは間引く）
-    snapshots.push_back({ pos, now });
+    snapshots.push_back({ pos, now, serverTick });
     while (snapshots.size() > 32)
         snapshots.pop_front();
 }
@@ -181,10 +201,11 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
     this->hp = hp;
     position = pos;
     snapshots.clear();
+    viewTick = 0.0;   // 次の Update まで古い値が残ると、前のラウンドの tick を申告してしまう
     lastRecvMs = 0.0;
-    bodyAabb = Collision::SetAABB({ position.x, position.y + 0.9f, position.z }, 1.0f, 1.8f, 1.0f);
-    headAabb = Collision::SetAABB({ position.x, position.y + 2.0f, position.z }, 0.5f, 0.5f, 0.5f);
-    
+    bodyAabb = ToAABB(Hitbox::BodyBox(position.x, position.y, position.z));
+    headAabb = ToAABB(Hitbox::HeadBox(position.x, position.y, position.z));
+
     smoothError = { 0,0,0 };
     wasHolding = false;
 }

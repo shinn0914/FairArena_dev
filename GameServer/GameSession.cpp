@@ -5,12 +5,14 @@
 #include "GameSession.h"
 #include "Packets.h"
 #include"Fixed.h"
+#include"Hitbox.h"
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>
 #include<chrono>
 #include<cmath>
 #include<cstdlib>
+#include<cstdio>
 
 
  /// @brief 胴体被弾時のダメージ量
@@ -20,7 +22,11 @@ static constexpr int BODY_DAMAGE = 10;
 static constexpr int HEAD_DAMAGE = 30;
 
 /// @brief 弾の最大飛距離
-static constexpr float BULLET_MAX_DIST = 100.0f;
+static constexpr float BULLET_MAX_DIST = Hitbox::SHOT_MAX_DIST;
+
+// 下りの遅延キューは GameStatePacket の大きさの枠に入れて運ぶ
+static_assert(sizeof(HitResultPacket) <= sizeof(GameStatePacket), "HitResultPacket must fit DelayedPacket");
+static_assert(sizeof(RoundEndPacket) <= sizeof(GameStatePacket), "RoundEndPacket must fit DelayedPacket");
 
 /// @brief サーバーの単調時計の現在時刻(ms)。ラグ補償の基準時刻。
 static double NowMs()
@@ -71,6 +77,10 @@ void GameSession::Update(ENetHost* host)
     lastUpdateMs = now;
     if (simAccumMs > 250.0) simAccumMs = 250.0;   // clamp after a stall
 
+    // 下りの遅延キューは毎 tick 送り出す。以前は BroadcastGameState の中でしか
+    // 送っていなかったので、インターバル中は止まっていた。ヒット結果とラウンド終了も
+    // このキューを通るようになったので、止めるとキルの通知が届かなくなる
+    FlushDown(NowMs());
     while (simAccumMs >= TICK_MS)
     {
         simAccumMs -= TICK_MS;
@@ -168,6 +178,9 @@ void GameSession::Update(ENetHost* host)
         TickSim();
         UpdateAdaptiveTimeDelay();
         BroadcastGameState(host);
+        // 遅延 0 の分は今までどおり同じ tick のうちに送る。積んだ後の時刻で
+        // 判定するために、時刻を取り直す
+        FlushDown(NowMs());
     }
 }
 
@@ -293,7 +306,7 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
             JudgeGuess(senderID, t, in);
             continue;
         }
-        inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick });
+        inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick, pkt.viewTick[k] });
     }
 }
 
@@ -456,14 +469,17 @@ void GameSession::BroadcastGameState(ENetHost* host)
 
     for (int i = 0; i < 2; ++i)
     {
-        // Packet loss simulation (NetSim)
-                // Packet loss simulation (NetSim, down)
+        // Packet loss simulation (NetSim, down). GameState だけが対象。
+        // ヒット結果などの信頼パケットは実際の回線でも再送されるので落とさない
         if (simDownLossPct[i] > 0.0f && (rand() % 100) < (int)simDownLossPct[i]) continue;
 
         GameStatePacket pkt{};
         // --- shared part: both players' render positions / HP / ATD debug ---
         pkt.lastSeq0 = lastAppliedTick[0];
         pkt.lastSeq1 = lastAppliedTick[1];
+        // この位置が何 tick 目のものか。履歴（SaveHistoryTick）と同じ番号なので、
+        // クライアントが「見ていた tick」を申告すれば、同じ位置へ巻き戻せる
+        pkt.serverTick = serverSimTick;
         pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
         pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
         pkt.p0yaw = (uint16_t)lastInput[0].yaw;
@@ -497,23 +513,43 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.wWeaponId = weapon[i].weaponId;
         pkt.auth.wPrevReload = weapon[i].prevReload ? 1 : 0;
 
-        // Delay = ATD (faster side only) + sim down latency + sim down jitter
-        double jit = (simDownJitterMs[i] > 0.0f) ? (rand() % ((int)simDownJitterMs[i] + 1)) : 0.0;
-        double delay = (i == fasterID ? atdDeltaMs : 0.0) + simDownLatencyMs[i] + jit;
-        delayQueue[i].push_back({ pkt, now + delay });
+        // ATD と NetSim の下り遅延は QueueDown の中で掛かる
+        QueueDown(i, &pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED, now);
     }
 
     // 両者分のパケットを作り終えてからクリアする
     firedFlag[0] = firedFlag[1] = false;
+}
 
+void GameSession::QueueDown(int i, const void* data, size_t size, uint32_t flags, double nowMs)
+{
+    DelayedPacket dp{};
+    if (size > sizeof(dp.data)) return;   // 枠に収まらない物は通さない（上の static_assert で防いでいる）
+    std::memcpy(dp.data, data, size);
+    dp.size = (uint16_t)size;
+    dp.flags = flags;
+
+    // Delay = ATD (faster side only) + sim down latency + sim down jitter.
+    // 先入れ先出しで送るので、ここで引いた値が前のパケットより短くても追い越さない
+    double jit = (simDownJitterMs[i] > 0.0f) ? (rand() % ((int)simDownJitterMs[i] + 1)) : 0.0;
+    dp.sendAtMs = nowMs + (i == fasterID ? atdDeltaMs : 0.0) + simDownLatencyMs[i] + jit;
+    delayQueue[i].push_back(dp);
+}
+
+void GameSession::FlushDown(double nowMs, bool everything)
+{
     for (int i = 0; i < 2; ++i)
     {
-        while (!delayQueue[i].empty() && delayQueue[i].front().sendAtMs <= now)
+        auto& dq = delayQueue[i];
+        // 落ちている相手には送れない。戻ってきた時は ResumeSession で状態を渡し直す
+        if (!peers[i] || dropped[i]) { dq.clear(); continue; }
+
+        while (!dq.empty() && (everything || dq.front().sendAtMs <= nowMs))
         {
-            ENetPacket* ep = enet_packet_create(
-                &delayQueue[i].front().pkt, sizeof(GameStatePacket), ENET_PACKET_FLAG_UNSEQUENCED);
+            const DelayedPacket& dp = dq.front();
+            ENetPacket* ep = enet_packet_create(dp.data, dp.size, dp.flags);
             enet_peer_send(peers[i], 0, ep);
-            delayQueue[i].pop_front();
+            dq.pop_front();
         }
     }
 }
@@ -642,21 +678,55 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     float ox = eye.x.ToFloat(), oy = eye.y.ToFloat(), oz = eye.z.ToFloat();
     float dx = fire.dir.x.ToFloat(), dy = fire.dir.y.ToFloat(), dz = fire.dir.z.ToFloat();
 
-    // --- ラグ補償：相手を「撃った側が見ていた過去 tick」へ巻き戻す ---
-    // 巻き戻し量 = 補間遅れ + 往復遅延 + キュー待ち。
-    // 下り(相手の描画がクライアントに届くまで)と上り(入力がサーバーに届くまで)の
-    // 両方が挟まるので往復を引く。RewindRttMs は模擬遅延と ATD の上乗せも含む。
-    uint32_t netTicks = (uint32_t)(RewindRttMs(shooter) / TICK_MS);
-    uint32_t want = bufferTicks[shooter] + netTicks + queueWait[shooter];
-    uint32_t back = (want > MAX_REWIND_TICKS) ? MAX_REWIND_TICKS : want;
-    uint32_t rewind = (back < serverSimTick) ? serverSimTick - back : 0;
-    FxVec3 tpos = players[target].GetPositionAtTick(rewind);
+    // --- ラグ補償：相手を「撃った側が見ていた瞬間」へ巻き戻す ---
+    // 以前は 補間遅れ + 往復遅延 + キュー待ち を足した推定値で巻き戻していた。
+    // 項目ごとの端数が積み上がって 1〜2tick ずれるので、クライアントが
+    // 「画面に出していた相手はサーバーの何 tick 目か」を申告する方式に替えた。
+    // 推定値は、申告が無いとき（ボット）の代わりと、申告を信用する範囲の基準に使う
+    const double nowT = (double)serverSimTick;
+    const double baseBack = RewindRttMs(shooter) / TICK_MS + (double)queueWait[shooter];
+    const double estBack = baseBack + (double)bufferTicks[shooter];
+
+    ViewStats& vs = viewStats[shooter];
+    vs.shots++;
+
+    double back = estBack;
+    if (viewTick[shooter] != 0)
+    {
+        back = nowT - (double)viewTick[shooter] / (double)VIEW_TICK_ONE;
+        vs.declared++;
+        vs.sumDiff += back - estBack;
+        vs.sumAbs += std::fabs(back - estBack);
+
+        // 申告値なので範囲を絞る。古い tick を申告するほど、相手が隠れる前の位置を撃てる。
+        // 回線とキュー待ちはサーバーが測った値（baseBack）を基準にし、そこへ足せるのは
+        // 補間の遅れの上限（MAX_INTERP_TICKS）まで。VIEW_SLACK_TICKS は推定側の誤差の分
+        const double lo = baseBack - (double)VIEW_SLACK_TICKS;
+        const double hi = baseBack + (double)MAX_INTERP_TICKS + (double)VIEW_SLACK_TICKS;
+        if (back < lo) { back = lo; vs.clamped++; }
+        else if (back > hi) { back = hi; vs.clamped++; }
+    }
+
+    // 履歴の範囲に収める。新しい端は 1tick 前（この tick の位置は TickSim の最後に保存する）
+    if (back < 1.0) back = 1.0;
+    if (back > (double)MAX_REWIND_TICKS) back = (double)MAX_REWIND_TICKS;
+    double viewT = nowT - back;
+    if (viewT < 0.0) viewT = 0.0;
+
+    // tick の途中は前後の履歴を補間する。クライアントの描画と同じ線形補間
+    const uint32_t t0 = (uint32_t)viewT;
+    const float frac = (float)(viewT - (double)t0);
+    const FxVec3 ha = players[target].GetPositionAtTick(t0);
+    const FxVec3 hb = players[target].GetPositionAtTick(t0 + 1);
+    const float rx = ha.x.ToFloat() + (hb.x.ToFloat() - ha.x.ToFloat()) * frac;
+    const float ry = ha.y.ToFloat() + (hb.y.ToFloat() - ha.y.ToFloat()) * frac;
+    const float rz = ha.z.ToFloat() + (hb.z.ToFloat() - ha.z.ToFloat()) * frac;
 
     // 巻き戻した位置で判定し、終わったら現在位置へ戻す
     float sx = players[target].x, sy = players[target].y, sz = players[target].z;
-    players[target].x = tpos.x.ToFloat();
-    players[target].y = tpos.y.ToFloat();
-    players[target].z = tpos.z.ToFloat();
+    players[target].x = rx;
+    players[target].y = ry;
+    players[target].z = rz;
     players[target].UpdateColliders();
 
     const WeaponDef& wd = GetWeaponDef(weapon[shooter].weaponId);
@@ -673,9 +743,9 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     // これが無いと壁越しに撃ち抜けてしまい、カバーが機能しない。
     // 判定は巻き戻した位置で行っているので、遮蔽も同じ位置を基準に見る。
     {
-        float tx = tpos.x.ToFloat();
-        float ty = tpos.y.ToFloat() + 0.9f;   // 胴の中心あたり
-        float tz = tpos.z.ToFloat();
+        float tx = rx;
+        float ty = ry + Hitbox::COVER_AIM_HEIGHT;   // 胴の中心あたり
+        float tz = rz;
         float vx = tx - ox, vy = ty - oy, vz = tz - oz;
         float distToTarget = std::sqrt(vx * vx + vy * vy + vz * vz);
         for (const AABB& o : mapObstacles)
@@ -685,14 +755,23 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     int dmg = head ? wd.headDamage : wd.bodyDamage;
     players[target].hp -= dmg;
     if (players[target].hp < 0) players[target].hp = 0;
+    // 診断用：クライアントの [Late] 行と tick で突き合わせる。申告のある射撃（人間）だけ出す
+    if (viewTick[shooter] != 0)
+        std::printf("[Hit] p%d tick=%u view=%.2f pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) %s\n",
+            shooter, lastAppliedTick[shooter], viewT, rx, ry, rz, ox, oy, oz,
+            head ? "head" : "body");
 
     HitResultPacket hit{};
     hit.targetID = (uint8_t)target;
     hit.damage = dmg; hit.isHeadshot = head; hit.remainingHP = players[target].hp;
-    for (int p = 0; p < 2; ++p) {
-        ENetPacket* ep = enet_packet_create(&hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE);
-        enet_peer_send(peers[p], 0, ep);
-    }
+    // 撃った側の tick 番号。TickSim が WeaponStep の直後に lastAppliedTick へ入れている。
+    // クライアントは自分の命中予測とこの番号で突き合わせる
+    hit.fireTick = lastAppliedTick[shooter];
+    // GameState と同じ下りのキューに通す。NetSim と ATD の遅延が同じだけ掛かり、
+    // この tick の GameState より必ず先に届く
+    double hitNow = NowMs();
+    for (int p = 0; p < 2; ++p)
+        QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, hitNow);
 
     if (players[target].hp == 0)
     {
@@ -717,11 +796,12 @@ void GameSession::EndRound(int winnerID)
     rp.p0Rounds = (uint8_t)p0Rounds;
     rp.p1Rounds = (uint8_t)p1Rounds;
     rp.intervalMs = (uint16_t)(INTERVAL_TICKS * 1000 / 60);
-    for (auto p : peers)
-    {
-        ENetPacket* ep = enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
-        enet_peer_send(p, 0, ep);
-    }
+    // ヒット結果と同じ下りのキューに通す。直接送ると、遅延が掛かっている時に
+    // ラウンド終了がキルのヒット結果を追い越し、クライアントが HP を戻した後で
+    // 「残り HP 0」が届いてしまう
+    double endNow = NowMs();
+    for (int p = 0; p < 2; ++p)
+        QueueDown(p, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE, endNow);
 
     // 先取到達、または消化ラウンド上限で試合終了
     bool matchOver = (p0Rounds >= MAX_ROUNDS)
@@ -741,7 +821,6 @@ void GameSession::EndRound(int winnerID)
             << " played=" << roundsPlayed
             << " winner=" << (int)gp.winnerID << "\n";
 
-
         // 待つ・縮める・推測の回数と、推測の採点。
         for (int i = 0; i < 2; ++i)
         {
@@ -758,7 +837,21 @@ void GameSession::EndRound(int winnerID)
                 << " aim>1deg(hold/extrap)=" << s.aimMissHold << "/" << s.aimMissExtrap
                 << " aimErr(hold/extrap)=" << (int)(degHold * 100 + 0.5) / 100.0
                 << "/" << (int)(degExtrap * 100 + 0.5) / 100.0 << "deg\n";
+
+            // 巻き戻し先の申告。vsEstimate は「申告 − 推定」の平均と、絶対値の平均（tick）。
+            // 正の値＝推定では巻き戻しが足りていなかった
+            const ViewStats& v = viewStats[i];
+            double vn = v.declared ? (double)v.declared : 1.0;
+            std::cout << "[GameSession] p" << i
+                << " view: shots=" << v.shots << " declared=" << v.declared
+                << " clamped=" << v.clamped
+                << " vsEstimate(avg/abs)=" << std::round(v.sumDiff / vn * 100.0) / 100.0
+                << "/" << std::round(v.sumAbs / vn * 100.0) / 100.0 << "tick\n";
         }
+
+        // 試合終了は直接送り、直後に接続を切る。キューに残した分（最後のヒット結果と
+        // ラウンド終了）は二度と送れなくなるので、遅延を待たずにここで全部出す
+        FlushDown(endNow, true);
 
         for (auto p : peers)
         {
@@ -867,6 +960,7 @@ void GameSession::TickSim()
                 in = it->second.in;
                 lastInput[i] = in;
                 queueWait[i] = serverSimTick - it->second.arrivalTick;
+                viewTick[i] = it->second.viewTick;   // この入力を作った時に見ていた tick
                 q.erase(it);
                 starveRun[i] = 0;
                 // 詰まりが明けた。その詰まりで待ったのに結局推測していたなら、
@@ -994,8 +1088,6 @@ void GameSession::ResetRound()
     roundTicks = ROUND_TICKS;   // インターバル終了時に呼ばれるのでここだけで足りる
     atdDeltaMs = 0.0;
     interacting = false;
-    delayQueue[0].clear();
-    delayQueue[1].clear();
     inDelayQueue[0].clear();   // 前のラウンドの tick 番号なので持ち越さない
     inDelayQueue[1].clear();
 }

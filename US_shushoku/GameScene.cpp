@@ -12,6 +12,7 @@
 #include "imgui.h"
 #include"DevTools.h"
 #include"SessionStore.h"
+#include"Hitbox.h"
 #include<cmath>
 
 using namespace DirectX::SimpleMath;
@@ -78,12 +79,12 @@ void GameScene::SetNetworkCallbacks()
 
             if (playerID == 0)
             {
-                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp,p.seq);
+                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp, p.seq, p.serverTick);
                 world.GetPlayer()->SetHP(p.p0hp);
             }
             else
             {
-                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp,p.seq);
+                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp, p.seq, p.serverTick);
                 world.GetPlayer()->SetHP(p.p1hp);
             }
             uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
@@ -136,6 +137,7 @@ void GameScene::SetNetworkCallbacks()
                     simState = auth;
                     weaponSim = authW;
                     simTick = p.authTick;
+                    for (ShotEntry& e : shotLog) e = ShotEntry{};   // 復帰前の射撃は突き合わせようがない
                     lastAuthTick = p.authTick;
                     histState[simTick & (HIST - 1)] = auth;
                     histWeapon[simTick & (HIST - 1)] = authW;
@@ -147,8 +149,19 @@ void GameScene::SetNetworkCallbacks()
                 }
                 else if (p.authTick > lastAuthTick && p.authTick <= simTick)
                 {
+                    // サーバーが処理し終えた tick の射撃を締める。ヒット結果は GameState と
+                    // 同じ下りのキューで先に送られるので、ここまでに届いていなければ
+                    // サーバーは外れと判定している（再送で遅れて届いた分は onHitResult が戻す）
+                    uint32_t from = (p.authTick - lastAuthTick > SHOT_LOG)
+                        ? p.authTick - SHOT_LOG : lastAuthTick;
+                    for (uint32_t t = from + 1; t <= p.authTick; ++t)
+                    {
+                        ShotEntry& e = shotLog[t % SHOT_LOG];
+                        if (e.tick != t || e.state != SHOT_PENDING) continue;
+                        if (e.predicted != 0) { e.state = SHOT_GHOST; hitPred.ghost++; }
+                        else { e.state = SHOT_DONE; }
+                    }
                     lastAuthTick = p.authTick;
-
                     bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
                     const SimState& mine = histState[p.authTick & (HIST - 1)];
                     const WeaponState& mineW = histWeapon[p.authTick & (HIST - 1)];
@@ -237,12 +250,60 @@ void GameScene::SetNetworkCallbacks()
             }
             else
             {
-                // 自分が命中させた：ヒットマーカー（キルなら専用演出）
-                hitMarkTimer = 0.25f;
-                hitMarkHead = p.isHeadshot;
-                if (p.remainingHP == 0) killTimer = 0.8f;
-                audio.Play("hit", 0.6f);
-                if (p.remainingHP == 0) audio.Play("kill", 0.8f);
+                // 自分が命中させた。撃った瞬間に予測でマーカーを出しているので、
+                // ここでは予測と突き合わせ、予測していなかった当たりだけマーカーを出す
+                ShotEntry& e = shotLog[p.fireTick % SHOT_LOG];
+                bool known = (p.fireTick != 0 && e.tick == p.fireTick);
+                if (known)
+                {
+                    hitPred.confirmTicks += simTick - p.fireTick;
+                    hitPred.confirmCount++;
+                    // 信頼パケットが再送で遅れ、先に GameState を見て外れ扱いにしていた分を戻す
+                    if (e.state == SHOT_GHOST) hitPred.ghost--;
+                }
+
+                if (known && e.predicted != 0)
+                {
+                    hitPred.matched++;
+                    bool predictedHead = (e.predicted == 2);
+                    if (predictedHead != p.isHeadshot)
+                    {
+                        hitPred.headMismatch++;
+                        if (hitMarkTimer > 0.0f) hitMarkHead = p.isHeadshot;   // 出ている間なら色を直す
+                    }
+                }
+                else
+                {
+                    if (known)
+                    {
+                        hitPred.late++;
+                        // 診断用：予測が外れた理由ごとに数える。縁（縮めた分）以外なら、
+                        // サーバーの [Hit] 行と tick で突き合わせられるように位置を残す
+                        if (e.why == 1) hitPred.lateMargin++;
+                        else if (e.why == 2) hitPred.lateCover++;
+                        else hitPred.lateOutside++;
+                        if (e.why != 1)
+                        {
+                            char b[200];
+                            snprintf(b, sizeof(b),
+                                "[Late] tick=%u why=%u view=%.2f pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f)",
+                                p.fireTick, (unsigned)e.why, e.view / 256.0,
+                                e.tx, e.ty, e.tz, e.ex, e.ey, e.ez);
+                            Debug::Log(b);
+                        }
+                    }
+                    hitMarkTimer = 0.25f;
+                    hitMarkHead = p.isHeadshot;
+                    audio.Play("hit", 0.6f);
+                }
+                if (known) e.state = SHOT_CONFIRMED;
+
+                // キルは予測しない。サーバーの確定でだけ出す
+                if (p.remainingHP == 0)
+                {
+                    killTimer = 0.8f;
+                    audio.Play("kill", 0.8f);
+                }
             }
         };
 
@@ -259,6 +320,18 @@ void GameScene::SetNetworkCallbacks()
             {
                 audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
                 resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+            }
+            // 命中予測の成績。NetDebug の表示は試合が終わると消えるので、コンソールにも残す
+            {
+                char b[200];
+                double confirmMs = hitPred.confirmCount
+                    ? (double)hitPred.confirmTicks / hitPred.confirmCount * (1000.0 / 60.0) : 0.0;
+                snprintf(b, sizeof(b),
+                    "[HitPred] shots=%u pred=%u ok=%u ghost=%u late=%u(margin %u/cover %u/outside %u) headMis=%u confirm=%.0fms",
+                    hitPred.shots, hitPred.predHit, hitPred.matched, hitPred.ghost,
+                    hitPred.late, hitPred.lateMargin, hitPred.lateCover, hitPred.lateOutside,
+                    hitPred.headMismatch, confirmMs);
+                Debug::Log(b);
             }
             SessionStore::Clear();   // 決着したので復帰対象から外す
             finished = true;
@@ -294,6 +367,12 @@ void GameScene::SetNetworkCallbacks()
                 histWeapon[i] = weaponSim;
             }
             reconcileError = { 0.0f, 0.0f, 0.0f };   // 見た目のオフセットも持ち越さない
+
+            // 決着の直前に撃った弾の予測は、インターバルに入ると確かめようがない
+            // （サーバーは入力を捨て、クライアントは GameState を見ない）。
+            // 幽霊ヒットに数えないよう、未確定のまま締める
+            for (ShotEntry& e : shotLog)
+                if (e.state == SHOT_PENDING) e.state = SHOT_DONE;
 
             // 相手のリスポーン位置を即時反映
             int remoteID = 1 - playerID;
@@ -495,16 +574,26 @@ void GameScene::Update(float dt, Graphics& g)
         histState[simTick & (HIST - 1)] = simState;
         histWeapon[simTick & (HIST - 1)] = weaponSim;
 
-        // 冗長送信用の履歴（[0]が最新）: buttons / yaw / pitch
+        // 冗長送信用の履歴（[0]が最新）: buttons / yaw / pitch / 見ていた tick
         histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
         histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
         histPitch[2] = histPitch[1]; histPitch[1] = histPitch[0]; histPitch[0] = in.pitch;
+        // この入力を作った時に画面に出ていた相手が、サーバーの何 tick 目か。
+        // 相手の位置は直前のフレームの world.Update で補間したもので、その時の値を
+        // そのまま送る。サーバーはこの tick へ巻き戻して判定するので、
+        // 往復遅延やキュー待ちを推定して足し合わせる必要がない。
+        // 入力ごとに持つのは、ロスで次のパケットから復元された入力にも正しい値を付けるため
+        histView[2] = histView[1]; histView[1] = histView[0];
+        histView[0] = (uint32_t)(world.GetRemotePlayer()->GetViewTick() * VIEW_TICK_ONE + 0.5);
 
-        // 相手を巻き戻す tick 数 = 補間バッファ(ms) ÷ 1tick(ms)
-        uint16_t bufTicks = (uint16_t)(world.GetRemotePlayer()->GetBufferMs() / (1000.0 / 60.0));
+        // 補間の遅れ（tick）。サーバーが「申告 − 推定」を比べるのと、
+        // 申告が無いときの推定に使う。補間バッファに1フレーム分を足す。
+        // 入力を取る時点で画面に出ているのは1つ前のフレームで補間した相手のため
+        double viewDelayMs = world.GetRemotePlayer()->GetBufferMs() + dt * 1000.0;
+        uint16_t bufTicks = (uint16_t)(viewDelayMs / (1000.0 / 60.0) + 0.5);
 
         if (gameStarted)
-            network.SendPlayerInput(simTick, histBtn, histYaw, histPitch, bufTicks);
+            network.SendPlayerInput(simTick, histBtn, histYaw, histPitch, bufTicks, histView);
 
         // 発砲したら視覚用のローカル弾を生成（当たり判定はサーバー権威）
         if (fire.fired && !inInterval)
@@ -518,6 +607,9 @@ void GameScene::Update(float dt, Graphics& g)
                 camera.GetForward(),
                 BULLET_SPEED,
                 true);          // 自分の弾。曳光弾を太く描く
+
+            // 当たりの予測。simTick はこの入力の tick 番号（サーバーが fireTick として返す値）
+            PredictHit(simTick, fire);
         }
     }
     // 補正誤差を指数減衰させ、見た目だけ滑らかに追いつかせる。
@@ -599,6 +691,75 @@ void GameScene::Update(float dt, Graphics& g)
     else hpGhost = hpNow;   // 回復・リスポーン時は即追従
 }
 
+void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
+{
+    ShotEntry& e = shotLog[fireTick % SHOT_LOG];
+    e.tick = fireTick;
+    e.predicted = 0;
+    e.why = 0;
+    e.state = SHOT_PENDING;
+    hitPred.shots++;
+
+    RemotePlayer* remote = world.GetRemotePlayer();
+    if (!remote) return;
+
+    // サーバーの ResolveShot と同じ手順を、今この画面に見えている相手に対して行う。
+    // サーバーはラグ補償で「撃った側が見ていた位置」へ巻き戻して判定するので、
+    // 同じものを見ていることになる。
+    // 原点は予測中の自分の目。向きは決定論シムの fire.dir で、サーバーが使う値と同じ
+    // （曳光弾の描画に使うカメラの向きとは、丸めの分だけ違う）
+    Fixed eyeY = simState.pos.y;
+    eyeY += SimConst::EYE_HEIGHT;
+    const float ox = simState.pos.x.ToFloat();
+    const float oy = eyeY.ToFloat();
+    const float oz = simState.pos.z.ToFloat();
+    const float dx = fire.dir.x.ToFloat();
+    const float dy = fire.dir.y.ToFloat();
+    const float dz = fire.dir.z.ToFloat();
+
+    const Vector3 tp = remote->GetPosition();
+
+    // 診断用：使った位置と、この入力で申告した tick を残す（histView[0] がこの入力の分）
+    e.view = histView[0];
+    e.tx = tp.x; e.ty = tp.y; e.tz = tp.z;
+    e.ex = ox; e.ey = oy; e.ez = oz;
+
+    // 診断用：縮めない箱（サーバーと同じ大きさ）でも判定する。予測が外れでサーバーが
+    // 当たりだった時に、縁・遮蔽・箱の外のどれが理由だったかを分けるため
+    const bool fullHit =
+        Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::HeadBox(tp.x, tp.y, tp.z))
+        || Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::BodyBox(tp.x, tp.y, tp.z));
+    if (!fullHit) { e.why = 3; return; }
+
+    // 遮蔽。相手の胴の中心までの間に障害物があれば無効（サーバーと同じ基準）
+    const float vx = tp.x - ox;
+    const float vy = tp.y + Hitbox::COVER_AIM_HEIGHT - oy;
+    const float vz = tp.z - oz;
+    const float distToTarget = sqrtf(vx * vx + vy * vy + vz * vz);
+    for (const FxAABB& o : simWorld.obstacles)
+    {
+        const Hitbox::Box ob = { o.min.x.ToFloat(), o.min.y.ToFloat(), o.min.z.ToFloat(),
+                                 o.max.x.ToFloat(), o.max.y.ToFloat(), o.max.z.ToFloat() };
+        if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, distToTarget, ob)) { e.why = 2; return; }
+    }
+
+    // 箱は各面を PREDICT_SHRINK だけ内側に寄せる。縁をかすめる弾はサーバーの確定に任せ、
+    // 「当たったと出たのにダメージが入らない」を減らす。頭を先に見るのもサーバーと同じ
+    const Hitbox::Box head = Hitbox::HeadBox(tp.x, tp.y, tp.z, PREDICT_SHRINK);
+    const Hitbox::Box body = Hitbox::BodyBox(tp.x, tp.y, tp.z, PREDICT_SHRINK);
+    const bool hitHead = Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, head);
+    const bool hitBody = !hitHead
+        && Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, body);
+    if (!hitHead && !hitBody) { e.why = 1; return; }
+
+    // 当たり。マーカーと命中音をこの場で出す。ダメージ・HP・キルはサーバーの確定を待つ
+    e.predicted = hitHead ? 2 : 1;
+    hitPred.predHit++;
+    hitMarkTimer = 0.25f;
+    hitMarkHead = hitHead;
+    audio.Play("hit", 0.6f);
+}
+
 DirectX::SimpleMath::Vector3 GameScene::MuzzleWorldPos()
 {
     using namespace DirectX::SimpleMath;
@@ -672,6 +833,13 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
         ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
         ImGui::Text("Reconciles : %d", reconcileCount);
+        // 命中予測の成績。ok=予測と確定が一致、ghost=予測は当たりだがサーバーは外れ、
+        // late=予測は外れだがサーバーは当たり。Confirm は撃ってから確定が届くまでの平均
+        ImGui::Text("Hit pred   : %u/%u shots  ok %u  ghost %u  late %u  head-mis %u",
+            hitPred.predHit, hitPred.shots, hitPred.matched, hitPred.ghost,
+            hitPred.late, hitPred.headMismatch);
+        ImGui::Text("Confirm    : %.0f ms avg", hitPred.confirmCount
+            ? (double)hitPred.confirmTicks / hitPred.confirmCount * (1000.0 / 60.0) : 0.0);
         ImGui::Checkbox("Debug AABB", &DebugRenderer::enabled);
         ImGui::Checkbox("Sim Debug", &showSimDebug);
         ImGui::End();

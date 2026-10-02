@@ -234,6 +234,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="GameScene.h" />
     <ClInclude Include="GameSettings.h" />
     <ClInclude Include="Graphics.h" />
+    <ClInclude Include="Hitbox.h" />
     <ClInclude Include="imgui\imgui.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="MatchmakingClient.h" />

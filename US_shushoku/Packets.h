@@ -8,6 +8,9 @@
 #include "PacketType.h"
 #pragma pack(push, 1)
 
+/// @brief PlayerInputPacket::viewTick counts server ticks in units of 1/256 tick.
+static constexpr uint32_t VIEW_TICK_ONE = 256;
+
  // ========================================
  // クライアント → サーバー
  // ========================================
@@ -24,6 +27,8 @@ struct PlayerInputPacket
     uint16_t yaw[3];
     uint16_t pitch[3];      // 追加：射撃方向の上下角
     uint16_t bufferTicks;   // 追加：相手を戻す tick 数（補間buffer÷tick）
+    uint32_t viewTick[3];   ///< per input: the server tick of the opponent the client had
+                            ///< on screen when it made that input (1/256 tick, 0 = none)
 };
 
 // ========================================
@@ -87,6 +92,7 @@ struct GameStatePacket
     uint32_t  authTick;   ///< tick that 'auth' corresponds to (this receiver only)
     AuthState auth;       ///< authoritative state of the receiving player
     uint16_t  roundRemainTicks; ///< remaining round time in ticks (ms would overflow u16 past 65s)
+    uint32_t  serverTick;   ///< server sim tick the positions in this packet belong to
 };
 
 /**
@@ -100,6 +106,7 @@ struct HitResultPacket
     int     damage;     ///< ダメージ量
     bool    isHeadshot; ///< ヘッドショットフラグ
     int     remainingHP; ///< 被弾後の残 HP
+    uint32_t fireTick;  ///< shooter's tick of the shot; the client matches its hit prediction on it
 };
 
 /**

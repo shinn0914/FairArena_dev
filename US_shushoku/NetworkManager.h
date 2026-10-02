@@ -43,8 +43,11 @@ public:
     /// @brief プレイヤー入力をサーバーに送信する。
     /// @param seq シーケンス番号
      /// @param timestamp クライアント送信時刻（ms）
+    /// @param viewTick per input, the server tick of the opponent that was on
+    ///        screen when the input was made (1/256 tick, 0 = none)
     void SendPlayerInput(uint32_t tick, const uint8_t buttons[3],
-        const uint16_t yaw[3], const uint16_t pitch[3], uint16_t bufferTicks);
+        const uint16_t yaw[3], const uint16_t pitch[3], uint16_t bufferTicks,
+        const uint32_t viewTick[3]);
 
 
     /// @brief マッチメイキング用の一時 ENetHost を作成して返す。

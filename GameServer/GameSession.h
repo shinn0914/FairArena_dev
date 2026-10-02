@@ -158,9 +158,25 @@ private:
     double interactTimerMs = 0.0;   ///< 交戦解除の猶予タイマー(ms)
     int    fasterID = 0;            ///< 速い側(RTT小)のID
 
-    /// @brief 速い側への遅延送信キュー要素。
-    struct DelayedState { GameStatePacket pkt; double sendAtMs; };
-    std::deque<DelayedState> delayQueue[2];
+    /// @brief A packet on its way down to one player, held until sendAtMs.
+    ///        Everything the match sends during play goes through here in
+    ///        order, so NetSim and ATD delay hit results and round ends exactly
+    ///        as they delay GameState, and a hit result always reaches the
+    ///        client before the GameState of its tick.
+    struct DelayedPacket
+    {
+        uint8_t  data[sizeof(GameStatePacket)];   ///< the largest packet sent this way
+        uint16_t size;
+        uint32_t flags;                           ///< ENet packet flags
+        double   sendAtMs;
+    };
+    std::deque<DelayedPacket> delayQueue[2];
+    /// @brief Queue a packet for one player behind the current down-link delay
+    ///        (ATD on the faster side, plus NetSim latency and jitter).
+    void QueueDown(int i, const void* data, size_t size, uint32_t flags, double nowMs);
+    /// @brief Send the queued packets whose time has come, or all of them.
+    ///        Runs every tick, the interval included.
+    void FlushDown(double nowMs, bool everything = false);
 
     static constexpr double ATD_MAX_MS = 100.0;        ///< Δ上限
     static constexpr double ATD_RAMP_MS = 100.0;       ///< ramp所要時間
@@ -275,6 +291,7 @@ private:
     {
         SimInput in;
         uint32_t arrivalTick;
+        uint32_t viewTick;      ///< what the client was showing (1/256 tick, 0 = not declared)
     };
     std::map<uint32_t, QueuedInput> inputQueue[2]; ///< tick -> input (dedup by key)
     SimInput lastInput[2];                      ///< reused when the queue starves
@@ -319,6 +336,24 @@ private:
     WeaponState  weapon[2];           ///< authoritative weapon state
     int          tickBudget[2] = { BURST_MAX, BURST_MAX }; ///< speed validation: real-time advance credits
     uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
+
+    uint32_t     viewTick[2] = {};    ///< view tick of the input applied last (1/256 tick, 0 = not declared)
+    /// @brief How far a declared view tick may fall outside what the server
+    ///        measured itself (link delay + queue wait, plus at most
+    ///        MAX_INTERP_TICKS of interpolation). Covers the error of that
+    ///        measurement: jitter, and ATD while it ramps. 6 ticks = 100ms.
+    static constexpr uint32_t VIEW_SLACK_TICKS = 6;
+    /// @brief Lag compensation per shooter: how often the declared view tick
+    ///        was used, and how far it sat from the old estimate.
+    struct ViewStats
+    {
+        uint32_t shots = 0;      ///< shots resolved
+        uint32_t declared = 0;   ///< of those, rewound to a declared view tick
+        uint32_t clamped = 0;    ///< declared value pulled back into the trusted range
+        double   sumDiff = 0.0;  ///< sum of (declared - estimated) rewind, in ticks
+        double   sumAbs = 0.0;   ///< sum of |declared - estimated|
+    };
+    ViewStats viewStats[2];
 
     uint32_t     queueWait[2] = {};   ///< 直近に消費した入力がキューで待った tick 数
 

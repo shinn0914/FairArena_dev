@@ -243,11 +243,16 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
 }
 
 void NetworkManager::SendPlayerInput(uint32_t tick, const uint8_t b[3],
-    const uint16_t y[3], const uint16_t pi[3], uint16_t bufTicks)
+    const uint16_t y[3], const uint16_t pi[3], uint16_t bufTicks,
+    const uint32_t view[3])
 {
     PlayerInputPacket p{};
     p.tick = tick; p.bufferTicks = bufTicks;
-    for (int i = 0; i < 3; ++i) { p.buttons[i] = b[i]; p.yaw[i] = y[i]; p.pitch[i] = pi[i]; }
+    for (int i = 0; i < 3; ++i)
+    {
+        p.buttons[i] = b[i]; p.yaw[i] = y[i]; p.pitch[i] = pi[i];
+        p.viewTick[i] = view[i];
+    }
     SendRaw(&p, sizeof(p), false);
 }
 

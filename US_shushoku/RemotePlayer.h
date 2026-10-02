@@ -24,7 +24,7 @@ public:
     // ネットワーク受信した位置・HP をここに書き込む
     void SetNetworkState(
         const DirectX::SimpleMath::Vector3& pos,
-        int hp,uint32_t seq);
+        int hp, uint32_t seq, uint32_t serverTick);
 
     /// @brief 補間せず即座に配置する（リスポーン用。バッファをクリアしてスナップ）。
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
@@ -33,6 +33,9 @@ public:
     double GetBufferMs() const { return bufferDelayMs; }
     /// @brief 計測ジッター(ms)。ImGui デバッグ表示用。
     double GetJitterMs() const { return jitterMs; }
+    /// @brief Server tick of the position shown by the last Update, fractional.
+    ///        0 = nothing to report (no snapshot yet).
+    double GetViewTick() const { return viewTick; }
 
     Collision::AABB GetBodyAABB() const;
     Collision::AABB GetHeadAABB() const;
@@ -92,10 +95,12 @@ private:
     /// @brief 補間用スナップショット（受信位置＋ローカル受信時刻）。
     struct Snapshot
     {
-        DirectX::SimpleMath::Vector3 pos; ///< 受信ワールド座標
-        double recvTimeMs;                ///< 受信時刻（ローカル高分解能時計, ms）
+        DirectX::SimpleMath::Vector3 pos;
+        double recvTimeMs;
+        uint32_t tick;      ///< server tick this position belongs to
     };
     std::deque<Snapshot> snapshots;   ///< 補間バッファ
+    double viewTick = 0.0;            ///< server tick being shown (fractional), 0 = none
     double bufferDelayMs = 50.0;      ///< 現在の適応補間遅延(ms)
     double jitterMs = 0.0;      ///< 計測ジッター(ms)
     double avgIntervalMs = 16.6;     ///< パケット到着間隔の移動平均(ms, 60tick想定)

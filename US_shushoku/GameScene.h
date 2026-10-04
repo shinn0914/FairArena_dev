@@ -82,6 +82,15 @@ private:
     uint16_t peerGraceMs = 0;       ///< 猶予の残り(ms)
 
     bool gameStarted = false; ///< GameState を1回以上受信したら true
+    /// @brief GameStart or ResumeSession has arrived, or this scene resumes a
+    ///        match after a restart. Until then the scene is only waiting for
+    ///        the opponent to join, and JOIN_TIMEOUT applies.
+    bool  matchBegun = false;
+    float joinElapsed = 0.0f;   ///< time spent waiting for GameStart (s)
+    /// @brief Give up waiting for GameStart after this long (s). Longer than the
+    ///        server's 15s: normally the server cancels first and says so. This
+    ///        only covers a server that cannot say anything (down, unreachable).
+    static constexpr float JOIN_TIMEOUT = 20.0f;
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
 
     float recoilTimer = 0.0f;                     ///< ビューモデルの反動の残り時間(s)

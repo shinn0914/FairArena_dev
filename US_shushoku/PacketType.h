@@ -26,4 +26,5 @@ enum class PacketType : uint8_t
     PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
     JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
     ResumeSession = 14, ///< server→client: 試合途中への復帰
+    MatchCancelled = 15, ///< server->client: the joined match will not start; a disconnect follows
 };

@@ -103,6 +103,7 @@ int main(int argc, char** argv)
     bool demo = false;      ///< exhibition opponent: one bot that queues for ever
     double rate = 0.0;
     double duration = 30.0;
+    double joinDelayMs = 0.0;   ///< test only: wait this long after MatchFound before joining the GameServer
 
     for (int i = 1; i < argc; ++i)
     {
@@ -114,6 +115,7 @@ int main(int argc, char** argv)
         else if (a.rfind("--mode=", 0) == 0)     mode = (a.substr(7) == "game") ? Mode::Game : Mode::Match;
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
+        else if (a.rfind("--join-delay-ms=", 0) == 0) joinDelayMs = atof(a.c_str() + 16);
     }
 
     // The exhibition opponent is a single bot that never stops, so the other
@@ -139,6 +141,7 @@ int main(int argc, char** argv)
     printf("[LOAD] host=%s count=%d mode=%s rate=%.1f duration=%.0fs\n",
         host.c_str(), count, (mode == Mode::Match ? "match" : "game"), rate, duration);
     fflush(stdout);
+    if (joinDelayMs > 0.0) { printf("[DEMO] join delay %.0fms (test)\n", joinDelayMs); fflush(stdout); }
 
     int    spawned = 0;
     double lastMs = NowMs();
@@ -213,6 +216,9 @@ int main(int argc, char** argv)
         for (auto& b : bots)
         {
             if (b.state != St::Matched) continue;
+            // Test only: stay away from the GameServer for a while after the
+            // match is made, as a frozen or crashed opponent would.
+            if (joinDelayMs > 0.0 && NowMs() - b.tMatch < joinDelayMs) continue;
             if (mode == Mode::Match)
             {
                 // マッチング単体の試験なのでここで離脱

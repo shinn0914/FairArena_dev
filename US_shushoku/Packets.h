@@ -220,5 +220,18 @@ struct ResumeSessionPacket
 
 };
 
+/// @brief MatchCancelledPacket::reason
+static constexpr uint8_t CANCEL_NO_OPPONENT = 0;      ///< the other player never joined in time
+static constexpr uint8_t CANCEL_UNKNOWN_SESSION = 1;  ///< no such session (server restarted, or the match is over)
+
+/// @brief Server -> client: the match this client joined will not start, or no
+///        longer exists. Sent just before the server disconnects the client, so
+///        the client stops instead of treating it as a dropped line and retrying.
+struct MatchCancelledPacket
+{
+    PacketType type = PacketType::MatchCancelled;
+    uint8_t    reason;
+};
+
 #pragma pack(pop)
 

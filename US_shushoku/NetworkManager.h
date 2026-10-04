@@ -92,6 +92,9 @@ public:
     /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
+    /// @brief The server says the match will not start, or no longer exists.
+    ///        A disconnect follows; treat it as final, not as a dropped line.
+    std::function<void(uint8_t reason)>            onMatchCancelled;
 
     /// @brief 相手の接続状態が変わった。第2引数は猶予の残り(ms)
     std::function<void(bool disconnected, uint16_t graceMs)> onPeerStatus;

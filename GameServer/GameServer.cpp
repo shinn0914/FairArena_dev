@@ -74,8 +74,10 @@ struct PendingSession
     double    createdMs = 0.0;    ///< 期限切れ判定用
 };
 
-/// @brief 予約から両者が揃うまでの猶予。過ぎたら破棄する
-static constexpr double PENDING_TIMEOUT_MS = 30000.0;
+/// @brief 予約から両者が揃うまでの猶予。過ぎたら入室済みの側へ取り消しを伝えて破棄する。
+///        普段の入室は1〜2秒（クライアントのモデル読み込み）。クライアントはこれより長く
+///        （20秒）待つので、通常はサーバーが先に決めて伝える
+static constexpr double PENDING_TIMEOUT_MS = 15000.0;
 
 #pragma pack(pop)
 
@@ -175,6 +177,19 @@ void TcpListenerThread()
 }
 
 /**
+ * @brief 「この試合は始まらない」と伝えてから切る。
+ *        理由を付けずに切ると、クライアントは途中の切断と区別できず、繋ぎ直しを繰り返す。
+ *        disconnect_later なので、先に積んだこのパケットが届いてから切れる。
+ */
+static void CancelPeer(ENetPeer* peer, uint8_t reason)
+{
+    MatchCancelledPacket cp{};
+    cp.reason = reason;
+    enet_peer_send(peer, 0, enet_packet_create(&cp, sizeof(cp), ENET_PACKET_FLAG_RELIABLE));
+    enet_peer_disconnect_later(peer, 0);
+}
+
+/**
  * @brief JoinSession を照合し、スロットへ割り当てる。
  *        2枠揃ったら GameSession を生成する。トークンが合わなければ切断。
  */
@@ -234,9 +249,10 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
         }
     }
 
-    // 知らないセッション、または鍵違い。居座らせない
+    // 知らないセッション、または鍵違い。居座らせない。
+    // 理由を伝えるので、クライアントは繋ぎ直しを続けずにその場で止まる
     std::cout << "[GameServer] JoinSession 拒否 sid=" << jp.sessionID << "\n";
-    enet_peer_disconnect_later(peer, 0);
+    CancelPeer(peer, CANCEL_UNKNOWN_SESSION);
 }
 
 int main(int argc, char** argv)
@@ -382,6 +398,25 @@ int main(int argc, char** argv)
         {
             std::lock_guard<std::mutex> lock(g_pendingMutex);
             double now = NowMs();
+
+            // 揃わないまま期限が切れた予約は、入室済みの側へ取り消しを伝えてから捨てる。
+            // 以前は黙って捨てていたので、接続が生きたままのクライアントは
+            // GameStart を永久に待っていた（相手のボットが止まった時など）
+            for (auto& ps : g_pending)
+            {
+                if (ps.session || (now - ps.createdMs) <= PENDING_TIMEOUT_MS) continue;
+                int joined = 0;
+                for (int s = 0; s < 2; ++s)
+                {
+                    if (!ps.peer[s]) continue;
+                    CancelPeer(ps.peer[s], CANCEL_NO_OPPONENT);
+                    ps.peer[s] = nullptr;
+                    ++joined;
+                }
+                std::cout << "[GameServer] 予約の期限切れ sid=" << ps.sessionID
+                    << " joined=" << joined << "\n";
+            }
+
             g_pending.erase(
                 std::remove_if(g_pending.begin(), g_pending.end(),
                     [now](const PendingSession& ps) {

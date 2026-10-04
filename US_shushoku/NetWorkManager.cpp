@@ -237,6 +237,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             onResumeSession(p.playerID, p.p0Rounds, p.p1Rounds,p.graceMs);
         }
         break;
+    case PacketType::MatchCancelled:
+        if (size >= sizeof(MatchCancelledPacket) && onMatchCancelled)
+        {
+            MatchCancelledPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onMatchCancelled(p.reason);
+        }
+        break;
     default:
         break;
     }

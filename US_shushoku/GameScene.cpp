@@ -31,11 +31,13 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
     Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
     if (resume)
     {
-        // 起動直後の復帰。既存の再接続ループにそのまま乗せる
+        // 起動直後の復帰。既存の再接続ループにそのまま乗せる。
+        // 試合は既に始まっているので、開始待ちのタイムアウトは掛けない
         reconnecting = true;
         reconnectTimer = 0.0f;
         reconnectElapsed = 0.0f;
         gameStarted = false;
+        matchBegun = true;
     }
 }
 
@@ -51,6 +53,7 @@ void GameScene::SetNetworkCallbacks()
     network.onGameStart = [this](uint8_t id, uint32_t graceMs)
         {
             playerID = id;
+            matchBegun = true;   // 開始待ちのタイムアウトを止める
             // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             char b[64];
@@ -453,16 +456,54 @@ void GameScene::SetNetworkCallbacks()
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             resyncPending = true;
             peerDropped = false;
+            matchBegun = true;
+        };
+
+    // サーバーが「この試合は始まらない（もう無い）」と伝えてきた。直後に切断が来る
+    network.onMatchCancelled = [this](uint8_t reason)
+        {
+            if (finished) return;
+            Debug::Log(reason == CANCEL_UNKNOWN_SESSION
+                ? "[GameScene] match cancelled: the server has no such session"
+                : "[GameScene] match cancelled: the opponent did not join");
+            SessionStore::Clear();   // 始まらない試合に、再起動後に戻ろうとしないように
+            reconnecting = false;
+            // 始まる前なら取り消し。試合の途中から復帰しようとして「無い」と言われたなら、
+            // その試合はもう終わっている。50秒繋ぎ直しを続けず、切断として結果へ進む
+            resulttype = matchBegun ? ResultType::Disconnect : ResultType::Cancelled;
+            finished = true;
+            // ここで network.Disconnect() は呼ばない。ENet のイベント処理の最中なので、
+            // ホストを壊すと落ちる。接続はサーバーが切る
         };
 }
 
 void GameScene::Update(float dt, Graphics& g)
 {
+    // 試合が始まる前（最初の GameStart まで）の保険。普通はサーバーが 15秒で
+    // 取り消しを送ってくるので、ここで諦めるのはサーバーが何も伝えられない時
+    // （止まっている、届かない）だけ。開始前の繋ぎ直しも、この時間の中でだけ試す
+    if (!matchBegun && !finished)
+    {
+        joinElapsed += dt;
+        if (joinElapsed >= JOIN_TIMEOUT)
+        {
+            Debug::Log("[GameScene] no GameStart in time, giving up");
+            SessionStore::Clear();   // 始まらなかった試合に、再起動後に戻ろうとしないように
+            network.Disconnect();    // サーバーの予約の枠を握ったままにしない
+            reconnecting = false;
+            resulttype = ResultType::Cancelled;
+            finished = true;
+            return;
+        }
+    }
+
     if (reconnecting)
     {
         // 接続完了と ResumeSession を受け取るため、先に ENet を回す。
         // これが無いと接続成功を検知できず、際限なく接続を重ねてしまう
         network.Update();
+        // サーバーから取り消しが届いた。繋ぎ直さない
+        if (finished) return;
 
         reconnectElapsed += dt;
         reconnectTimer -= dt;
@@ -1067,7 +1108,23 @@ void GameScene::Draw(Graphics& g)
             g.HudText(b, 640 - nsz.x * 0.5f, 350, RGBA(1, 1, 1, 1), 2.0f);
         }
 
-        if (reconnecting)
+        // 試合が始まる前。相手が GameServer に入ってくるのを待っている。
+        // 以前はここで何も出ず、固まったように見えた
+        if (!matchBegun)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            const char* msg = "WAITING FOR OPPONENT...";
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
+
+            char b[32];
+            sprintf_s(b, "%d", (int)joinElapsed);
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
+        }
+
+        // 試合中の切断から繋ぎ直している。開始前の繋ぎ直しは上の表示にまとめる
+        if (reconnecting && matchBegun)
         {
             g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
             const char* msg = "RECONNECTING...";

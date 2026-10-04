@@ -26,5 +26,6 @@ enum class ResultType
     Clear,
     Gameover,
     Disconnect,
-    Draw        ///< 消化ラウンド上限にスコア同点で到達した
+    Draw,       ///< the round cap was reached with an equal score
+    Cancelled   ///< the match never started (opponent did not join, or server unreachable)
 };

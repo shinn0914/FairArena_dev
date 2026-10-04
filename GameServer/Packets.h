@@ -19,6 +19,7 @@ enum class PacketType :uint8_t
 	PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
 	JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
 	ResumeSession = 14, ///< server→client: 試合途中への復帰
+	MatchCancelled = 15,	///< server->client: the joined match will not start; a disconnect follows
 };
 
 /// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
@@ -197,6 +198,19 @@ struct ResumeSessionPacket
 	uint8_t    p1Rounds;
 	uint32_t   graceMs;		///< as in GameStart. A client that restarted after a
 							///< crash never saw GameStart, so it learns it here.
+};
+
+/// @brief MatchCancelledPacket::reason
+static constexpr uint8_t CANCEL_NO_OPPONENT = 0;      ///< the other player never joined in time
+static constexpr uint8_t CANCEL_UNKNOWN_SESSION = 1;  ///< no such session (server restarted, or the match is over)
+
+/// @brief Server -> client: the match this client joined will not start, or no
+///        longer exists. Sent just before the server disconnects the client, so
+///        the client stops instead of treating it as a dropped line and retrying.
+struct MatchCancelledPacket
+{
+	PacketType type = PacketType::MatchCancelled;
+	uint8_t    reason;
 };
 
 #pragma pack(pop)

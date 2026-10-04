@@ -82,10 +82,15 @@ void MatchmakingClient::Disconnect()
 {
 	if (peer)
 	{
-		enet_peer_reset(peer);
+		// Tell the server, then drop the peer. A bare reset said nothing, so the
+		// server kept us in the queue until ENet timed out and could pair the
+		// opponent with a client that had already left (ESC, or after MatchFound).
+		// disconnect_now flushes the notice before resetting; the host is still
+		// alive here (the caller destroys it afterwards).
+		enet_peer_disconnect_now(peer, 0);
 		peer = nullptr;
 	}
-	// host ‚ÍŠO•”Š—L‚È‚Ì‚Å”jŠü‚µ‚È‚¢
+	// host is owned by the caller, do not destroy it here
 	host = nullptr;
 	connected = false;
 }

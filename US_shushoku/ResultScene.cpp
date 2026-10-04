@@ -21,6 +21,10 @@ ResultScene::ResultScene(Graphics& graphics, ResultType result)
     {
         Debug::Log("DRAW");
     }
+    else if (resultType == ResultType::Cancelled)
+    {
+        Debug::Log("MATCH CANCELLED");
+    }
 }
 
 void ResultScene::Update(float dt, Graphics& g)
@@ -49,7 +53,10 @@ void ResultScene::Draw(Graphics& g)
     {
         g.DrawTextUI("DRAW", 50, 20);
     }
-
+    else if (resultType == ResultType::Cancelled)
+    {
+        g.DrawTextUI("MATCH CANCELLED", 50, 20);
+    }
     g.DrawTextUI("PRESS ENTER TO TITLE", 50, 60);
 }
 

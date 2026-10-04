@@ -34,6 +34,17 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         break;
 
     case MatchmakingState::Searching:
+        // ESC: stop searching and go back to the start screen. Without this a
+        // missing opponent left MATCHING... on screen with no way out.
+        if (Input::KeyDown(VK_ESCAPE))
+        {
+            matchClient.Disconnect();
+            network.DestroyMatchmakingHost();
+            pendingDisconnect = false;
+            state = MatchmakingState::Idle;
+            Debug::Log("[MatchmakingScene] matching cancelled");
+            break;
+        }
         matchClient.Update();
 
         if (pendingDisconnect)
@@ -76,7 +87,7 @@ void MatchmakingScene::Draw(Graphics& g)
         g.DrawTextUI("PRESS SPACE TO START MATCHING", 50, 20);
         break;
     case MatchmakingState::Searching:
-        g.DrawTextUI("MATCHING...", 50, 20);
+        g.DrawTextUI("MATCHING...   ESC: CANCEL", 50, 20);
         break;
     case MatchmakingState::Found:
         g.DrawTextUI("MATCH FOUND!", 50, 20);

@@ -427,6 +427,14 @@ void Graphics::BeginFrame()
 {
     // ImGui: 新規フレーム開始（以降 ImGui:: 呼び出しが可能になる）
 #if DEV_TOOLS
+    // While the game holds the mouse (hidden and clipped for aiming), keep ImGui
+    // off the mouse. The hidden cursor still moves inside the window, so a shot
+    // fired while it sat over a dev panel dragged its slider (NetSim 200 -> 90).
+    // ESC opens the options and releases the mouse; only then can the panels be used.
+    ImGuiIO& io = ImGui::GetIO();
+    if (Input::IsMouseCaptured()) io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
+    else                          io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();

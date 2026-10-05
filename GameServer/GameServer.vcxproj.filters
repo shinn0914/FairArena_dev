@@ -1,63 +1,63 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="ソース ファイル">
-      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    <Filter Include="App">
+      <UniqueIdentifier>{3C047850-3F68-425D-9393-EC6699489A44}</UniqueIdentifier>
     </Filter>
-    <Filter Include="ヘッダー ファイル">
-      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    <Filter Include="Session">
+      <UniqueIdentifier>{BB0B321C-048D-4B92-AF57-E3AF753B94D0}</UniqueIdentifier>
     </Filter>
-    <Filter Include="リソース ファイル">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    <Filter Include="Network">
+      <UniqueIdentifier>{8D902B28-2E8E-4317-BD6E-5460FD44AF6B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shared（クライアントと同一）">
+      <UniqueIdentifier>{1FEED6A9-A76E-4410-A44A-2DE741EDBB13}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="GameServer.cpp">
-      <Filter>ソース ファイル</Filter>
+      <Filter>App</Filter>
     </ClCompile>
     <ClCompile Include="GameSession.cpp">
-      <Filter>ソース ファイル</Filter>
+      <Filter>Session</Filter>
     </ClCompile>
     <ClCompile Include="ServerPlayer.cpp">
-      <Filter>ソース ファイル</Filter>
+      <Filter>Session</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="GameSession.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="Packets.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="ServerPlayer.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="MapPatterns.h">
-      <Filter>ヘッダー ファイル</Filter>
+    <ClInclude Include="DeterminismTest.h">
+      <Filter>Shared（クライアントと同一）</Filter>
     </ClInclude>
     <ClInclude Include="Fixed.h">
-      <Filter>ヘッダー ファイル</Filter>
+      <Filter>Shared（クライアントと同一）</Filter>
     </ClInclude>
     <ClInclude Include="FixedMath.h">
-      <Filter>ヘッダー ファイル</Filter>
+      <Filter>Shared（クライアントと同一）</Filter>
     </ClInclude>
-    <ClInclude Include="NetRand.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="DeterminismTest.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="MoveSim.h">
-      <Filter>ヘッダー ファイル</Filter>
-    </ClInclude>
-    <ClInclude Include="WeaponSim.h">
-      <Filter>ヘッダー ファイル</Filter>
+    <ClInclude Include="GameSession.h">
+      <Filter>Session</Filter>
     </ClInclude>
     <ClInclude Include="Hitbox.h">
-      <Filter>ヘッダー ファイル</Filter>
+      <Filter>Shared（クライアントと同一）</Filter>
+    </ClInclude>
+    <ClInclude Include="MapPatterns.h">
+      <Filter>Session</Filter>
+    </ClInclude>
+    <ClInclude Include="MoveSim.h">
+      <Filter>Shared（クライアントと同一）</Filter>
+    </ClInclude>
+    <ClInclude Include="NetRand.h">
+      <Filter>Shared（クライアントと同一）</Filter>
+    </ClInclude>
+    <ClInclude Include="Packets.h">
+      <Filter>Network</Filter>
+    </ClInclude>
+    <ClInclude Include="ServerPlayer.h">
+      <Filter>Session</Filter>
+    </ClInclude>
+    <ClInclude Include="WeaponSim.h">
+      <Filter>Shared（クライアントと同一）</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

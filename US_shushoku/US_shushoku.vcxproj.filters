@@ -327,7 +327,7 @@
       <Filter>World</Filter>
     </ClInclude>
     <ClInclude Include="UiParts.h">
-      <Filter>Render</Filter>
+      <Filter>UI・Input・Audio</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

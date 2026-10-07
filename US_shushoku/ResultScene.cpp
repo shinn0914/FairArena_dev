@@ -6,14 +6,16 @@
 
 namespace
 {
-    /// 画面に出す見出し。enum の名前（Clear / Gameover）は昔の一人用の名残なので、表示だけ対戦向けにする
+    /// 画面に出す見出し。enum の名前（Clear / Gameover）は昔の一人用の名残なので、表示だけ対戦向けにする。
+    /// Disconnect は「自分がサーバーに繋ぎ直せなかった」ときだけ来る。相手が戻らなかったときは
+    /// サーバーが GameEnd を送るので VICTORY になる
     const char* Headline(ResultType t)
     {
         switch (t)
         {
         case ResultType::Clear:      return "VICTORY";
         case ResultType::Gameover:   return "DEFEAT";
-        case ResultType::Disconnect: return "OPPONENT LEFT";
+        case ResultType::Disconnect: return "CONNECTION LOST";
         case ResultType::Draw:       return "DRAW";
         case ResultType::Cancelled:  return "MATCH CANCELLED";
         }

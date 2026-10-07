@@ -59,9 +59,13 @@ namespace UiParts
         }
     }
 
-    /// @brief Any of the keys that confirm on a menu screen.
+    /// @brief Any of the keys that confirm on a menu screen, but only while
+    ///        the game window is in front. Input::KeyDown also sees keys and
+    ///        clicks made in other windows, and the slides run on the same PC:
+    ///        a click on them would otherwise start a match.
     inline bool ConfirmHeld()
     {
+        if (GetForegroundWindow() != Input::GetWindow()) return false;
         return Input::KeyDown(VK_RETURN) || Input::KeyDown(VK_SPACE)
             || Input::KeyDown(VK_LBUTTON);
     }

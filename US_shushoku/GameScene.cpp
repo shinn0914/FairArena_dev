@@ -1163,4 +1163,12 @@ ResultType GameScene::GetResultType() const
     return resulttype;
 }
 
-
+MatchSummary GameScene::GetMatchSummary() const
+{
+    MatchSummary s;
+    s.type = resulttype;
+    // スコアは自分から見た向きに直す。p0Rounds / p1Rounds はサーバーの席番号の順
+    s.myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
+    s.oppRounds = (playerID == 0) ? p1Rounds : p0Rounds;
+    return s;
+}

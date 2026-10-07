@@ -1,7 +1,7 @@
 /**
  * @file MatchmakingScene.h
- * @brief マッチメイキング画面のシーンクラス。
- *        マッチ開始ボタンの表示・マッチング中の待機・マッチ成立後の遷移を管理する。
+ * @brief The matchmaking screen: searches for an opponent as soon as it opens,
+ *        then connects to the GameServer and hands over to GameScene.
  */
 
 #pragma once
@@ -15,57 +15,64 @@ class Graphics;
 
 /**
  * @enum MatchmakingState
- * @brief マッチメイキングシーンの状態。
+ * @brief Where the matchmaking screen is.
  */
 enum class MatchmakingState
 {
-    Idle,       ///< 初期状態: マッチ開始ボタンを表示
-    Searching,  ///< マッチング中: サーバーに接続してマッチ待ち
-    Found,      ///< マッチ成立: LobbyScene へ遷移
+    Idle,       ///< just opened; searching starts on the first update
+    Searching,  ///< queued on the matchmaking server, waiting for a match
+    Found,      ///< matched and connecting to the GameServer
+    Failed,     ///< could not reach a server; shows a message, then the title
 };
+
 /**
  * @class MatchmakingScene
- * @brief マッチメイキングを行うシーン。
- *
- * Idle 状態でスペースキーを押すとマッチング開始。
- * MatchmakingClient 経由でサーバーに接続し、
- * MatchFound を受信したら NetworkManager に接続情報を渡して LobbyScene へ遷移する。
+ * @brief Searches for an opponent without waiting for a key, since the title
+ *        screen already asked for one. ESC, a search that finds nobody and a
+ *        server that cannot be reached all lead back to the title, so an
+ *        unattended exhibition machine never sticks on this screen.
  */
 class MatchmakingScene : public Scene
 {
 public:
     /**
-    * @brief コンストラクタ。
-    * @param graphics      グラフィクス参照
-    * @param net           NetworkManager 参照（P2P接続確立に使用）
-    * @param serverIp      マッチメイキングサーバーのIPアドレス
-    */
+     * @brief Constructor.
+     * @param graphics  graphics
+     * @param net       NetworkManager, used to connect to the GameServer
+     * @param serverIp  address of the matchmaking server and the GameServer
+     */
     MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;
     bool IsFinished() const override;
 
-    /// @brief 次のシーン（GameScene）を返す。
+    /// @brief GameScene once matched; the title after a cancel or a failure.
     SceneType GetNextScene() const override;
 
 private:
-    /// @brief マッチング開始処理。マッチメイキングサーバーに接続する。
+    /// @brief Connect to the matchmaking server and join the queue.
     void StartMatching();
 
-    NetworkManager& network;     ///< NetworkManager 参照
-    MatchmakingClient matchClient; ///< マッチメイキングサーバーとの通信
-    std::string       serverIp;    ///< マッチメイキング・GameServer 共通 IP
-    MatchmakingState  state;       ///< 現在の状態
-    bool              finished = false; ///< シーン終了フラグ
+    NetworkManager& network;
+    MatchmakingClient matchClient;
+    std::string       serverIp;
+    MatchmakingState  state;
+    bool              finished = false;
 
-    MatchFoundPacket  foundPacket{};       ///< 受信したマッチ成立パケット
-    bool              pendingDisconnect = false; ///< マッチ成立後の遷移フラグ
+    MatchFoundPacket  foundPacket{};
+    bool              pendingDisconnect = false; ///< a match arrived; leave on the next update
 
-    /// @brief マッチメイキングサーバーへの接続ポート
-    static constexpr uint16_t MATCH_PORT = 7778;
+    float elapsed = 0.0f;     ///< seconds spent searching
+    float failTimer = 0.0f;   ///< seconds the failure message has been up
+    bool  toTitle = false;    ///< leaving for the title instead of a match
 
-    /// @brief GameServer の接続ポート
-    static constexpr uint16_t GAME_PORT = 7777;
+    /// @brief Give up on a search that finds nobody. The demo bot is always
+    ///        queued, so in practice this fires only when the servers are down.
+    static constexpr float SEARCH_TIMEOUT = 30.0f;
+    /// @brief How long the failure message stays up before the title returns.
+    static constexpr float FAIL_SHOW = 3.0f;
+
+    static constexpr uint16_t MATCH_PORT = 7778;  ///< matchmaking server
+    static constexpr uint16_t GAME_PORT = 7777;   ///< GameServer
 };
-

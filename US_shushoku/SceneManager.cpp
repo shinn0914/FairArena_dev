@@ -53,17 +53,16 @@ void SceneManager::Update(float dt, Graphics& g)
 
     if (currentScene->IsFinished())
     {
-        // Game ¨ Result ‘JˆÚŽž‚ÉƒŠƒUƒ‹ƒgŽí•Ê‚ðŽæ“¾‚µ‚ÄØ’f‚·‚é
+        // Game -> Result: take the result and the score, then drop the connection
         if (currentScene->GetNextScene() == SceneType::Result)
         {
             auto gameScene = dynamic_cast<GameScene*>(currentScene.get());
             if (gameScene)
             {
-                resultType = gameScene->GetResultType();
+                summary = gameScene->GetMatchSummary();
                 network->Disconnect();
             }
         }
-
         ChangeScene(currentScene->GetNextScene(), g);
     }
 }
@@ -90,7 +89,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         resumeNextGame = false;
         break;
     case SceneType::Result:
-        currentScene = std::make_unique<ResultScene>(g, resultType);
+        currentScene = std::make_unique<ResultScene>(g, summary);
         break;
     }
 }

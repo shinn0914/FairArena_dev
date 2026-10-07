@@ -1,12 +1,19 @@
 #pragma once
 #include "Scene.h"
-#include"SceneType.h"
-#include"Graphics.h"
+#include "SceneType.h"
+#include "Graphics.h"
+#include "UiParts.h"
 
+/**
+ * @class TitleScene
+ * @brief Title, controls and a prompt. Any confirm key starts matching.
+ */
 class TitleScene : public Scene
 {
 private:
     bool finished = false;
+    UiParts::PressGate gate;   ///< a key still held from the result screen must not start a match
+    float time = 0.0f;         ///< drives the blinking prompt
 
 public:
     TitleScene(Graphics& graphics);
@@ -21,4 +28,3 @@ public:
         return finished;
     }
 };
-

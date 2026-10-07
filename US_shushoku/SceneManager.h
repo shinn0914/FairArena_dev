@@ -24,7 +24,7 @@ private:
 	AudioManager audio;   ///< アプリで1つ。シーンより長生きさせる
 	std::unique_ptr<Scene> currentScene;
 
-	ResultType resultType = ResultType::Clear;
+	MatchSummary summary{};   ///< handed from GameScene to ResultScene
 	NetworkManager* network = nullptr;
 	std::string serverIp = "127.0.0.1"; ///< マッチメイキングサーバーIP
 

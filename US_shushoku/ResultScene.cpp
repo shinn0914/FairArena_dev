@@ -1,68 +1,80 @@
-#include "ResultScene.h"
-#include"Input.h"
-#include"Debug.h"
+﻿#include "ResultScene.h"
+#include "Input.h"
+#include "Debug.h"
+#include <cmath>
+#include <string>
 
-ResultScene::ResultScene(Graphics& graphics, ResultType result)
+namespace
 {
-    resultType = result;
-    if (resultType == ResultType::Clear)
+    /// 画面に出す見出し。enum の名前（Clear / Gameover）は昔の一人用の名残なので、表示だけ対戦向けにする
+    const char* Headline(ResultType t)
     {
-        Debug::Log("CLEAR");
+        switch (t)
+        {
+        case ResultType::Clear:      return "VICTORY";
+        case ResultType::Gameover:   return "DEFEAT";
+        case ResultType::Disconnect: return "OPPONENT LEFT";
+        case ResultType::Draw:       return "DRAW";
+        case ResultType::Cancelled:  return "MATCH CANCELLED";
+        }
+        return "";
     }
-    else if (resultType == ResultType::Gameover)
+
+    DirectX::XMVECTORF32 HeadlineColor(ResultType t)
     {
-        Debug::Log("GAME OVER");
+        using UiParts::Rgba;
+        switch (t)
+        {
+        case ResultType::Clear:      return Rgba(1.0f, 0.85f, 0.4f, 1.0f);
+        case ResultType::Gameover:   return Rgba(1.0f, 0.35f, 0.3f, 1.0f);
+        case ResultType::Disconnect: return Rgba(1.0f, 0.6f, 0.3f, 1.0f);
+        default:                     return Rgba(0.8f, 0.82f, 0.88f, 1.0f);
+        }
     }
-    else if (resultType == ResultType::Disconnect)
-    {
-        Debug::Log("OPPONENT DISCONNECTED");
-    }
-    else if (resultType == ResultType::Draw)
-    {
-        Debug::Log("DRAW");
-    }
-    else if (resultType == ResultType::Cancelled)
-    {
-        Debug::Log("MATCH CANCELLED");
-    }
+}
+
+ResultScene::ResultScene(Graphics& graphics, const MatchSummary& result)
+    : summary(result)
+{
+    // 展示中に何が起きたかを後から追えるよう、結果をコンソールにも残す
+    Debug::Log(std::string("[Result] ") + Headline(summary.type) + " "
+        + std::to_string(summary.myRounds) + "-" + std::to_string(summary.oppRounds));
 }
 
 void ResultScene::Update(float dt, Graphics& g)
 {
-    if (Input::KeyDown(VK_RETURN))
-    {
+    remain -= dt;
+    // 押せばすぐ、押さなくても AUTO_RETURN 秒でタイトルへ。
+    // 来場者が途中で離れても、次の人は必ずタイトルから始まる
+    if (gate.Update(dt, UiParts::ConfirmHeld()) || remain <= 0.0f)
         finished = true;
-    }
 }
 
 void ResultScene::Draw(Graphics& g)
 {
-    if (resultType == ResultType::Clear)
+    using namespace UiParts;
+    g.BeginHUD();
+
+    CenterText(g, Headline(summary.type), 200.0f, HeadlineColor(summary.type), 2.4f);
+
+    // 試合が始まらなかったときはスコアが無いので出さない
+    if (summary.type != ResultType::Cancelled)
     {
-        g.DrawTextUI("CLEAR", 50, 20);
+        std::string score = std::to_string(summary.myRounds) + " - "
+            + std::to_string(summary.oppRounds);
+        CenterText(g, score, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.6f);
     }
-    else if (resultType == ResultType::Gameover)
-    {
-        g.DrawTextUI("GAME OVER", 50, 20);
-    }
-    else if (resultType == ResultType::Disconnect)
-    {
-        g.DrawTextUI("OPPONENT DISCONNECTED", 50, 20);
-    }
-    else if (resultType == ResultType::Draw)
-    {
-        g.DrawTextUI("DRAW", 50, 20);
-    }
-    else if (resultType == ResultType::Cancelled)
-    {
-        g.DrawTextUI("MATCH CANCELLED", 50, 20);
-    }
-    g.DrawTextUI("PRESS ENTER TO TITLE", 50, 60);
+    // 成績（G3）はこの間（y=400〜520）に入れる
+
+    int sec = (int)ceilf(remain > 0.0f ? remain : 0.0f);
+    CenterText(g, "BACK TO TITLE IN " + std::to_string(sec), 560.0f,
+        Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
+    CenterText(g, "CLICK OR PRESS ENTER", 600.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.8f);
+
+    g.EndHUD();
 }
 
 SceneType ResultScene::GetNextScene() const
 {
     return SceneType::Title;
 }
-
-

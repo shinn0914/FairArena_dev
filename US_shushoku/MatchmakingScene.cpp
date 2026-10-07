@@ -1,13 +1,14 @@
 /**
  * @file MatchmakingScene.cpp
- * @brief MatchmakingScene の実装。
- *        マッチ成立後に GameServer へ接続して GameScene へ遷移する。
+ * @brief MatchmakingScene: search, connect to the GameServer, or go back to the title.
  */
 #include "MatchmakingScene.h"
 #include "Graphics.h"
 #include "Input.h"
 #include "Debug.h"
-#include"SessionStore.h"
+#include "SessionStore.h"
+#include "UiParts.h"
+#include <string>
 
 MatchmakingScene::MatchmakingScene(
     Graphics& graphics,
@@ -29,20 +30,34 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     switch (state)
     {
     case MatchmakingState::Idle:
-        if (Input::KeyDown(VK_SPACE))
-            StartMatching();
+        // Start searching straight away. The title already asked for a key,
+        // so a second one here only made visitors wait.
+        StartMatching();
         break;
 
     case MatchmakingState::Searching:
-        // ESC: stop searching and go back to the start screen. Without this a
-        // missing opponent left MATCHING... on screen with no way out.
+        elapsed += dt;
+        // ESC: stop searching and go back to the title. Without this a
+        // missing opponent left the search on screen with no way out.
         if (Input::KeyDown(VK_ESCAPE))
         {
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
             pendingDisconnect = false;
-            state = MatchmakingState::Idle;
+            toTitle = true;
+            finished = true;
             Debug::Log("[MatchmakingScene] matching cancelled");
+            break;
+        }
+        // Nobody came. With the demo bot always queued this means the servers
+        // are down, so say so instead of searching for ever.
+        if (elapsed >= SEARCH_TIMEOUT)
+        {
+            matchClient.Disconnect();
+            network.DestroyMatchmakingHost();
+            pendingDisconnect = false;
+            state = MatchmakingState::Failed;
+            Debug::Log("[MatchmakingScene] matching timed out");
             break;
         }
         matchClient.Update();
@@ -51,25 +66,35 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         {
             pendingDisconnect = false;
 
-            // マッチング用ホストを解放してから GameServer に接続する
+            // Free the matchmaking host before connecting to the GameServer
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
 
-            // GameServer で本人確認に使う鍵を先に渡しておく
+            // Hand over the key the GameServer checks before connecting
             network.SetSessionKey(foundPacket.sessionID, foundPacket.token);
 
-            // クラッシュしても次回起動で戻れるよう鍵を残す
+            // Keep the key so a crash can rejoin on the next launch
             SessionStore::Save(foundPacket.sessionID, foundPacket.token, serverIp);
 
             if (!network.ConnectToGameServer(serverIp.c_str(), GAME_PORT))
             {
-                Debug::Log("[MatchmakingScene] GameServer への接続に失敗しました");
-                state = MatchmakingState::Idle;
+                Debug::Log("[MatchmakingScene] could not connect to the GameServer");
+                SessionStore::Clear();   // nothing to rejoin
+                state = MatchmakingState::Failed;
                 return;
             }
 
-            Debug::Log("[MatchmakingScene] GameServer に接続中: " + serverIp);
+            Debug::Log("[MatchmakingScene] connecting to GameServer: " + serverIp);
             state = MatchmakingState::Found;
+            finished = true;
+        }
+        break;
+
+    case MatchmakingState::Failed:
+        failTimer += dt;
+        if (failTimer >= FAIL_SHOW)
+        {
+            toTitle = true;
             finished = true;
         }
         break;
@@ -81,18 +106,34 @@ void MatchmakingScene::Update(float dt, Graphics& g)
 
 void MatchmakingScene::Draw(Graphics& g)
 {
+    using namespace UiParts;
+    g.BeginHUD();
+
     switch (state)
     {
     case MatchmakingState::Idle:
-        g.DrawTextUI("PRESS SPACE TO START MATCHING", 50, 20);
-        break;
     case MatchmakingState::Searching:
-        g.DrawTextUI("MATCHING...   ESC: CANCEL", 50, 20);
-        break;
-    case MatchmakingState::Found:
-        g.DrawTextUI("MATCH FOUND!", 50, 20);
+    {
+        // One more dot each second, so a slow search and a frozen screen look
+        // different. Pad with spaces to keep the centred text from wobbling.
+        int dots = (int)elapsed % 4;
+        std::string text = "SEARCHING FOR OPPONENT"
+            + std::string(dots, '.') + std::string(3 - dots, ' ');
+        CenterText(g, text, 110.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.3f);
+        ControlsPanel(g, 230.0f);
+        CenterText(g, "ESC: CANCEL", 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
         break;
     }
+    case MatchmakingState::Found:
+        CenterText(g, "MATCH FOUND!", 300.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 1.6f);
+        break;
+    case MatchmakingState::Failed:
+        CenterText(g, "SERVER NOT RESPONDING", 280.0f, Rgba(1.0f, 0.5f, 0.3f, 1.0f), 1.3f);
+        CenterText(g, "RETURNING TO TITLE", 350.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
+        break;
+    }
+
+    g.EndHUD();
 }
 
 bool MatchmakingScene::IsFinished() const
@@ -102,7 +143,8 @@ bool MatchmakingScene::IsFinished() const
 
 SceneType MatchmakingScene::GetNextScene() const
 {
-    return SceneType::Game;
+    // A cancelled or failed search goes back to the title, not into a match
+    return toTitle ? SceneType::Title : SceneType::Game;
 }
 
 void MatchmakingScene::StartMatching()
@@ -110,19 +152,22 @@ void MatchmakingScene::StartMatching()
     ENetHost* sharedHost = network.CreateMatchmakingHost();
     if (!sharedHost)
     {
-        Debug::Log("[MatchmakingScene] ENetHost の作成に失敗しました");
+        Debug::Log("[MatchmakingScene] could not create the ENet host");
+        state = MatchmakingState::Failed;
         return;
     }
 
     if (!matchClient.Connect(sharedHost, serverIp, MATCH_PORT))
     {
-        Debug::Log("[MatchmakingScene] マッチメイキングサーバーへの接続に失敗しました");
+        Debug::Log("[MatchmakingScene] could not connect to the matchmaking server");
         network.DestroyMatchmakingHost();
+        state = MatchmakingState::Failed;
         return;
     }
 
-    // listenPort は Phase3 では使用しないため 0 を送る
+    // listenPort has been unused since Phase 3, so send 0
     matchClient.JoinQueue(0);
     state = MatchmakingState::Searching;
-    Debug::Log("[MatchmakingScene] マッチング開始");
+    elapsed = 0.0f;
+    Debug::Log("[MatchmakingScene] matching started");
 }

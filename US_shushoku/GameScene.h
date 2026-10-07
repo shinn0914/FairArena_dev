@@ -45,6 +45,8 @@ public:
 
     /// @brief リザルト種別を返す。SceneManager が Result 遷移時に使用する。
     ResultType GetResultType() const;
+    /// @brief The result plus the final score from this player's side.
+    MatchSummary GetMatchSummary() const;
 
 private:
     /// @brief NetworkManager のコールバックをセットする。

@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include<cstdint>
 
  /**
   * @enum SceneType
@@ -28,4 +29,16 @@ enum class ResultType
     Disconnect,
     Draw,       ///< the round cap was reached with an equal score
     Cancelled   ///< the match never started (opponent did not join, or server unreachable)
+};
+
+/**
+ * @struct MatchSummary
+ * @brief What the result screen shows. GameScene fills it in when the match
+ *        ends and SceneManager hands it to ResultScene. Match stats go here too.
+ */
+struct MatchSummary
+{
+    ResultType type = ResultType::Clear;
+    uint8_t    myRounds = 0;    ///< rounds this player won
+    uint8_t    oppRounds = 0;   ///< rounds the opponent won
 };

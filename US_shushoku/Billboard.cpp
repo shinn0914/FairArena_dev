@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file Billboard.cpp
- * @brief Billboard ‚ÌÀ‘•Bƒrƒ…[s—ñ‚Ì‹ts—ñ‚©‚çƒJƒƒ‰‚ğŒü‚­‰ñ“]‚ğì‚éB
+ * @brief Billboard ã®å®Ÿè£…ã€‚ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã®é€†è¡Œåˆ—ã‹ã‚‰ã‚«ãƒ¡ãƒ©ã‚’å‘ãå›è»¢ã‚’ä½œã‚‹ã€‚
  */
 #include "Billboard.h"
 #include "Graphics.h"
@@ -35,14 +35,14 @@ void Billboard::Initialize(Graphics& g)
     dev->CreateInputLayout(layout, 3, vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(),
         s_layout.GetAddressOf());
 
-    // •`‚­‚½‚Ñ‚ÉF‚ğ·‚µ‘Ö‚¦‚é‚Ì‚Å DEFAULT + UpdateSubresourcei4’¸“_‚È‚Ì‚ÅŒë·‚Ì”ÍˆÍj
+    // æããŸã³ã«è‰²ã‚’å·®ã—æ›¿ãˆã‚‹ã®ã§ DEFAULT + UpdateSubresourceï¼ˆ4é ‚ç‚¹ãªã®ã§èª¤å·®ã®ç¯„å›²ï¼‰
     D3D11_BUFFER_DESC bd = {};
     bd.Usage = D3D11_USAGE_DEFAULT;
     bd.ByteWidth = sizeof(BVertex) * 4;
     bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
     dev->CreateBuffer(&bd, nullptr, s_vb.GetAddressOf());
 
-    // ‰ÁZ‡¬F”wŒi‚ÉŒõ‚ğ‘«‚·‚¾‚¯‚È‚Ì‚ÅA•`‚­‡”Ô‚ÅŒ©‚½–Ú‚ª•Ï‚í‚ç‚È‚¢
+    // åŠ ç®—åˆæˆï¼šèƒŒæ™¯ã«å…‰ã‚’è¶³ã™ã ã‘ãªã®ã§ã€æãé †ç•ªã§è¦‹ãŸç›®ãŒå¤‰ã‚ã‚‰ãªã„
     D3D11_BLEND_DESC bl = {};
     bl.RenderTarget[0].BlendEnable = TRUE;
     bl.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
@@ -54,14 +54,14 @@ void Billboard::Initialize(Graphics& g)
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     dev->CreateBlendState(&bl, s_additive.GetAddressOf());
 
-    // [“x‚Í“Ç‚Ş‚ª‘‚©‚È‚¢B•Ç‚É‚Í‰B‚ê‚é‚ªAŒõ“¯m‚ÍŒİ‚¢‚ğÕ‚ç‚È‚¢
+    // æ·±åº¦ã¯èª­ã‚€ãŒæ›¸ã‹ãªã„ã€‚å£ã«ã¯éš ã‚Œã‚‹ãŒã€å…‰åŒå£«ã¯äº’ã„ã‚’é®ã‚‰ãªã„
     D3D11_DEPTH_STENCIL_DESC ds = {};
     ds.DepthEnable = TRUE;
     ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
     dev->CreateDepthStencilState(&ds, s_noWrite.GetAddressOf());
 
-    // –Ê‚Ì— •\‚ÅÁ‚¦‚È‚¢‚æ‚¤—¼–Ê•`‰æ‚É‚·‚é
+    // é¢ã®è£è¡¨ã§æ¶ˆãˆãªã„ã‚ˆã†ä¸¡é¢æç”»ã«ã™ã‚‹
     D3D11_RASTERIZER_DESC rs = {};
     rs.FillMode = D3D11_FILL_SOLID;
     rs.CullMode = D3D11_CULL_NONE;
@@ -75,11 +75,11 @@ void Billboard::Draw(Graphics& g, Camera& camera, const XMFLOAT3& pos,
     float size, const XMFLOAT4& color, float roll)
 {
     if (!s_ready) return;
-    if (g.IsShadowPass()) return;   // Œõ‚Í‰e‚ğ—‚Æ‚³‚È‚¢
+    if (g.IsShadowPass()) return;   // å…‰ã¯å½±ã‚’è½ã¨ã•ãªã„
 
     auto ctx = g.GetContext();
 
-    // ˆê•Ó 1.0 ‚ÌƒNƒAƒbƒhBuv ‚Í PS ‚Å’†S‚©‚ç‚Ì‹——£‚ğo‚·‚Ì‚Ég‚¤
+    // ä¸€è¾º 1.0 ã®ã‚¯ã‚¢ãƒƒãƒ‰ã€‚uv ã¯ PS ã§ä¸­å¿ƒã‹ã‚‰ã®è·é›¢ã‚’å‡ºã™ã®ã«ä½¿ã†
     const BVertex v[4] =
     {
         { -0.5f,  0.5f, 0.0f, 0.0f, 0.0f, color.x, color.y, color.z, color.w },
@@ -89,7 +89,7 @@ void Billboard::Draw(Graphics& g, Camera& camera, const XMFLOAT3& pos,
     };
     ctx->UpdateSubresource(s_vb.Get(), 0, nullptr, v, 0, 0);
 
-    // ƒrƒ…[s—ñ‚Ì‹ts—ñ‚©‚ç•½sˆÚ“®‚ğÌ‚Ä‚é‚ÆAƒJƒƒ‰‚ğŒü‚­‰ñ“]‚¾‚¯‚ªc‚é
+    // ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã®é€†è¡Œåˆ—ã‹ã‚‰å¹³è¡Œç§»å‹•ã‚’æ¨ã¦ã‚‹ã¨ã€ã‚«ãƒ¡ãƒ©ã‚’å‘ãå›è»¢ã ã‘ãŒæ®‹ã‚‹
     XMMATRIX faceCamera = XMMatrixInverse(nullptr, camera.GetViewMatrix());
     faceCamera.r[3] = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -120,7 +120,7 @@ void Billboard::Draw(Graphics& g, Camera& camera, const XMFLOAT3& pos,
 
     ctx->Draw(4, 0);
 
-    // Œã‘±‚Ì•`‰æ‚É‰e‹¿‚µ‚È‚¢‚æ‚¤Šù’èó‘Ô‚Ö–ß‚·
+    // å¾Œç¶šã®æç”»ã«å½±éŸ¿ã—ãªã„ã‚ˆã†æ—¢å®šçŠ¶æ…‹ã¸æˆ»ã™
     ctx->RSSetState(nullptr);
     ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     ctx->OMSetDepthStencilState(nullptr, 0);
@@ -130,32 +130,32 @@ void Billboard::DrawStretched(Graphics& g, Camera& camera,
     const XMFLOAT3& a, const XMFLOAT3& b, float width, const XMFLOAT4& color)
 {
     if (!s_ready) return;
-    if (g.IsShadowPass()) return;   // Œõ‚Í‰e‚ğ—‚Æ‚³‚È‚¢
+    if (g.IsShadowPass()) return;   // å…‰ã¯å½±ã‚’è½ã¨ã•ãªã„
 
     XMVECTOR va = XMLoadFloat3(&a);
     XMVECTOR vb = XMLoadFloat3(&b);
     XMVECTOR seg = XMVectorSubtract(vb, va);
 
     float length = XMVectorGetX(XMVector3Length(seg));
-    if (length < 1e-4f) return;     // ”­Ë’¼Œã‚Í’·‚³‚ª–³‚¢
+    if (length < 1e-4f) return;     // ç™ºå°„ç›´å¾Œã¯é•·ã•ãŒç„¡ã„
 
     XMVECTOR axis = XMVector3Normalize(seg);
     XMVECTOR mid = XMVectorScale(XMVectorAdd(va, vb), 0.5f);
 
-    // •‚Ì•ûŒü‚Íuü‚Ì²v‚ÆuƒJƒƒ‰‚Ö‚ÌŒü‚«v‚Ì—¼•û‚É’¼Œğ‚·‚éB
-    // ‚±‚ê‚Å”Â‚ğ²‚Ü‚í‚è‚É‰ñ‚µ‚ÄƒJƒƒ‰‚ÖŒü‚¯‚½‚±‚Æ‚É‚È‚é
+    // å¹…ã®æ–¹å‘ã¯ã€Œç·šã®è»¸ã€ã¨ã€Œã‚«ãƒ¡ãƒ©ã¸ã®å‘ãã€ã®ä¸¡æ–¹ã«ç›´äº¤ã™ã‚‹ã€‚
+    // ã“ã‚Œã§æ¿ã‚’è»¸ã¾ã‚ã‚Šã«å›ã—ã¦ã‚«ãƒ¡ãƒ©ã¸å‘ã‘ãŸã“ã¨ã«ãªã‚‹
     auto cp = camera.GetPosition();
     XMVECTOR toCam = XMVector3Normalize(
         XMVectorSubtract(XMVectorSet(cp.x, cp.y, cp.z, 0.0f), mid));
 
     XMVECTOR side = XMVector3Cross(axis, toCam);
     float sideLen = XMVectorGetX(XMVector3Length(side));
-    // ü‚ª‹ü‚Æ‚Ù‚Ú•½s©•ª‚ÌËüB^³–Ê‚©‚çŒ©‚½ü‚Í•‚ğ‚½‚È‚¢‚Ì‚Å•`‚©‚È‚¢
+    // ç·šãŒè¦–ç·šã¨ã»ã¼å¹³è¡Œï¼è‡ªåˆ†ã®å°„ç·šã€‚çœŸæ­£é¢ã‹ã‚‰è¦‹ãŸç·šã¯å¹…ã‚’æŒãŸãªã„ã®ã§æã‹ãªã„
     if (sideLen < 1e-3f) return;
     side = XMVectorScale(side, 1.0f / sideLen);
 
-    // ˆê•Ó 1.0 ‚ÌƒNƒAƒbƒhBPS ‚Í uv ‚Ì•úËŒ¸Š‚È‚Ì‚ÅA×’·‚­L‚Î‚·‚Æ
-    // —¼’[‚ª‚·‚Á‚ÆÁ‚¦‚é×‚¢‘È‰~‚É‚È‚è‰gŒõ’e‚Æ‚µ‚Ä“s‡‚ª—Ç‚¢
+    // ä¸€è¾º 1.0 ã®ã‚¯ã‚¢ãƒƒãƒ‰ã€‚PS ã¯ uv ã®æ”¾å°„æ¸›è¡°ãªã®ã§ã€ç´°é•·ãä¼¸ã°ã™ã¨
+    // ä¸¡ç«¯ãŒã™ã£ã¨æ¶ˆãˆã‚‹ç´°ã„æ¥•å††ã«ãªã‚Šæ›³å…‰å¼¾ã¨ã—ã¦éƒ½åˆãŒè‰¯ã„
     const BVertex v[4] =
     {
         { -0.5f,  0.5f, 0.0f, 0.0f, 0.0f, color.x, color.y, color.z, color.w },
@@ -166,12 +166,12 @@ void Billboard::DrawStretched(Graphics& g, Camera& camera,
     auto ctx = g.GetContext();
     ctx->UpdateSubresource(s_vb.Get(), 0, nullptr, v, 0, 0);
 
-    // ƒ[ƒJƒ‹‚Ì x ‚ğ•Ay ‚ğ’·‚³‚ÖÊ‚·Šî’ê‚ğ‚»‚Ì‚Ü‚Ü world s—ñ‚É‚·‚éB
-    // Draw() ‚Ì faceCamera ‚Æ‚Íˆá‚¢A‚±‚¿‚ç‚Í²‚ª¢ŠEÀ•W‚ÅŒÅ’è‚³‚ê‚é
+    // ãƒ­ãƒ¼ã‚«ãƒ«ã® x ã‚’å¹…ã€y ã‚’é•·ã•ã¸å†™ã™åŸºåº•ã‚’ãã®ã¾ã¾ world è¡Œåˆ—ã«ã™ã‚‹ã€‚
+    // Draw() ã® faceCamera ã¨ã¯é•ã„ã€ã“ã¡ã‚‰ã¯è»¸ãŒä¸–ç•Œåº§æ¨™ã§å›ºå®šã•ã‚Œã‚‹
     XMMATRIX world;
     world.r[0] = XMVectorScale(side, width);
     world.r[1] = XMVectorScale(axis, length);
-    world.r[2] = XMVector3Cross(side, axis);   // –Ê‚Ì–@üB”Â‚È‚Ì‚Å‘å‚«‚³‚Í–â‚í‚È‚¢
+    world.r[2] = XMVector3Cross(side, axis);   // é¢ã®æ³•ç·šã€‚æ¿ãªã®ã§å¤§ãã•ã¯å•ã‚ãªã„
     world.r[3] = XMVectorSetW(mid, 1.0f);
 
     Graphics::ConstantBuffer cb;
@@ -195,7 +195,7 @@ void Billboard::DrawStretched(Graphics& g, Camera& camera,
 
     ctx->Draw(4, 0);
 
-    // Œã‘±‚Ì•`‰æ‚É‰e‹¿‚µ‚È‚¢‚æ‚¤Šù’è‚Ö–ß‚·
+    // å¾Œç¶šã®æç”»ã«å½±éŸ¿ã—ãªã„ã‚ˆã†æ—¢å®šã¸æˆ»ã™
     ctx->RSSetState(nullptr);
     ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     ctx->OMSetDepthStencilState(nullptr, 0);

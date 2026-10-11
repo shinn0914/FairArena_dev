@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file GameSession.cpp
  * @brief GameSession の実装。入力受信・当たり判定・勝敗判定を行う。
  */

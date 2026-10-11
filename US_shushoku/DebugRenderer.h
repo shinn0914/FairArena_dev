@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -26,7 +26,7 @@ public:
 	static void DrawAABB(const Collision::AABB& aabb);
 	static void Render(Graphics& graphics,Camera& camera);
 
-	static inline bool enabled = false;   ///< “–‚½‚è”»’èƒƒCƒ„[‚Ì•\Ž¦iŠù’èOFFj
+	static inline bool enabled = false;   ///< å½“ãŸã‚Šåˆ¤å®šãƒ¯ã‚¤ãƒ¤ãƒ¼ã®è¡¨ç¤ºï¼ˆæ—¢å®šOFFï¼‰
 private:
 	struct Line
 	{

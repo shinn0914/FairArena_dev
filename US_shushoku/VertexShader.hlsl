@@ -17,7 +17,7 @@ PS_INPUT main(VS_INPUT input)
     PS_INPUT output;
     float4 pos = float4(input.position, 1.0f);
     pos = mul(pos, world);
-    output.worldPos = pos.xyz; // ピクセルシェーダで面法線を作るため
+    output.worldPos = pos.xyz; // 繝斐け繧ｻ繝ｫ繧ｷ繧ｧ繝ｼ繝縺ｧ髱｢豕慕ｷ壹ｒ菴懊ｋ縺溘ａ
     pos = mul(pos, view);
     pos = mul(pos, projection);
     output.position = pos;

@@ -1,15 +1,15 @@
-#include "ShaderUtil.h"
+ï»¿#include "ShaderUtil.h"
 #include "Debug.h"
 #include <string>
 
 namespace {
-    /// @brief w’èƒtƒ@ƒCƒ‹‚ğ target ƒvƒƒtƒ@ƒCƒ‹‚ÅƒRƒ“ƒpƒCƒ‹‚·‚éiƒGƒ“ƒgƒŠ‚Í main ŒÅ’èjB
+    /// @brief æŒ‡å®šãƒ•ã‚¡ã‚¤ãƒ«ã‚’ target ãƒ—ãƒ­ãƒ•ã‚¡ã‚¤ãƒ«ã§ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«ã™ã‚‹ï¼ˆã‚¨ãƒ³ãƒˆãƒªã¯ main å›ºå®šï¼‰ã€‚
     bool Compile(const wchar_t* file, const char* target, ID3DBlob** blob)
     {
         Microsoft::WRL::ComPtr<ID3DBlob> err;
         HRESULT hr = D3DCompileFromFile(
             file, nullptr,
-            D3D_COMPILE_STANDARD_FILE_INCLUDE,   // #include "Common.hlsli" ‚ğ‰ğŒˆ‚·‚é
+            D3D_COMPILE_STANDARD_FILE_INCLUDE,   // #include "Common.hlsli" ã‚’è§£æ±ºã™ã‚‹
             "main", target, 0, 0, blob, err.GetAddressOf());
         if (FAILED(hr))
         {

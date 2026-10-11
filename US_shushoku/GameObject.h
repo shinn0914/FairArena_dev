@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include <DirectXMath.h>
 
@@ -14,14 +14,14 @@ public:
     virtual ~GameObject() = default;
 
     // ========================================
-    // XV
+    // æ›´æ–°
     // ========================================
 
     virtual void Update(float deltaTime);
 
 
     // ========================================
-    // •`‰æ
+    // æç”»
     // ========================================
 
     virtual void Draw(Graphics& graphics, Camera& camera);

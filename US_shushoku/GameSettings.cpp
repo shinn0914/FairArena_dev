@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file GameSettings.cpp
- * @brief GameSettings ‚ÌÀ‘•B‘®‚Í "ƒL[ ’l" ‚Ì1s1€–ÚB
+ * @brief GameSettings ã®å®Ÿè£…ã€‚æ›¸å¼ã¯ "ã‚­ãƒ¼ å€¤" ã®1è¡Œ1é …ç›®ã€‚
  */
 #include "GameSettings.h"
 #include "Debug.h"
@@ -10,9 +10,9 @@
 
 namespace
 {
-    /// @brief exe ‚Æ“¯‚¶ƒtƒHƒ‹ƒ_‚Ì settings.txt ‚ÌƒpƒX‚ğ•Ô‚·B
-    ///        ƒJƒŒƒ“ƒgƒfƒBƒŒƒNƒgƒŠ‚Í VS Às‚Æ’¼Ú‹N“®‚ÅˆÙ‚È‚é‚½‚ßA
-    ///        ‘Š‘ÎƒpƒX‚Ì‚Ü‚Ü‚¾‚Æ•Û‘¶æ‚ª2‚Â‚É•ª‚©‚ê‚Ä‚µ‚Ü‚¤B
+    /// @brief exe ã¨åŒã˜ãƒ•ã‚©ãƒ«ãƒ€ã® settings.txt ã®ãƒ‘ã‚¹ã‚’è¿”ã™ã€‚
+    ///        ã‚«ãƒ¬ãƒ³ãƒˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯ VS å®Ÿè¡Œæ™‚ã¨ç›´æ¥èµ·å‹•ã§ç•°ãªã‚‹ãŸã‚ã€
+    ///        ç›¸å¯¾ãƒ‘ã‚¹ã®ã¾ã¾ã ã¨ä¿å­˜å…ˆãŒ2ã¤ã«åˆ†ã‹ã‚Œã¦ã—ã¾ã†ã€‚
     std::wstring SettingsPath()
     {
         wchar_t buf[MAX_PATH]{};
@@ -34,7 +34,7 @@ GameSettings& GameSettings::Get()
 void GameSettings::Load()
 {
     std::ifstream fs(SettingsPath());
-    if (!fs) return;   // ‰‰ñ‹N“®BŠù’è’l‚Ì‚Ü‚Üg‚¤
+    if (!fs) return;   // åˆå›èµ·å‹•ã€‚æ—¢å®šå€¤ã®ã¾ã¾ä½¿ã†
 
     std::string key;
     float value = 0.0f;
@@ -44,13 +44,13 @@ void GameSettings::Load()
         else if (key == "volume")  masterVolume = value;
         else if (key == "fov") fovDegrees = value;
     }
-    Debug::Log("[Settings] settings.txt ‚ğ“Ç‚İ‚İ‚Ü‚µ‚½");
+    Debug::Log("[Settings] settings.txt ã‚’èª­ã¿è¾¼ã¿ã¾ã—ãŸ");
 }
 
 void GameSettings::Save() const
 {
     std::ofstream fs(SettingsPath());
-    if (!fs) { Debug::Log("[Settings] •Û‘¶‚É¸”s‚µ‚Ü‚µ‚½"); return; }
+    if (!fs) { Debug::Log("[Settings] ä¿å­˜ã«å¤±æ•—ã—ã¾ã—ãŸ"); return; }
     fs << "sensitivity " << mouseSensitivity << "\n";
     fs << "volume " << masterVolume << "\n";
     fs << "fov " << fovDegrees << "\n";

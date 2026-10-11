@@ -30,7 +30,7 @@ PS_INPUT main(VS_INPUT input)
     float4 p = float4(input.position, 1.0f);
     float3 n = input.normal;
 
-    // d‚Ý‡Œv 0 ‚Ì’¸“_‚ÍÃ“IƒƒbƒVƒ…ie‚È‚Çj‚Æ‚µ‚ÄƒXƒLƒjƒ“ƒO‚ð”ò‚Î‚·
+    // é‡ã¿åˆè¨ˆ 0 ã®é ‚ç‚¹ã¯é™çš„ãƒ¡ãƒƒã‚·ãƒ¥ï¼ˆéŠƒãªã©ï¼‰ã¨ã—ã¦ã‚¹ã‚­ãƒ‹ãƒ³ã‚°ã‚’é£›ã°ã™
     float wsum = input.weights.x + input.weights.y + input.weights.z + input.weights.w;
     if (wsum > 0.0001f)
     {

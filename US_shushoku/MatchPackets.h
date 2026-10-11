@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file MatchPackets.h
- * @brief ƒNƒ‰ƒCƒAƒ“ƒg‘¤‚Ìƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒpƒPƒbƒg\‘¢‘Ì’è‹`B
+ * @brief ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆå´ã®ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ãƒ‘ã‚±ãƒƒãƒˆæ§‹é€ ä½“å®šç¾©ã€‚
  */
 #pragma once
 #include <cstdint>
@@ -9,24 +9,24 @@
 
  /**
   * @struct JoinQueuePacket
-  * @brief ƒ}ƒbƒ`ƒLƒ…[Q‰Á—v‹ƒpƒPƒbƒgB
+  * @brief ãƒãƒƒãƒã‚­ãƒ¥ãƒ¼å‚åŠ è¦æ±‚ãƒ‘ã‚±ãƒƒãƒˆã€‚
   */
 struct JoinQueuePacket
 {
     MatchPacketType type = MatchPacketType::JoinQueue;
-    uint16_t port; ///< —\–ñiPhase3 ‚Å‚Í–¢g—pj
+    uint16_t port; ///< äºˆç´„ï¼ˆPhase3 ã§ã¯æœªä½¿ç”¨ï¼‰
 };
 
 /**
  * @struct MatchFoundPacket
- * @brief ƒ}ƒbƒ`¬—§’Ê’mƒpƒPƒbƒgB
- *        ƒNƒ‰ƒCƒAƒ“ƒg‚ÍóMŒã‚É serverIp:7777 ‚ÖÚ‘±‚·‚éB
+ * @brief ãƒãƒƒãƒæˆç«‹é€šçŸ¥ãƒ‘ã‚±ãƒƒãƒˆã€‚
+ *        ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã¯å—ä¿¡å¾Œã« serverIp:7777 ã¸æ¥ç¶šã™ã‚‹ã€‚
  */
 struct MatchFoundPacket
 {
     MatchPacketType type = MatchPacketType::MatchFound;
-    uint32_t sessionID;   ///< Q‰Á‚·‚éƒZƒbƒVƒ‡ƒ“
-    uint64_t token;       ///< ‚±‚ÌƒvƒŒƒCƒ„[‚ÌƒXƒƒbƒg‚ğØ–¾‚·‚éŒ®
+    uint32_t sessionID;   ///< å‚åŠ ã™ã‚‹ã‚»ãƒƒã‚·ãƒ§ãƒ³
+    uint64_t token;       ///< ã“ã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚¹ãƒ­ãƒƒãƒˆã‚’è¨¼æ˜ã™ã‚‹éµ
     uint8_t  slot;        ///< 0 or 1
 };
 

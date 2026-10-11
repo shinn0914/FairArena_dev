@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file SceneManager.cpp
- * @brief SceneManager ‚ÌŽÀ‘•BPhase3 ˆÈ~ LobbyScene ‚ð”pŽ~B
+ * @brief SceneManager ã®å®Ÿè£…ã€‚Phase3 ä»¥é™ LobbyScene ã‚’å»ƒæ­¢ã€‚
  */
 #include "SceneManager.h"
 #include "Scene.h"
@@ -18,9 +18,9 @@ SceneManager::~SceneManager() = default;
 
 void SceneManager::InitializeAudio()
 {
-    // ‰¹Œ¹‚ÍƒAƒvƒŠ‹N“®Žž‚Éˆê“x‚¾‚¯“Ç‚ÞiƒV[ƒ“‚ðŒ×‚¢‚Å–Â‚ç‚¹‚é‚æ‚¤‚É‚·‚éj
+    // éŸ³æºã¯ã‚¢ãƒ—ãƒªèµ·å‹•æ™‚ã«ä¸€åº¦ã ã‘èª­ã‚€ï¼ˆã‚·ãƒ¼ãƒ³ã‚’è·¨ã„ã§é³´ã‚‰ã›ã‚‹ã‚ˆã†ã«ã™ã‚‹ï¼‰
     audio.Initialize();
-    audio.Load("gunshot", L"assets/Sound/gunshot.wav", true);   // 3Diƒ‚ƒmƒ‰ƒ‹j
+    audio.Load("gunshot", L"assets/Sound/gunshot.wav", true);   // 3Dï¼ˆãƒ¢ãƒŽãƒ©ãƒ«ï¼‰
     audio.Load("footstep_01", L"assets/Sound/footstep_01.wav", true);
     audio.Load("footstep_02", L"assets/Sound/footstep_02.wav", true);
     audio.Load("footstep_03", L"assets/Sound/footstep_03.wav", true);
@@ -34,7 +34,7 @@ void SceneManager::InitializeAudio()
     audio.Load("round_start", L"assets/Sound/round_start.wav");
     audio.Load("win", L"assets/Sound/win.wav");
     audio.Load("lose", L"assets/Sound/lose.wav");
-    audio.Load("impact", L"assets/Sound/impact.wav", true);   // 3Diƒ‚ƒmƒ‰ƒ‹j
+    audio.Load("impact", L"assets/Sound/impact.wav", true);   // 3Dï¼ˆãƒ¢ãƒŽãƒ©ãƒ«ï¼‰
     audio.SetMasterVolume(GameSettings::Get().masterVolume);
 }
 
@@ -47,7 +47,7 @@ void SceneManager::Update(float dt, Graphics& g)
 {
     if (!currentScene) return;
 
-    audio.Update();   // ƒV[ƒ“‚ÉŠÖŒW‚È‚­ƒGƒ“ƒWƒ“‚ð‰ñ‚·
+    audio.Update();   // ã‚·ãƒ¼ãƒ³ã«é–¢ä¿‚ãªãã‚¨ãƒ³ã‚¸ãƒ³ã‚’å›žã™
     
     currentScene->Update(dt, g);
 

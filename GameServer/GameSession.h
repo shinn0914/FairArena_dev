@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include <cstdint>
 #include"Packets.h"
 #include<deque>
@@ -12,47 +12,47 @@
 
 /**
  * @class GameSession
- * @brief 1‡•ª‚ÌƒQ[ƒ€ó‘Ô‚ğŠÇ—‚·‚éB
- *        2ƒNƒ‰ƒCƒAƒ“ƒg‚Ì“ü—Í‚ğó‚¯æ‚èA“–‚½‚è”»’èEŸ”s”»’è‚ğs‚¤B
+ * @brief 1è©¦åˆåˆ†ã®ã‚²ãƒ¼ãƒ çŠ¶æ…‹ã‚’ç®¡ç†ã™ã‚‹ã€‚
+ *        2ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã®å…¥åŠ›ã‚’å—ã‘å–ã‚Šã€å½“ãŸã‚Šåˆ¤å®šãƒ»å‹æ•—åˆ¤å®šã‚’è¡Œã†ã€‚
  */
 class GameSession
 {
 public:
     /**
-     * @brief ƒRƒ“ƒXƒgƒ‰ƒNƒ^
-     * @param p0 ƒvƒŒƒCƒ„[0 ‚Ì ENetPeer
-     * @param p1 ƒvƒŒƒCƒ„[1 ‚Ì ENetPeer
+     * @brief ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿
+     * @param p0 ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼0 ã® ENetPeer
+     * @param p1 ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼1 ã® ENetPeer
      */
     GameSession(ENetPeer* p0, ENetPeer* p1);
 
     /**
-     * @brief ƒQ[ƒ€ŠJn’Ê’miGameStart ƒpƒPƒbƒgj‚ğ—¼ƒNƒ‰ƒCƒAƒ“ƒg‚É‘—M‚·‚éB
+     * @brief ã‚²ãƒ¼ãƒ é–‹å§‹é€šçŸ¥ï¼ˆGameStart ãƒ‘ã‚±ãƒƒãƒˆï¼‰ã‚’ä¸¡ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã«é€ä¿¡ã™ã‚‹ã€‚
      */
     void Start();
 
     /**
-     * @brief –ˆƒtƒŒ[ƒ€‚ÌXVˆ—BGameState ‚ğƒuƒ[ƒhƒLƒƒƒXƒg‚·‚éB
-     * @param host ENetHostiƒpƒPƒbƒg‘—M‚Ég—pj
+     * @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ã®æ›´æ–°å‡¦ç†ã€‚GameState ã‚’ãƒ–ãƒ­ãƒ¼ãƒ‰ã‚­ãƒ£ã‚¹ãƒˆã™ã‚‹ã€‚
+     * @param host ENetHostï¼ˆãƒ‘ã‚±ãƒƒãƒˆé€ä¿¡ã«ä½¿ç”¨ï¼‰
      */
     void Update(ENetHost* host);
 
     /**
-     * @brief ƒpƒPƒbƒgóMˆ—BPlayerInput / ShootInput ‚ğˆ—‚·‚éB
-     * @param peer  ‘—MŒ³ƒsƒA
-     * @param packet óMƒpƒPƒbƒgiŒÄ‚Ño‚µŒ³‚Å destroy ‚·‚é‚±‚Æj
+     * @brief ãƒ‘ã‚±ãƒƒãƒˆå—ä¿¡å‡¦ç†ã€‚PlayerInput / ShootInput ã‚’å‡¦ç†ã™ã‚‹ã€‚
+     * @param peer  é€ä¿¡å…ƒãƒ”ã‚¢
+     * @param packet å—ä¿¡ãƒ‘ã‚±ãƒƒãƒˆï¼ˆå‘¼ã³å‡ºã—å…ƒã§ destroy ã™ã‚‹ã“ã¨ï¼‰
      */
     void OnReceive(ENetPeer* peer, ENetPacket* packet);
 
     /**
-     * @brief ƒNƒ‰ƒCƒAƒ“ƒgØ’f‚Ìˆ—BƒZƒbƒVƒ‡ƒ“‚ğI—¹ó‘Ô‚É‚·‚éB
-     * @param peer Ø’f‚µ‚½ƒsƒA
+     * @brief ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆåˆ‡æ–­æ™‚ã®å‡¦ç†ã€‚ã‚»ãƒƒã‚·ãƒ§ãƒ³ã‚’çµ‚äº†çŠ¶æ…‹ã«ã™ã‚‹ã€‚
+     * @param peer åˆ‡æ–­ã—ãŸãƒ”ã‚¢
      */
     void OnDisconnect(ENetPeer* peer);
 
     /**
-     * @brief w’èƒsƒA‚ª‚±‚ÌƒZƒbƒVƒ‡ƒ“‚É‘®‚·‚é‚©”»’è‚·‚éB
-     * @param peer Šm”F‚·‚éƒsƒA
-     * @return ‘®‚·‚éê‡ true
+     * @brief æŒ‡å®šãƒ”ã‚¢ãŒã“ã®ã‚»ãƒƒã‚·ãƒ§ãƒ³ã«å±ã™ã‚‹ã‹åˆ¤å®šã™ã‚‹ã€‚
+     * @param peer ç¢ºèªã™ã‚‹ãƒ”ã‚¢
+     * @return å±ã™ã‚‹å ´åˆ true
      */
     bool HasPeer(ENetPeer* peer) const;
     /// @brief Does this pointer currently sit in one of the slots?
@@ -65,18 +65,18 @@ public:
     }
 
     /**
-     * @brief ƒZƒbƒVƒ‡ƒ“‚ªI—¹‚µ‚Ä‚¢‚é‚©•Ô‚·B
-     * @return I—¹‚µ‚Ä‚¢‚éê‡ true
+     * @brief ã‚»ãƒƒã‚·ãƒ§ãƒ³ãŒçµ‚äº†ã—ã¦ã„ã‚‹ã‹è¿”ã™ã€‚
+     * @return çµ‚äº†ã—ã¦ã„ã‚‹å ´åˆ true
      */
     bool IsFinished() const;
-    /// @brief ‚»‚ÌƒXƒƒbƒg‚ªØ’f’†‚©BÄÚ‘±‚Ìó‚¯“ü‚ê”»’è‚Ég‚¤B
+    /// @brief ãã®ã‚¹ãƒ­ãƒƒãƒˆãŒåˆ‡æ–­ä¸­ã‹ã€‚å†æ¥ç¶šã®å—ã‘å…¥ã‚Œåˆ¤å®šã«ä½¿ã†ã€‚
     bool IsSlotDropped(int slot) const { return dropped[slot]; }
-    /// @brief Ø’f‚µ‚½ƒXƒƒbƒg‚ÖƒsƒA‚ğŒq‚¬’¼‚µ‚Ä‡‚ğÄŠJ‚·‚éB
+    /// @brief åˆ‡æ–­ã—ãŸã‚¹ãƒ­ãƒƒãƒˆã¸ãƒ”ã‚¢ã‚’ç¹‹ãç›´ã—ã¦è©¦åˆã‚’å†é–‹ã™ã‚‹ã€‚
     void Reconnect(int slot, ENetPeer* newPeer);
 
-    /// @brief Ø’f‚©‚ç‡‚ğô‚Ş‚Ü‚Å‚Ì—P—\(tick)BŠù’è‚Í30•bB
-    ///        ŒŸØ‚Í GameServer ‚Ì --grace-ms ‚Å•ÏX‚Å‚«‚éB
-    ///        ƒNƒ‰ƒCƒAƒ“ƒg‚©‚ç‚Í•ÏX‚Å‚«‚È‚¢i‰^—pÒ‚Ì‚İjB
+    /// @brief åˆ‡æ–­ã‹ã‚‰è©¦åˆã‚’ç•³ã‚€ã¾ã§ã®çŒ¶äºˆ(tick)ã€‚æ—¢å®šã¯30ç§’ã€‚
+    ///        æ¤œè¨¼æ™‚ã¯ GameServer ã® --grace-ms ã§å¤‰æ›´ã§ãã‚‹ã€‚
+    ///        ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã‹ã‚‰ã¯å¤‰æ›´ã§ããªã„ï¼ˆé‹ç”¨è€…ã®ã¿ï¼‰ã€‚
     static int graceTicksSetting;
 
     /// @brief Accept the development packets (MapSelect / NetSim)?
@@ -107,15 +107,15 @@ public:
     uint32_t GetHoldDebt(int slot) const { return holdDebt[slot & 1]; }
 private:
     /**
-     * @brief —¼ƒvƒŒƒCƒ„[‚ÌˆÊ’uEHP ‚ğ GameState ƒpƒPƒbƒg‚Å‘—M‚·‚éB
+     * @brief ä¸¡ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ä½ç½®ãƒ»HP ã‚’ GameState ãƒ‘ã‚±ãƒƒãƒˆã§é€ä¿¡ã™ã‚‹ã€‚
      * @param host ENetHost
      */
     void BroadcastGameState(ENetHost* host);
 
-    /// @brief ‹——£ƒx[ƒX‚ÌŒğí”»’è‚Æ ƒ¢i‘¬‚¢‘¤‚Ö‚Ì’x‰„—Êj‚ğXV‚·‚éB
+    /// @brief è·é›¢ãƒ™ãƒ¼ã‚¹ã®äº¤æˆ¦åˆ¤å®šã¨ Î”ï¼ˆé€Ÿã„å´ã¸ã®é…å»¶é‡ï¼‰ã‚’æ›´æ–°ã™ã‚‹ã€‚
     void UpdateAdaptiveTimeDelay();
 
-    ENetPeer* peers[2];   ///< ŠeƒNƒ‰ƒCƒAƒ“ƒg‚ÌƒsƒA
+    ENetPeer* peers[2];   ///< å„ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã®ãƒ”ã‚¢
     /// @brief connectID of each peer. ENet hands out ENetPeer structs from a
     ///        fixed array and reuses them, so a bare pointer can match a
     ///        different connection that happened to land in the same slot.
@@ -127,10 +127,10 @@ private:
     {
         return p && peers[slot] == p && peerIds[slot] == p->connectID;
     }
-    ServerPlayer players[2]; ///< ŠeƒvƒŒƒCƒ„[‚ÌƒT[ƒo[ó‘Ô
-    bool         finished = false; ///< ƒZƒbƒVƒ‡ƒ“I—¹ƒtƒ‰ƒO
-    bool dropped[2] = { false, false };  ///< ƒXƒƒbƒg‚²‚Æ‚ÌØ’fó‘Ô
-    int  graceTicks = 0;                 ///< —P—\‚Ìc‚è tickB—‚¿‚Ä‚¢‚éŠÔ‚¾‚¯Œ¸‚é
+    ServerPlayer players[2]; ///< å„ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚µãƒ¼ãƒãƒ¼çŠ¶æ…‹
+    bool         finished = false; ///< ã‚»ãƒƒã‚·ãƒ§ãƒ³çµ‚äº†ãƒ•ãƒ©ã‚°
+    bool dropped[2] = { false, false };  ///< ã‚¹ãƒ­ãƒƒãƒˆã”ã¨ã®åˆ‡æ–­çŠ¶æ…‹
+    int  graceTicks = 0;                 ///< çŒ¶äºˆã®æ®‹ã‚Š tickã€‚è½ã¡ã¦ã„ã‚‹é–“ã ã‘æ¸›ã‚‹
 
     /// @brief How much grace the whole match may spend, as a multiple of one
     ///        drop's grace. Each pause is carved out of this budget, so
@@ -140,7 +140,7 @@ private:
 
 
 
-    /// ƒ‰ƒEƒ“ƒhî•ñ
+    /// ãƒ©ã‚¦ãƒ³ãƒ‰æƒ…å ±
     int p0Rounds = 0;
     int p1Rounds = 0;
     bool inInterval = false;
@@ -150,13 +150,13 @@ private:
     int roundTicks = ROUND_TICKS;                ///< remaining round time in ticks
     int roundsPlayed = 0;                        ///< rounds finished, draws included
 
-    bool firedFlag[2] = { false, false };   ///< Ÿ‚Ì”zM‚Ü‚Å‚É”­–C‚µ‚½‚©
+    bool firedFlag[2] = { false, false };   ///< æ¬¡ã®é…ä¿¡ã¾ã§ã«ç™ºç ²ã—ãŸã‹
 
-    // Adaptive Time DelayiˆÄAF‘¬‚¢‘¤‚Ö‘—‚é GameState ‚ğ’x‰„j
-    double atdDeltaMs = 0.0;        ///< Œ»İ‚Ìƒ¢(msA‘¬‚¢‘¤‚É•t—^)
-    bool   interacting = false;     ///< Œğí’†ƒtƒ‰ƒOiƒqƒXƒeƒŠƒVƒX”½‰fj
-    double interactTimerMs = 0.0;   ///< Œğí‰ğœ‚Ì—P—\ƒ^ƒCƒ}[(ms)
-    int    fasterID = 0;            ///< ‘¬‚¢‘¤(RTT¬)‚ÌID
+    // Adaptive Time Delayï¼ˆæ¡ˆAï¼šé€Ÿã„å´ã¸é€ã‚‹ GameState ã‚’é…å»¶ï¼‰
+    double atdDeltaMs = 0.0;        ///< ç¾åœ¨ã®Î”(msã€é€Ÿã„å´ã«ä»˜ä¸)
+    bool   interacting = false;     ///< äº¤æˆ¦ä¸­ãƒ•ãƒ©ã‚°ï¼ˆãƒ’ã‚¹ãƒ†ãƒªã‚·ã‚¹åæ˜ ï¼‰
+    double interactTimerMs = 0.0;   ///< äº¤æˆ¦è§£é™¤ã®çŒ¶äºˆã‚¿ã‚¤ãƒãƒ¼(ms)
+    int    fasterID = 0;            ///< é€Ÿã„å´(RTTå°)ã®ID
 
     /// @brief A packet on its way down to one player, held until sendAtMs.
     ///        Everything the match sends during play goes through here in
@@ -178,10 +178,10 @@ private:
     ///        Runs every tick, the interval included.
     void FlushDown(double nowMs, bool everything = false);
 
-    static constexpr double ATD_MAX_MS = 100.0;        ///< ƒ¢ãŒÀ
-    static constexpr double ATD_RAMP_MS = 100.0;       ///< rampŠ—vŠÔ
-    static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< Œğí‰ğœ‚Ì—P—\(ms)
-    static constexpr float  ENGAGE_RANGE = 100.0f;     ///< Œğí‚Æ‚İ‚È‚·‹——£
+    static constexpr double ATD_MAX_MS = 100.0;        ///< Î”ä¸Šé™
+    static constexpr double ATD_RAMP_MS = 100.0;       ///< rampæ‰€è¦æ™‚é–“
+    static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< äº¤æˆ¦è§£é™¤ã®çŒ¶äºˆ(ms)
+    static constexpr float  ENGAGE_RANGE = 100.0f;     ///< äº¤æˆ¦ã¨ã¿ãªã™è·é›¢
 
 
     // NetSim (debug): degrade the target player's link, each direction on its
@@ -271,10 +271,10 @@ private:
     double RewindRttMs(int i) const;
 
     uint8_t activePattern = 0;
-    std::vector<AABB> mapObstacles;   ///< LoS—piAABB‚ÍServerPlayer.h‚Ì‚à‚Ìj
+    std::vector<AABB> mapObstacles;   ///< LoSç”¨ï¼ˆAABBã¯ServerPlayer.hã®ã‚‚ã®ï¼‰
     void ApplyMapPattern(uint8_t id);
     void BroadcastMapData();
-    bool RayBlocked(int a, int b) const;  ///< a¨b ‚Ì‹ü‚ªáŠQ•¨‚ÅÕ‚ç‚ê‚é‚©
+    bool RayBlocked(int a, int b) const;  ///< aâ†’b ã®è¦–ç·šãŒéšœå®³ç‰©ã§é®ã‚‰ã‚Œã‚‹ã‹
 
     void ResolveShot(int shooter, const FireEvent& fire);
 
@@ -285,8 +285,8 @@ private:
     // --- deterministic server-side simulation (stage 3) ---
     SimState simState[2];                       ///< authoritative motion state
     SimWorld simWorld;                          ///< fixed-point static world
-    /// @brief ó‚¯æ‚Á‚½“ü—Í‚ÆAƒT[ƒo[‚É“Í‚¢‚½(serverSimTick)B
-    ///        ƒ‰ƒO•â‚Åu‚Ç‚ê‚¾‚¯‘O‚ÉŒ‚‚½‚ê‚½“ü—Í‚©v‚ğ’m‚é‚½‚ß‚É“’…‚ğ‚ÂB
+    /// @brief å—ã‘å–ã£ãŸå…¥åŠ›ã¨ã€ã‚µãƒ¼ãƒãƒ¼ã«å±Šã„ãŸæ™‚åˆ»(serverSimTick)ã€‚
+    ///        ãƒ©ã‚°è£œå„Ÿã§ã€Œã©ã‚Œã ã‘å‰ã«æ’ƒãŸã‚ŒãŸå…¥åŠ›ã‹ã€ã‚’çŸ¥ã‚‹ãŸã‚ã«åˆ°ç€æ™‚åˆ»ã‚’æŒã¤ã€‚
     struct QueuedInput
     {
         SimInput in;
@@ -356,10 +356,10 @@ private:
     };
     ViewStats viewStats[2];
 
-    uint32_t     queueWait[2] = {};   ///< ’¼‹ß‚ÉÁ”ï‚µ‚½“ü—Í‚ªƒLƒ…[‚Å‘Ò‚Á‚½ tick ”
+    uint32_t     queueWait[2] = {};   ///< ç›´è¿‘ã«æ¶ˆè²»ã—ãŸå…¥åŠ›ãŒã‚­ãƒ¥ãƒ¼ã§å¾…ã£ãŸ tick æ•°
 
-    static constexpr uint16_t MAX_INTERP_TICKS = 20;  ///< \‚Å‚«‚é•âŠÔ’x‚ê‚ÌãŒÀ(333ms)
-    static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< Šª‚«–ß‚µ‚ÌãŒÀ(1•b)B—š—ğ‚Í128tick‚ ‚é
+    static constexpr uint16_t MAX_INTERP_TICKS = 20;  ///< ç”³å‘Šã§ãã‚‹è£œé–“é…ã‚Œã®ä¸Šé™(333ms)
+    static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< å·»ãæˆ»ã—ã®ä¸Šé™(1ç§’)ã€‚å±¥æ­´ã¯128tickã‚ã‚‹
 
     /// @brief Advance both players by exactly one 60Hz tick.
     void TickSim();

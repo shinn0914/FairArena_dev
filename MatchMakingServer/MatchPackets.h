@@ -1,45 +1,45 @@
-/**
+ï»¿/**
  * @file MatchPackets.h
- * @brief ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[‚ÌƒpƒPƒbƒg\‘¢‘Ì’è‹`B
- *        ƒNƒ‰ƒCƒAƒ“ƒgŒü‚¯ ENet ƒpƒPƒbƒg‚ÆƒT[ƒo[ŠÔ TCP ƒpƒPƒbƒg‚ğŠÜ‚ŞB
+ * @brief ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã®ãƒ‘ã‚±ãƒƒãƒˆæ§‹é€ ä½“å®šç¾©ã€‚
+ *        ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆå‘ã‘ ENet ãƒ‘ã‚±ãƒƒãƒˆã¨ã‚µãƒ¼ãƒãƒ¼é–“ TCP ãƒ‘ã‚±ãƒƒãƒˆã‚’å«ã‚€ã€‚
  */
 #pragma once
 #include "MatchPacketType.h"
 #pragma pack(push, 1)
 
  // ========================================
- // ƒNƒ‰ƒCƒAƒ“ƒg ¨ MatchmakingServeriENetj
+ // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ â†’ MatchmakingServerï¼ˆENetï¼‰
  // ========================================
 
  /**
   * @struct JoinQueuePacket
-  * @brief ƒ}ƒbƒ`ƒLƒ…[‚Ö‚ÌQ‰Á—v‹ƒpƒPƒbƒgB
+  * @brief ãƒãƒƒãƒã‚­ãƒ¥ãƒ¼ã¸ã®å‚åŠ è¦æ±‚ãƒ‘ã‚±ãƒƒãƒˆã€‚
   */
 struct JoinQueuePacket
 {
     MatchPacketType type = MatchPacketType::JoinQueue;
-    uint16_t port; ///< —\–ñiPhase3 ‚Å‚Í–¢g—pj
+    uint16_t port; ///< äºˆç´„ï¼ˆPhase3 ã§ã¯æœªä½¿ç”¨ï¼‰
 };
 
 /**
  * @struct MatchFoundPacket
- * @brief ƒ}ƒbƒ`¬—§’Ê’mBGameServer ‚Å–{lŠm”F‚·‚é‚½‚ß‚ÌŒ®‚ğŠÜ‚ŞB
+ * @brief ãƒãƒƒãƒæˆç«‹é€šçŸ¥ã€‚GameServer ã§æœ¬äººç¢ºèªã™ã‚‹ãŸã‚ã®éµã‚’å«ã‚€ã€‚
  */
 struct MatchFoundPacket
 {
     MatchPacketType type = MatchPacketType::MatchFound;
-    uint32_t sessionID;   ///< Q‰Á‚·‚éƒZƒbƒVƒ‡ƒ“
-    uint64_t token;       ///< ‚±‚ÌƒvƒŒƒCƒ„[‚ÌƒXƒƒbƒg‚ğØ–¾‚·‚éŒ®
+    uint32_t sessionID;   ///< å‚åŠ ã™ã‚‹ã‚»ãƒƒã‚·ãƒ§ãƒ³
+    uint64_t token;       ///< ã“ã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚¹ãƒ­ãƒƒãƒˆã‚’è¨¼æ˜ã™ã‚‹éµ
     uint8_t  slot;        ///< 0 or 1
 };
 
 // ========================================
-// MatchmakingServer ¨ GameServeriTCP “à•”’ÊMj
+// MatchmakingServer â†’ GameServerï¼ˆTCP å†…éƒ¨é€šä¿¡ï¼‰
 // ========================================
 
 /**
  * @struct SessionStartPacket
- * @brief MatchmakingServer ¨ GameServerB—¼ƒXƒƒbƒg‚ÌŒ®‚ğ—a‚¯‚éB
+ * @brief MatchmakingServer â†’ GameServerã€‚ä¸¡ã‚¹ãƒ­ãƒƒãƒˆã®éµã‚’é ã‘ã‚‹ã€‚
  */
 struct SessionStartPacket
 {
@@ -50,12 +50,12 @@ struct SessionStartPacket
 
 /**
  * @struct SessionReadyPacket
- * @brief GameServer ‚ª SessionStart ‚É‘Î‚µ‚Ä•Ô‚·ƒpƒPƒbƒgB
+ * @brief GameServer ãŒ SessionStart ã«å¯¾ã—ã¦è¿”ã™ãƒ‘ã‚±ãƒƒãƒˆã€‚
  */
 struct SessionReadyPacket
 {
-    uint32_t sessionID; ///< ‘Î‰‚·‚éƒZƒbƒVƒ‡ƒ“¯•Êq
-    uint8_t  accepted;  ///< 1: ó•tOK, 0: ‹‘”Û
+    uint32_t sessionID; ///< å¯¾å¿œã™ã‚‹ã‚»ãƒƒã‚·ãƒ§ãƒ³è­˜åˆ¥å­
+    uint8_t  accepted;  ///< 1: å—ä»˜OK, 0: æ‹’å¦
 };
 
 #pragma pack(pop)

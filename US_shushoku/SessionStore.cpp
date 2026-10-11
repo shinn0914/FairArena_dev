@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file SessionStore.cpp
- * @brief SessionStore ‚ÌÀ‘•B‘®‚Í "ƒL[ ’l" ‚Ì1s1€–ÚB
+ * @brief SessionStore ã®å®Ÿè£…ã€‚æ›¸å¼ã¯ "ã‚­ãƒ¼ å€¤" ã®1è¡Œ1é …ç›®ã€‚
  */
 #include "SessionStore.h"
 #include "Debug.h"
@@ -14,8 +14,8 @@ namespace
 {
     std::string g_profile;
 
-    /// @brief exe ‚Æ“¯‚¶ƒtƒHƒ‹ƒ_‚Ì session[_profile].txt ‚ğ•Ô‚·B
-    ///        ƒJƒŒƒ“ƒgƒfƒBƒŒƒNƒgƒŠ‚Í VS Às‚Æ’¼Ú‹N“®‚ÅˆÙ‚È‚é‚Ì‚Åg‚í‚È‚¢B
+    /// @brief exe ã¨åŒã˜ãƒ•ã‚©ãƒ«ãƒ€ã® session[_profile].txt ã‚’è¿”ã™ã€‚
+    ///        ã‚«ãƒ¬ãƒ³ãƒˆãƒ‡ã‚£ãƒ¬ã‚¯ãƒˆãƒªã¯ VS å®Ÿè¡Œã¨ç›´æ¥èµ·å‹•ã§ç•°ãªã‚‹ã®ã§ä½¿ã‚ãªã„ã€‚
     std::wstring StorePath()
     {
         wchar_t buf[MAX_PATH]{};
@@ -40,12 +40,12 @@ void SessionStore::SetProfile(const std::string& profile)
 void SessionStore::Save(uint32_t sessionID, uint64_t token, const std::string& serverIp)
 {
     std::ofstream fs(StorePath());
-    if (!fs) { Debug::Log("[SessionStore] •Û‘¶‚É¸”s‚µ‚Ü‚µ‚½"); return; }
+    if (!fs) { Debug::Log("[SessionStore] ä¿å­˜ã«å¤±æ•—ã—ã¾ã—ãŸ"); return; }
 
     fs << "session " << sessionID << "\n";
     fs << "token " << token << "\n";
     fs << "ip " << serverIp << "\n";
-    // ƒvƒƒZƒX‚ğ‚Ü‚½‚®‚Ì‚Å•ÇŒv‚ğg‚¤Bsteady_clock ‚ÍÄ‹N“®‚ÅŠî€‚ª•Ï‚í‚é
+    // ãƒ—ãƒ­ã‚»ã‚¹ã‚’ã¾ãŸãã®ã§å£æ™‚è¨ˆã‚’ä½¿ã†ã€‚steady_clock ã¯å†èµ·å‹•ã§åŸºæº–ãŒå¤‰ã‚ã‚‹
     fs << "time " << (long long)std::time(nullptr) << "\n";
 }
 
@@ -59,7 +59,7 @@ void SessionStore::Touch()
     uint32_t    sid = 0;
     uint64_t    tok = 0;
     std::string ip;
-    // ŒÃ‚³‚ÅÁ‚³‚ê‚È‚¢‚æ‚¤ãŒÀ‚ğÅ‘å‚É‚µ‚Ä“Ç‚İA“¯‚¶Œ®‚Å‘‚«’¼‚·i‚¾‚¯‚ªV‚µ‚­‚È‚éj
+    // å¤ã•ã§æ¶ˆã•ã‚Œãªã„ã‚ˆã†ä¸Šé™ã‚’æœ€å¤§ã«ã—ã¦èª­ã¿ã€åŒã˜éµã§æ›¸ãç›´ã™ï¼ˆæ™‚åˆ»ã ã‘ãŒæ–°ã—ããªã‚‹ï¼‰
     if (Load(sid, tok, ip, (std::numeric_limits<int>::max)()))
         Save(sid, tok, ip);
 }
@@ -90,7 +90,7 @@ bool SessionStore::Load(uint32_t& sessionID, uint64_t& token, std::string& serve
     long long age = (long long)std::time(nullptr) - saved;
     if (age < 0 || age > maxAgeSec)
     {
-        // ŒÃ‚¢‹L˜^‚Íg‚í‚È‚¢Bc‚·‚Æ–ˆ‰ñ‚Ì‹N“®‚Å–³‘Ê‚É•œ‹A‚ğ‚İ‚é
+        // å¤ã„è¨˜éŒ²ã¯ä½¿ã‚ãªã„ã€‚æ®‹ã™ã¨æ¯å›ã®èµ·å‹•ã§ç„¡é§„ã«å¾©å¸°ã‚’è©¦ã¿ã‚‹
         Clear();
         return false;
     }

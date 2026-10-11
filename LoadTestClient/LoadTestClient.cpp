@@ -1,19 +1,19 @@
-/**
+ï»¿/**
  * @file LoadTestClient.cpp
- * @brief ƒT[ƒo[•‰‰×Œ±—p‚ÌƒwƒbƒhƒŒƒXƒNƒ‰ƒCƒAƒ“ƒgB
- *        1ƒvƒƒZƒX‚Å N l•ª‚Ì‰¼‘zƒvƒŒƒCƒ„[‚ğ“®‚©‚µA
- *        ƒ}ƒbƒ`ƒ“ƒO‚Ì‚İi--mode=matchj‚Ü‚½‚Í‘Îí‚Ü‚Åi--mode=gamej‚ğÄŒ»‚·‚éB
+ * @brief ã‚µãƒ¼ãƒãƒ¼è² è·è©¦é¨“ç”¨ã®ãƒ˜ãƒƒãƒ‰ãƒ¬ã‚¹ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã€‚
+ *        1ãƒ—ãƒ­ã‚»ã‚¹ã§ N äººåˆ†ã®ä»®æƒ³ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚’å‹•ã‹ã—ã€
+ *        ãƒãƒƒãƒãƒ³ã‚°ã®ã¿ï¼ˆ--mode=matchï¼‰ã¾ãŸã¯å¯¾æˆ¦ã¾ã§ï¼ˆ--mode=gameï¼‰ã‚’å†ç¾ã™ã‚‹ã€‚
  *
- * g‚¢•û:
+ * ä½¿ã„æ–¹:
  *   ./LoadTestClient --host=35.75.139.198 --count=50 --mode=match
  *   ./LoadTestClient --host=35.75.139.198 --count=20 --mode=game --duration=30
  *
- * ƒIƒvƒVƒ‡ƒ“:
- *   --host=IP           Ú‘±æiŠù’è 127.0.0.1j
- *   --count=N           ‰¼‘zƒNƒ‰ƒCƒAƒ“ƒg”iŠù’è 10j
- *   --mode=match|game   match=ƒ}ƒbƒ`ƒ“ƒO¬—§‚Ü‚Å / game=‘Îí‚Ü‚ÅiŠù’è matchj
- *   --rate=R            “Š“üƒŒ[ƒg(l/•b)B0 ‚È‚ç‘Sˆõ“¯“Š“üiŠù’è 0j
- *   --duration=S        Œ±‚ÌãŒÀŠÔ(•b)iŠù’è 30j
+ * ã‚ªãƒ—ã‚·ãƒ§ãƒ³:
+ *   --host=IP           æ¥ç¶šå…ˆï¼ˆæ—¢å®š 127.0.0.1ï¼‰
+ *   --count=N           ä»®æƒ³ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆæ•°ï¼ˆæ—¢å®š 10ï¼‰
+ *   --mode=match|game   match=ãƒãƒƒãƒãƒ³ã‚°æˆç«‹ã¾ã§ / game=å¯¾æˆ¦ã¾ã§ï¼ˆæ—¢å®š matchï¼‰
+ *   --rate=R            æŠ•å…¥ãƒ¬ãƒ¼ãƒˆ(äºº/ç§’)ã€‚0 ãªã‚‰å…¨å“¡åŒæ™‚æŠ•å…¥ï¼ˆæ—¢å®š 0ï¼‰
+ *   --duration=S        è©¦é¨“ã®ä¸Šé™æ™‚é–“(ç§’)ï¼ˆæ—¢å®š 30ï¼‰
  */
 #include <enet/enet.h>
 #include <cstdio>
@@ -29,7 +29,7 @@
 
 #include "../MatchMakingServer/MatchPackets.h"
 #include "../GameServer/Packets.h"
-#include "../GameServer/MoveSim.h"   // BTN_SHOOT ‚È‚Ç‚Ì“ü—Íƒrƒbƒg’è‹`
+#include "../GameServer/MoveSim.h"   // BTN_SHOOT ãªã©ã®å…¥åŠ›ãƒ“ãƒƒãƒˆå®šç¾©
 
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr uint16_t GAME_PORT = 7777;
@@ -45,7 +45,7 @@ static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< pause before queueing a
 using clk = std::chrono::steady_clock;
 static clk::time_point g_t0;
 
-/// @brief Œ±ŠJn‚©‚ç‚ÌŒo‰ßƒ~ƒŠ•bB
+/// @brief è©¦é¨“é–‹å§‹ã‹ã‚‰ã®çµŒéãƒŸãƒªç§’ã€‚
 static double NowMs()
 {
     return std::chrono::duration<double, std::milli>(clk::now() - g_t0).count();
@@ -53,40 +53,40 @@ static double NowMs()
 
 enum class Mode { Match, Game };
 
-/// @brief ‰¼‘zƒvƒŒƒCƒ„[‚Ìisó‘ÔB
+/// @brief ä»®æƒ³ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®é€²è¡ŒçŠ¶æ…‹ã€‚
 enum class St { Idle, MMConnecting, Queued, Matched, GameConnecting, InGame, Failed };
 
-/// @brief ‰¼‘zƒvƒŒƒCƒ„[1l•ªBÀƒNƒ‰ƒCƒAƒ“ƒg‚Ì’ÊMè‡‚¾‚¯‚ğÄŒ»‚·‚éB
+/// @brief ä»®æƒ³ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼1äººåˆ†ã€‚å®Ÿã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã®é€šä¿¡æ‰‹é †ã ã‘ã‚’å†ç¾ã™ã‚‹ã€‚
 struct Bot
 {
     int       id = 0;
     St        state = St::Idle;
     ENetPeer* mmPeer = nullptr;
     ENetPeer* gamePeer = nullptr;
-    double    tSpawn = 0.0;   ///< enet_host_connect ‚ğ”­s‚µ‚½
-    double    tJoin = 0.0;    ///< JoinQueue ‘—M
-    double    tMatch = 0.0;   ///< MatchFound óM
-    double    tInGame = 0.0;  ///< GameServer Ú‘±Š®—¹
+    double    tSpawn = 0.0;   ///< enet_host_connect ã‚’ç™ºè¡Œã—ãŸæ™‚åˆ»
+    double    tJoin = 0.0;    ///< JoinQueue é€ä¿¡æ™‚åˆ»
+    double    tMatch = 0.0;   ///< MatchFound å—ä¿¡æ™‚åˆ»
+    double    tInGame = 0.0;  ///< GameServer æ¥ç¶šå®Œäº†æ™‚åˆ»
     uint32_t  tick = 0;
-    uint32_t  gsRecv = 0;     ///< óM‚µ‚½ GameState ”
+    uint32_t  gsRecv = 0;     ///< å—ä¿¡ã—ãŸ GameState æ•°
     uint8_t   histBtn[3]{};
     uint16_t  histYaw[3]{};
     uint16_t  histPitch[3]{};
-    uint32_t  rng = 1;        ///< “ü—Í¶¬—p‚Ì xorshift ó‘Ô
-    uint32_t sessionID = 0;   ///< MatchFound ‚Åó‚¯æ‚Á‚½ƒZƒbƒVƒ‡ƒ“
-    uint64_t token = 0;       ///< “¯ƒXƒƒbƒg‚ÌŒ®
-    uint8_t  slot = 0;          ///< ©•ª‚ª p0 ‚© p1 ‚©BGameStart ‚ÅŠm’è‚·‚é
+    uint32_t  rng = 1;        ///< å…¥åŠ›ç”Ÿæˆç”¨ã® xorshift çŠ¶æ…‹
+    uint32_t sessionID = 0;   ///< MatchFound ã§å—ã‘å–ã£ãŸã‚»ãƒƒã‚·ãƒ§ãƒ³
+    uint64_t token = 0;       ///< åŒã‚¹ãƒ­ãƒƒãƒˆã®éµ
+    uint8_t  slot = 0;          ///< è‡ªåˆ†ãŒ p0 ã‹ p1 ã‹ã€‚GameStart ã§ç¢ºå®šã™ã‚‹
     float    myX = 0, myZ = 0;
     float    oppX = 0, oppZ = 0;
-    int      myAmmo = 30;       ///< auth ‚©‚ç“Ç‚Ş©•ª‚Ìc’e
+    int      myAmmo = 30;       ///< auth ã‹ã‚‰èª­ã‚€è‡ªåˆ†ã®æ®‹å¼¾
     bool     haveState = false;
     uint32_t fireCooldown = 0;
     uint32_t strafeTimer = 0;
     int      strafeDir = 1;
-    double   requeueAtMs = 0.0; ///< demo: •À‚Ñ’¼‚·B0 ‚Í—\’è‚È‚µ
+    double   requeueAtMs = 0.0; ///< demo: ä¸¦ã³ç›´ã™æ™‚åˆ»ã€‚0 ã¯äºˆå®šãªã—
 };
 
-/// @brief ¸‡ƒ\[ƒgÏ‚İ”z—ñ‚©‚çƒp[ƒZƒ“ƒ^ƒCƒ‹‚ğæ‚éB
+/// @brief æ˜‡é †ã‚½ãƒ¼ãƒˆæ¸ˆã¿é…åˆ—ã‹ã‚‰ãƒ‘ãƒ¼ã‚»ãƒ³ã‚¿ã‚¤ãƒ«ã‚’å–ã‚‹ã€‚
 static double Pct(const std::vector<double>& v, double p)
 {
     if (v.empty()) return 0.0;
@@ -99,7 +99,7 @@ int main(int argc, char** argv)
     std::string host = "127.0.0.1";
     int    count = 10;
     Mode   mode = Mode::Match;
-    bool strafe = false;    ///< ƒ‰ƒO•â‚ÌŒv‘ª—pB¶‰E‚Ö‘S—Í‰•œ‚µËŒ‚‚µ‚È‚¢
+    bool strafe = false;    ///< ãƒ©ã‚°è£œå„Ÿã®è¨ˆæ¸¬ç”¨ã€‚å·¦å³ã¸å…¨åŠ›å¾€å¾©ã—å°„æ’ƒã—ãªã„
     bool demo = false;      ///< exhibition opponent: one bot that queues for ever
     double rate = 0.0;
     double duration = 30.0;
@@ -129,12 +129,12 @@ int main(int argc, char** argv)
     enet_address_set_host(&mmAddr, host.c_str());   mmAddr.port = MATCH_PORT;
     enet_address_set_host(&gameAddr, host.c_str()); gameAddr.port = GAME_PORT;
 
-    // ƒ}ƒbƒ`ƒ“ƒO—p‚Æ‘Îí—p‚ÅƒzƒXƒg‚ğ•ª‚¯‚éiÀƒNƒ‰ƒCƒAƒ“ƒg‚Æ“¯‚¶\¬j
+    // ãƒãƒƒãƒãƒ³ã‚°ç”¨ã¨å¯¾æˆ¦ç”¨ã§ãƒ›ã‚¹ãƒˆã‚’åˆ†ã‘ã‚‹ï¼ˆå®Ÿã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã¨åŒã˜æ§‹æˆï¼‰
     ENetHost* mmHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
     ENetHost* gameHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
     if (!mmHost || !gameHost) { printf("enet_host_create failed\n"); return 1; }
 
-    // À‘Ì‚ÍÅ‰‚ÉŠm•Û‚µAˆÈŒãƒŠƒTƒCƒY‚µ‚È‚¢ipeer->data ‚Ìƒ|ƒCƒ“ƒ^‚ğˆÀ’è‚³‚¹‚é‚½‚ßj
+    // å®Ÿä½“ã¯æœ€åˆã«ç¢ºä¿ã—ã€ä»¥å¾Œãƒªã‚µã‚¤ã‚ºã—ãªã„ï¼ˆpeer->data ã®ãƒã‚¤ãƒ³ã‚¿ã‚’å®‰å®šã•ã›ã‚‹ãŸã‚ï¼‰
     std::vector<Bot> bots(count);
     for (int i = 0; i < count; ++i) { bots[i].id = i; bots[i].rng = 12345u + i * 2654435761u; }
 
@@ -155,7 +155,7 @@ int main(int argc, char** argv)
         double dt = now - lastMs;
         lastMs = now;
 
-        // --- “Š“ü ---
+        // --- æŠ•å…¥ ---
         int want = (rate <= 0.0) ? count : (int)(now / 1000.0 * rate) + 1;
         if (want > count) want = count;
         while (spawned < want)
@@ -168,7 +168,7 @@ int main(int argc, char** argv)
             ++spawned;
         }
 
-        // --- ƒ}ƒbƒ`ƒ“ƒOƒT[ƒo[‚Æ‚Ì’ÊM ---
+        // --- ãƒãƒƒãƒãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã¨ã®é€šä¿¡ ---
         ENetEvent ev{};
         while (enet_host_service(mmHost, &ev, 0) > 0)
         {
@@ -212,7 +212,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // --- Matched ‚ÌŒãˆ—iƒ‚[ƒh‚Å•ªŠòj---
+        // --- Matched ã®å¾Œå‡¦ç†ï¼ˆãƒ¢ãƒ¼ãƒ‰ã§åˆ†å²ï¼‰---
         for (auto& b : bots)
         {
             if (b.state != St::Matched) continue;
@@ -221,9 +221,9 @@ int main(int argc, char** argv)
             if (joinDelayMs > 0.0 && NowMs() - b.tMatch < joinDelayMs) continue;
             if (mode == Mode::Match)
             {
-                // ƒ}ƒbƒ`ƒ“ƒO’P‘Ì‚ÌŒ±‚È‚Ì‚Å‚±‚±‚Å—£’E
+                // ãƒãƒƒãƒãƒ³ã‚°å˜ä½“ã®è©¦é¨“ãªã®ã§ã“ã“ã§é›¢è„±
                 if (b.mmPeer) { enet_peer_disconnect(b.mmPeer, 0); b.mmPeer = nullptr; }
-                b.state = St::InGame;   // Š®—¹ˆµ‚¢iWŒv‚ğŠÈ’P‚É‚·‚é‚½‚ßg‚¢‰ñ‚·j
+                b.state = St::InGame;   // å®Œäº†æ‰±ã„ï¼ˆé›†è¨ˆã‚’ç°¡å˜ã«ã™ã‚‹ãŸã‚ä½¿ã„å›ã™ï¼‰
             }
             else
             {
@@ -239,7 +239,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // --- ƒQ[ƒ€ƒT[ƒo[‚Æ‚Ì’ÊM ---
+        // --- ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã¨ã®é€šä¿¡ ---
         while (enet_host_service(gameHost, &ev, 0) > 0)
         {
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
@@ -248,7 +248,7 @@ int main(int argc, char** argv)
                 b->state = St::InGame;
                 b->tInGame = NowMs();
 
-                // Ú‘±‚µ‚½‚ç‘¦À‚É–¼æ‚éB‚±‚ê‚ª–³‚¢‚ÆƒXƒƒbƒg‚ª–„‚Ü‚ç‚È‚¢
+                // æ¥ç¶šã—ãŸã‚‰å³åº§ã«åä¹—ã‚‹ã€‚ã“ã‚ŒãŒç„¡ã„ã¨ã‚¹ãƒ­ãƒƒãƒˆãŒåŸ‹ã¾ã‚‰ãªã„
                 JoinSessionPacket jp{};
                 jp.sessionID = b->sessionID;
                 jp.token = b->token;
@@ -332,7 +332,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // --- 60Hz ‚Å PlayerInput ‚ğ‘—‚éi‘Îíƒ‚[ƒh‚Ì‚İj---
+        // --- 60Hz ã§ PlayerInput ã‚’é€ã‚‹ï¼ˆå¯¾æˆ¦ãƒ¢ãƒ¼ãƒ‰ã®ã¿ï¼‰---
         if (mode == Mode::Game)
         {
             inputAccum += dt;
@@ -348,14 +348,14 @@ int main(int argc, char** argv)
                 {
                     if (b.state != St::InGame || !b.gamePeer) continue;
 
-                    // xorshift ‚Å“K“–‚É“®‚«‰ñ‚é“ü—Í‚ğì‚é
+                    // xorshift ã§é©å½“ã«å‹•ãå›ã‚‹å…¥åŠ›ã‚’ä½œã‚‹
                     b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
                     uint8_t  buttons;
                     uint16_t yaw;
                     if (strafe)
                     {
-                        // ƒ‰ƒO•â‚ÌŒv‘ª—pF0.5•b‚²‚Æ‚É¶‰E‚Ö‘S—ÍƒXƒgƒŒƒCƒt‚µAŒü‚«‚ÍŒÅ’èB
-                        // ƒ‰ƒ“ƒ_ƒ€ˆÚ“®‚¾‚ÆˆÚ“®—Ê‚ªˆÀ’è‚¹‚¸A—”ƒˆ[‚ÌËŒ‚‚ªƒƒO‚ğ‰˜‚·‚½‚ßŒ‚‚½‚¹‚È‚¢B
+                        // ãƒ©ã‚°è£œå„Ÿã®è¨ˆæ¸¬ç”¨ï¼š0.5ç§’ã”ã¨ã«å·¦å³ã¸å…¨åŠ›ã‚¹ãƒˆãƒ¬ã‚¤ãƒ•ã—ã€å‘ãã¯å›ºå®šã€‚
+                        // ãƒ©ãƒ³ãƒ€ãƒ ç§»å‹•ã ã¨ç§»å‹•é‡ãŒå®‰å®šã›ãšã€ä¹±æ•°ãƒ¨ãƒ¼ã®å°„æ’ƒãŒãƒ­ã‚°ã‚’æ±šã™ãŸã‚æ’ƒãŸã›ãªã„ã€‚
                         buttons = ((b.tick / 30) & 1) ? BTN_LEFT : BTN_RIGHT;
                         yaw = 0;
                     }
@@ -404,8 +404,8 @@ int main(int argc, char** argv)
                     }
                     else
                     {
-                        buttons = (uint8_t)(b.rng & 0x0F);                    // ˆÚ“®4•ûŒü
-                        if ((b.rng & 0x300) == 0x300) buttons |= BTN_SHOOT;   // ‚½‚Ü‚ÉËŒ‚
+                        buttons = (uint8_t)(b.rng & 0x0F);                    // ç§»å‹•4æ–¹å‘
+                        if ((b.rng & 0x300) == 0x300) buttons |= BTN_SHOOT;   // ãŸã¾ã«å°„æ’ƒ
                         yaw = (uint16_t)(b.rng >> 16);
                     }
 
@@ -431,7 +431,7 @@ int main(int argc, char** argv)
             }
         }
 
-        // --- isó‹µ‚ÌWŒvi–ˆƒ‹[ƒvBƒo[ƒXƒgŠ®—¹‚ğ³Šm‚Éæ‚é‚½‚ßj---
+        // --- é€²è¡ŒçŠ¶æ³ã®é›†è¨ˆï¼ˆæ¯ãƒ«ãƒ¼ãƒ—ã€‚ãƒãƒ¼ã‚¹ãƒˆå®Œäº†ã‚’æ­£ç¢ºã«å–ã‚‹ãŸã‚ï¼‰---
         int nQueued = 0, nMatched = 0, nFailed = 0;
         for (auto& b : bots)
         {
@@ -442,7 +442,7 @@ int main(int argc, char** argv)
         if (burstDoneMs < 0.0 && nMatched >= count) burstDoneMs = NowMs();
         if (mode == Mode::Match && nMatched + nFailed >= count) break;
 
-        // --- 1•b‚²‚Æ‚Ìi’» ---
+        // --- 1ç§’ã”ã¨ã®é€²æ— ---
         reportAccum += dt;
         reportAccum += dt;
         if (reportAccum >= 1000.0)
@@ -456,7 +456,7 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
-    // --- WŒv ---
+    // --- é›†è¨ˆ ---
     std::vector<double> waits;
     int matched = 0, failed = 0;
     uint64_t gsTotal = 0;
@@ -468,7 +468,7 @@ int main(int argc, char** argv)
     }
     std::sort(waits.begin(), waits.end());
 
-    // Ú‘±Šm—§‚É‚©‚©‚Á‚½ŠÔienet_host_connect ”­s ¨ CONNECT ƒCƒxƒ“ƒgj
+    // æ¥ç¶šç¢ºç«‹ã«ã‹ã‹ã£ãŸæ™‚é–“ï¼ˆenet_host_connect ç™ºè¡Œ â†’ CONNECT ã‚¤ãƒ™ãƒ³ãƒˆï¼‰
     std::vector<double> conns;
     for (auto& b : bots)
         if (b.tJoin > 0.0) conns.push_back(b.tJoin - b.tSpawn);
@@ -485,10 +485,10 @@ int main(int argc, char** argv)
         printf("connect ms    : p50=%.1f p95=%.1f max=%.1f\n",
             Pct(conns, 0.50), Pct(conns, 0.95), conns.back());
     if (burstDoneMs > 0.0)
-        printf("burst complete: %.1f ms (“Š“üŠJn‚©‚ç‘Sˆõƒ}ƒbƒ`‚Ü‚Å)\n", burstDoneMs);
+        printf("burst complete: %.1f ms (æŠ•å…¥é–‹å§‹ã‹ã‚‰å…¨å“¡ãƒãƒƒãƒã¾ã§)\n", burstDoneMs);
     if (mode == Mode::Game)
     {
-        // 1l‚ ‚½‚è‚Ì GameState óMƒŒ[ƒgBƒT[ƒo[‚ª60Hz”zM‚ğ•Û‚Ä‚Ä‚¢‚é‚©‚Ì’¼Úw•W
+        // 1äººã‚ãŸã‚Šã® GameState å—ä¿¡ãƒ¬ãƒ¼ãƒˆã€‚ã‚µãƒ¼ãƒãƒ¼ãŒ60Hzé…ä¿¡ã‚’ä¿ã¦ã¦ã„ã‚‹ã‹ã®ç›´æ¥æŒ‡æ¨™
         double endMs = NowMs();
         std::vector<double> rates;
         for (auto& b : bots)
@@ -500,7 +500,7 @@ int main(int argc, char** argv)
         std::sort(rates.begin(), rates.end());
         printf("in-game bots  : %zu\n", rates.size());
         if (!rates.empty())
-            printf("GameState/s   : min=%.1f p50=%.1f max=%.1f  (Šú‘Ò’l 60)\n",
+            printf("GameState/s   : min=%.1f p50=%.1f max=%.1f  (æœŸå¾…å€¤ 60)\n",
                 rates.front(), Pct(rates, 0.50), rates.back());
     }
     fflush(stdout);

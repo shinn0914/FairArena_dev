@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include "GameObject.h"
 #include"Collider.h"
 #include<SimpleMath.h>
@@ -18,20 +18,20 @@ public:
 	void ResolveCollisionY(const Collision::AABB& block);
 	void ResolveCollisionZ(const Collision::AABB& block);
 
-	/// @brief MTViÅ¬ˆÚ“®ƒxƒNƒgƒ‹j•û®‚Å AABB ‚Æ‚ÌÕ“Ë‚ğ‰ğŒˆ‚·‚éB
-	/// @param block Õ“Ë‚µ‚½ƒuƒƒbƒN‚Ì AABB
+	/// @brief MTVï¼ˆæœ€å°ç§»å‹•ãƒ™ã‚¯ãƒˆãƒ«ï¼‰æ–¹å¼ã§ AABB ã¨ã®è¡çªã‚’è§£æ±ºã™ã‚‹ã€‚
+	/// @param block è¡çªã—ãŸãƒ–ãƒ­ãƒƒã‚¯ã® AABB
 	void ResolveCollisionMTV(const Collision::AABB& block);
 
 	void AddPositionX(float x);
 	void AddPositionY(float y);
 	void AddPositionZ(float z);
 	
-	//ƒ_ƒ[ƒWˆ—
+	//ãƒ€ãƒ¡ãƒ¼ã‚¸å‡¦ç†
 	void Damage(int value);
 	bool IsDead() const;
 	int GetHP() const;
 
-	void SetHP(int value); ///< ƒT[ƒo[Œ ˆĞ HP ‚ğƒZƒbƒg‚·‚é
+	void SetHP(int value); ///< ã‚µãƒ¼ãƒãƒ¼æ¨©å¨ HP ã‚’ã‚»ãƒƒãƒˆã™ã‚‹
 
 	DirectX::SimpleMath:: Vector3 GetVelocity() const;
 

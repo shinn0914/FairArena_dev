@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file MatchmakingClient.cpp
- * @brief MatchmakingClient ‚ÌÀ‘•B
+ * @brief MatchmakingClient ã®å®Ÿè£…ã€‚
  */
 #include "MatchmakingClient.h"
 #include"Debug.h"
@@ -11,7 +11,7 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 	host = enet_host_create(nullptr, 1, 1, 0, 0);
 	if (!host)
 	{
-		Debug::Log("[MatchmakingClient] ENetHost ‚Ìì¬‚É¸”s‚µ‚Ü‚µ‚½");
+		Debug::Log("[MatchmakingClient] ENetHost ã®ä½œæˆã«å¤±æ•—ã—ã¾ã—ãŸ");
 		return false;
 	}
 	ENetAddress address{};
@@ -21,19 +21,19 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 	peer = enet_host_connect(host, &address, 1, 0);
 	if (!peer)
 	{
-		Debug::Log("[MatchmakingClient] ƒT[ƒo[‚Ö‚ÌÚ‘±—v‹‚É¸”s‚µ‚Ü‚µ‚½");
+		Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šè¦æ±‚ã«å¤±æ•—ã—ã¾ã—ãŸ");
 		return false;
 	}
-	// Ú‘±Šm—§‚ğÅ‘å 3 •b‘Ò‚Â
+	// æ¥ç¶šç¢ºç«‹ã‚’æœ€å¤§ 3 ç§’å¾…ã¤
 	ENetEvent event{};
 	if (enet_host_service(host, &event, 3000) > 0
 		&& event.type == ENET_EVENT_TYPE_CONNECT)
 	{
 		connected = true;
-		Debug::Log("[MatchmakingClient] ƒT[ƒo[‚ÉÚ‘±‚µ‚Ü‚µ‚½");
+		Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šã—ã¾ã—ãŸ");
 		return true;
 	}
-	Debug::Log("[MatchmakingClient] ƒT[ƒo[‚Ö‚ÌÚ‘±‚ªƒ^ƒCƒ€ƒAƒEƒg‚µ‚Ü‚µ‚½");
+	Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãŒã‚¿ã‚¤ãƒ ã‚¢ã‚¦ãƒˆã—ã¾ã—ãŸ");
 	enet_peer_reset(peer);
 	peer = nullptr;
 	return false;
@@ -49,7 +49,7 @@ void MatchmakingClient::JoinQueue(uint16_t listenPort)
 	ENetPacket* enetPkt = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
 
 	enet_peer_send(peer, 0, enetPkt);
-	Debug::Log("[MatchmakingClient] JoinQueue ‘—M ƒ|[ƒg: " + std::to_string(listenPort));
+	Debug::Log("[MatchmakingClient] JoinQueue é€ä¿¡ ãƒãƒ¼ãƒˆ: " + std::to_string(listenPort));
 }
 
 void MatchmakingClient::Update()
@@ -67,7 +67,7 @@ void MatchmakingClient::Update()
 			enet_packet_destroy(event.packet);
 			break;
 		case ENET_EVENT_TYPE_DISCONNECT:
-			Debug::Log("[MatchmakingClient] ƒT[ƒo[‚©‚çØ’f‚³‚ê‚Ü‚µ‚½");
+			Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã‹ã‚‰åˆ‡æ–­ã•ã‚Œã¾ã—ãŸ");
 			connected = false;
 			peer = nullptr;
 			break;
@@ -102,7 +102,7 @@ bool MatchmakingClient::IsConnected() const
 
 bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port)
 {
-	host = sharedHost; // ŠO•”‚ÌƒzƒXƒg‚ğØ‚è‚éi”jŠü‚µ‚È‚¢j
+	host = sharedHost; // å¤–éƒ¨ã®ãƒ›ã‚¹ãƒˆã‚’å€Ÿã‚Šã‚‹ï¼ˆç ´æ£„ã—ãªã„ï¼‰
 
 	ENetAddress address{};
 	enet_address_set_host(&address, serverIp.c_str());
@@ -111,7 +111,7 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 	peer = enet_host_connect(host, &address, 1, 0);
 	if (!peer)
 	{
-		Debug::Log("[MatchmakingClient] ƒT[ƒo[‚Ö‚ÌÚ‘±—v‹‚É¸”s‚µ‚Ü‚µ‚½");
+		Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šè¦æ±‚ã«å¤±æ•—ã—ã¾ã—ãŸ");
 		host = nullptr;
 		return false;
 	}
@@ -121,11 +121,11 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 		&& event.type == ENET_EVENT_TYPE_CONNECT)
 	{
 		connected = true;
-		Debug::Log("[MatchmakingClient] ƒT[ƒo[‚ÉÚ‘±‚µ‚Ü‚µ‚½");
+		Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šã—ã¾ã—ãŸ");
 		return true;
 	}
 
-	Debug::Log("[MatchmakingClient] ƒT[ƒo[‚Ö‚ÌÚ‘±‚ªƒ^ƒCƒ€ƒAƒEƒg‚µ‚Ü‚µ‚½");
+	Debug::Log("[MatchmakingClient] ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãŒã‚¿ã‚¤ãƒ ã‚¢ã‚¦ãƒˆã—ã¾ã—ãŸ");
 	enet_peer_reset(peer);
 	peer = nullptr;
 	host = nullptr;
@@ -145,7 +145,7 @@ void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)
 		{
 			MatchFoundPacket pkt{};
 			std::memcpy(&pkt, data, sizeof(pkt));
-			Debug::Log("[MatchmakingClient] MatchFound óM");
+			Debug::Log("[MatchmakingClient] MatchFound å—ä¿¡");
 			onMatchFound(pkt);
 		}
 		break;

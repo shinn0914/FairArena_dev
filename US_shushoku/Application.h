@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Window.h"
 #include "Graphics.h"
 #include "Timer.h"

@@ -1,7 +1,7 @@
-/**
+ï»¿/**
  * @file NetworkManager.h
- * @brief ƒQ[ƒ€ƒT[ƒo[‚Æ‚Ì’ÊM‚ğŠÇ—‚·‚éƒNƒ‰ƒXB
- *        Phase3 ˆÈ~‚Íê—pƒT[ƒo[Ú‘±‚Ì‚İ‚ğƒTƒ|[ƒg‚·‚éB
+ * @brief ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã¨ã®é€šä¿¡ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹ã€‚
+ *        Phase3 ä»¥é™ã¯å°‚ç”¨ã‚µãƒ¼ãƒãƒ¼æ¥ç¶šã®ã¿ã‚’ã‚µãƒãƒ¼ãƒˆã™ã‚‹ã€‚
  */
 #pragma once
 
@@ -16,7 +16,7 @@
 
  /**
   * @class NetworkManager
-  * @brief ƒQ[ƒ€ƒT[ƒo[‚Ö‚ÌÚ‘±E‘—óMEƒR[ƒ‹ƒoƒbƒNŠÇ—‚ğ’S‚¤B
+  * @brief ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãƒ»é€å—ä¿¡ãƒ»ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ç®¡ç†ã‚’æ‹…ã†ã€‚
   */
 class NetworkManager
 {
@@ -24,25 +24,25 @@ public:
     ~NetworkManager();
 
     /**
-     * @brief ƒQ[ƒ€ƒT[ƒo[‚ÉÚ‘±‚·‚éB
-     * @param ip   Ú‘±æ IP ‚Ü‚½‚ÍƒzƒXƒg–¼
-     * @param port Ú‘±æƒ|[ƒgiƒfƒtƒHƒ‹ƒg: 7777j
-     * @return ¬Œ÷‚µ‚½ê‡ true
+     * @brief ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šã™ã‚‹ã€‚
+     * @param ip   æ¥ç¶šå…ˆ IP ã¾ãŸã¯ãƒ›ã‚¹ãƒˆå
+     * @param port æ¥ç¶šå…ˆãƒãƒ¼ãƒˆï¼ˆãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ: 7777ï¼‰
+     * @return æˆåŠŸã—ãŸå ´åˆ true
      */
     bool ConnectToGameServer(const char* ip, uint16_t port = 7777);
 
-    /// @brief JoinSession ‚Å–¼æ‚éŒ®BConnectToGameServer ‚æ‚è‘O‚Éİ’è‚·‚éB
+    /// @brief JoinSession ã§åä¹—ã‚‹éµã€‚ConnectToGameServer ã‚ˆã‚Šå‰ã«è¨­å®šã™ã‚‹ã€‚
     void SetSessionKey(uint32_t sessionID, uint64_t token);
 
-    /// @brief Ú‘±‚ğØ’f‚µ ENetHost ‚ğ‰ğ•ú‚·‚éB
+    /// @brief æ¥ç¶šã‚’åˆ‡æ–­ã— ENetHost ã‚’è§£æ”¾ã™ã‚‹ã€‚
     void Disconnect();
 
-    /// @brief –ˆƒtƒŒ[ƒ€ŒÄ‚Ño‚µ‚ÄƒpƒPƒbƒg‚ğóMEƒfƒBƒXƒpƒbƒ`‚·‚éB
+    /// @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å‘¼ã³å‡ºã—ã¦ãƒ‘ã‚±ãƒƒãƒˆã‚’å—ä¿¡ãƒ»ãƒ‡ã‚£ã‚¹ãƒ‘ãƒƒãƒã™ã‚‹ã€‚
     void Update();
 
-    /// @brief ƒvƒŒƒCƒ„[“ü—Í‚ğƒT[ƒo[‚É‘—M‚·‚éB
-    /// @param seq ƒV[ƒPƒ“ƒX”Ô†
-     /// @param timestamp ƒNƒ‰ƒCƒAƒ“ƒg‘—Mimsj
+    /// @brief ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼å…¥åŠ›ã‚’ã‚µãƒ¼ãƒãƒ¼ã«é€ä¿¡ã™ã‚‹ã€‚
+    /// @param seq ã‚·ãƒ¼ã‚±ãƒ³ã‚¹ç•ªå·
+     /// @param timestamp ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆé€ä¿¡æ™‚åˆ»ï¼ˆmsï¼‰
     /// @param viewTick per input, the server tick of the opponent that was on
     ///        screen when the input was made (1/256 tick, 0 = none)
     void SendPlayerInput(uint32_t tick, const uint8_t buttons[3],
@@ -50,59 +50,59 @@ public:
         const uint32_t viewTick[3]);
 
 
-    /// @brief ƒ}ƒbƒ`ƒƒCƒLƒ“ƒO—p‚Ìˆê ENetHost ‚ğì¬‚µ‚Ä•Ô‚·B
+    /// @brief ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ç”¨ã®ä¸€æ™‚ ENetHost ã‚’ä½œæˆã—ã¦è¿”ã™ã€‚
     ENetHost* CreateMatchmakingHost();
 
-    /// @brief CreateMatchmakingHost ‚Åì¬‚µ‚½ƒzƒXƒg‚ğ”jŠü‚·‚éB
+    /// @brief CreateMatchmakingHost ã§ä½œæˆã—ãŸãƒ›ã‚¹ãƒˆã‚’ç ´æ£„ã™ã‚‹ã€‚
     void DestroyMatchmakingHost();
 
-    /// @brief ƒT[ƒo[‚ÉÚ‘±’†‚©•Ô‚·B
+    /// @brief ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šä¸­ã‹è¿”ã™ã€‚
     bool IsConnected() const;
 
     // ========================================
-    // ƒR[ƒ‹ƒoƒbƒNiGameScene ‚ÅƒZƒbƒg‚·‚éj
+    // ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ï¼ˆGameScene ã§ã‚»ãƒƒãƒˆã™ã‚‹ï¼‰
     // ========================================
 
-    /// @brief ƒQ[ƒ€ŠJn’Ê’mBplayerID(0 or 1) ‚ğó‚¯æ‚éB
-    /// @param graceMs ƒT[ƒo[‚ªØ’fƒXƒƒbƒg‚ğ•Û‚·‚éŠÔ
+    /// @brief ã‚²ãƒ¼ãƒ é–‹å§‹é€šçŸ¥ã€‚playerID(0 or 1) ã‚’å—ã‘å–ã‚‹ã€‚
+    /// @param graceMs ã‚µãƒ¼ãƒãƒ¼ãŒåˆ‡æ–­ã‚¹ãƒ­ãƒƒãƒˆã‚’ä¿æŒã™ã‚‹æ™‚é–“
     std::function<void(uint8_t playerID, uint32_t graceMs)> onGameStart;
 
-    /// @brief –ˆƒtƒŒ[ƒ€‚Ì GameState óMB
+    /// @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ã® GameState å—ä¿¡ã€‚
     std::function<void(const GameStatePacket&)>    onGameState;
 
-    /// @brief –½’†Œ‹‰ÊóMB
+    /// @brief å‘½ä¸­çµæœå—ä¿¡ã€‚
     std::function<void(const HitResultPacket&)>    onHitResult;
 
-    /// @brief Ÿ”sŠm’èóMBwinnerID(0 or 1) ‚ğó‚¯æ‚éB
+    /// @brief å‹æ•—ç¢ºå®šå—ä¿¡ã€‚winnerID(0 or 1) ã‚’å—ã‘å–ã‚‹ã€‚
     std::function<void(uint8_t winnerID)>          onGameEnd;
 
-    /// @brief ƒ‰ƒEƒ“ƒhI—¹‚ÉŒÄ‚Î‚ê‚éƒR[ƒ‹ƒoƒbƒNB
-    /// @param roundWinnerID ‚±‚Ìƒ‰ƒEƒ“ƒh‚ÌŸÒIDiROUND_DRAW ‚È‚çˆø‚«•ª‚¯j
-    /// @param p0Rounds ƒvƒŒƒCƒ„[0‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
-    /// @param p1Rounds ƒvƒŒƒCƒ„[1‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
-    /// @param intervalMs Ÿƒ‰ƒEƒ“ƒh‚Ü‚Å‚ÌƒCƒ“ƒ^[ƒoƒ‹’·(ms)
+    /// @brief ãƒ©ã‚¦ãƒ³ãƒ‰çµ‚äº†æ™‚ã«å‘¼ã°ã‚Œã‚‹ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã€‚
+    /// @param roundWinnerID ã“ã®ãƒ©ã‚¦ãƒ³ãƒ‰ã®å‹è€…IDï¼ˆROUND_DRAW ãªã‚‰å¼•ãåˆ†ã‘ï¼‰
+    /// @param p0Rounds ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼0ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
+    /// @param p1Rounds ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼1ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
+    /// @param intervalMs æ¬¡ãƒ©ã‚¦ãƒ³ãƒ‰ã¾ã§ã®ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«é•·(ms)
     std::function<void(uint8_t, uint8_t, uint8_t, uint16_t)> onRoundEnd;
 
-    /// @brief ƒ‰ƒEƒ“ƒhŠJniƒCƒ“ƒ^[ƒoƒ‹I—¹j‚ÉŒÄ‚Î‚ê‚éƒR[ƒ‹ƒoƒbƒNB
+    /// @brief ãƒ©ã‚¦ãƒ³ãƒ‰é–‹å§‹ï¼ˆã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«çµ‚äº†ï¼‰æ™‚ã«å‘¼ã°ã‚Œã‚‹ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã€‚
     std::function<void()>                          onRoundStart;
 
-    /// @brief ƒT[ƒo[‚Ö‚ÌÚ‘±‚ªŠm—§‚µ‚½‚Æ‚«B
+    /// @brief ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãŒç¢ºç«‹ã—ãŸã¨ãã€‚
     std::function<void()>                          onPeerConnected;
 
-    /// @brief ƒT[ƒo[‚©‚çØ’f‚³‚ê‚½‚Æ‚«B
+    /// @brief ã‚µãƒ¼ãƒãƒ¼ã‹ã‚‰åˆ‡æ–­ã•ã‚ŒãŸã¨ãã€‚
     std::function<void()>                          onPeerDisconnected;
 
     /// @brief The server says the match will not start, or no longer exists.
     ///        A disconnect follows; treat it as final, not as a dropped line.
     std::function<void(uint8_t reason)>            onMatchCancelled;
 
-    /// @brief ‘Šè‚ÌÚ‘±ó‘Ô‚ª•Ï‚í‚Á‚½B‘æ2ˆø”‚Í—P—\‚Ìc‚è(ms)
+    /// @brief ç›¸æ‰‹ã®æ¥ç¶šçŠ¶æ…‹ãŒå¤‰ã‚ã£ãŸã€‚ç¬¬2å¼•æ•°ã¯çŒ¶äºˆã®æ®‹ã‚Š(ms)
     std::function<void(bool disconnected, uint16_t graceMs)> onPeerStatus;
 
-    /// @brief ƒT[ƒo[‚Æ‚Ì RTT(ms) ‚ğ•Ô‚·iENet Œv‘ª’lB–¢Ú‘± 0jB
+    /// @brief ã‚µãƒ¼ãƒãƒ¼ã¨ã® RTT(ms) ã‚’è¿”ã™ï¼ˆENet è¨ˆæ¸¬å€¤ã€‚æœªæ¥ç¶šæ™‚ 0ï¼‰ã€‚
     uint32_t GetRTT() const;
 
-    /// @brief ‡“r’†‚Ö‚Ì•œ‹ABplayerID ‚Æƒ‰ƒEƒ“ƒh”‚ğó‚¯æ‚éB
+    /// @brief è©¦åˆé€”ä¸­ã¸ã®å¾©å¸°ã€‚playerID ã¨ãƒ©ã‚¦ãƒ³ãƒ‰æ•°ã‚’å—ã‘å–ã‚‹ã€‚
     std::function<void(uint8_t playerID, uint8_t p0Rounds, uint8_t p1Rounds,
         uint32_t graceMs)> onResumeSession;
 
@@ -123,27 +123,27 @@ public:
 
 private:
     /**
-     * @brief ƒpƒPƒbƒg‚ğM—Š«•t‚«^‚È‚µ‚Å‘—M‚·‚éB
-     * @param data     ‘—Mƒf[ƒ^
-     * @param size     ƒf[ƒ^ƒTƒCƒY
-     * @param reliable true: M—Š«‚ ‚èiTCP ‘Š“–j
+     * @brief ãƒ‘ã‚±ãƒƒãƒˆã‚’ä¿¡é ¼æ€§ä»˜ãï¼ãªã—ã§é€ä¿¡ã™ã‚‹ã€‚
+     * @param data     é€ä¿¡ãƒ‡ãƒ¼ã‚¿
+     * @param size     ãƒ‡ãƒ¼ã‚¿ã‚µã‚¤ã‚º
+     * @param reliable true: ä¿¡é ¼æ€§ã‚ã‚Šï¼ˆTCP ç›¸å½“ï¼‰
      */
     void SendRaw(const void* data, size_t size, bool reliable = true);
 
     /**
-     * @brief óMƒpƒPƒbƒg‚ğƒpƒPƒbƒgí•Ê‚É‰‚¶‚ÄƒR[ƒ‹ƒoƒbƒN‚Ö“]‘—‚·‚éB
-     * @param data ƒpƒPƒbƒgƒf[ƒ^æ“ª
-     * @param size ƒpƒPƒbƒgƒTƒCƒY
+     * @brief å—ä¿¡ãƒ‘ã‚±ãƒƒãƒˆã‚’ãƒ‘ã‚±ãƒƒãƒˆç¨®åˆ¥ã«å¿œã˜ã¦ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã¸è»¢é€ã™ã‚‹ã€‚
+     * @param data ãƒ‘ã‚±ãƒƒãƒˆãƒ‡ãƒ¼ã‚¿å…ˆé ­
+     * @param size ãƒ‘ã‚±ãƒƒãƒˆã‚µã‚¤ã‚º
      */
     void DispatchPacket(const uint8_t* data, size_t size);
 
-    ENetHost* host = nullptr; ///< ƒQ[ƒ€ƒT[ƒo[‚Æ‚Ì’ÊM—pƒzƒXƒg
-    ENetHost* matchHost = nullptr; ///< ƒ}ƒbƒ`ƒƒCƒLƒ“ƒO—pˆêƒzƒXƒg
-    ENetPeer* peer = nullptr; ///< ƒT[ƒo[‚Ö‚ÌƒsƒAÚ‘±
-    bool      connected = false;   ///< Ú‘±’†ƒtƒ‰ƒO
+    ENetHost* host = nullptr; ///< ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã¨ã®é€šä¿¡ç”¨ãƒ›ã‚¹ãƒˆ
+    ENetHost* matchHost = nullptr; ///< ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ç”¨ä¸€æ™‚ãƒ›ã‚¹ãƒˆ
+    ENetPeer* peer = nullptr; ///< ã‚µãƒ¼ãƒãƒ¼ã¸ã®ãƒ”ã‚¢æ¥ç¶š
+    bool      connected = false;   ///< æ¥ç¶šä¸­ãƒ•ãƒ©ã‚°
 
-    uint32_t joinSessionID = 0;   ///< MatchFound ‚Åó‚¯æ‚Á‚½ƒZƒbƒVƒ‡ƒ“
-    uint64_t joinToken = 0;       ///< “¯ƒXƒƒbƒg‚ÌŒ®
+    uint32_t joinSessionID = 0;   ///< MatchFound ã§å—ã‘å–ã£ãŸã‚»ãƒƒã‚·ãƒ§ãƒ³
+    uint64_t joinToken = 0;       ///< åŒã‚¹ãƒ­ãƒƒãƒˆã®éµ
 
     double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
     double bandwidthKBps = 0; double pktPerSec = 0;

@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file SceneManager.h
- * @brief ƒV[ƒ“‚Ì¶¬EØ‚è‘Ö‚¦EXVE•`‰æ‚ğŠÇ—‚·‚éƒNƒ‰ƒXB
+ * @brief ã‚·ãƒ¼ãƒ³ã®ç”Ÿæˆãƒ»åˆ‡ã‚Šæ›¿ãˆãƒ»æ›´æ–°ãƒ»æç”»ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹ã€‚
  */
 #pragma once
 #include<memory>
@@ -15,18 +15,18 @@ class NetworkManager;
 
 /**
  * @class SceneManager
- * @brief ƒAƒNƒeƒBƒu‚ÈƒV[ƒ“‚ğ•Û‚µAXVE•`‰æE‘JˆÚ‚ğŠÇ—‚·‚éB
+ * @brief ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚·ãƒ¼ãƒ³ã‚’ä¿æŒã—ã€æ›´æ–°ãƒ»æç”»ãƒ»é·ç§»ã‚’ç®¡ç†ã™ã‚‹ã€‚
  */
 
 class SceneManager
 {
 private:
-	AudioManager audio;   ///< ƒAƒvƒŠ‚Å1‚ÂBƒV[ƒ“‚æ‚è’·¶‚«‚³‚¹‚é
+	AudioManager audio;   ///< ã‚¢ãƒ—ãƒªã§1ã¤ã€‚ã‚·ãƒ¼ãƒ³ã‚ˆã‚Šé•·ç”Ÿãã•ã›ã‚‹
 	std::unique_ptr<Scene> currentScene;
 
 	MatchSummary summary{};   ///< handed from GameScene to ResultScene
 	NetworkManager* network = nullptr;
-	std::string serverIp = "127.0.0.1"; ///< ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[IP
+	std::string serverIp = "127.0.0.1"; ///< ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼IP
 
 	bool resumeNextGame = false;
 public:
@@ -34,38 +34,38 @@ public:
 	SceneManager();
 	~SceneManager();   
 
-	/// @brief ‰¹Œ¹‚È‚ÇAƒEƒBƒ“ƒhƒE¶¬Œã‚Å‚È‚¢‚ÆˆÀ‘S‚Å‚È‚¢‰Šú‰»‚ğs‚¤B
+	/// @brief éŸ³æºãªã©ã€ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ç”Ÿæˆå¾Œã§ãªã„ã¨å®‰å…¨ã§ãªã„åˆæœŸåŒ–ã‚’è¡Œã†ã€‚
 	void InitializeAudio();
 
-	/// @brief ƒV[ƒ“‚ğ’¼ÚƒZƒbƒg‚·‚éB
+	/// @brief ã‚·ãƒ¼ãƒ³ã‚’ç›´æ¥ã‚»ãƒƒãƒˆã™ã‚‹ã€‚
 	void SetScene(std::unique_ptr<Scene> scene);
 
-	/// @brief –ˆƒtƒŒ[ƒ€‚ÌXVBƒV[ƒ“I—¹‚É©“®‘JˆÚ‚·‚éB
+	/// @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ã®æ›´æ–°ã€‚ã‚·ãƒ¼ãƒ³çµ‚äº†æ™‚ã«è‡ªå‹•é·ç§»ã™ã‚‹ã€‚
 	void Update(float dt, Graphics& g);
 
-	/// @brief Œ»İƒV[ƒ“‚Ì•`‰æB
+	/// @brief ç¾åœ¨ã‚·ãƒ¼ãƒ³ã®æç”»ã€‚
 	void Draw(Graphics& g);
 
 	/**
-	 * @brief ƒV[ƒ“‚ğØ‚è‘Ö‚¦‚éiƒlƒbƒgƒ[ƒN‚È‚µjB
-	 * @param type  ‘JˆÚæƒV[ƒ“
-	 * @param g     ƒOƒ‰ƒtƒBƒNƒXQÆ
+	 * @brief ã‚·ãƒ¼ãƒ³ã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹ï¼ˆãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ãªã—ï¼‰ã€‚
+	 * @param type  é·ç§»å…ˆã‚·ãƒ¼ãƒ³
+	 * @param g     ã‚°ãƒ©ãƒ•ã‚£ã‚¯ã‚¹å‚ç…§
 	 */
 	void ChangeScene(SceneType type,Graphics& g);
 
 	/**
-	 * @brief ƒV[ƒ“‚ğØ‚è‘Ö‚¦‚éiƒlƒbƒgƒ[ƒN‚ ‚èE‰‰ñ‹N“®—pjB
-	 * @param type      ‘JˆÚæƒV[ƒ“
-	 * @param g         ƒOƒ‰ƒtƒBƒNƒXQÆ
-	 * @param net       NetworkManager QÆ
-	 * @param serverIp  ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[IP
+	 * @brief ã‚·ãƒ¼ãƒ³ã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹ï¼ˆãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ã‚ã‚Šãƒ»åˆå›èµ·å‹•ç”¨ï¼‰ã€‚
+	 * @param type      é·ç§»å…ˆã‚·ãƒ¼ãƒ³
+	 * @param g         ã‚°ãƒ©ãƒ•ã‚£ã‚¯ã‚¹å‚ç…§
+	 * @param net       NetworkManager å‚ç…§
+	 * @param serverIp  ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼IP
 	 */
 	void ChangeScene(SceneType type, Graphics& g, NetworkManager& net, const std::string& serverIp);
 
-	/// @brief Œ»İ‚ÌƒV[ƒ“ƒ|ƒCƒ“ƒ^‚ğ•Ô‚·B
+	/// @brief ç¾åœ¨ã®ã‚·ãƒ¼ãƒ³ãƒã‚¤ãƒ³ã‚¿ã‚’è¿”ã™ã€‚
 	Scene* GetCurrentScene();
 
-	/// @brief Ÿ‚Éì‚é GameScene ‚ğ•œ‹Aƒ‚[ƒh‚ÅŠJn‚·‚éB
+	/// @brief æ¬¡ã«ä½œã‚‹ GameScene ã‚’å¾©å¸°ãƒ¢ãƒ¼ãƒ‰ã§é–‹å§‹ã™ã‚‹ã€‚
 	void SetResumeNextGame(bool v) { resumeNextGame = v; }
 };
 

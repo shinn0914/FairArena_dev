@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include "GameObject.h"
 #include "Collider.h"
 #include"Packets.h"
@@ -11,18 +11,18 @@ class Camera;
 
 /**
  * @class Obstacle
- * @brief ƒ}ƒbƒv‚ÌÕ•Á•¨i‰Â•ÏƒTƒCƒY‚Ì” jBƒT[ƒo[”zM‚ÌÀ•W‚©‚ç¶¬‚µA•`‰æEÕ“Ë‚Ég‚¤B
- *        ’PˆÊƒLƒ…[ƒu‚ğƒXƒP[ƒ‹‚µ‚Ä•`‰æ‚µAAABB ‚Í”¼ƒTƒCƒY‚Æˆê’v‚³‚¹‚éi‹Šo“–‚½‚èjB
+ * @brief ãƒãƒƒãƒ—ã®é®è”½ç‰©ï¼ˆå¯å¤‰ã‚µã‚¤ã‚ºã®ç®±ï¼‰ã€‚ã‚µãƒ¼ãƒãƒ¼é…ä¿¡ã®åº§æ¨™ã‹ã‚‰ç”Ÿæˆã—ã€æç”»ãƒ»è¡çªã«ä½¿ã†ã€‚
+ *        å˜ä½ã‚­ãƒ¥ãƒ¼ãƒ–ã‚’ã‚¹ã‚±ãƒ¼ãƒ«ã—ã¦æç”»ã—ã€AABB ã¯åŠã‚µã‚¤ã‚ºã¨ä¸€è‡´ã•ã›ã‚‹ï¼ˆè¦–è¦šï¼å½“ãŸã‚Šï¼‰ã€‚
  */
 class Obstacle : public GameObject, public Collider
 {
 public:
-    /// @brief ’†S(cx,cy,cz)‚Æ”¼ƒTƒCƒY(hx,hy,hz)‚Å¶¬B
+    /// @brief ä¸­å¿ƒ(cx,cy,cz)ã¨åŠã‚µã‚¤ã‚º(hx,hy,hz)ã§ç”Ÿæˆã€‚
     Obstacle(Graphics& graphics,
         float cx, float cy, float cz,
         float hx, float hy, float hz);
 
-    /// @brief ƒT[ƒo[”zM‚Ì MapObstaclei’†S{”¼ƒTƒCƒYj‚©‚ç¶¬B
+    /// @brief ã‚µãƒ¼ãƒãƒ¼é…ä¿¡ã® MapObstacleï¼ˆä¸­å¿ƒï¼‹åŠã‚µã‚¤ã‚ºï¼‰ã‹ã‚‰ç”Ÿæˆã€‚
     Obstacle(Graphics& graphics, const MapObstacle& o);
 
     void Draw(Graphics& graphics, Camera& camera) override;
@@ -32,7 +32,7 @@ public:
 private:
     void CreateMesh(Graphics& graphics);
 
-    float hx, hy, hz;   ///< ”¼ƒTƒCƒYi•`‰æƒXƒP[ƒ‹j
+    float hx, hy, hz;   ///< åŠã‚µã‚¤ã‚ºï¼ˆæç”»ã‚¹ã‚±ãƒ¼ãƒ«ï¼‰
     Collision::AABB aabb;
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
 };

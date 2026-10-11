@@ -20,7 +20,7 @@ float4 main(PS_INPUT input) : SV_TARGET
     float3 base = input.color.rgb * 0.75f + 0.12f;
     float3 col = base * lit;
 
-    // ƒŠƒ€ƒ‰ƒCƒgF—ÖŠs‚ğ‰æ‚Á‚Ä”wŒi‚©‚ç•‚‚©‚¹‚éi“G‚Ì‹”F«jB‰e‚Ì‰e‹¿‚Íó‚¯‚È‚¢
+    // ãƒªãƒ ãƒ©ã‚¤ãƒˆï¼šè¼ªéƒ­ã‚’ç¸å–ã£ã¦èƒŒæ™¯ã‹ã‚‰æµ®ã‹ã›ã‚‹ï¼ˆæ•µã®è¦–èªæ€§ï¼‰ã€‚å½±ã®å½±éŸ¿ã¯å—ã‘ãªã„
     float3 Nv = normalize(input.vnormal);
     float3 V = normalize(-input.vpos);
     float rim = pow(1.0f - saturate(dot(Nv, V)), 3.0f);

@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include<DirectXMath.h>
 #include<SimpleMath.h>
@@ -7,14 +7,14 @@ class Bullet
 {
 private:
 	DirectX::SimpleMath::Vector3 position;
-	DirectX::SimpleMath::Vector3 origin;    ///< ”­ŽË“_B‰gŒõ’e‚Ì”ö‚ð‚±‚±‚æ‚èŽè‘O‚ÖL‚Î‚³‚È‚¢‚½‚ß‚ÉŽ‚Â
+	DirectX::SimpleMath::Vector3 origin;    ///< ç™ºå°„ç‚¹ã€‚æ›³å…‰å¼¾ã®å°¾ã‚’ã“ã“ã‚ˆã‚Šæ‰‹å‰ã¸ä¼¸ã°ã•ãªã„ãŸã‚ã«æŒã¤
 	DirectX::SimpleMath::Vector3 velocity;
 
-	float lifeTime = 0.3f;   ///< ’e‘¬250‚È‚ç75ƒ†ƒjƒbƒgBƒ}ƒbƒv‘ÎŠp53.7‚ð•¢‚¦‚é
+	float lifeTime = 0.3f;   ///< å¼¾é€Ÿ250ãªã‚‰75ãƒ¦ãƒ‹ãƒƒãƒˆã€‚ãƒžãƒƒãƒ—å¯¾è§’53.7ã‚’è¦†ãˆã‚‹
 
 	bool dead = false;
 
-	bool local = false;   ///< Ž©•ª‚ªŒ‚‚Á‚½’e‚©B‰gŒõ’e‚Ì‘¾‚³‚ð•Ï‚¦‚é‚Ì‚ÉŽg‚¤
+	bool local = false;   ///< è‡ªåˆ†ãŒæ’ƒã£ãŸå¼¾ã‹ã€‚æ›³å…‰å¼¾ã®å¤ªã•ã‚’å¤‰ãˆã‚‹ã®ã«ä½¿ã†
 
 public:
 	Bullet(

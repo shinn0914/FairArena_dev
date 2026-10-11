@@ -1,4 +1,4 @@
-// ‘SƒVƒF[ƒ_‹¤’Ê‚Ì’è”ƒoƒbƒtƒ@‚Æƒ‰ƒCƒg’è‹`BŠe .hlsl ‚©‚ç #include ‚·‚éB
+// å…¨ã‚·ã‚§ãƒ¼ãƒ€å…±é€šã®å®šæ•°ãƒãƒƒãƒ•ã‚¡ã¨ãƒ©ã‚¤ãƒˆå®šç¾©ã€‚å„ .hlsl ã‹ã‚‰ #include ã™ã‚‹ã€‚
 cbuffer ConstantBuffer : register(b0)
 {
     matrix world;
@@ -12,23 +12,23 @@ cbuffer LightBuffer : register(b2)
     matrix lightProj;
 };
 
-// ‰e‚ğ—‚Æ‚·•ûŒüŒõBGraphics::BeginShadowPass ‚Ìƒ‰ƒCƒgs—ñ‚ÆŒü‚«‚ğ‡‚í‚¹‚é‚±‚ÆB
+// å½±ã‚’è½ã¨ã™æ–¹å‘å…‰ã€‚Graphics::BeginShadowPass ã®ãƒ©ã‚¤ãƒˆè¡Œåˆ—ã¨å‘ãã‚’åˆã‚ã›ã‚‹ã“ã¨ã€‚
 static const float3 LIGHT_DIR = normalize(float3(0.4f, 0.9f, 0.3f));
-// --- ƒVƒƒƒhƒEƒ}ƒbƒv ---
+// --- ã‚·ãƒ£ãƒ‰ã‚¦ãƒãƒƒãƒ— ---
 Texture2D shadowMap : register(t0);
 SamplerComparisonState shadowSampler : register(s0);
 
-static const float SHADOW_TEXEL = 1.0f / 2048.0f; // SHADOW_SIZE ‚Æ‡‚í‚¹‚é
-static const float SHADOW_BIAS = 0.0015f; // ƒVƒƒƒhƒEƒAƒNƒl‘Îô
+static const float SHADOW_TEXEL = 1.0f / 2048.0f; // SHADOW_SIZE ã¨åˆã‚ã›ã‚‹
+static const float SHADOW_BIAS = 0.0015f; // ã‚·ãƒ£ãƒ‰ã‚¦ã‚¢ã‚¯ãƒå¯¾ç­–
 
-// ƒ[ƒ‹ƒhÀ•W‚ªƒ‰ƒCƒg‚©‚çŒ©‚Ä‰e‚Ì’†‚©‚ğ•Ô‚·i1=–¾‚é‚¢, 0=‰ejB3x3 PCF ‚Å‹«ŠE‚ğ‚Ú‚©‚·B
+// ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ãŒãƒ©ã‚¤ãƒˆã‹ã‚‰è¦‹ã¦å½±ã®ä¸­ã‹ã‚’è¿”ã™ï¼ˆ1=æ˜ã‚‹ã„, 0=å½±ï¼‰ã€‚3x3 PCF ã§å¢ƒç•Œã‚’ã¼ã‹ã™ã€‚
 float ShadowFactor(float3 worldPos)
 {
     float4 lp = mul(float4(worldPos, 1.0f), lightView);
     lp = mul(lp, lightProj);
     lp.xyz /= lp.w;
 
-    // ƒ‰ƒCƒg‹óŠÔ [-1,1] ¨ ƒeƒNƒXƒ`ƒƒÀ•W [0,1]iY ‚Íã‰º”½“]j
+    // ãƒ©ã‚¤ãƒˆç©ºé–“ [-1,1] â†’ ãƒ†ã‚¯ã‚¹ãƒãƒ£åº§æ¨™ [0,1]ï¼ˆY ã¯ä¸Šä¸‹åè»¢ï¼‰
     float2 uv = lp.xy * float2(0.5f, -0.5f) + 0.5f;
     if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f)
         return 1.0f;

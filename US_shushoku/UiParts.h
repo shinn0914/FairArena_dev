@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file UiParts.h
  * @brief Small HUD helpers shared by the title, matchmaking and result screens.
  *        Call the drawing helpers between Graphics::BeginHUD and EndHUD.

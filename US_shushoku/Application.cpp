@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file Application.cpp
- * @brief ƒAƒvƒŠƒP[ƒVƒ‡ƒ“‚Ì‰Šú‰»EƒƒCƒ“ƒ‹[ƒvˆ—B
+ * @brief ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ã®åˆæœŸåŒ–ãƒ»ãƒ¡ã‚¤ãƒ³ãƒ«ãƒ¼ãƒ—å‡¦ç†ã€‚
  */
 #include "Application.h"
 #include "Input.h"
@@ -12,16 +12,16 @@
 #include"DevTools.h"
 #include <string>
 
- /// @brief Ú‘±æƒT[ƒo[‚ÌƒhƒƒCƒ“–¼BRoute 53 ‚Ì A ƒŒƒR[ƒh‚É‘Î‰‚·‚éB
+ /// @brief æ¥ç¶šå…ˆã‚µãƒ¼ãƒãƒ¼ã®ãƒ‰ãƒ¡ã‚¤ãƒ³åã€‚Route 53 ã® A ãƒ¬ã‚³ãƒ¼ãƒ‰ã«å¯¾å¿œã™ã‚‹ã€‚
 static const std::string SERVER_ADDRESS = "35.75.139.198";
 
 bool Application::Initialize(HINSTANCE hInstance)
 {
     enet_initialize();
 
-    GameSettings::Get().Load();   // Š´“xE‰¹—Ê‚ğ‘O‰ñ‚Ì’l‚É–ß‚·
+    GameSettings::Get().Load();   // æ„Ÿåº¦ãƒ»éŸ³é‡ã‚’å‰å›ã®å€¤ã«æˆ»ã™
 
-    // ‘«‰¹‚Ì’Š‘I—pBŒˆ’è˜_ƒVƒ€‚Í NetRand ‚ğg‚¤‚Ì‚Å srand ‚Ì‰e‹¿‚ğó‚¯‚È‚¢
+    // è¶³éŸ³ã®æŠ½é¸ç”¨ã€‚æ±ºå®šè«–ã‚·ãƒ ã¯ NetRand ã‚’ä½¿ã†ã®ã§ srand ã®å½±éŸ¿ã‚’å—ã‘ãªã„
     srand((unsigned)time(nullptr));
 
     if (!window.Create(hInstance))
@@ -32,13 +32,13 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     sceneManager.InitializeAudio();
 
-    // ƒRƒ}ƒ“ƒhƒ‰ƒCƒ“ˆø”‚ÅƒT[ƒo[ IP ‚ğã‘‚«‰Â”\iƒ[ƒJƒ‹ƒeƒXƒg—pj
+    // ã‚³ãƒãƒ³ãƒ‰ãƒ©ã‚¤ãƒ³å¼•æ•°ã§ã‚µãƒ¼ãƒãƒ¼ IP ã‚’ä¸Šæ›¸ãå¯èƒ½ï¼ˆãƒ­ãƒ¼ã‚«ãƒ«ãƒ†ã‚¹ãƒˆç”¨ï¼‰
     std::string serverIp = SERVER_ADDRESS;
     std::string profile;
 #if DEV_TOOLS
-    // ƒfƒoƒbƒOê—p: “¯‚¶PC‚Å2‚Â‹N“®‚µ‚Ä‘ÎíƒeƒXƒg‚·‚é‚Æ‚«A
-    // session.txt ‚Ì’D‚¢‡‚¢‚ğ”ğ‚¯‚é‚½‚ß‚É•Û‘¶æ‚ğ•ª‚¯‚éB
-    // »•i‚Å‚Í1‘ä1ƒCƒ“ƒXƒ^ƒ“ƒX‚È‚Ì‚Å•s—vB
+    // ãƒ‡ãƒãƒƒã‚°å°‚ç”¨: åŒã˜PCã§2ã¤èµ·å‹•ã—ã¦å¯¾æˆ¦ãƒ†ã‚¹ãƒˆã™ã‚‹ã¨ãã€
+    // session.txt ã®å¥ªã„åˆã„ã‚’é¿ã‘ã‚‹ãŸã‚ã«ä¿å­˜å…ˆã‚’åˆ†ã‘ã‚‹ã€‚
+    // è£½å“ã§ã¯1å°1ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ãªã®ã§ä¸è¦ã€‚
     for (int i = 1; i < __argc; ++i)
     {
         std::string a = __argv[i];
@@ -50,7 +50,7 @@ bool Application::Initialize(HINSTANCE hInstance)
         serverIp = __argv[1];
 #endif
 
-    Debug::Log("Ú‘±æƒT[ƒo[: " + serverIp);
+    Debug::Log("æ¥ç¶šå…ˆã‚µãƒ¼ãƒãƒ¼: " + serverIp);
 
     SessionStore::SetProfile(profile);
 
@@ -59,8 +59,8 @@ bool Application::Initialize(HINSTANCE hInstance)
     std::string resumeIp;
     if (SessionStore::Load(resumeSid, resumeTok, resumeIp, 60))
     {
-        // is’†‚Ì‡‚ªc‚Á‚Ä‚¢‚éBƒ^ƒCƒgƒ‹‚ğ”ò‚Î‚µ‚Ä•œ‹A‚Ö
-        Debug::Log("[Application] is’†‚Ì‡‚ğŒŸoB•œ‹A‚ğ‚İ‚Ü‚·");
+        // é€²è¡Œä¸­ã®è©¦åˆãŒæ®‹ã£ã¦ã„ã‚‹ã€‚ã‚¿ã‚¤ãƒˆãƒ«ã‚’é£›ã°ã—ã¦å¾©å¸°ã¸
+        Debug::Log("[Application] é€²è¡Œä¸­ã®è©¦åˆã‚’æ¤œå‡ºã€‚å¾©å¸°ã‚’è©¦ã¿ã¾ã™");
         serverIp = resumeIp;
         network.SetSessionKey(resumeSid, resumeTok);
         sceneManager.SetResumeNextGame(true);
@@ -71,7 +71,7 @@ bool Application::Initialize(HINSTANCE hInstance)
         sceneManager.ChangeScene(SceneType::Title, graphics, network, serverIp);
     }
 
-    // Œˆ’è«ƒZƒ‹ƒtƒ`ƒFƒbƒN: ƒT[ƒo[‹N“®ƒƒO‚ÌƒnƒbƒVƒ…‚Æˆê’v‚·‚é‚±‚Æ
+    // æ±ºå®šæ€§ã‚»ãƒ«ãƒ•ãƒã‚§ãƒƒã‚¯: ã‚µãƒ¼ãƒãƒ¼èµ·å‹•ãƒ­ã‚°ã®ãƒãƒƒã‚·ãƒ¥ã¨ä¸€è‡´ã™ã‚‹ã“ã¨
     char detBuf[16];
     sprintf_s(detBuf, "%08X", RunDeterminismTest());
     Debug::Log(std::string("[DetTest] hash=") + detBuf);

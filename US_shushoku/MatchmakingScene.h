@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file MatchmakingScene.h
  * @brief The matchmaking screen: searches for an opponent as soon as it opens,
  *        then connects to the GameServer and hands over to GameScene.

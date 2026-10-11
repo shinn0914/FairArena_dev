@@ -1,4 +1,4 @@
-#include "Obstacle.h"
+ï»¿#include "Obstacle.h"
 #include "Graphics.h"
 #include "DebugRenderer.h"
 #include "Camera.h"
@@ -8,7 +8,7 @@ using namespace DirectX::SimpleMath;
 
 namespace {
     struct ObstacleVertex { Vector3 position; Vector4 color; };
-    // Õ•Á•¨‚ÌFiŒ©‚â‚·‚¢ƒIƒŒƒ“ƒWBD‚İ‚Å•ÏX‰Âj
+    // é®è”½ç‰©ã®è‰²ï¼ˆè¦‹ã‚„ã™ã„ã‚ªãƒ¬ãƒ³ã‚¸ã€‚å¥½ã¿ã§å¤‰æ›´å¯ï¼‰
     const Vector4 C = { 1.0f, 0.55f, 0.2f, 1.0f };
 }
 
@@ -18,32 +18,32 @@ Obstacle::Obstacle(Graphics& graphics,
     : hx(halfX), hy(halfY), hz(halfZ)
 {
     SetPosition(cx, cy, cz);
-    // ”¼ƒTƒCƒY•`‰æƒXƒP[ƒ‹‚Æˆê’v ¨ ‹Šo‚Æ“–‚½‚è‚ª‘µ‚¤
+    // åŠã‚µã‚¤ã‚ºï¼æç”»ã‚¹ã‚±ãƒ¼ãƒ«ã¨ä¸€è‡´ â†’ è¦–è¦šã¨å½“ãŸã‚ŠãŒæƒã†
     aabb = Collision::SetAABB({ cx, cy, cz }, hx * 2.0f, hy * 2.0f, hz * 2.0f);
     CreateMesh(graphics);
 }
 
 void Obstacle::CreateMesh(Graphics& graphics)
 {
-    // ’PˆÊƒLƒ…[ƒui-1..1jBDraw ‚ÅƒXƒP[ƒ‹‚·‚éB
+    // å˜ä½ã‚­ãƒ¥ãƒ¼ãƒ–ï¼ˆ-1..1ï¼‰ã€‚Draw ã§ã‚¹ã‚±ãƒ¼ãƒ«ã™ã‚‹ã€‚
     ObstacleVertex vertices[] =
     {
-        // ‘O–Ê
+        // å‰é¢
         { Vector3(-1,-1,-1), C }, { Vector3(-1, 1,-1), C }, { Vector3(1, 1,-1), C },
         { Vector3(-1,-1,-1), C }, { Vector3(1, 1,-1), C }, { Vector3(1,-1,-1), C },
-        // ”w–Ê
+        // èƒŒé¢
         { Vector3(-1,-1, 1), C }, { Vector3(1, 1, 1), C }, { Vector3(-1, 1, 1), C },
         { Vector3(-1,-1, 1), C }, { Vector3(1,-1, 1), C }, { Vector3(1, 1, 1), C },
-        // ¶
+        // å·¦
         { Vector3(-1,-1, 1), C }, { Vector3(-1, 1, 1), C }, { Vector3(-1, 1,-1), C },
         { Vector3(-1,-1, 1), C }, { Vector3(-1, 1,-1), C }, { Vector3(-1,-1,-1), C },
-        // ‰E
+        // å³
         { Vector3(1,-1,-1), C }, { Vector3(1, 1,-1), C }, { Vector3(1, 1, 1), C },
         { Vector3(1,-1,-1), C }, { Vector3(1, 1, 1), C }, { Vector3(1,-1, 1), C },
-        // ãi­‚µ–¾‚é‚­j
+        // ä¸Šï¼ˆå°‘ã—æ˜ã‚‹ãï¼‰
         { Vector3(-1,1,-1), {1,0.7f,0.35f,1} }, { Vector3(-1,1, 1), {1,0.7f,0.35f,1} }, { Vector3(1,1, 1), {1,0.7f,0.35f,1} },
         { Vector3(-1,1,-1), {1,0.7f,0.35f,1} }, { Vector3(1,1, 1), {1,0.7f,0.35f,1} }, { Vector3(1,1,-1), {1,0.7f,0.35f,1} },
-        // ‰º
+        // ä¸‹
         { Vector3(-1,-1, 1), C }, { Vector3(-1,-1,-1), C }, { Vector3(1,-1,-1), C },
         { Vector3(-1,-1, 1), C }, { Vector3(1,-1,-1), C }, { Vector3(1,-1, 1), C },
     };
@@ -79,7 +79,7 @@ void Obstacle::Draw(Graphics& graphics, Camera& camera)
     context->PSSetShader(graphics.GetPixelShader(), nullptr, 0);
 
     Graphics::ConstantBuffer cb;
-    // Block ‚Æˆá‚¢A”¼ƒTƒCƒY‚ÅƒXƒP[ƒ‹‚µ‚Ä‚©‚çˆÚ“®
+    // Block ã¨é•ã„ã€åŠã‚µã‚¤ã‚ºã§ã‚¹ã‚±ãƒ¼ãƒ«ã—ã¦ã‹ã‚‰ç§»å‹•
     cb.world = XMMatrixTranspose(
         XMMatrixScaling(hx, hy, hz) *
         XMMatrixTranslation(position.x, position.y, position.z));

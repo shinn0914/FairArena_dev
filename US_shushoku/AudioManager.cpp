@@ -1,4 +1,4 @@
-#include "AudioManager.h"
+ï»¿#include "AudioManager.h"
 #include "Debug.h"
 
 using namespace DirectX;
@@ -15,13 +15,13 @@ bool AudioManager::Initialize()
     }
     catch (const std::exception& ex)
     {
-        Debug::Log(std::string("[Audio] ‰Šú‰»¸”si–³‰¹‚ÅŒp‘±j: ") + ex.what());
+        Debug::Log(std::string("[Audio] åˆæœŸåŒ–å¤±æ•—ï¼ˆç„¡éŸ³ã§ç¶™ç¶šï¼‰: ") + ex.what());
         engine.reset();
         return false;
     }
 
     if (!engine->IsAudioDevicePresent())
-        Debug::Log("[Audio] Ä¶ƒfƒoƒCƒX‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñi–³‰¹‚ÅŒp‘±j");
+        Debug::Log("[Audio] å†ç”Ÿãƒ‡ãƒã‚¤ã‚¹ãŒè¦‹ã¤ã‹ã‚Šã¾ã›ã‚“ï¼ˆç„¡éŸ³ã§ç¶™ç¶šï¼‰");
 
     listener.SetPosition(XMFLOAT3(0, 0, 0));
     listener.SetOrientation(XMFLOAT3(0, 0, 1), XMFLOAT3(0, 1, 0));
@@ -31,9 +31,9 @@ bool AudioManager::Initialize()
 void AudioManager::Update()
 {
     if (!engine) return;
-    // ¸”s‚µ‚Ä‚à’v–½“I‚Å‚È‚¢ŒÀ‚è–³‰¹‚Ì‚Ü‚ÜŒp‘±‚·‚éiƒQ[ƒ€‚Í~‚ß‚È‚¢j
+    // å¤±æ•—ã—ã¦ã‚‚è‡´å‘½çš„ã§ãªã„é™ã‚Šç„¡éŸ³ã®ã¾ã¾ç¶™ç¶šã™ã‚‹ï¼ˆã‚²ãƒ¼ãƒ ã¯æ­¢ã‚ãªã„ï¼‰
     if (!engine->Update() && engine->IsCriticalError())
-        Debug::Log("[Audio] ƒNƒŠƒeƒBƒJƒ‹ƒGƒ‰[");
+        Debug::Log("[Audio] ã‚¯ãƒªãƒ†ã‚£ã‚«ãƒ«ã‚¨ãƒ©ãƒ¼");
 }
 
 bool AudioManager::Load(const std::string& name, const wchar_t* path, bool positional)
@@ -45,7 +45,7 @@ bool AudioManager::Load(const std::string& name, const wchar_t* path, bool posit
         e.sfx = std::make_unique<SoundEffect>(engine.get(), path);
         if (positional)
         {
-            // 3DÄ¶‚Í Play() ‚Å‚Í–Â‚ç‚¹‚È‚¢‚Ì‚ÅAg‚¢‰ñ‚·ƒCƒ“ƒXƒ^ƒ“ƒX‚ğŠm•Û‚µ‚Ä‚¨‚­
+            // 3Då†ç”Ÿã¯ Play() ã§ã¯é³´ã‚‰ã›ãªã„ã®ã§ã€ä½¿ã„å›ã™ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã‚’ç¢ºä¿ã—ã¦ãŠã
             for (size_t i = 0; i < VOICES_PER_SOUND; ++i)
                 e.voices.push_back(e.sfx->CreateInstance(SoundEffectInstance_Use3D));
         }
@@ -54,7 +54,7 @@ bool AudioManager::Load(const std::string& name, const wchar_t* path, bool posit
     }
     catch (const std::exception& ex)
     {
-        Debug::Log("[Audio] “Ç‚İ‚İ¸”s " + name + " : " + ex.what());
+        Debug::Log("[Audio] èª­ã¿è¾¼ã¿å¤±æ•— " + name + " : " + ex.what());
         return false;
     }
 }
@@ -73,7 +73,7 @@ void AudioManager::Play3D(const std::string& name, const XMFLOAT3& pos, float vo
 
     Entry& e = it->second;
     auto& inst = e.voices[e.next];
-    e.next = (e.next + 1) % e.voices.size();   // ƒ‰ƒEƒ“ƒhƒƒrƒ“‚Åg‚¢‰ñ‚·
+    e.next = (e.next + 1) % e.voices.size();   // ãƒ©ã‚¦ãƒ³ãƒ‰ãƒ­ãƒ“ãƒ³ã§ä½¿ã„å›ã™
 
     AudioEmitter emitter;
     emitter.SetPosition(pos);
@@ -81,7 +81,7 @@ void AudioManager::Play3D(const std::string& name, const XMFLOAT3& pos, float vo
 
     inst->Stop();
     inst->SetVolume(volume);
-    inst->Apply3D(listener, emitter, false);   // false = ¶èÀ•WŒn
+    inst->Apply3D(listener, emitter, false);   // false = å·¦æ‰‹åº§æ¨™ç³»
     inst->Play();
 }
 

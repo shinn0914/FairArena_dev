@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // Hit volumes and the ray test shared by the server's authoritative hit test
 // and the client's hit prediction. The two must agree exactly, so the numbers
 // and the arithmetic live only here. Keep this file byte-identical in

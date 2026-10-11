@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file World.h
- * @brief ƒQ[ƒ€ƒ[ƒ‹ƒh‚ğŠÇ—‚·‚éƒNƒ‰ƒXBƒvƒŒƒCƒ„[ERemotePlayerEBlockEBullet ‚ğ•Û‚·‚éB
+ * @brief ã‚²ãƒ¼ãƒ ãƒ¯ãƒ¼ãƒ«ãƒ‰ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹ã€‚ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ãƒ»RemotePlayerãƒ»Blockãƒ»Bullet ã‚’ä¿æŒã™ã‚‹ã€‚
  */
 #pragma once
 #include <vector>
@@ -19,46 +19,46 @@ class Graphics;
 
 /**
  * @class World
- * @brief ƒQ[ƒ€ƒIƒuƒWƒFƒNƒg‚ÌXVE•`‰æEƒRƒ‰ƒCƒ_[ŠÇ—‚ğs‚¤ƒNƒ‰ƒXB
- *        Phase3 ˆÈ~A“–‚½‚è”»’è‚ÍƒT[ƒo[‚ªs‚¤‚½‚ß’e‚ÆRemotePlayer‚ÌÕ“Ëˆ—‚ğ‚½‚È‚¢B
+ * @brief ã‚²ãƒ¼ãƒ ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®æ›´æ–°ãƒ»æç”»ãƒ»ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼ç®¡ç†ã‚’è¡Œã†ã‚¯ãƒ©ã‚¹ã€‚
+ *        Phase3 ä»¥é™ã€å½“ãŸã‚Šåˆ¤å®šã¯ã‚µãƒ¼ãƒãƒ¼ãŒè¡Œã†ãŸã‚å¼¾ã¨RemotePlayerã®è¡çªå‡¦ç†ã‚’æŒãŸãªã„ã€‚
  */
 class World
 {
 public:
     /**
-     * @brief ƒ[ƒ‹ƒh‚ğ‰Šú‰»‚·‚éBƒuƒƒbƒNEƒvƒŒƒCƒ„[ERemotePlayer ‚ğ¶¬‚·‚éB
-     * @param graphics ƒOƒ‰ƒtƒBƒNƒXQÆ
+     * @brief ãƒ¯ãƒ¼ãƒ«ãƒ‰ã‚’åˆæœŸåŒ–ã™ã‚‹ã€‚ãƒ–ãƒ­ãƒƒã‚¯ãƒ»ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ãƒ»RemotePlayer ã‚’ç”Ÿæˆã™ã‚‹ã€‚
+     * @param graphics ã‚°ãƒ©ãƒ•ã‚£ã‚¯ã‚¹å‚ç…§
      */
     void Initialize(Graphics& graphics);
 
     /**
-     * @brief –ˆƒtƒŒ[ƒ€‚ÌXVBƒvƒŒƒCƒ„[ˆÚ“®EƒuƒƒbƒNÕ“ËE’eˆÚ“®‚ğˆ—‚·‚éB
-     * @param deltaTime ƒtƒŒ[ƒ€ŠÔ
-     * @param camera    ƒJƒƒ‰QÆ
+     * @brief æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ã®æ›´æ–°ã€‚ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•ãƒ»ãƒ–ãƒ­ãƒƒã‚¯è¡çªãƒ»å¼¾ç§»å‹•ã‚’å‡¦ç†ã™ã‚‹ã€‚
+     * @param deltaTime ãƒ•ãƒ¬ãƒ¼ãƒ æ™‚é–“
+     * @param camera    ã‚«ãƒ¡ãƒ©å‚ç…§
      */
     void Update(float deltaTime, Camera& camera);
 
-    /// @brief ƒ[ƒ‹ƒh“à‚ÌƒIƒuƒWƒFƒNƒg‚ğ•`‰æ‚·‚éB
+    /// @brief ãƒ¯ãƒ¼ãƒ«ãƒ‰å†…ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’æç”»ã™ã‚‹ã€‚
     void Draw(Graphics& graphics, Camera& camera);
 
-    /// @brief ƒvƒŒƒCƒ„[‚Ìƒ|ƒCƒ“ƒ^‚ğ•Ô‚·B
+    /// @brief ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ãƒã‚¤ãƒ³ã‚¿ã‚’è¿”ã™ã€‚
     Player* GetPlayer();
 
-    /// @brief ƒvƒŒƒCƒ„[‚Ìƒ[ƒ‹ƒhÀ•W‚ğ•Ô‚·B
+    /// @brief ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã‚’è¿”ã™ã€‚
     DirectX::SimpleMath::Vector3 GetPlayerPosition() const;
 
-    /// @brief ’e‚ÌƒŠƒXƒg‚Ö‚ÌQÆ‚ğ•Ô‚·B
+    /// @brief å¼¾ã®ãƒªã‚¹ãƒˆã¸ã®å‚ç…§ã‚’è¿”ã™ã€‚
     std::vector<Bullet>& GetBullets();
 
-    /// @brief RemotePlayer ‚Ìƒ|ƒCƒ“ƒ^‚ğ•Ô‚·B
+    /// @brief RemotePlayer ã®ãƒã‚¤ãƒ³ã‚¿ã‚’è¿”ã™ã€‚
     RemotePlayer* GetRemotePlayer();
 
-    /// @brief ‚±‚ÌƒtƒŒ[ƒ€‚Å’e‚ª•Ç‚É’…’e‚µ‚½ˆÊ’uBGameScene ‚ª’…’e‰¹‚Ég‚¤B
+    /// @brief ã“ã®ãƒ•ãƒ¬ãƒ¼ãƒ ã§å¼¾ãŒå£ã«ç€å¼¾ã—ãŸä½ç½®ã€‚GameScene ãŒç€å¼¾éŸ³ã«ä½¿ã†ã€‚
     const std::vector<DirectX::SimpleMath::Vector3>& GetImpacts() const { return impacts; }
 
     /**
-     * @brief playerID ‚ÉŠî‚Ã‚¢‚ÄƒXƒ|[ƒ“ˆÊ’u‚ğİ’è‚·‚éB
-     *        GameStart ƒpƒPƒbƒgóMŒã‚ÉŒÄ‚ÔB
+     * @brief playerID ã«åŸºã¥ã„ã¦ã‚¹ãƒãƒ¼ãƒ³ä½ç½®ã‚’è¨­å®šã™ã‚‹ã€‚
+     *        GameStart ãƒ‘ã‚±ãƒƒãƒˆå—ä¿¡å¾Œã«å‘¼ã¶ã€‚
      * @param playerID 0 or 1
      */
     void SetPlayerSpawn(int playerID);
@@ -71,7 +71,7 @@ private:
     std::unique_ptr<RemotePlayer>       remotePlayer;
     std::vector<Bullet>                 bullets;
     std::vector<std::unique_ptr<Obstacle>> obstacles;
-    /// @brief ¡ƒtƒŒ[ƒ€‚Ì’…’eˆÊ’uB–ˆƒtƒŒ[ƒ€ì‚è’¼‚·B
+    /// @brief ä»Šãƒ•ãƒ¬ãƒ¼ãƒ ã®ç€å¼¾ä½ç½®ã€‚æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ä½œã‚Šç›´ã™ã€‚
     std::vector<DirectX::SimpleMath::Vector3> impacts;
 };
 

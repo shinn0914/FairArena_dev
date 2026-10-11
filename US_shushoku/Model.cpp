@@ -1,4 +1,4 @@
-#include "Model.h"
+ï»¿#include "Model.h"
 #include "Graphics.h"
 #include "Debug.h"
 #include "ShaderUtil.h"
@@ -7,7 +7,7 @@
 
 using namespace DirectX;
 
-/// @brief ’¸“_FˆÊ’u{–@ü{ƒƒbƒVƒ…’PF{ƒ{[ƒ“4‰e‹¿
+/// @brief é ‚ç‚¹ï¼šä½ç½®ï¼‹æ³•ç·šï¼‹ãƒ¡ãƒƒã‚·ãƒ¥å˜è‰²ï¼‹ãƒœãƒ¼ãƒ³4å½±éŸ¿
 namespace {
     struct MVertex
     {
@@ -17,10 +17,10 @@ namespace {
         uint32_t bi[4];
         float    bw[4];
     };
-    /// @brief ’è”ƒoƒbƒtƒ@ b1Fƒ{[ƒ“s—ñ”z—ñ
+    /// @brief å®šæ•°ãƒãƒƒãƒ•ã‚¡ b1ï¼šãƒœãƒ¼ãƒ³è¡Œåˆ—é…åˆ—
     struct BoneCB { XMMATRIX bones[Model::MAX_BONES]; };
 
-    /// @brief assimp(—ñƒxƒNƒgƒ‹‹K–ñ) -> ƒGƒ“ƒWƒ“(sƒxƒNƒgƒ‹‹K–ñ) ‚Ö“]’u‚µ‚Ä•ÏŠ·
+    /// @brief assimp(åˆ—ãƒ™ã‚¯ãƒˆãƒ«è¦ç´„) -> ã‚¨ãƒ³ã‚¸ãƒ³(è¡Œãƒ™ã‚¯ãƒˆãƒ«è¦ç´„) ã¸è»¢ç½®ã—ã¦å¤‰æ›
     XMMATRIX ToXM(const aiMatrix4x4& m)
     {
         return XMMatrixSet(m.a1, m.b1, m.c1, m.d1,
@@ -152,7 +152,7 @@ bool Model::Load(Graphics& g, const std::string& path)
                          {0,0,0,0}, {0,0,0,0} };
         }
 
-        // ƒ{[ƒ“ƒEƒFƒCƒg‚ğ’¸“_‚Öi1’¸“_‚ ‚½‚èÅ‘å4FLimitBoneWeights Ï‚İj
+        // ãƒœãƒ¼ãƒ³ã‚¦ã‚§ã‚¤ãƒˆã‚’é ‚ç‚¹ã¸ï¼ˆ1é ‚ç‚¹ã‚ãŸã‚Šæœ€å¤§4ï¼šLimitBoneWeights æ¸ˆã¿ï¼‰
         for (unsigned b = 0; b < mesh->mNumBones; ++b)
         {
             const aiBone* bone = mesh->mBones[b];
@@ -210,7 +210,7 @@ bool Model::Load(Graphics& g, const std::string& path)
     }
 
     boneFinal.assign(boneCount > 0 ? boneCount : 1, aiMatrix4x4());
-    // ƒoƒCƒ“ƒhƒ|[ƒY‚ğ1‰ñŒvZ‚µ‚Ä‚¨‚­iƒAƒjƒ–¢Ä¶‚Å‚à³‚µ‚­—§‚Âj
+    // ãƒã‚¤ãƒ³ãƒ‰ãƒãƒ¼ã‚ºã‚’1å›è¨ˆç®—ã—ã¦ãŠãï¼ˆã‚¢ãƒ‹ãƒ¡æœªå†ç”Ÿã§ã‚‚æ­£ã—ãç«‹ã¤ï¼‰
     ReadHierarchy(0.0f, scene->mRootNode, aiMatrix4x4());
 
     Debug::Log("[Model] meshes=" + std::to_string(meshes.size()) +
@@ -222,7 +222,7 @@ bool Model::Load(Graphics& g, const std::string& path)
 void Model::Play(const std::string& clipName, bool loop, bool restart)
 {
     if (!scene) return;
-    // “¯‚¶ƒNƒŠƒbƒv‚ÌÄw’è‚Í–³‹‚·‚éB‚½‚¾‚µ restart ‚È‚ç“ª‚©‚ç–Â‚ç‚µ’¼‚·
+    // åŒã˜ã‚¯ãƒªãƒƒãƒ—ã®å†æŒ‡å®šã¯ç„¡è¦–ã™ã‚‹ã€‚ãŸã ã— restart ãªã‚‰é ­ã‹ã‚‰é³´ã‚‰ã—ç›´ã™
     if (currentName == clipName && !restart) return;
     for (unsigned i = 0; i < scene->mNumAnimations; ++i)
     {
@@ -277,7 +277,7 @@ void Model::ReadHierarchy(float t, const aiNode* node, const aiMatrix4x4& parent
     }
 
     aiMatrix4x4 global = parent * local;
-    nodeModel[name] = globalInverse * global;   // ƒAƒ^ƒbƒ`—piƒ‚ƒfƒ‹‹óŠÔj
+    nodeModel[name] = globalInverse * global;   // ã‚¢ã‚¿ãƒƒãƒç”¨ï¼ˆãƒ¢ãƒ‡ãƒ«ç©ºé–“ï¼‰
 
     auto it = boneIndex.find(name);
     if (it != boneIndex.end())
@@ -303,7 +303,7 @@ void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,flo
 
     ctx->IASetInputLayout(s_layout.Get());
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    // [“xƒpƒX’†‚Íƒ‰ƒCƒg‹“_‚ÌƒXƒLƒjƒ“ƒOƒVƒF[ƒ_‚ÉØ‚è‘Ö‚¦‚éiPS‚Í•s—vj
+    // æ·±åº¦ãƒ‘ã‚¹ä¸­ã¯ãƒ©ã‚¤ãƒˆè¦–ç‚¹ã®ã‚¹ã‚­ãƒ‹ãƒ³ã‚°ã‚·ã‚§ãƒ¼ãƒ€ã«åˆ‡ã‚Šæ›¿ãˆã‚‹ï¼ˆPSã¯ä¸è¦ï¼‰
     if (g.IsShadowPass())
     {
         ctx->VSSetShader(s_shadowVS.Get(), nullptr, 0);
@@ -326,7 +326,7 @@ void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,flo
     ID3D11Buffer* cbuf = g.GetConstantBuffer();
     ctx->VSSetConstantBuffers(0, 1, &cbuf);
 
-    // ƒ{[ƒ“s—ñiÃ“IƒƒbƒVƒ…‚Í’PˆÊs—ñ‚Ì‚Ü‚Üd‚İ0‚È‚Ì‚ÅƒVƒF[ƒ_‘¤‚Å–³‹‚³‚ê‚éj
+    // ãƒœãƒ¼ãƒ³è¡Œåˆ—ï¼ˆé™çš„ãƒ¡ãƒƒã‚·ãƒ¥ã¯å˜ä½è¡Œåˆ—ã®ã¾ã¾ï¼é‡ã¿0ãªã®ã§ã‚·ã‚§ãƒ¼ãƒ€å´ã§ç„¡è¦–ã•ã‚Œã‚‹ï¼‰
     BoneCB bcb;
     for (int i = 0; i < MAX_BONES; ++i) bcb.bones[i] = XMMatrixIdentity();
     for (int i = 0; i < boneCount && i < MAX_BONES; ++i)
@@ -337,7 +337,7 @@ void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,flo
 
     for (auto& mesh : meshes)
     {
-        if (!mesh.visible) continue;   // ”ñ•\¦‚É‚µ‚½ƒƒbƒVƒ…‚Í”ò‚Î‚·
+        if (!mesh.visible) continue;   // éè¡¨ç¤ºã«ã—ãŸãƒ¡ãƒƒã‚·ãƒ¥ã¯é£›ã°ã™
         ctx->IASetVertexBuffers(0, 1, mesh.vb.GetAddressOf(), &stride, &offset);
         ctx->IASetIndexBuffer(mesh.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
         ctx->DrawIndexed(mesh.indexCount, 0, 0);
@@ -348,8 +348,8 @@ void Model::HideNodeMeshes(const std::string& nodeName)
 {
     if (!scene) return;
 
-    // glTF ‚ÌƒƒbƒVƒ…–¼‚Í Blender ‚ÌƒIƒuƒWƒFƒNƒg–¼iCube.204 ‚È‚Çj‚ÅˆÓ–¡‚ğ‚½‚È‚¢‚Ì‚ÅA
-    // ƒm[ƒh–¼‚©‚çˆø‚­Bmeshes[i] ‚Í Load ‚ª scene->mMeshes ‚ğ‡‚ÉÏ‚ñ‚¾‚à‚Ì‚È‚Ì‚Å“Yš‚ªˆê’v‚·‚éB
+    // glTF ã®ãƒ¡ãƒƒã‚·ãƒ¥åã¯ Blender ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆåï¼ˆCube.204 ãªã©ï¼‰ã§æ„å‘³ã‚’æŒãŸãªã„ã®ã§ã€
+    // ãƒãƒ¼ãƒ‰åã‹ã‚‰å¼•ãã€‚meshes[i] ã¯ Load ãŒ scene->mMeshes ã‚’é †ã«ç©ã‚“ã ã‚‚ã®ãªã®ã§æ·»å­—ãŒä¸€è‡´ã™ã‚‹ã€‚
     const aiNode* node = scene->mRootNode->FindNode(nodeName.c_str());
     if (!node)
     {

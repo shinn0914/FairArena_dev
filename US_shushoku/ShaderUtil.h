@@ -1,13 +1,13 @@
-#pragma once
+ï»¿#pragma once
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
-/// @brief .hlsl ‚ğÀsƒRƒ“ƒpƒCƒ‹‚µ‚ÄƒVƒF[ƒ_‚ğ¶¬‚·‚é‹¤’Êƒwƒ‹ƒpB
-///        ¸”s‚ÍƒRƒ“ƒpƒCƒ‹ƒGƒ‰[‚ğ Debug::Log ‚Éo—Í‚·‚éB
+/// @brief .hlsl ã‚’å®Ÿè¡Œæ™‚ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«ã—ã¦ã‚·ã‚§ãƒ¼ãƒ€ã‚’ç”Ÿæˆã™ã‚‹å…±é€šãƒ˜ãƒ«ãƒ‘ã€‚
+///        å¤±æ•—æ™‚ã¯ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«ã‚¨ãƒ©ãƒ¼ã‚’ Debug::Log ã«å‡ºåŠ›ã™ã‚‹ã€‚
 namespace ShaderUtil
 {
-    /// @param blobOut InputLayout ì¬‚Ég‚¤ê‡‚Éó‚¯æ‚éi•s—v‚È‚ç nullptrj
+    /// @param blobOut InputLayout ä½œæˆã«ä½¿ã†å ´åˆã«å—ã‘å–ã‚‹ï¼ˆä¸è¦ãªã‚‰ nullptrï¼‰
     bool CreateVS(ID3D11Device* device, const wchar_t* file,
         ID3D11VertexShader** outVS, ID3DBlob** blobOut = nullptr);
     bool CreatePS(ID3D11Device* device, const wchar_t* file,

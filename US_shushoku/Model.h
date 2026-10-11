@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <vector>
@@ -11,32 +11,32 @@
 
 class Graphics;
 
-/// @brief assimp ƒ‚ƒfƒ‹BƒXƒLƒjƒ“ƒOiƒ{[ƒ“ƒAƒjƒj‘Î‰BÃ“IƒƒbƒVƒ…‚à‚»‚Ì‚Ü‚Ü•`‚¯‚éB
+/// @brief assimp ãƒ¢ãƒ‡ãƒ«ã€‚ã‚¹ã‚­ãƒ‹ãƒ³ã‚°ï¼ˆãƒœãƒ¼ãƒ³ã‚¢ãƒ‹ãƒ¡ï¼‰å¯¾å¿œã€‚é™çš„ãƒ¡ãƒƒã‚·ãƒ¥ã‚‚ãã®ã¾ã¾æã‘ã‚‹ã€‚
 class Model
 {
 public:
-    static constexpr int MAX_BONES = 128;   ///< ’è”ƒoƒbƒtƒ@‚ÉÚ‚¹‚éƒ{[ƒ“ãŒÀ
+    static constexpr int MAX_BONES = 128;   ///< å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«è¼‰ã›ã‚‹ãƒœãƒ¼ãƒ³ä¸Šé™
 
     bool Load(Graphics& graphics, const std::string& path);
-    /// @brief ƒNƒŠƒbƒv–¼‚ÅÄ¶ŠJni—á "Idle_Gun"jB‘¶İ‚µ‚È‚¯‚ê‚Î‰½‚à‚µ‚È‚¢B
-    /// @param loop    I’[‚Åƒ‹[ƒv‚·‚é‚©
-    /// @param restart “¯‚¶ƒNƒŠƒbƒv‚Å‚àæ“ª‚©‚ç–Â‚ç‚µ’¼‚·i˜AË‚ÌËŒ‚ƒ‚[ƒVƒ‡ƒ“—pj
+    /// @brief ã‚¯ãƒªãƒƒãƒ—åã§å†ç”Ÿé–‹å§‹ï¼ˆä¾‹ "Idle_Gun"ï¼‰ã€‚å­˜åœ¨ã—ãªã‘ã‚Œã°ä½•ã‚‚ã—ãªã„ã€‚
+    /// @param loop    çµ‚ç«¯ã§ãƒ«ãƒ¼ãƒ—ã™ã‚‹ã‹
+    /// @param restart åŒã˜ã‚¯ãƒªãƒƒãƒ—ã§ã‚‚å…ˆé ­ã‹ã‚‰é³´ã‚‰ã—ç›´ã™ï¼ˆé€£å°„ã®å°„æ’ƒãƒ¢ãƒ¼ã‚·ãƒ§ãƒ³ç”¨ï¼‰
     void Play(const std::string& clipName, bool loop = true, bool restart = false);
-    /// @brief ƒAƒjƒ‚ği‚ß‚Äƒ{[ƒ“s—ñ‚ğÄŒvZ‚·‚éB
+    /// @brief ã‚¢ãƒ‹ãƒ¡æ™‚åˆ»ã‚’é€²ã‚ã¦ãƒœãƒ¼ãƒ³è¡Œåˆ—ã‚’å†è¨ˆç®—ã™ã‚‹ã€‚
     void Update(float dt);
-    /// @param fovOverrideDeg 0 ˆÈŠO‚È‚ç‚»‚Ì‚’¼FOV‚Å“Š‰e‚·‚éiƒrƒ…[ƒ‚ƒfƒ‹—pj
+    /// @param fovOverrideDeg 0 ä»¥å¤–ãªã‚‰ãã®å‚ç›´FOVã§æŠ•å½±ã™ã‚‹ï¼ˆãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«ç”¨ï¼‰
     void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world,
         float fovOverrideDeg = 0.0f);
 
     bool IsLoaded()   const { return !meshes.empty(); }
     bool HasSkeleton() const { return boneCount > 0; }
-    /// @brief Œ»İÄ¶’†‚ÌƒNƒŠƒbƒv–¼i–¢Ä¶‚È‚ç‹ójB
+    /// @brief ç¾åœ¨å†ç”Ÿä¸­ã®ã‚¯ãƒªãƒƒãƒ—åï¼ˆæœªå†ç”Ÿãªã‚‰ç©ºï¼‰ã€‚
     const std::string& CurrentClip() const { return currentName; }
-    /// @brief ƒm[ƒhiƒ{[ƒ“j‚Ìƒ‚ƒfƒ‹‹óŠÔs—ñ‚ğæ“¾Be‚ÌƒAƒ^ƒbƒ`—pB
+    /// @brief ãƒãƒ¼ãƒ‰ï¼ˆãƒœãƒ¼ãƒ³ï¼‰ã®ãƒ¢ãƒ‡ãƒ«ç©ºé–“è¡Œåˆ—ã‚’å–å¾—ã€‚éŠƒã®ã‚¢ã‚¿ãƒƒãƒç”¨ã€‚
     bool GetNodeTransform(const std::string& name, DirectX::XMMATRIX& out) const;
 
-    /// @brief w’èƒm[ƒh‚ªQÆ‚·‚éƒƒbƒVƒ…‚ğ•`‰æ‘ÎÛ‚©‚çŠO‚·B
-    ///        ƒ‚ƒfƒ‹‚É“¯«‚³‚ê‚½•ŠíiSwat ‚Ì Pistol ‚È‚Çj‚ğÁ‚·‚Ì‚Ég‚¤B
+    /// @brief æŒ‡å®šãƒãƒ¼ãƒ‰ãŒå‚ç…§ã™ã‚‹ãƒ¡ãƒƒã‚·ãƒ¥ã‚’æç”»å¯¾è±¡ã‹ã‚‰å¤–ã™ã€‚
+    ///        ãƒ¢ãƒ‡ãƒ«ã«åŒæ¢±ã•ã‚ŒãŸæ­¦å™¨ï¼ˆSwat ã® Pistol ãªã©ï¼‰ã‚’æ¶ˆã™ã®ã«ä½¿ã†ã€‚
     void HideNodeMeshes(const std::string& nodeName);
 
 private:
@@ -45,24 +45,24 @@ private:
         Microsoft::WRL::ComPtr<ID3D11Buffer> vb;
         Microsoft::WRL::ComPtr<ID3D11Buffer> ib;
         UINT indexCount = 0;
-        std::string name;      ///< assimp ‚ÌƒƒbƒVƒ…–¼B•\¦‚ÌØ‚è‘Ö‚¦‚Ég‚¤
-        bool visible = true;   ///< false ‚ÌƒƒbƒVƒ…‚Í Draw ‚Å”ò‚Î‚·
+        std::string name;      ///< assimp ã®ãƒ¡ãƒƒã‚·ãƒ¥åã€‚è¡¨ç¤ºã®åˆ‡ã‚Šæ›¿ãˆã«ä½¿ã†
+        bool visible = true;   ///< false ã®ãƒ¡ãƒƒã‚·ãƒ¥ã¯ Draw ã§é£›ã°ã™
     };
     std::vector<Mesh> meshes;
 
-    Assimp::Importer importer;        ///< aiScene ‚Ìõ–½‚ğ•Û‚·‚éi‰ğ•ú‚³‚¹‚È‚¢j
+    Assimp::Importer importer;        ///< aiScene ã®å¯¿å‘½ã‚’ä¿æŒã™ã‚‹ï¼ˆè§£æ”¾ã•ã›ãªã„ï¼‰
     const aiScene* scene = nullptr;
 
-    std::map<std::string, int> boneIndex;  ///< ƒ{[ƒ“–¼ -> ID
-    std::vector<aiMatrix4x4>   boneOffset; ///< ‹tƒoƒCƒ“ƒhs—ñ
-    std::vector<aiMatrix4x4>   boneFinal;  ///< ƒXƒLƒjƒ“ƒO—p‚ÌÅIs—ñ
-    std::map<std::string, aiMatrix4x4> nodeModel; ///< ƒm[ƒh–¼ -> ƒ‚ƒfƒ‹‹óŠÔs—ñiƒAƒ^ƒbƒ`—pj
+    std::map<std::string, int> boneIndex;  ///< ãƒœãƒ¼ãƒ³å -> ID
+    std::vector<aiMatrix4x4>   boneOffset; ///< é€†ãƒã‚¤ãƒ³ãƒ‰è¡Œåˆ—
+    std::vector<aiMatrix4x4>   boneFinal;  ///< ã‚¹ã‚­ãƒ‹ãƒ³ã‚°ç”¨ã®æœ€çµ‚è¡Œåˆ—
+    std::map<std::string, aiMatrix4x4> nodeModel; ///< ãƒãƒ¼ãƒ‰å -> ãƒ¢ãƒ‡ãƒ«ç©ºé–“è¡Œåˆ—ï¼ˆã‚¢ã‚¿ãƒƒãƒç”¨ï¼‰
     aiMatrix4x4 globalInverse;
     int boneCount = 0;
 
     const aiAnimation* current = nullptr;
     std::string currentName;
-    float animTime = 0.0f;   ///< tick ’PˆÊ
+    float animTime = 0.0f;   ///< tick å˜ä½
     bool  animLoop = true;
 
     void ReadHierarchy(float t, const aiNode* node, const aiMatrix4x4& parent);

@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file SceneType.h
- * @brief ƒV[ƒ“í•Ê‚¨‚æ‚ÑŒ‹‰Êí•Ê‚Ì—ñ‹“Œ^’è‹`B
+ * @brief ã‚·ãƒ¼ãƒ³ç¨®åˆ¥ãŠã‚ˆã³çµæœç¨®åˆ¥ã®åˆ—æŒ™å‹å®šç¾©ã€‚
  */
 
 #pragma once
@@ -8,19 +8,19 @@
 
  /**
   * @enum SceneType
-  * @brief ƒV[ƒ“‚Ìí—ŞB
+  * @brief ã‚·ãƒ¼ãƒ³ã®ç¨®é¡ã€‚
   */
 enum class SceneType
 {
     Title,
-    Matchmaking, ///< ƒ}ƒbƒ`ƒƒCƒLƒ“ƒO‰æ–ÊiV‹K’Ç‰Áj
+    Matchmaking, ///< ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ç”»é¢ï¼ˆæ–°è¦è¿½åŠ ï¼‰
     Game,
     Result
 };
 
 /**
  * @enum ResultType
- * @brief ƒQ[ƒ€Œ‹‰Ê‚Ìí—ŞB
+ * @brief ã‚²ãƒ¼ãƒ çµæœã®ç¨®é¡ã€‚
  */
 enum class ResultType
 {

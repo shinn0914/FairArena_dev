@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file GameScene.cpp
  * @brief GameScene の実装。Phase3 専用サーバー構成対応版。
  */

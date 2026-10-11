@@ -9,10 +9,10 @@ struct PS_INPUT
 
 float4 main(PS_INPUT input) : SV_TARGET
 {
-    // ’¸“_‚É–@ü‚ğ‚½‚¹‚¸Aƒ[ƒ‹ƒhÀ•W‚Ì‰æ–Ê”÷•ª‚©‚ç–Ê–@ü‚ğì‚éiƒtƒ‰ƒbƒgƒVƒF[ƒfƒBƒ“ƒOj
+    // é ‚ç‚¹ã«æ³•ç·šã‚’æŒãŸã›ãšã€ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã®ç”»é¢å¾®åˆ†ã‹ã‚‰é¢æ³•ç·šã‚’ä½œã‚‹ï¼ˆãƒ•ãƒ©ãƒƒãƒˆã‚·ã‚§ãƒ¼ãƒ‡ã‚£ãƒ³ã‚°ï¼‰
     float3 N = normalize(cross(ddx(input.worldPos), ddy(input.worldPos)));
     float ndl = saturate(abs(dot(N, LIGHT_DIR)));
     float shadow = ShadowFactor(input.worldPos);
-    float lit = 0.55f + 0.45f * ndl * shadow; // ŠÂ‹«Œõ‚Íc‚·‚Ì‚Å‰e‚à^‚Á•‚É‚Í‚È‚ç‚È‚¢
+    float lit = 0.55f + 0.45f * ndl * shadow; // ç’°å¢ƒå…‰ã¯æ®‹ã™ã®ã§å½±ã‚‚çœŸã£é»’ã«ã¯ãªã‚‰ãªã„
     return float4(input.color.rgb * lit, input.color.a);
 }

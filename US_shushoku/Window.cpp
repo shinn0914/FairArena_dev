@@ -1,4 +1,4 @@
-#include "Window.h"
+﻿#include "Window.h"
 #include"imgui_impl_win32.h"
 #include"Input.h"
 #include"DevTools.h"
@@ -7,9 +7,9 @@ bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
 
-    // SubSystem=Windows �ł͋N���� stdout �������Ȃ��߁A
-    // ��x�ł��������݂Ɏ��s���Ă���� cout �� badbit ���c��A
-    // �q�������Ă��ȍ~���ׂĎ̂Ă���B�����I�ɉ�������B
+    // SubSystem=Windows では起動時 stdout が無効なため、
+    // 一度でも書き込みに失敗していると cout に badbit が残り、
+    // 繋ぎ直しても以降すべて捨てられる。明示的に解除する。
     FILE* fp = nullptr;
     freopen_s(&fp, "CONOUT$", "w", stdout);
     freopen_s(&fp, "CONOUT$", "w", stderr);
@@ -47,7 +47,7 @@ bool Window::Create(HINSTANCE hInstance)
     }
 
     // ========================================
-    // RawInput�o�^
+    // RawInput登録
     // ========================================
 
     RAWINPUTDEVICE rid;
@@ -80,7 +80,7 @@ LRESULT CALLBACK Window::WindowProc(
     WPARAM wParam,
     LPARAM lParam)
 {
-    // ImGui �ɃE�B���h�E���b�Z�[�W��n���iUI���쎞�̃}�E�X/�L�[�擾�j
+    // ImGui にウィンドウメッセージを渡す（UI操作時のマウス/キー取得）
 #if DEV_TOOLS
     extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
         HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -99,7 +99,7 @@ LRESULT CALLBACK Window::WindowProc(
     {
         UINT dataSize = 0;
 
-        // �K�v�T�C�Y�擾
+        // 必要サイズ取得
         GetRawInputData(
             (HRAWINPUT)lParam,
             RID_INPUT,
@@ -109,7 +109,7 @@ LRESULT CALLBACK Window::WindowProc(
 
         BYTE* rawData = new BYTE[dataSize];
 
-        // RawInput�擾
+        // RawInput取得
         GetRawInputData(
             (HRAWINPUT)lParam,
             RID_INPUT,
@@ -120,7 +120,7 @@ LRESULT CALLBACK Window::WindowProc(
         RAWINPUT* raw =
             (RAWINPUT*)rawData;
 
-        // �}�E�X����
+        // マウス入力
         if (raw->header.dwType == RIM_TYPEMOUSE)
         {
             Input::SetMouseDelta(
@@ -139,8 +139,8 @@ LRESULT CALLBACK Window::WindowProc(
     }
     case WM_ACTIVATE:
     {
-        // Windows�L�[�� Alt+Tab �Ńt�H�[�J�X����������J�[�\�����������B
-        // �͂񂾂܂܂��Ƒ��̃E�B���h�E�𑀍�ł��Ȃ��Ȃ�B
+        // Windowsキーや Alt+Tab でフォーカスを失ったらカーソルを解放する。
+        // 掴んだままだと他のウィンドウを操作できなくなる。
         Input::SetFocused(LOWORD(wParam) != WA_INACTIVE);
         return 0;
     }
@@ -148,13 +148,13 @@ LRESULT CALLBACK Window::WindowProc(
     case WM_MOVE:
     case WM_SIZE:
     {
-        Input::RefreshClip();   // �E�B���h�E��������������ߔ͈͂�\�蒼��
-        break;                  // ���菈���ɂ��ʂ�
+        Input::RefreshClip();   // ウィンドウが動いたら閉じ込め範囲を貼り直す
+        break;                  // 既定処理にも通す
     }
     }
 
     // ========================================
-    // �W���E�B���h�E����
+    // 標準ウィンドウ処理
     // ========================================
 
     return DefWindowProc(

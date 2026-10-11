@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file GameScene.h
- * @brief ƒQ[ƒ€ƒV[ƒ“BPhase3 ˆÈ~‚ÍƒT[ƒo[‚©‚ç GameState/HitResult/GameEnd ‚ğóM‚µ‚Ä“®ì‚·‚éB
+ * @brief ã‚²ãƒ¼ãƒ ã‚·ãƒ¼ãƒ³ã€‚Phase3 ä»¥é™ã¯ã‚µãƒ¼ãƒãƒ¼ã‹ã‚‰ GameState/HitResult/GameEnd ã‚’å—ä¿¡ã—ã¦å‹•ä½œã™ã‚‹ã€‚
  */
 #pragma once
 #include <cstdint>
@@ -21,17 +21,17 @@ class Graphics;
 
 /**
  * @class GameScene
- * @brief 1‡‚ÌƒQ[ƒ€‚ğŠÇ—‚·‚éƒV[ƒ“B
- *        “ü—Í‚ğ PlayerInput/ShootInput ‚Æ‚µ‚ÄƒT[ƒo[‚É‘—M‚µA
- *        GameState/HitResult/GameEnd ‚ğóM‚µ‚Ä•`‰æEŒ‹‰Ê”»’è‚ğs‚¤B
+ * @brief 1è©¦åˆã®ã‚²ãƒ¼ãƒ ã‚’ç®¡ç†ã™ã‚‹ã‚·ãƒ¼ãƒ³ã€‚
+ *        å…¥åŠ›ã‚’ PlayerInput/ShootInput ã¨ã—ã¦ã‚µãƒ¼ãƒãƒ¼ã«é€ä¿¡ã—ã€
+ *        GameState/HitResult/GameEnd ã‚’å—ä¿¡ã—ã¦æç”»ãƒ»çµæœåˆ¤å®šã‚’è¡Œã†ã€‚
  */
 class GameScene : public Scene
 {
 public:
     /**
-     * @brief ƒRƒ“ƒXƒgƒ‰ƒNƒ^Bƒ[ƒ‹ƒh‚ğ‰Šú‰»‚µƒR[ƒ‹ƒoƒbƒN‚ğ“o˜^‚·‚éB
-     * @param graphics ƒOƒ‰ƒtƒBƒNƒXQÆ
-     * @param net      NetworkManager QÆ
+     * @brief ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿ã€‚ãƒ¯ãƒ¼ãƒ«ãƒ‰ã‚’åˆæœŸåŒ–ã—ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã‚’ç™»éŒ²ã™ã‚‹ã€‚
+     * @param graphics ã‚°ãƒ©ãƒ•ã‚£ã‚¯ã‚¹å‚ç…§
+     * @param net      NetworkManager å‚ç…§
      */
     GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio,
         const std::string& serverIp, bool resume = false);
@@ -43,47 +43,47 @@ public:
     bool IsFinished() const override;
     SceneType GetNextScene() const override;
 
-    /// @brief ƒŠƒUƒ‹ƒgí•Ê‚ğ•Ô‚·BSceneManager ‚ª Result ‘JˆÚ‚Ég—p‚·‚éB
+    /// @brief ãƒªã‚¶ãƒ«ãƒˆç¨®åˆ¥ã‚’è¿”ã™ã€‚SceneManager ãŒ Result é·ç§»æ™‚ã«ä½¿ç”¨ã™ã‚‹ã€‚
     ResultType GetResultType() const;
     /// @brief The result plus the final score from this player's side.
     MatchSummary GetMatchSummary() const;
 
 private:
-    /// @brief NetworkManager ‚ÌƒR[ƒ‹ƒoƒbƒN‚ğƒZƒbƒg‚·‚éB
+    /// @brief NetworkManager ã®ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã‚’ã‚»ãƒƒãƒˆã™ã‚‹ã€‚
     void SetNetworkCallbacks();
 
-    /// @brief ƒrƒ…[ƒ‚ƒfƒ‹‚ÌeŒû‚Ìƒ[ƒ‹ƒhˆÊ’uB
-    ///        ƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚Æ‰gŒõ’e‚Ì”­Ë“_‚Å‹¤—L‚·‚éiƒYƒŒ‚é‚Æ•s©‘R‚É‚È‚éjB
+    /// @brief ãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«ã®éŠƒå£ã®ãƒ¯ãƒ¼ãƒ«ãƒ‰ä½ç½®ã€‚
+    ///        ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã¨æ›³å…‰å¼¾ã®ç™ºå°„ç‚¹ã§å…±æœ‰ã™ã‚‹ï¼ˆã‚ºãƒ¬ã‚‹ã¨ä¸è‡ªç„¶ã«ãªã‚‹ï¼‰ã€‚
     DirectX::SimpleMath::Vector3 MuzzleWorldPos();
 
     World          world;
     Camera         camera;
     NetworkManager& network;
-    Model viewModel;   ///< ©•ª‹“_‚ÌeiˆêlÌƒrƒ…[ƒ‚ƒfƒ‹j
-    OptionsOverlay options;   ///< ESC ‚ÅŠJ‚­İ’è‰æ–Ê
+    Model viewModel;   ///< è‡ªåˆ†è¦–ç‚¹ã®éŠƒï¼ˆä¸€äººç§°ãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«ï¼‰
+    OptionsOverlay options;   ///< ESC ã§é–‹ãè¨­å®šç”»é¢
 
-    std::string serverIp;        ///< ÄÚ‘±æ
-    bool  reconnecting = false;  ///< Ø’fŒãA•œ‹A‚ğ‚İ‚Ä‚¢‚é
-    float reconnectTimer = 0.0f; ///< Ÿ‚Ìs‚Ü‚Å‚Ìc‚è(s)
-    float reconnectElapsed = 0.0f; ///< Ø’f‚©‚ç‚ÌŒo‰ß(s)
-    bool  resyncPending = false; ///< •œ‹A’¼ŒãBŸ‚ÌŒ ˆĞó‘Ô‚ğ‚»‚Ì‚Ü‚ÜÌ—p‚·‚é
+    std::string serverIp;        ///< å†æ¥ç¶šå…ˆ
+    bool  reconnecting = false;  ///< åˆ‡æ–­å¾Œã€å¾©å¸°ã‚’è©¦ã¿ã¦ã„ã‚‹
+    float reconnectTimer = 0.0f; ///< æ¬¡ã®è©¦è¡Œã¾ã§ã®æ®‹ã‚Š(s)
+    float reconnectElapsed = 0.0f; ///< åˆ‡æ–­ã‹ã‚‰ã®çµŒé(s)
+    bool  resyncPending = false; ///< å¾©å¸°ç›´å¾Œã€‚æ¬¡ã®æ¨©å¨çŠ¶æ…‹ã‚’ãã®ã¾ã¾æ¡ç”¨ã™ã‚‹
 
-    static constexpr float RECONNECT_INTERVAL = 3.0f;  ///< sŠÔŠu(s)
-    /// @brief ’ú‚ß‚é‚Ü‚Å‚ÌŠù’è’l(s)BGameStart / ResumeSession ‚ğó‚¯æ‚Á‚½
-    ///        “_‚ÅAƒT[ƒo[‚Ì—P—\‚É‡‚í‚¹‚Äã‘‚«‚³‚ê‚é
+    static constexpr float RECONNECT_INTERVAL = 3.0f;  ///< è©¦è¡Œé–“éš”(s)
+    /// @brief è«¦ã‚ã‚‹ã¾ã§ã®æ—¢å®šå€¤(s)ã€‚GameStart / ResumeSession ã‚’å—ã‘å–ã£ãŸ
+    ///        æ™‚ç‚¹ã§ã€ã‚µãƒ¼ãƒãƒ¼ã®çŒ¶äºˆã«åˆã‚ã›ã¦ä¸Šæ›¸ãã•ã‚Œã‚‹
     static constexpr float RECONNECT_GIVEUP_DEFAULT = 50.0f;
-    /// @brief ƒT[ƒo[‚Ì—P—\‚Ö‚Ìãæ‚¹(s)B•K‚¸ƒT[ƒo[‚æ‚è’·‚­•Û‚Â‚±‚ÆB
-    ///        æ‚É’ú‚ß‚é‚ÆAƒT[ƒo[‚ª‚Ü‚¾ó‚¯“ü‚ê‚éó‘Ô‚Å•œ‹A‚ğÌ‚Ä‚Ä‚µ‚Ü‚¤
+    /// @brief ã‚µãƒ¼ãƒãƒ¼ã®çŒ¶äºˆã¸ã®ä¸Šä¹—ã›(s)ã€‚å¿…ãšã‚µãƒ¼ãƒãƒ¼ã‚ˆã‚Šé•·ãä¿ã¤ã“ã¨ã€‚
+    ///        å…ˆã«è«¦ã‚ã‚‹ã¨ã€ã‚µãƒ¼ãƒãƒ¼ãŒã¾ã å—ã‘å…¥ã‚Œã‚‹çŠ¶æ…‹ã§å¾©å¸°ã‚’æ¨ã¦ã¦ã—ã¾ã†
     static constexpr float RECONNECT_MARGIN = 5.0f;
     float reconnectGiveup = RECONNECT_GIVEUP_DEFAULT;
-    static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< •œ‹A‹L˜^‚Ì‚ğXV‚·‚éŠÔŠu(s)
-    float sessionTouchTimer = 0.0f;                       ///< Ÿ‚ÌXV‚Ü‚Å‚Ìc‚è(s)
+    static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< å¾©å¸°è¨˜éŒ²ã®æ™‚åˆ»ã‚’æ›´æ–°ã™ã‚‹é–“éš”(s)
+    float sessionTouchTimer = 0.0f;                       ///< æ¬¡ã®æ›´æ–°ã¾ã§ã®æ®‹ã‚Š(s)
 
     bool       finished = false;
-    bool     peerDropped = false;   ///< ‘Šè‚ªØ’f’†B“ü—Í‚ğ~‚ß‚Ä•\¦‚ğo‚·
-    uint16_t peerGraceMs = 0;       ///< —P—\‚Ìc‚è(ms)
+    bool     peerDropped = false;   ///< ç›¸æ‰‹ãŒåˆ‡æ–­ä¸­ã€‚å…¥åŠ›ã‚’æ­¢ã‚ã¦è¡¨ç¤ºã‚’å‡ºã™
+    uint16_t peerGraceMs = 0;       ///< çŒ¶äºˆã®æ®‹ã‚Š(ms)
 
-    bool gameStarted = false; ///< GameState ‚ğ1‰ñˆÈãóM‚µ‚½‚ç true
+    bool gameStarted = false; ///< GameState ã‚’1å›ä»¥ä¸Šå—ä¿¡ã—ãŸã‚‰ true
     /// @brief GameStart or ResumeSession has arrived, or this scene resumes a
     ///        match after a restart. Until then the scene is only waiting for
     ///        the opponent to join, and JOIN_TIMEOUT applies.
@@ -93,38 +93,38 @@ private:
     ///        server's 15s: normally the server cancels first and says so. This
     ///        only covers a server that cannot say anything (down, unreachable).
     static constexpr float JOIN_TIMEOUT = 20.0f;
-    bool inInterval = false; ///< ƒ‰ƒEƒ“ƒhŠÔƒCƒ“ƒ^[ƒoƒ‹’†‚Í“ü—ÍEˆÚ“®‚ğ“€Œ‹‚·‚é
+    bool inInterval = false; ///< ãƒ©ã‚¦ãƒ³ãƒ‰é–“ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«ä¸­ã¯å…¥åŠ›ãƒ»ç§»å‹•ã‚’å‡çµã™ã‚‹
 
-    float recoilTimer = 0.0f;                     ///< ƒrƒ…[ƒ‚ƒfƒ‹‚Ì”½“®‚Ìc‚èŠÔ(s)
-    static constexpr float RECOIL_TIME = 0.08f;   ///< ”½“®‚ª–ß‚è‚«‚é‚Ü‚Å(s)
+    float recoilTimer = 0.0f;                     ///< ãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«ã®åå‹•ã®æ®‹ã‚Šæ™‚é–“(s)
+    static constexpr float RECOIL_TIME = 0.08f;   ///< åå‹•ãŒæˆ»ã‚Šãã‚‹ã¾ã§(s)
 
-    float muzzleTimer = 0.0f;                     ///< ©•ª‚Ìƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚Ìc‚èŠÔ(s)
-    float muzzleRoll = 0.0f;                      ///< –Ê“à‰ñ“](rad)BŒ‚‚Â‚½‚Ñ‚É•Ï‚¦‚é
-    static constexpr float MUZZLE_TIME = 0.045f;  ///< Œõ‚Á‚Ä‚¢‚éŠÔ(s)
-    static constexpr float BULLET_SPEED = 250.0f;  ///< Œ©‚½–Ú‚Ì’e‘¬(units/s)B”»’è‚ÍƒqƒbƒgƒXƒLƒƒƒ“‚È‚Ì‚Åü‚è
+    float muzzleTimer = 0.0f;                     ///< è‡ªåˆ†ã®ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã®æ®‹ã‚Šæ™‚é–“(s)
+    float muzzleRoll = 0.0f;                      ///< é¢å†…å›è»¢(rad)ã€‚æ’ƒã¤ãŸã³ã«å¤‰ãˆã‚‹
+    static constexpr float MUZZLE_TIME = 0.045f;  ///< å…‰ã£ã¦ã„ã‚‹æ™‚é–“(s)
+    static constexpr float BULLET_SPEED = 250.0f;  ///< è¦‹ãŸç›®ã®å¼¾é€Ÿ(units/s)ã€‚åˆ¤å®šã¯ãƒ’ãƒƒãƒˆã‚¹ã‚­ãƒ£ãƒ³ãªã®ã§é£¾ã‚Š
 
     ResultType resulttype = ResultType::Clear;
-    uint8_t    playerID = 0; ///< ƒT[ƒo[‚©‚çŠ„‚è“–‚Ä‚ç‚ê‚½©•ª‚Ì IDi0 or 1j
-    uint8_t p0Rounds = 0; ///< ƒvƒŒƒCƒ„[0‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
-    uint8_t p1Rounds = 0; ///< ƒvƒŒƒCƒ„[1‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
+    uint8_t    playerID = 0; ///< ã‚µãƒ¼ãƒãƒ¼ã‹ã‚‰å‰²ã‚Šå½“ã¦ã‚‰ã‚ŒãŸè‡ªåˆ†ã® IDï¼ˆ0 or 1ï¼‰
+    uint8_t p0Rounds = 0; ///< ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼0ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
+    uint8_t p1Rounds = 0; ///< ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼1ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
     uint16_t roundRemainTicks = 0;   ///< remaining round time in ticks (from GameState)
     float    intervalRemain = 0.0f;  ///< remaining interval in seconds (counted locally)
     bool     roundWasDraw = false;   ///< last round ended in a draw (equal HP at time up)
-    uint32_t gameStartTime = 0;  ///< ƒQ[ƒ€ŠJnimsAƒ^ƒCƒ€ƒXƒ^ƒ“ƒvŠî€j
-    uint32_t atdDelta = 0;           ///< ƒT[ƒo[\‚Ìƒ¢(ms) ¦ƒfƒoƒbƒO
-    bool     atdInteracting = false; ///< Œğí’† ¦ƒfƒoƒbƒO
-    uint8_t  atdFasterID = 0;        ///< ‘¬‚¢‘¤ID ¦ƒfƒoƒbƒO
-    int   simTarget = 0;      ///< —ò‰»‘ÎÛ P0/P1
+    uint32_t gameStartTime = 0;  ///< ã‚²ãƒ¼ãƒ é–‹å§‹æ™‚åˆ»ï¼ˆmsã€ã‚¿ã‚¤ãƒ ã‚¹ã‚¿ãƒ³ãƒ—åŸºæº–ï¼‰
+    uint32_t atdDelta = 0;           ///< ã‚µãƒ¼ãƒãƒ¼ç”³å‘Šã®Î”(ms) â€»ãƒ‡ãƒãƒƒã‚°
+    bool     atdInteracting = false; ///< äº¤æˆ¦ä¸­ â€»ãƒ‡ãƒãƒƒã‚°
+    uint8_t  atdFasterID = 0;        ///< é€Ÿã„å´ID â€»ãƒ‡ãƒãƒƒã‚°
+    int   simTarget = 0;      ///< åŠ£åŒ–å¯¾è±¡ P0/P1
     bool  simEnabled = false;
     float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim sliders, server -> client
     float simUpLatency = 0, simUpJitter = 0, simUpLoss = 0;       ///< NetSim sliders, client -> server
 
-    MapDataPacket pendingMap{};   ///< óM‚µ‚½ƒ}ƒbƒviUpdate ‚Å\’z‚·‚é‚½‚ß•Ûj
+    MapDataPacket pendingMap{};   ///< å—ä¿¡ã—ãŸãƒãƒƒãƒ—ï¼ˆUpdate ã§æ§‹ç¯‰ã™ã‚‹ãŸã‚ä¿æŒï¼‰
     bool          hasPendingMap = false;
 
-    SimState simState;     ///< Œˆ’è˜_“IˆÚ“®ƒVƒ€‚Ìó‘Ôiƒ[ƒJƒ‹—\‘ªj
-    SimWorld simWorld;     ///< ƒVƒ€—pÃ“Iƒ[ƒ‹ƒh
-    float    simAccum = 0; ///< ŒÅ’ètick—İÏŠí
+    SimState simState;     ///< æ±ºå®šè«–çš„ç§»å‹•ã‚·ãƒ ã®çŠ¶æ…‹ï¼ˆãƒ­ãƒ¼ã‚«ãƒ«äºˆæ¸¬ï¼‰
+    SimWorld simWorld;     ///< ã‚·ãƒ ç”¨é™çš„ãƒ¯ãƒ¼ãƒ«ãƒ‰
+    float    simAccum = 0; ///< å›ºå®štickç´¯ç©å™¨
     uint32_t simTick = 0;        ///< client-issued tick number
     uint8_t  histBtn[3] = {};    ///< [0]=newest
     uint16_t histYaw[3] = {};
@@ -139,14 +139,14 @@ private:
     int      reconcileCount = 0;       ///< ImGui: how many corrections happened
     int  reconCause[6] = {};   ///< old / pos / vel / grd / jmp / wpn
 
-    // --- –½’†ƒtƒB[ƒhƒoƒbƒN ---
-    float hitMarkTimer = 0.0f;   ///< ƒqƒbƒgƒ}[ƒJ[c‚èŠÔ(s)
-    bool  hitMarkHead = false;  ///< ’¼‹ß‚Ì–½’†‚ªƒwƒbƒhƒVƒ‡ƒbƒg‚©
-    float killTimer = 0.0f;   ///< ƒLƒ‹Šm’è‰‰o‚Ìc‚èŠÔ(s)
-    float damageTimer = 0.0f;   ///< ”í’e‰‰o‚Ìc‚èŠÔ(s)
-    DirectX::SimpleMath::Vector3 damageFrom = { 0,0,0 }; ///< ”í’e‚ÌUŒ‚ÒˆÊ’u
-    float hpGhost = 100.0f; ///< HPƒo[‚ÌƒS[ƒXƒg’li’x‚ê‚Ä’Ç]j
-    float hpGhostDelay = 0.0f;   ///< ƒS[ƒXƒg‚ª“®‚«o‚·‚Ü‚Å‚Ì‘Ò‚¿(s)
+    // --- å‘½ä¸­ãƒ•ã‚£ãƒ¼ãƒ‰ãƒãƒƒã‚¯ ---
+    float hitMarkTimer = 0.0f;   ///< ãƒ’ãƒƒãƒˆãƒãƒ¼ã‚«ãƒ¼æ®‹ã‚Šæ™‚é–“(s)
+    bool  hitMarkHead = false;  ///< ç›´è¿‘ã®å‘½ä¸­ãŒãƒ˜ãƒƒãƒ‰ã‚·ãƒ§ãƒƒãƒˆã‹
+    float killTimer = 0.0f;   ///< ã‚­ãƒ«ç¢ºå®šæ¼”å‡ºã®æ®‹ã‚Šæ™‚é–“(s)
+    float damageTimer = 0.0f;   ///< è¢«å¼¾æ¼”å‡ºã®æ®‹ã‚Šæ™‚é–“(s)
+    DirectX::SimpleMath::Vector3 damageFrom = { 0,0,0 }; ///< è¢«å¼¾æ™‚ã®æ”»æ’ƒè€…ä½ç½®
+    float hpGhost = 100.0f; ///< HPãƒãƒ¼ã®ã‚´ãƒ¼ã‚¹ãƒˆå€¤ï¼ˆé…ã‚Œã¦è¿½å¾“ï¼‰
+    float hpGhostDelay = 0.0f;   ///< ã‚´ãƒ¼ã‚¹ãƒˆãŒå‹•ãå‡ºã™ã¾ã§ã®å¾…ã¡(s)
 
     // --- client-side hit prediction ---
     /// @brief How far each face of the hit boxes is pulled in when predicting.
@@ -186,32 +186,32 @@ private:
     ///        the hit marker at once if it lands.
     void PredictHit(uint32_t fireTick, const FireEvent& fire);
 
-    float footTimerOwn = 0.0f;    ///< ©•ª‚Ì‘«‰¹ƒCƒ“ƒ^[ƒoƒ‹
-    float footTimerRemote = 0.0f; ///< ‘Šè‚Ì‘«‰¹ƒCƒ“ƒ^[ƒoƒ‹
-    int      lastStepIndex = 0;   ///< ’¼‘O‚É–Â‚ç‚µ‚½‘«‰¹‚Ì”Ô†(0..4)B˜A‘±‚ğ”ğ‚¯‚é‚½‚ß
-    bool     prevShoot = false;   ///< ‘OƒtƒŒ[ƒ€‚ÌËŒ‚ƒ{ƒ^ƒ“B’eØ‚ê‰¹‚ğ—§‚¿ã‚ª‚è‚¾‚¯‚É‚·‚é
-    uint32_t prevReloadEnd = 0;   ///< ‘OƒtƒŒ[ƒ€‚Ì reloadEndTickBƒŠƒ[ƒh‰¹‚ğ1‰ñ‚¾‚¯–Â‚ç‚·
+    float footTimerOwn = 0.0f;    ///< è‡ªåˆ†ã®è¶³éŸ³ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«
+    float footTimerRemote = 0.0f; ///< ç›¸æ‰‹ã®è¶³éŸ³ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«
+    int      lastStepIndex = 0;   ///< ç›´å‰ã«é³´ã‚‰ã—ãŸè¶³éŸ³ã®ç•ªå·(0..4)ã€‚é€£ç¶šã‚’é¿ã‘ã‚‹ãŸã‚
+    bool     prevShoot = false;   ///< å‰ãƒ•ãƒ¬ãƒ¼ãƒ ã®å°„æ’ƒãƒœã‚¿ãƒ³ã€‚å¼¾åˆ‡ã‚ŒéŸ³ã‚’ç«‹ã¡ä¸ŠãŒã‚Šã ã‘ã«ã™ã‚‹
+    uint32_t prevReloadEnd = 0;   ///< å‰ãƒ•ãƒ¬ãƒ¼ãƒ ã® reloadEndTickã€‚ãƒªãƒ­ãƒ¼ãƒ‰éŸ³ã‚’1å›ã ã‘é³´ã‚‰ã™
 
-    // --- ˆø‚Á‚©‚©‚è‚ÌŒ´ˆöØ‚è•ª‚¯—pi“Á’è‚Å‚«‚½‚çíœj---
-    float reconFlash = 0.0f;    ///< •â³”­¶‚©‚ç‚Ì“_“”ŠÔ(s)
-    float reconLastD = 0.0f;    ///< ’¼‹ß‚Ì•â³—Ê(m)
-    float dtMax = 0.0f;         ///< WŒv’†‚ÌƒtƒŒ[ƒ€ŠÔ‚ÌÅ‘å’l(s)
-    float dtWindow = 0.0f;      ///< WŒv‘‹(s)
-    float dtMaxShown = 0.0f;    ///< •\¦—p‚ÉŠm’è‚µ‚½Å‘åƒtƒŒ[ƒ€ŠÔ(s)
-    char reconWhy[32] = {};   ///< ’¼‹ß‚Ì•â³‚ÅH‚¢ˆá‚Á‚½ƒtƒB[ƒ‹ƒh
+    // --- å¼•ã£ã‹ã‹ã‚Šã®åŸå› åˆ‡ã‚Šåˆ†ã‘ç”¨ï¼ˆç‰¹å®šã§ããŸã‚‰å‰Šé™¤ï¼‰---
+    float reconFlash = 0.0f;    ///< è£œæ­£ç™ºç”Ÿã‹ã‚‰ã®ç‚¹ç¯æ™‚é–“(s)
+    float reconLastD = 0.0f;    ///< ç›´è¿‘ã®è£œæ­£é‡(m)
+    float dtMax = 0.0f;         ///< é›†è¨ˆä¸­ã®ãƒ•ãƒ¬ãƒ¼ãƒ æ™‚é–“ã®æœ€å¤§å€¤(s)
+    float dtWindow = 0.0f;      ///< é›†è¨ˆçª“(s)
+    float dtMaxShown = 0.0f;    ///< è¡¨ç¤ºç”¨ã«ç¢ºå®šã—ãŸæœ€å¤§ãƒ•ãƒ¬ãƒ¼ãƒ æ™‚é–“(s)
+    char reconWhy[32] = {};   ///< ç›´è¿‘ã®è£œæ­£ã§é£Ÿã„é•ã£ãŸãƒ•ã‚£ãƒ¼ãƒ«ãƒ‰
 
-    /// @brief •â³‚Å”ò‚ñ‚¾‚Ô‚ñ‚ğŒ©‚½–Ú‚¾‚¯‹zû‚·‚éƒIƒtƒZƒbƒg
+    /// @brief è£œæ­£ã§é£›ã‚“ã ã¶ã‚“ã‚’è¦‹ãŸç›®ã ã‘å¸åã™ã‚‹ã‚ªãƒ•ã‚»ãƒƒãƒˆ
     DirectX::SimpleMath::Vector3 reconcileError{ 0.0f, 0.0f, 0.0f };
-    static constexpr float RECONCILE_TAU = 0.08f;   ///< Œë·‚ª 1/e ‚É‚È‚é‚Ü‚Å(s)
-    static constexpr float RECONCILE_SNAP = 2.0f;   ///< ‚±‚êˆÈã‚Í‰B‚³‚¸‘¦À‚É‡‚í‚¹‚é
+    static constexpr float RECONCILE_TAU = 0.08f;   ///< èª¤å·®ãŒ 1/e ã«ãªã‚‹ã¾ã§(s)
+    static constexpr float RECONCILE_SNAP = 2.0f;   ///< ã“ã‚Œä»¥ä¸Šã¯éš ã•ãšå³åº§ã«åˆã‚ã›ã‚‹
 
-    /// @brief ƒrƒ…[ƒ‚ƒfƒ‹ê—p‚Ì‚’¼FOVB¢ŠE‚ÌFOV‚ğ•Ï‚¦‚Ä‚àe‚ÌŒ©‚¦•û‚ğŒÅ’è‚·‚é
+    /// @brief ãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«å°‚ç”¨ã®å‚ç›´FOVã€‚ä¸–ç•Œã®FOVã‚’å¤‰ãˆã¦ã‚‚éŠƒã®è¦‹ãˆæ–¹ã‚’å›ºå®šã™ã‚‹
     static constexpr float VIEWMODEL_FOV = 45.0f;
 
-    bool showSimDebug = false;   ///< RECON / dtMax / spd ‚Ì HUD •\¦
+    bool showSimDebug = false;   ///< RECON / dtMax / spd ã® HUD è¡¨ç¤º
     
-    WeaponState weaponSim;  ///< Œˆ’è˜_“I•Šíó‘Ôi—\‘ªj
+    WeaponState weaponSim;  ///< æ±ºå®šè«–çš„æ­¦å™¨çŠ¶æ…‹ï¼ˆäºˆæ¸¬ï¼‰
 
-    AudioManager& audio;   ///< SceneManager ‚ªŠ—LB‚±‚±‚Å‚ÍQÆ‚·‚é‚¾‚¯
+    AudioManager& audio;   ///< SceneManager ãŒæ‰€æœ‰ã€‚ã“ã“ã§ã¯å‚ç…§ã™ã‚‹ã ã‘
 };
 

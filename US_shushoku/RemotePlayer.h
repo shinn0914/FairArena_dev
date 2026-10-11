@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include "GameObject.h"
 #include "Collider.h"
 #include "RemotePlayerBodyCollider.h"
@@ -21,17 +21,17 @@ public:
     void Update(float deltaTime) override;
     void Draw(Graphics& graphics, Camera& camera) override;
 
-    // ƒlƒbƒgƒ[ƒNóM‚µ‚½ˆÊ’uEHP ‚ğ‚±‚±‚É‘‚«‚Ş
+    // ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯å—ä¿¡ã—ãŸä½ç½®ãƒ»HP ã‚’ã“ã“ã«æ›¸ãè¾¼ã‚€
     void SetNetworkState(
         const DirectX::SimpleMath::Vector3& pos,
         int hp, uint32_t seq, uint32_t serverTick);
 
-    /// @brief •âŠÔ‚¹‚¸‘¦À‚É”z’u‚·‚éiƒŠƒXƒ|[ƒ“—pBƒoƒbƒtƒ@‚ğƒNƒŠƒA‚µ‚ÄƒXƒiƒbƒvjB
+    /// @brief è£œé–“ã›ãšå³åº§ã«é…ç½®ã™ã‚‹ï¼ˆãƒªã‚¹ãƒãƒ¼ãƒ³ç”¨ã€‚ãƒãƒƒãƒ•ã‚¡ã‚’ã‚¯ãƒªã‚¢ã—ã¦ã‚¹ãƒŠãƒƒãƒ—ï¼‰ã€‚
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
 
-    /// @brief Œ»İ‚Ì“K‰•âŠÔ’x‰„(ms)BImGui ƒfƒoƒbƒO•\¦—pB
+    /// @brief ç¾åœ¨ã®é©å¿œè£œé–“é…å»¶(ms)ã€‚ImGui ãƒ‡ãƒãƒƒã‚°è¡¨ç¤ºç”¨ã€‚
     double GetBufferMs() const { return bufferDelayMs; }
-    /// @brief Œv‘ªƒWƒbƒ^[(ms)BImGui ƒfƒoƒbƒO•\¦—pB
+    /// @brief è¨ˆæ¸¬ã‚¸ãƒƒã‚¿ãƒ¼(ms)ã€‚ImGui ãƒ‡ãƒãƒƒã‚°è¡¨ç¤ºç”¨ã€‚
     double GetJitterMs() const { return jitterMs; }
     /// @brief Server tick of the position shown by the last Update, fractional.
     ///        0 = nothing to report (no snapshot yet).
@@ -48,20 +48,20 @@ public:
     int GetHP() const;
     void SetYaw(float radians) { yaw = radians; }
 
-    /// @brief ’¼‹ßƒtƒŒ[ƒ€‚Ì…•½ˆÚ“®‘¬“xB‘«‰¹‚ÌÄ¶”»’è‚Ég‚¤B
+    /// @brief ç›´è¿‘ãƒ•ãƒ¬ãƒ¼ãƒ ã®æ°´å¹³ç§»å‹•é€Ÿåº¦ã€‚è¶³éŸ³ã®å†ç”Ÿåˆ¤å®šã«ä½¿ã†ã€‚
     float GetSpeed() const { return lastSpeed; }
 
-    /// @brief ’¼‹ß‘‹‚ÌƒpƒPƒbƒgƒƒX—¦(%)BImGuiƒfƒoƒbƒO—pB
+    /// @brief ç›´è¿‘çª“ã®ãƒ‘ã‚±ãƒƒãƒˆãƒ­ã‚¹ç‡(%)ã€‚ImGuiãƒ‡ãƒãƒƒã‚°ç”¨ã€‚
     double GetLossPct() const { return lossPct; }
 
-    /// @brief ‘Šè‚ª”­–C‚µ‚½uŠÔ‚ÉŒÄ‚ÔBËŒ‚ƒ‚[ƒVƒ‡ƒ“‚ğ“ª‚©‚çÄ¶‚·‚éB
+    /// @brief ç›¸æ‰‹ãŒç™ºç ²ã—ãŸç¬é–“ã«å‘¼ã¶ã€‚å°„æ’ƒãƒ¢ãƒ¼ã‚·ãƒ§ãƒ³ã‚’é ­ã‹ã‚‰å†ç”Ÿã™ã‚‹ã€‚
     void OnFired();
 
-    /// @brief eŒû‚Ì‚¨‚¨‚æ‚»‚Ìƒ[ƒ‹ƒhÀ•WBƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚ÌˆÊ’u‚Ég‚¤B
+    /// @brief éŠƒå£ã®ãŠãŠã‚ˆãã®ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ã€‚ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã®ä½ç½®ã«ä½¿ã†ã€‚
     DirectX::SimpleMath::Vector3 GetMuzzlePosition() const;
-    /// @brief ƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚Ìc‚èŠÔ(s)B0 ‚æ‚è‘å‚«‚¢ŠÔ‚¾‚¯Œõ‚ç‚¹‚éB
+    /// @brief ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã®æ®‹ã‚Šæ™‚é–“(s)ã€‚0 ã‚ˆã‚Šå¤§ãã„é–“ã ã‘å…‰ã‚‰ã›ã‚‹ã€‚
     float GetMuzzleTimer() const { return muzzleTimer; }
-    /// @brief ”­–C‚²‚Æ‚É•Ï‚í‚é–Ê“à‰ñ“](rad)B“¯‚¶ŠG‚ÌŒJ‚è•Ô‚µ‚ÉŒ©‚¹‚È‚¢B
+    /// @brief ç™ºç ²ã”ã¨ã«å¤‰ã‚ã‚‹é¢å†…å›è»¢(rad)ã€‚åŒã˜çµµã®ç¹°ã‚Šè¿”ã—ã«è¦‹ã›ãªã„ã€‚
     float GetMuzzleRoll() const { return muzzleRoll; }
 
 private:
@@ -75,7 +75,7 @@ private:
 
     Model model;
 
-    Model gunModel;   ///< ‘Šè‚ª‚Âe
+    Model gunModel;   ///< ç›¸æ‰‹ãŒæŒã¤éŠƒ
 
     int hp = 100;
     bool dead = false;
@@ -85,51 +85,51 @@ private:
 
     Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
 
-    float shootTimer = 0.0f;   ///< ËŒ‚ƒ‚[ƒVƒ‡ƒ“‚ğˆÚ“®ƒNƒŠƒbƒv‚æ‚è—Dæ‚·‚éc‚èŠÔ(s)
-    static constexpr float SHOOT_HOLD = 0.2f;  ///< ˜AËŠÔŠu(0.1s)‚Ì2”­•ª‚¾‚¯•Û‚Â
+    float shootTimer = 0.0f;   ///< å°„æ’ƒãƒ¢ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç§»å‹•ã‚¯ãƒªãƒƒãƒ—ã‚ˆã‚Šå„ªå…ˆã™ã‚‹æ®‹ã‚Šæ™‚é–“(s)
+    static constexpr float SHOOT_HOLD = 0.2f;  ///< é€£å°„é–“éš”(0.1s)ã®2ç™ºåˆ†ã ã‘ä¿ã¤
 
-    float muzzleTimer = 0.0f;   ///< ƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚Ìc‚èŠÔ(s)
-    float muzzleRoll = 0.0f;    ///< ƒ}ƒYƒ‹ƒtƒ‰ƒbƒVƒ…‚Ì–Ê“à‰ñ“](rad)
-    static constexpr float MUZZLE_TIME = 0.045f;  ///< Œõ‚Á‚Ä‚¢‚éŠÔ(s)
+    float muzzleTimer = 0.0f;   ///< ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã®æ®‹ã‚Šæ™‚é–“(s)
+    float muzzleRoll = 0.0f;    ///< ãƒã‚ºãƒ«ãƒ•ãƒ©ãƒƒã‚·ãƒ¥ã®é¢å†…å›è»¢(rad)
+    static constexpr float MUZZLE_TIME = 0.045f;  ///< å…‰ã£ã¦ã„ã‚‹æ™‚é–“(s)
 
-    /// @brief •âŠÔ—pƒXƒiƒbƒvƒVƒ‡ƒbƒgióMˆÊ’u{ƒ[ƒJƒ‹óMjB
+    /// @brief è£œé–“ç”¨ã‚¹ãƒŠãƒƒãƒ—ã‚·ãƒ§ãƒƒãƒˆï¼ˆå—ä¿¡ä½ç½®ï¼‹ãƒ­ãƒ¼ã‚«ãƒ«å—ä¿¡æ™‚åˆ»ï¼‰ã€‚
     struct Snapshot
     {
         DirectX::SimpleMath::Vector3 pos;
         double recvTimeMs;
         uint32_t tick;      ///< server tick this position belongs to
     };
-    std::deque<Snapshot> snapshots;   ///< •âŠÔƒoƒbƒtƒ@
+    std::deque<Snapshot> snapshots;   ///< è£œé–“ãƒãƒƒãƒ•ã‚¡
     double viewTick = 0.0;            ///< server tick being shown (fractional), 0 = none
-    double bufferDelayMs = 50.0;      ///< Œ»İ‚Ì“K‰•âŠÔ’x‰„(ms)
-    double jitterMs = 0.0;      ///< Œv‘ªƒWƒbƒ^[(ms)
-    double avgIntervalMs = 16.6;     ///< ƒpƒPƒbƒg“’…ŠÔŠu‚ÌˆÚ“®•½‹Ï(ms, 60tick‘z’è)
-    double lastRecvMs = 0.0;      ///< ’¼‹ß‚ÌóM(ms, 0=–¢óM)
+    double bufferDelayMs = 50.0;      ///< ç¾åœ¨ã®é©å¿œè£œé–“é…å»¶(ms)
+    double jitterMs = 0.0;      ///< è¨ˆæ¸¬ã‚¸ãƒƒã‚¿ãƒ¼(ms)
+    double avgIntervalMs = 16.6;     ///< ãƒ‘ã‚±ãƒƒãƒˆåˆ°ç€é–“éš”ã®ç§»å‹•å¹³å‡(ms, 60tickæƒ³å®š)
+    double lastRecvMs = 0.0;      ///< ç›´è¿‘ã®å—ä¿¡æ™‚åˆ»(ms, 0=æœªå—ä¿¡)
 
-    static constexpr double MIN_BUFFER_MS = 33.0;   ///< Å¬ƒoƒbƒtƒ@i–ñ2tickj
-    static constexpr double MAX_BUFFER_MS = 200.0;  ///< Å‘åƒoƒbƒtƒ@
-    static constexpr double MAX_EXTRAP_MS = 250.0;  ///< ŠO‘}‚ÌãŒÀ
-    static constexpr double BUFFER_STEP_MS = 5.0;    ///< ƒoƒbƒtƒ@k¬‚ÌãŒÀ(ms/frameA‰ñ•œ‚Í‚ä‚Á‚­‚è)
-    static constexpr double BUFFER_GROW_STEP = 20.0; ///< ƒoƒbƒtƒ@Šg‘å‚ÌãŒÀ(ms/frameAƒXƒpƒCƒN‘¦‰)
+    static constexpr double MIN_BUFFER_MS = 33.0;   ///< æœ€å°ãƒãƒƒãƒ•ã‚¡ï¼ˆç´„2tickï¼‰
+    static constexpr double MAX_BUFFER_MS = 200.0;  ///< æœ€å¤§ãƒãƒƒãƒ•ã‚¡
+    static constexpr double MAX_EXTRAP_MS = 250.0;  ///< å¤–æŒ¿ã®ä¸Šé™
+    static constexpr double BUFFER_STEP_MS = 5.0;    ///< ãƒãƒƒãƒ•ã‚¡ç¸®å°ã®ä¸Šé™(ms/frameã€å›å¾©ã¯ã‚†ã£ãã‚Š)
+    static constexpr double BUFFER_GROW_STEP = 20.0; ///< ãƒãƒƒãƒ•ã‚¡æ‹¡å¤§ã®ä¸Šé™(ms/frameã€ã‚¹ãƒ‘ã‚¤ã‚¯å³å¿œ)
 
-    DirectX::SimpleMath::Vector3 prevPos = { 0,0,0 };  ///< ‘¬“x„’è—pi‘OƒtƒŒ[ƒ€ˆÊ’uj
+    DirectX::SimpleMath::Vector3 prevPos = { 0,0,0 };  ///< é€Ÿåº¦æ¨å®šç”¨ï¼ˆå‰ãƒ•ãƒ¬ãƒ¼ãƒ ä½ç½®ï¼‰
 
-    // D: ƒƒXŒŸ’mi˜A”Ô‚ÌŒ‡”Ô‚ğ60ƒpƒPƒbƒg‘‹‚ÅƒJƒEƒ“ƒgj
+    // D: ãƒ­ã‚¹æ¤œçŸ¥ï¼ˆé€£ç•ªã®æ¬ ç•ªã‚’60ãƒ‘ã‚±ãƒƒãƒˆçª“ã§ã‚«ã‚¦ãƒ³ãƒˆï¼‰
     uint32_t lastSeq = 0;
     int    recvWindow = 0;
     int    lostWindow = 0;
     double lossPct = 0.0;
 
-    // D: hold•œ‹A‚Ìè‡’lƒXƒ€[ƒWƒ“ƒO
+    // D: holdå¾©å¸°ã®é–¾å€¤ã‚¹ãƒ ãƒ¼ã‚¸ãƒ³ã‚°
     DirectX::SimpleMath::Vector3 smoothError = { 0,0,0 };
     bool wasHolding = false;
 
-    static constexpr double LOSS_COEF = 12.0;        ///< ƒƒX%¨msƒ}[ƒWƒ“ŒW”
-    static constexpr double JITTER_TAU = 0.5;       ///< ƒs[ƒNƒz[ƒ‹ƒhŒ¸Š’è”(s)
-    static constexpr double SMOOTH_TAU = 0.15;      ///< ƒXƒ€[ƒWƒ“ƒOŒ¸Š’è”(s)
-    static constexpr float  SNAP_THRESHOLD = 0.5f;  ///< ‚±‚êˆÈã‚ÌƒYƒŒ‚ÍƒXƒiƒbƒv(m)
+    static constexpr double LOSS_COEF = 12.0;        ///< ãƒ­ã‚¹%â†’msãƒãƒ¼ã‚¸ãƒ³ä¿‚æ•°
+    static constexpr double JITTER_TAU = 0.5;       ///< ãƒ”ãƒ¼ã‚¯ãƒ›ãƒ¼ãƒ«ãƒ‰æ¸›è¡°æ™‚å®šæ•°(s)
+    static constexpr double SMOOTH_TAU = 0.15;      ///< ã‚¹ãƒ ãƒ¼ã‚¸ãƒ³ã‚°æ¸›è¡°æ™‚å®šæ•°(s)
+    static constexpr float  SNAP_THRESHOLD = 0.5f;  ///< ã“ã‚Œä»¥ä¸Šã®ã‚ºãƒ¬ã¯ã‚¹ãƒŠãƒƒãƒ—(m)
 
-    /// @brief ’¼‹ß‚Ì•`‰æ‚Å‹‚ß‚½eŒû‚Ìƒ[ƒ‹ƒhÀ•W
+    /// @brief ç›´è¿‘ã®æç”»ã§æ±‚ã‚ãŸéŠƒå£ã®ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™
     mutable DirectX::SimpleMath::Vector3 muzzleWorld{ 0.0f, 0.0f, 0.0f };
 };
 

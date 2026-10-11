@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file MatchmakingClient.h
- * @brief ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[‚Ö‚ÌÚ‘±E’ÊM‚ğŠÇ—‚·‚éƒNƒ‰ƒCƒAƒ“ƒgƒNƒ‰ƒXB
+ * @brief ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãƒ»é€šä¿¡ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã‚¯ãƒ©ã‚¹ã€‚
  */
 
 #pragma once
@@ -17,66 +17,66 @@
 
  /**
   * @class MatchmakingClient
-  * @brief ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[‚ÉÚ‘±‚µAƒ}ƒbƒ`¬—§’Ê’m‚ğó‚¯æ‚éƒNƒ‰ƒXB
+  * @brief ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šã—ã€ãƒãƒƒãƒæˆç«‹é€šçŸ¥ã‚’å—ã‘å–ã‚‹ã‚¯ãƒ©ã‚¹ã€‚
   *
-  * g—pè‡:
-  *  1. Connect() ‚ÅƒT[ƒo[‚ÉÚ‘±
-  *  2. JoinQueue() ‚Åƒ}ƒbƒ`‘Ò‚¿ƒLƒ…[‚ÉQ‰Á
-  *  3. –ˆƒtƒŒ[ƒ€ Update() ‚ğŒÄ‚Ô
-  *  4. onMatchFound ƒR[ƒ‹ƒoƒbƒN‚Åƒ}ƒbƒ`¬—§‚ğó‚¯æ‚é
+  * ä½¿ç”¨æ‰‹é †:
+  *  1. Connect() ã§ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶š
+  *  2. JoinQueue() ã§ãƒãƒƒãƒå¾…ã¡ã‚­ãƒ¥ãƒ¼ã«å‚åŠ 
+  *  3. æ¯ãƒ•ãƒ¬ãƒ¼ãƒ  Update() ã‚’å‘¼ã¶
+  *  4. onMatchFound ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã§ãƒãƒƒãƒæˆç«‹ã‚’å—ã‘å–ã‚‹
   */
 class MatchmakingClient
 {
 public:
     /**
-     * @brief ƒ}ƒbƒ`¬—§‚ÉŒÄ‚Î‚ê‚éƒR[ƒ‹ƒoƒbƒNB
-     * @param packet ƒ}ƒbƒ`¬—§ƒpƒPƒbƒgiÚ‘±æIPEƒ|[ƒgEƒzƒXƒg–ğ‚©‚Ç‚¤‚©j
+     * @brief ãƒãƒƒãƒæˆç«‹æ™‚ã«å‘¼ã°ã‚Œã‚‹ã‚³ãƒ¼ãƒ«ãƒãƒƒã‚¯ã€‚
+     * @param packet ãƒãƒƒãƒæˆç«‹ãƒ‘ã‚±ãƒƒãƒˆï¼ˆæ¥ç¶šå…ˆIPãƒ»ãƒãƒ¼ãƒˆãƒ»ãƒ›ã‚¹ãƒˆå½¹ã‹ã©ã†ã‹ï¼‰
      */
     std::function<void(const MatchFoundPacket& packet)> onMatchFound;
 
     /**
-     * @brief ƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[‚ÉÚ‘±‚·‚éB
-     * @param serverIp  Ú‘±æƒT[ƒo[‚ÌIPƒAƒhƒŒƒX
-     * @param port      Ú‘±æƒ|[ƒg”Ô†iƒfƒtƒHƒ‹ƒg: 7778j
-     * @return Ú‘±‚É¬Œ÷‚µ‚½ê‡ true
+     * @brief ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šã™ã‚‹ã€‚
+     * @param serverIp  æ¥ç¶šå…ˆã‚µãƒ¼ãƒãƒ¼ã®IPã‚¢ãƒ‰ãƒ¬ã‚¹
+     * @param port      æ¥ç¶šå…ˆãƒãƒ¼ãƒˆç•ªå·ï¼ˆãƒ‡ãƒ•ã‚©ãƒ«ãƒˆ: 7778ï¼‰
+     * @return æ¥ç¶šã«æˆåŠŸã—ãŸå ´åˆ true
      */
     bool Connect(const std::string& serverIp, uint16_t port = 7778);
     /**
-     * @brief ƒ}ƒbƒ`‘Ò‚¿ƒLƒ…[‚Ö‚ÌQ‰ÁƒpƒPƒbƒg‚ğ‘—M‚·‚éB
-     * @param listenPort ©•ª‚ªƒzƒXƒg–ğ‚É‚È‚Á‚½‚Æ‚«‚Ég—p‚·‚éƒ|[ƒg”Ô†
+     * @brief ãƒãƒƒãƒå¾…ã¡ã‚­ãƒ¥ãƒ¼ã¸ã®å‚åŠ ãƒ‘ã‚±ãƒƒãƒˆã‚’é€ä¿¡ã™ã‚‹ã€‚
+     * @param listenPort è‡ªåˆ†ãŒãƒ›ã‚¹ãƒˆå½¹ã«ãªã£ãŸã¨ãã«ä½¿ç”¨ã™ã‚‹ãƒãƒ¼ãƒˆç•ªå·
      */
     void JoinQueue(uint16_t listenPort);
 
     /**
-     * @brief óMƒpƒPƒbƒg‚ğˆ—‚·‚éB–ˆƒtƒŒ[ƒ€ŒÄ‚Ño‚·B
+     * @brief å—ä¿¡ãƒ‘ã‚±ãƒƒãƒˆã‚’å‡¦ç†ã™ã‚‹ã€‚æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å‘¼ã³å‡ºã™ã€‚
      */
     void Update();
 
     /**
-     * @brief ƒT[ƒo[‚Æ‚ÌÚ‘±‚ğØ’f‚·‚éB
+     * @brief ã‚µãƒ¼ãƒãƒ¼ã¨ã®æ¥ç¶šã‚’åˆ‡æ–­ã™ã‚‹ã€‚
      */
     void Disconnect();
 
     /**
-     * @brief ƒT[ƒo[‚ÉÚ‘±’†‚©‚Ç‚¤‚©‚ğ•Ô‚·B
-     * @return Ú‘±’†‚Ìê‡ true
+     * @brief ã‚µãƒ¼ãƒãƒ¼ã«æ¥ç¶šä¸­ã‹ã©ã†ã‹ã‚’è¿”ã™ã€‚
+     * @return æ¥ç¶šä¸­ã®å ´åˆ true
      */
     bool IsConnected() const;
 
-    /// @brief ŠO•”‚©‚ç ENetHost ‚ğó‚¯æ‚Á‚ÄÚ‘±‚·‚éB
+    /// @brief å¤–éƒ¨ã‹ã‚‰ ENetHost ã‚’å—ã‘å–ã£ã¦æ¥ç¶šã™ã‚‹ã€‚
     bool Connect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port = 7778);
 
 private:
     /**
-     * @brief óM‚µ‚½ƒpƒPƒbƒg‚ğí•Ê‚É‰‚¶‚Äˆ—‚·‚éB
-     * @param data ƒpƒPƒbƒgƒf[ƒ^
-     * @param size ƒpƒPƒbƒgƒTƒCƒY
+     * @brief å—ä¿¡ã—ãŸãƒ‘ã‚±ãƒƒãƒˆã‚’ç¨®åˆ¥ã«å¿œã˜ã¦å‡¦ç†ã™ã‚‹ã€‚
+     * @param data ãƒ‘ã‚±ãƒƒãƒˆãƒ‡ãƒ¼ã‚¿
+     * @param size ãƒ‘ã‚±ãƒƒãƒˆã‚µã‚¤ã‚º
      */
     void DispatchPacket(const uint8_t* data, size_t size);
 
-    ENetHost* host = nullptr; ///< ENet ƒzƒXƒg
-    ENetPeer* peer = nullptr; ///< ƒT[ƒo[‚Ö‚ÌƒsƒAÚ‘±
-    bool connected = false;   ///< Ú‘±ó‘Ôƒtƒ‰ƒO
+    ENetHost* host = nullptr; ///< ENet ãƒ›ã‚¹ãƒˆ
+    ENetPeer* peer = nullptr; ///< ã‚µãƒ¼ãƒãƒ¼ã¸ã®ãƒ”ã‚¢æ¥ç¶š
+    bool connected = false;   ///< æ¥ç¶šçŠ¶æ…‹ãƒ•ãƒ©ã‚°
 
 };
 

@@ -1,8 +1,8 @@
-#include "Input.h"
+ï»¿#include "Input.h"
 
 namespace
 {
-    /// @brief ShowCursor ‚ÍQÆƒJƒEƒ“ƒg‚È‚Ì‚ÅA‹«ŠE‚Ü‚Å‰ñ‚µ‚ÄŠmÀ‚É–Ú“I‚Ìó‘Ô‚É‚·‚éB
+    /// @brief ShowCursor ã¯å‚ç…§ã‚«ã‚¦ãƒ³ãƒˆãªã®ã§ã€å¢ƒç•Œã¾ã§å›ã—ã¦ç¢ºå®Ÿã«ç›®çš„ã®çŠ¶æ…‹ã«ã™ã‚‹ã€‚
     void ApplyCursorVisible(bool visible)
     {
         if (visible) { while (ShowCursor(TRUE) < 0) {} }
@@ -17,7 +17,7 @@ bool Input::KeyDown(int key)
 
 void Input::Update()
 {
-    // •ß‘¨‚ÌØ‚è‘Ö‚¦‚ÍƒV[ƒ“‚ÆƒEƒBƒ“ƒhƒEƒƒbƒZ[ƒW‚ªŒˆ‚ß‚é‚Ì‚ÅA‚±‚±‚Å‚Í‰½‚à‚µ‚È‚¢
+    // æ•æ‰ã®åˆ‡ã‚Šæ›¿ãˆã¯ã‚·ãƒ¼ãƒ³ã¨ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãƒ¡ãƒƒã‚»ãƒ¼ã‚¸ãŒæ±ºã‚ã‚‹ã®ã§ã€ã“ã“ã§ã¯ä½•ã‚‚ã—ãªã„
 }
 
 void Input::AttachWindow(HWND hwnd)
@@ -39,7 +39,7 @@ void Input::SetFocused(bool f)
 
 void Input::Apply()
 {
-    // ƒtƒH[ƒJƒX‚ª–³‚¢ŠÔ‚Í’Í‚Ü‚È‚¢BWindowsƒL[‚â Alt+Tab ‚Å©“®“I‚É‰ğ•ú‚³‚ê‚é
+    // ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ãŒç„¡ã„é–“ã¯æ´ã¾ãªã„ã€‚Windowsã‚­ãƒ¼ã‚„ Alt+Tab ã§è‡ªå‹•çš„ã«è§£æ”¾ã•ã‚Œã‚‹
     bool want = wantCapture && focused;
     if (want == captured) return;
     captured = want;
@@ -53,8 +53,8 @@ void Input::RefreshClip()
 {
     if (!captured || !targetHwnd) return;
 
-    // GetForegroundWindow ‚Å‚Í‚È‚­“o˜^Ï‚İ‚ÌƒEƒBƒ“ƒhƒE‚ğg‚¤B
-    // ƒtƒH[ƒJƒX‚ª‘¼‚ÖˆÚ‚Á‚½uŠÔ‚É•ÊƒEƒBƒ“ƒhƒE‚Ö•Â‚¶‚ß‚Ä‚µ‚Ü‚¤‚½‚ßB
+    // GetForegroundWindow ã§ã¯ãªãç™»éŒ²æ¸ˆã¿ã®ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚’ä½¿ã†ã€‚
+    // ãƒ•ã‚©ãƒ¼ã‚«ã‚¹ãŒä»–ã¸ç§»ã£ãŸç¬é–“ã«åˆ¥ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã¸é–‰ã˜è¾¼ã‚ã¦ã—ã¾ã†ãŸã‚ã€‚
     RECT rc;
     GetClientRect(targetHwnd, &rc);
 

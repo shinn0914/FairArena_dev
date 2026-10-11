@@ -1,37 +1,37 @@
-#pragma once
+ï»¿#pragma once
 #include<cstdint>
 #include"MoveSim.h"
 
 /**
  * @struct PositionSnapshot
- * @brief ƒ‰ƒOƒRƒ“ƒyƒ“ƒZ[ƒVƒ‡ƒ“—p‚ÌˆÊ’u—š—ğƒGƒ“ƒgƒŠB
+ * @brief ãƒ©ã‚°ã‚³ãƒ³ãƒšãƒ³ã‚»ãƒ¼ã‚·ãƒ§ãƒ³ç”¨ã®ä½ç½®å±¥æ­´ã‚¨ãƒ³ãƒˆãƒªã€‚
  */
 struct PositionSnapshot
 {
     float x, y, z;
-    double serverTimeMs; ///< ƒT[ƒo[óM(ms, ’P’²Œv)
+    double serverTimeMs; ///< ã‚µãƒ¼ãƒãƒ¼å—ä¿¡æ™‚åˆ»(ms, å˜èª¿æ™‚è¨ˆ)
 };
 
 
 /**
  * @struct AABB
- * @brief ²•½s‹«ŠEƒ{ƒbƒNƒXBƒŒƒC‚Æ‚ÌŒğ·”»’è‚Ég—p‚·‚éB
+ * @brief è»¸å¹³è¡Œå¢ƒç•Œãƒœãƒƒã‚¯ã‚¹ã€‚ãƒ¬ã‚¤ã¨ã®äº¤å·®åˆ¤å®šã«ä½¿ç”¨ã™ã‚‹ã€‚
  */
     struct AABB
 {
-    float minX, minY, minZ; ///< Å¬À•W
-    float maxX, maxY, maxZ; ///< Å‘åÀ•W
+    float minX, minY, minZ; ///< æœ€å°åº§æ¨™
+    float maxX, maxY, maxZ; ///< æœ€å¤§åº§æ¨™
 
     /**
-     * @brief ƒŒƒC‚Æ AABB ‚ÌŒğ·”»’èiƒXƒ‰ƒu–@j
-     * @param ox ƒŒƒCn“_ X
-     * @param oy ƒŒƒCn“_ Y
-     * @param oz ƒŒƒCn“_ Z
-     * @param dx ƒŒƒC•ûŒü Xi³‹K‰»Ï‚İj
-     * @param dy ƒŒƒC•ûŒü Yi³‹K‰»Ï‚İj
-     * @param dz ƒŒƒC•ûŒü Zi³‹K‰»Ï‚İj
-     * @param maxDist ”»’è‚·‚éÅ‘å‹——£
-     * @return Œğ·‚µ‚Ä‚¢‚éê‡ true
+     * @brief ãƒ¬ã‚¤ã¨ AABB ã®äº¤å·®åˆ¤å®šï¼ˆã‚¹ãƒ©ãƒ–æ³•ï¼‰
+     * @param ox ãƒ¬ã‚¤å§‹ç‚¹ X
+     * @param oy ãƒ¬ã‚¤å§‹ç‚¹ Y
+     * @param oz ãƒ¬ã‚¤å§‹ç‚¹ Z
+     * @param dx ãƒ¬ã‚¤æ–¹å‘ Xï¼ˆæ­£è¦åŒ–æ¸ˆã¿ï¼‰
+     * @param dy ãƒ¬ã‚¤æ–¹å‘ Yï¼ˆæ­£è¦åŒ–æ¸ˆã¿ï¼‰
+     * @param dz ãƒ¬ã‚¤æ–¹å‘ Zï¼ˆæ­£è¦åŒ–æ¸ˆã¿ï¼‰
+     * @param maxDist åˆ¤å®šã™ã‚‹æœ€å¤§è·é›¢
+     * @return äº¤å·®ã—ã¦ã„ã‚‹å ´åˆ true
      */
     bool Intersects(float ox, float oy, float oz,
         float dx, float dy, float dz,
@@ -40,22 +40,22 @@ struct PositionSnapshot
 
 /**
  * @struct ServerPlayer
- * @brief ƒT[ƒo[ã‚ÌƒvƒŒƒCƒ„[ó‘ÔBˆÊ’uEHPEƒRƒ‰ƒCƒ_[‚ğ•Û‚·‚éB
+ * @brief ã‚µãƒ¼ãƒãƒ¼ä¸Šã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼çŠ¶æ…‹ã€‚ä½ç½®ãƒ»HPãƒ»ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼ã‚’ä¿æŒã™ã‚‹ã€‚
  */
     struct ServerPlayer
     {
-        float x = 0.0f; ///< ƒ[ƒ‹ƒhÀ•W X
-        float y = 0.0f; ///< ƒ[ƒ‹ƒhÀ•W Y
-        float z = 0.0f; ///< ƒ[ƒ‹ƒhÀ•W Z
-        int   hp = 100;  ///< Œ»İ HP
-        bool  alive = true; ///< ¶‘¶ƒtƒ‰ƒO
+        float x = 0.0f; ///< ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ X
+        float y = 0.0f; ///< ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ Y
+        float z = 0.0f; ///< ãƒ¯ãƒ¼ãƒ«ãƒ‰åº§æ¨™ Z
+        int   hp = 100;  ///< ç¾åœ¨ HP
+        bool  alive = true; ///< ç”Ÿå­˜ãƒ•ãƒ©ã‚°
 
 
-        AABB bodyAabb{}; ///< “·‘ÌƒRƒ‰ƒCƒ_[
-        AABB headAabb{}; ///< “ª•”ƒRƒ‰ƒCƒ_[
+        AABB bodyAabb{}; ///< èƒ´ä½“ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼
+        AABB headAabb{}; ///< é ­éƒ¨ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼
 
-        /// @brief ˆÊ’u—š—ğƒŠƒ“ƒOƒoƒbƒtƒ@iƒ‰ƒOƒRƒ“ƒyƒ“ƒZ[ƒVƒ‡ƒ“—pj
-        static constexpr int HISTORY_SIZE = 40;   // 20¨40i–ñ666ms•ªj
+        /// @brief ä½ç½®å±¥æ­´ãƒªãƒ³ã‚°ãƒãƒƒãƒ•ã‚¡ï¼ˆãƒ©ã‚°ã‚³ãƒ³ãƒšãƒ³ã‚»ãƒ¼ã‚·ãƒ§ãƒ³ç”¨ï¼‰
+        static constexpr int HISTORY_SIZE = 40;   // 20â†’40ï¼ˆç´„666msåˆ†ï¼‰
        
         int historyHead = 0;
         int historyCount = 0;
@@ -65,7 +65,7 @@ struct PositionSnapshot
         // Position history keyed by server sim tick (for lag compensation).
         static constexpr int HIST = 128;
         FxVec3   posHist[HIST];
-        uint32_t histTick[HIST] = {};   // •Û‘¶‚Ì serverSimTicki–¢•Û‘¶”»’è—pj
+        uint32_t histTick[HIST] = {};   // ä¿å­˜æ™‚ã® serverSimTickï¼ˆæœªä¿å­˜åˆ¤å®šç”¨ï¼‰
 
         void SaveHistoryTick(uint32_t serverTick, const FxVec3& p);
         FxVec3 GetPositionAtTick(uint32_t serverTick) const;

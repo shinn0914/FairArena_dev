@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include<Windows.h>
 #include<SimpleMath.h>
@@ -12,19 +12,19 @@ public:
 
     DirectX::XMMATRIX GetViewMatrix() const;
 
-    //ƒQƒbƒ^[
+    //ã‚²ãƒƒã‚¿ãƒ¼
     DirectX::SimpleMath::Vector3 GetForward() const;
     DirectX::SimpleMath::Vector3 GetPosition() const;
     DirectX::SimpleMath::Vector3 GetRight() const;
 
-    /// @brief “Š‰es—ñBFOV ‚Í GameSettings ‚©‚çæ‚éiƒIƒvƒVƒ‡ƒ“‰æ–Ê‚Å•ÏX‰Â”\jB
+    /// @brief æŠ•å½±è¡Œåˆ—ã€‚FOV ã¯ GameSettings ã‹ã‚‰å–ã‚‹ï¼ˆã‚ªãƒ—ã‚·ãƒ§ãƒ³ç”»é¢ã§å¤‰æ›´å¯èƒ½ï¼‰ã€‚
     DirectX::XMMATRIX GetProjectionMatrix(float aspect) const;
-    /// @brief w’èFOV‚Å“Š‰es—ñ‚ğì‚éBƒrƒ…[ƒ‚ƒfƒ‹‚È‚Ç¢ŠE‚Æ•ÊFOV‚Å•`‚­‚à‚Ì—pB
+    /// @brief æŒ‡å®šFOVã§æŠ•å½±è¡Œåˆ—ã‚’ä½œã‚‹ã€‚ãƒ“ãƒ¥ãƒ¼ãƒ¢ãƒ‡ãƒ«ãªã©ä¸–ç•Œã¨åˆ¥FOVã§æãã‚‚ã®ç”¨ã€‚
     DirectX::XMMATRIX GetProjectionMatrixFov(float aspect, float fovDegrees) const;
-    /// @brief ‹“_‚ÌŒü‚«‚ğ’¼Úİ’è‚·‚éBƒ‰ƒEƒ“ƒhŠJn‚É‘Šè‚Ö³‘Î‚³‚¹‚é‚Ì‚Ég‚¤B
+    /// @brief è¦–ç‚¹ã®å‘ãã‚’ç›´æ¥è¨­å®šã™ã‚‹ã€‚ãƒ©ã‚¦ãƒ³ãƒ‰é–‹å§‹æ™‚ã«ç›¸æ‰‹ã¸æ­£å¯¾ã•ã›ã‚‹ã®ã«ä½¿ã†ã€‚
     void SetLook(float yawRadians, float pitchRadians);
 
-    //ƒZƒbƒ^[
+    //ã‚»ãƒƒã‚¿ãƒ¼
     void SetPosition(const DirectX::SimpleMath::Vector3& pos);
 
 private:
@@ -32,7 +32,7 @@ private:
     DirectX::SimpleMath::Vector3 Position;
     DirectX::SimpleMath::Vector3 forward;
     // ========================================
-    // ƒJƒƒ‰ˆÊ’u
+    // ã‚«ãƒ¡ãƒ©ä½ç½®
     // ========================================
 
     
@@ -45,15 +45,15 @@ private:
     };
 
     // ========================================
-    // ƒJƒƒ‰‰ñ“]
-    // yaw   : ¶‰E
-    // pitch : ã‰º
+    // ã‚«ãƒ¡ãƒ©å›è»¢
+    // yaw   : å·¦å³
+    // pitch : ä¸Šä¸‹
     // ========================================
 
     float yaw = 0.0f;
     float pitch = 0.0f;
 
-    // ‘OƒtƒŒ[ƒ€ƒ}ƒEƒXÀ•W
+    // å‰ãƒ•ãƒ¬ãƒ¼ãƒ ãƒã‚¦ã‚¹åº§æ¨™
     POINT previousMouse{};
 };
 

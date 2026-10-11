@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include "GameObject.h"
 #include"Collider.h"
@@ -28,7 +28,7 @@ private:
 
     float moveSpeed = 3.0f;
 
-    //UŒ‚ŠÔŠu
+    //æ”»æ’ƒé–“éš”
     float attackTimer = 0.0f;
     float attackInterval = 1.0f;
 

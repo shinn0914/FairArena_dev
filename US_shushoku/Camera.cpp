@@ -1,4 +1,4 @@
-#include "Camera.h"
+ï»¿#include "Camera.h"
 #include"Input.h"
 #include"GameSettings.h"
 
@@ -37,7 +37,7 @@ void Camera::Update(float deltaTime)
         }
     }
 
-    // forwardXV
+    // forwardæ›´æ–°
     forward.x = cosf(pitch) * sinf(yaw);
     forward.y = sinf(pitch);
     forward.z = cosf(pitch) * cosf(yaw);
@@ -63,7 +63,7 @@ void Camera::Update(float deltaTime)
 XMMATRIX Camera::GetViewMatrix() const
 {
     // ========================================
-    // ‹ü•ûŒüŒvZ
+    // è¦–ç·šæ–¹å‘è¨ˆç®—
     // ========================================
 
     XMVECTOR eye =
@@ -83,7 +83,7 @@ XMMATRIX Camera::GetViewMatrix() const
         XMVectorSet(0, 1, 0, 0);
 
     // ========================================
-    // ViewMatrix¶¬
+    // ViewMatrixç”Ÿæˆ
     // ========================================
 
     return XMMatrixLookAtLH(

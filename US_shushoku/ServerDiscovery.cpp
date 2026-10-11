@@ -1,4 +1,4 @@
-#include "ServerDiscovery.h"
+Ôªø#include "ServerDiscovery.h"
 #include<WS2tcpip.h>
 #include<string>
 
@@ -20,7 +20,7 @@ std::string ServerDiscovery::Discover(int timeoutSec)
     addr.sin_addr.s_addr = INADDR_ANY;
     bind(sock, (sockaddr*)&addr, sizeof(addr));
 
-    //É^ÉCÉÄÉAÉEÉgê›íË
+    //„Çø„Ç§„É†„Ç¢„Ç¶„ÉàË®≠ÂÆö
     DWORD timeout = timeoutSec * 1000;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (char*)&timeout, sizeof(timeout));
 

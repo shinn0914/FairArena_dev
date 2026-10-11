@@ -1,4 +1,4 @@
-#include "DebugRenderer.h"
+Ôªø#include "DebugRenderer.h"
 #include "Graphics.h"
 
 using namespace DirectX;
@@ -29,19 +29,19 @@ void DebugRenderer::DrawAABB(
     auto min = aabb.min;
     auto max = aabb.max;
 
-    // ëOñ 
+    // ÂâçÈù¢
     DrawLine({ min.x,min.y,min.z }, { max.x,min.y,min.z });
     DrawLine({ max.x,min.y,min.z }, { max.x,max.y,min.z });
     DrawLine({ max.x,max.y,min.z }, { min.x,max.y,min.z });
     DrawLine({ min.x,max.y,min.z }, { min.x,min.y,min.z });
 
-    // îwñ 
+    // ËÉåÈù¢
     DrawLine({ min.x,min.y,max.z }, { max.x,min.y,max.z });
     DrawLine({ max.x,min.y,max.z }, { max.x,max.y,max.z });
     DrawLine({ max.x,max.y,max.z }, { min.x,max.y,max.z });
     DrawLine({ min.x,max.y,max.z }, { min.x,min.y,max.z });
 
-    // ê⁄ë±
+    // Êé•Á∂ö
     DrawLine({ min.x,min.y,min.z }, { min.x,min.y,max.z });
     DrawLine({ max.x,min.y,min.z }, { max.x,min.y,max.z });
     DrawLine({ max.x,max.y,min.z }, { max.x,max.y,max.z });
@@ -58,7 +58,7 @@ void DebugRenderer::Render(Graphics& graphics,Camera& camera)
     std::vector<DebugVertex> vertices;
 
     // =========================
-    // Line Å® Vertexïœä∑
+    // Line ‚Üí VertexÂ§âÊèõ
     // =========================
 
     for (auto& line : lines)
@@ -77,7 +77,7 @@ void DebugRenderer::Render(Graphics& graphics,Camera& camera)
     }
 
     // =========================
-    // VertexBufferê∂ê¨
+    // VertexBufferÁîüÊàê
     // =========================
 
     D3D11_BUFFER_DESC bd = {};
@@ -107,7 +107,7 @@ void DebugRenderer::Render(Graphics& graphics,Camera& camera)
         &vertexBuffer);
 
     // =========================
-    // ï`âÊê›íË
+    // ÊèèÁîªË®≠ÂÆö
     // =========================
 
     UINT stride =
@@ -175,7 +175,7 @@ void DebugRenderer::Render(Graphics& graphics,Camera& camera)
         &cbuffer);
 
     // =========================
-    // ï`âÊ
+    // ÊèèÁîª
     // =========================
 
     context->Draw(

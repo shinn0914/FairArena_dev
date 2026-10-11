@@ -1,6 +1,6 @@
-/**
+ï»¿/**
  * @file NetWorkManager.cpp
- * @brief NetworkManager ‚ÌÀ‘•BƒQ[ƒ€ƒT[ƒo[‚Ö‚ÌÚ‘±E‘—óM‚ğŠÇ—‚·‚éB
+ * @brief NetworkManager ã®å®Ÿè£…ã€‚ã‚²ãƒ¼ãƒ ã‚µãƒ¼ãƒãƒ¼ã¸ã®æ¥ç¶šãƒ»é€å—ä¿¡ã‚’ç®¡ç†ã™ã‚‹ã€‚
  */
 #include "NetworkManager.h"
 #include "Debug.h"
@@ -21,7 +21,7 @@ NetworkManager::~NetworkManager()
 
 bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
 {
-    // ÄÚ‘±‚Å“ñd‚Éì‚ç‚È‚¢‚æ‚¤AŒÃ‚¢ƒzƒXƒg‚ğô‚ñ‚Å‚©‚çì‚è’¼‚·
+    // å†æ¥ç¶šã§äºŒé‡ã«ä½œã‚‰ãªã„ã‚ˆã†ã€å¤ã„ãƒ›ã‚¹ãƒˆã‚’ç•³ã‚“ã§ã‹ã‚‰ä½œã‚Šç›´ã™
     if (host)
     {
         enet_host_destroy(host);
@@ -32,7 +32,7 @@ bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
     host = enet_host_create(nullptr, 1, 1, 0, 0);
     if (!host)
     {
-        Debug::Log("[NetworkManager] ENetHost ‚Ìì¬‚É¸”s‚µ‚Ü‚µ‚½");
+        Debug::Log("[NetworkManager] ENetHost ã®ä½œæˆã«å¤±æ•—ã—ã¾ã—ãŸ");
         return false;
     }
 
@@ -43,11 +43,11 @@ bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
     peer = enet_host_connect(host, &address, 1, 0);
     if (!peer)
     {
-        Debug::Log("[NetworkManager] GameServer ‚Ö‚ÌÚ‘±‚É¸”s‚µ‚Ü‚µ‚½");
+        Debug::Log("[NetworkManager] GameServer ã¸ã®æ¥ç¶šã«å¤±æ•—ã—ã¾ã—ãŸ");
         return false;
     }
 
-    Debug::Log("[NetworkManager] GameServer ‚ÉÚ‘±’†: " + std::string(ip));
+    Debug::Log("[NetworkManager] GameServer ã«æ¥ç¶šä¸­: " + std::string(ip));
     return true;
 }
 
@@ -66,7 +66,7 @@ void NetworkManager::Disconnect()
     }
     if (host)
     {
-        // c—¯ƒpƒPƒbƒg‚ğ”jŠü‚µ‚Ä‚©‚çƒzƒXƒg‚ğ‰ğ•ú‚·‚é
+        // æ®‹ç•™ãƒ‘ã‚±ãƒƒãƒˆã‚’ç ´æ£„ã—ã¦ã‹ã‚‰ãƒ›ã‚¹ãƒˆã‚’è§£æ”¾ã™ã‚‹
         ENetEvent event;
         while (enet_host_service(host, &event, 0) > 0)
         {
@@ -92,14 +92,14 @@ void NetworkManager::Update()
         {
             peer = event.peer;
             connected = true;
-            // ”•b‚Ìu’f‚ÅØ’fˆµ‚¢‚É‚µ‚È‚¢BENet ‚ÍÄ‘—‚ÅM—ŠƒpƒPƒbƒg‚ğ•Û‚·‚é
+            // æ•°ç§’ã®ç¬æ–­ã§åˆ‡æ–­æ‰±ã„ã«ã—ãªã„ã€‚ENet ã¯å†é€ã§ä¿¡é ¼ãƒ‘ã‚±ãƒƒãƒˆã‚’ä¿æŒã™ã‚‹
             enet_peer_timeout(event.peer, 32, 8000, 20000);
-            // Ú‘±‚µ‚½‚ç‘¦À‚É–¼æ‚éB‚±‚ê‚ª–³‚¢‚ÆƒT[ƒo[‚ÍƒXƒƒbƒg‚ğŒˆ‚ß‚ç‚ê‚È‚¢
+            // æ¥ç¶šã—ãŸã‚‰å³åº§ã«åä¹—ã‚‹ã€‚ã“ã‚ŒãŒç„¡ã„ã¨ã‚µãƒ¼ãƒãƒ¼ã¯ã‚¹ãƒ­ãƒƒãƒˆã‚’æ±ºã‚ã‚‰ã‚Œãªã„
             JoinSessionPacket jp{};
             jp.sessionID = joinSessionID;
             jp.token = joinToken;
-            SendRaw(&jp, sizeof(jp), true);   // M—ŠƒpƒPƒbƒg‚Å‘—‚é
-            Debug::Log("[NetworkManager] GameServer ‚ÉÚ‘±‚µ‚Ü‚µ‚½");
+            SendRaw(&jp, sizeof(jp), true);   // ä¿¡é ¼ãƒ‘ã‚±ãƒƒãƒˆã§é€ã‚‹
+            Debug::Log("[NetworkManager] GameServer ã«æ¥ç¶šã—ã¾ã—ãŸ");
             if (onPeerConnected) onPeerConnected();
             break;
         }
@@ -115,7 +115,7 @@ void NetworkManager::Update()
         {
             connected = false;
             peer = nullptr;
-            Debug::Log("[NetworkManager] GameServer ‚©‚çØ’f‚³‚ê‚Ü‚µ‚½");
+            Debug::Log("[NetworkManager] GameServer ã‹ã‚‰åˆ‡æ–­ã•ã‚Œã¾ã—ãŸ");
             if (onPeerDisconnected) onPeerDisconnected();
             break;
         }

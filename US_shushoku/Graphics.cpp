@@ -1,4 +1,4 @@
-#include "Graphics.h"
+ï»¿#include "Graphics.h"
 #include"Collision.h"
 #include"Debug.h"
 #include"Input.h"
@@ -12,7 +12,7 @@
 
 Graphics::~Graphics()
 {
-    // ImGui ”jŠüi¶¬‚Æ‹t‡j
+    // ImGui ç ´æ£„ï¼ˆç”Ÿæˆã¨é€†é †ï¼‰
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
@@ -22,7 +22,7 @@ bool Graphics::Initialize(HWND hwnd)
 {
     this->hwnd = hwnd;
     // ========================================
-    // ƒXƒƒbƒvƒ`ƒF[ƒ“İ’è
+    // ã‚¹ãƒ¯ãƒƒãƒ—ãƒã‚§ãƒ¼ãƒ³è¨­å®š
     // ========================================
 
     DXGI_SWAP_CHAIN_DESC sd = {};
@@ -43,7 +43,7 @@ bool Graphics::Initialize(HWND hwnd)
     sd.Windowed = TRUE;
 
     // ========================================
-    // DirectX11‰Šú‰»
+    // DirectX11åˆæœŸåŒ–
     // ========================================
 
     HRESULT hr = D3D11CreateDeviceAndSwapChain(
@@ -66,7 +66,7 @@ bool Graphics::Initialize(HWND hwnd)
     }
 
     // ========================================
-    // ƒoƒbƒNƒoƒbƒtƒ@æ“¾
+    // ãƒãƒƒã‚¯ãƒãƒƒãƒ•ã‚¡å–å¾—
     // ========================================
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
@@ -77,7 +77,7 @@ bool Graphics::Initialize(HWND hwnd)
         (void**)backBuffer.GetAddressOf());
 
     // ========================================
-    // RenderTargetViewì¬
+    // RenderTargetViewä½œæˆ
     // ========================================
 
     device->CreateRenderTargetView(
@@ -86,7 +86,7 @@ bool Graphics::Initialize(HWND hwnd)
         rtv.GetAddressOf());
 
     // ========================================
-    // DepthBuffer¶¬
+    // DepthBufferç”Ÿæˆ
     // ========================================
 
     D3D11_TEXTURE2D_DESC depthDesc = {};
@@ -104,13 +104,13 @@ bool Graphics::Initialize(HWND hwnd)
     depthDesc.BindFlags =
         D3D11_BIND_DEPTH_STENCIL;
 
-    // [“xƒeƒNƒXƒ`ƒƒ¶¬
+    // æ·±åº¦ãƒ†ã‚¯ã‚¹ãƒãƒ£ç”Ÿæˆ
     device->CreateTexture2D(
         &depthDesc,
         nullptr,
         depthStencilBuffer.GetAddressOf());
 
-    // DepthStencilView¶¬
+    // DepthStencilViewç”Ÿæˆ
     device->CreateDepthStencilView(
         depthStencilBuffer.Get(),
         nullptr,
@@ -118,7 +118,7 @@ bool Graphics::Initialize(HWND hwnd)
 
 
     // ========================================
-    // •`‰ææİ’è
+    // æç”»å…ˆè¨­å®š
     // ========================================
 
     ID3D11RenderTargetView* rtvs[] =
@@ -132,7 +132,7 @@ bool Graphics::Initialize(HWND hwnd)
         dsv.Get());
 
     // ========================================
-    // Viewportİ’è
+    // Viewportè¨­å®š
     // ========================================
 
     D3D11_VIEWPORT vp = {};
@@ -146,7 +146,7 @@ bool Graphics::Initialize(HWND hwnd)
     context->RSSetViewports(1, &vp);
 
     // ========================================
-    // ƒVƒF[ƒ_ƒRƒ“ƒpƒCƒ‹
+    // ã‚·ã‚§ãƒ¼ãƒ€ã‚³ãƒ³ãƒ‘ã‚¤ãƒ«
     // ========================================
 
     Microsoft::WRL::ComPtr<ID3DBlob> vsBlob;
@@ -163,12 +163,12 @@ bool Graphics::Initialize(HWND hwnd)
         inputLayout.GetAddressOf());
 
     // ========================================
-    // —§•û‘Ì’¸“_ƒf[ƒ^
+    // ç«‹æ–¹ä½“é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
     // ========================================
 
     Vertex vertices[] =
     {
-        // ‘O–Ê
+        // å‰é¢
 
     { -0.5f,  0.5f, -0.5f, 1,0,0,1 },
     {  0.5f,  0.5f, -0.5f, 0,1,0,1 },
@@ -178,7 +178,7 @@ bool Graphics::Initialize(HWND hwnd)
     {  0.5f, -0.5f, -0.5f, 0,0,1,1 },
     { -0.5f, -0.5f, -0.5f, 1,1,0,1 },
 
-    // ”w–Ê
+    // èƒŒé¢
 
     { -0.5f,  0.5f, 0.5f, 1,0,1,1 },
     {  0.5f, -0.5f, 0.5f, 0,1,1,1 },
@@ -190,7 +190,7 @@ bool Graphics::Initialize(HWND hwnd)
     };
 
     // ========================================
-    // VertexBufferİ’è
+    // VertexBufferè¨­å®š
     // ========================================
 
     D3D11_BUFFER_DESC bd = {};
@@ -202,7 +202,7 @@ bool Graphics::Initialize(HWND hwnd)
     bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 
     // ========================================
-    // ’¸“_ƒf[ƒ^İ’è
+    // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿è¨­å®š
     // ========================================
 
     D3D11_SUBRESOURCE_DATA initData = {};
@@ -210,7 +210,7 @@ bool Graphics::Initialize(HWND hwnd)
     initData.pSysMem = vertices;
 
     // ========================================
-    // VertexBuffer¶¬
+    // VertexBufferç”Ÿæˆ
     // ========================================
 
     device->CreateBuffer(
@@ -218,7 +218,7 @@ bool Graphics::Initialize(HWND hwnd)
         &initData,
         constantBuffer.GetAddressOf());
     // ========================================
-    // ConstantBuffer¶¬
+    // ConstantBufferç”Ÿæˆ
     // ========================================
 
     D3D11_BUFFER_DESC cbd = {};
@@ -268,13 +268,13 @@ bool Graphics::Initialize(HWND hwnd)
         blendState.GetAddressOf());
 
     // ========================================
-    // ImGui ‰Šú‰»iDX11 + Win32 ƒoƒbƒNƒGƒ“ƒhj
+    // ImGui åˆæœŸåŒ–ï¼ˆDX11 + Win32 ãƒãƒƒã‚¯ã‚¨ãƒ³ãƒ‰ï¼‰
     // ========================================
     IMGUI_CHECKVERSION();
 #if DEV_TOOLS
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; ///< FPS‘¤‚ÌƒJ[ƒ\ƒ‹§Œä‚ğ‘¸d
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; ///< FPSå´ã®ã‚«ãƒ¼ã‚½ãƒ«åˆ¶å¾¡ã‚’å°Šé‡
     ImGui::StyleColorsDark();
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(device.Get(), context.Get());
@@ -291,10 +291,10 @@ bool Graphics::Initialize(HWND hwnd)
     }
     catch (const std::exception& e)
     {
-        MessageBoxA(hwnd, e.what(), "hud.spritefont ‚Ì“Ç‚İ‚İ‚É¸”s", MB_OK);
+        MessageBoxA(hwnd, e.what(), "hud.spritefont ã®èª­ã¿è¾¼ã¿ã«å¤±æ•—", MB_OK);
         throw;
     }
-    // 1x1”’ƒeƒNƒXƒ`ƒƒFHPƒo[‚âƒNƒƒXƒwƒA‚È‚Ç’PF‹éŒ`‚ğSpriteBatch‚Å•`‚­‚½‚ß
+    // 1x1ç™½ãƒ†ã‚¯ã‚¹ãƒãƒ£ï¼šHPãƒãƒ¼ã‚„ã‚¯ãƒ­ã‚¹ãƒ˜ã‚¢ãªã©å˜è‰²çŸ©å½¢ã‚’SpriteBatchã§æããŸã‚
     {
         uint32_t white = 0xFFFFFFFF;
         D3D11_TEXTURE2D_DESC td{};
@@ -307,7 +307,7 @@ bool Graphics::Initialize(HWND hwnd)
         device->CreateShaderResourceView(tex.Get(), nullptr, whiteTex.GetAddressOf());
     }
 
-    // ƒrƒlƒbƒg—pƒeƒNƒXƒ`ƒƒF’†S‚ª“§–¾Aü•Ó‚Ù‚Ç•s“§–¾i”í’e‚ÉÔ‚­‰æ‚éj
+    // ãƒ“ãƒãƒƒãƒˆç”¨ãƒ†ã‚¯ã‚¹ãƒãƒ£ï¼šä¸­å¿ƒãŒé€æ˜ã€å‘¨è¾ºã»ã©ä¸é€æ˜ï¼ˆè¢«å¼¾æ™‚ã«èµ¤ãç¸å–ã‚‹ï¼‰
     {
         constexpr int VN = 64;
         std::vector<uint32_t> px(VN * VN);
@@ -316,11 +316,11 @@ bool Graphics::Initialize(HWND hwnd)
             {
                 float fx = (x + 0.5f) / VN * 2.0f - 1.0f;
                 float fy = (y + 0.5f) / VN * 2.0f - 1.0f;
-                float d = sqrtf(fx * fx + fy * fy) * 0.70710678f;  // 0(’†S)?1(‹÷)
-                float a = d * d * d;                               // ’†S‚ğL‚­‹ó‚¯‚é
+                float d = sqrtf(fx * fx + fy * fy) * 0.70710678f;  // 0(ä¸­å¿ƒ)?1(éš…)
+                float a = d * d * d;                               // ä¸­å¿ƒã‚’åºƒãç©ºã‘ã‚‹
                 if (a > 1.0f) a = 1.0f;
                 uint8_t A = (uint8_t)(a * 255.0f);
-                // ‘Sƒ`ƒƒƒ“ƒlƒ‹A‚ÅuæZÏ‚İƒAƒ‹ƒtƒ@‚Ì”’vBF‚ÍDraw‚Ìtint‚Å•t‚¯‚é
+                // å…¨ãƒãƒ£ãƒ³ãƒãƒ«Aã§ã€Œä¹—ç®—æ¸ˆã¿ã‚¢ãƒ«ãƒ•ã‚¡ã®ç™½ã€ã€‚è‰²ã¯Drawæ™‚ã®tintã§ä»˜ã‘ã‚‹
                 px[y * VN + x] = ((uint32_t)A << 24) | ((uint32_t)A << 16) | ((uint32_t)A << 8) | A;
             }
 
@@ -334,12 +334,12 @@ bool Graphics::Initialize(HWND hwnd)
         device->CreateShaderResourceView(vtex.Get(), nullptr, vignetteTex.GetAddressOf());
     }
 
-    // --- ƒVƒƒƒhƒEƒ}ƒbƒvi[“xƒeƒNƒXƒ`ƒƒ + DSV + SRV + ”äŠrƒTƒ“ƒvƒ‰ + ƒ‰ƒCƒgs—ñCBj---
+    // --- ã‚·ãƒ£ãƒ‰ã‚¦ãƒãƒƒãƒ—ï¼ˆæ·±åº¦ãƒ†ã‚¯ã‚¹ãƒãƒ£ + DSV + SRV + æ¯”è¼ƒã‚µãƒ³ãƒ—ãƒ© + ãƒ©ã‚¤ãƒˆè¡Œåˆ—CBï¼‰---
     {
         D3D11_TEXTURE2D_DESC shd = {};
         shd.Width = shd.Height = SHADOW_SIZE;
         shd.MipLevels = shd.ArraySize = 1;
-        shd.Format = DXGI_FORMAT_R32_TYPELESS;   // DSV ‚Æ SRV ‚Ì—¼•û‚©‚çŒ©‚é‚½‚ß TYPELESS
+        shd.Format = DXGI_FORMAT_R32_TYPELESS;   // DSV ã¨ SRV ã®ä¸¡æ–¹ã‹ã‚‰è¦‹ã‚‹ãŸã‚ TYPELESS
         shd.SampleDesc.Count = 1;
         shd.Usage = D3D11_USAGE_DEFAULT;
         shd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
@@ -356,7 +356,7 @@ bool Graphics::Initialize(HWND hwnd)
         ssd.Texture2D.MipLevels = 1;
         device->CreateShaderResourceView(shadowTex.Get(), &ssd, shadowSRV.GetAddressOf());
 
-        // [“x”äŠrƒTƒ“ƒvƒ‰B”ÍˆÍŠO(BORDER=1.0)‚Íu‰e‚È‚µvˆµ‚¢‚É‚È‚é
+        // æ·±åº¦æ¯”è¼ƒã‚µãƒ³ãƒ—ãƒ©ã€‚ç¯„å›²å¤–(BORDER=1.0)ã¯ã€Œå½±ãªã—ã€æ‰±ã„ã«ãªã‚‹
         D3D11_SAMPLER_DESC smp = {};
         smp.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
         smp.AddressU = smp.AddressV = smp.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
@@ -380,7 +380,7 @@ bool Graphics::BeginShadowPass()
 
     using namespace DirectX;
 
-    // ‰e‚ğ—‚Æ‚·•ûŒüŒõBCommon.hlsli ‚Ì LIGHT_DIR ‚ÆŒü‚«‚ğ‡‚í‚¹‚é‚±‚ÆB
+    // å½±ã‚’è½ã¨ã™æ–¹å‘å…‰ã€‚Common.hlsli ã® LIGHT_DIR ã¨å‘ãã‚’åˆã‚ã›ã‚‹ã“ã¨ã€‚
     XMVECTOR dir = XMVector3Normalize(XMVectorSet(0.4f, 0.9f, 0.3f, 0.0f));
     XMVECTOR center = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
     XMVECTOR eye = XMVectorAdd(center, XMVectorScale(dir, 40.0f));
@@ -390,7 +390,7 @@ bool Graphics::BeginShadowPass()
     lcb.lightProj = XMMatrixTranspose(XMMatrixOrthographicLH(60.0f, 60.0f, 1.0f, 100.0f));
     context->UpdateSubresource(lightCB.Get(), 0, nullptr, &lcb, 0, 0);
 
-    // ‘‚«‚İæ‚É‚È‚é‚Ì‚ÅA“Ç‚İæ‚è‘¤(t0)‚©‚çŠO‚µ‚Ä‚¨‚­
+    // æ›¸ãè¾¼ã¿å…ˆã«ãªã‚‹ã®ã§ã€èª­ã¿å–ã‚Šå´(t0)ã‹ã‚‰å¤–ã—ã¦ãŠã
     ID3D11ShaderResourceView* nullSRV = nullptr;
     context->PSSetShaderResources(0, 1, &nullSRV);
 
@@ -402,7 +402,7 @@ bool Graphics::BeginShadowPass()
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     context->RSSetViewports(1, &vp);
 
-    // ƒIƒuƒWƒFƒNƒg‚Í slot0 ‚µ‚©G‚ç‚È‚¢‚Ì‚Å b2 ‚Í‚±‚ÌƒpƒX’†‚¸‚Á‚Æ•Û‚³‚ê‚é
+    // ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã¯ slot0 ã—ã‹è§¦ã‚‰ãªã„ã®ã§ b2 ã¯ã“ã®ãƒ‘ã‚¹ä¸­ãšã£ã¨ä¿æŒã•ã‚Œã‚‹
     ID3D11Buffer* lb = lightCB.Get();
     context->VSSetConstantBuffers(2, 1, &lb);
 
@@ -419,7 +419,7 @@ void Graphics::EndShadowPass()
     vp.Width = 1280.0f; vp.Height = 720.0f;
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     context->RSSetViewports(1, &vp);
-    // –{•`‰æ‚Å‰e‚ğQÆ‚Å‚«‚é‚æ‚¤‚ÉƒoƒCƒ“ƒhi[“xƒpƒX’¼Œã‚ª‚¿‚å‚¤‚Ç“Ç‚ß‚éuŠÔj
+    // æœ¬æç”»ã§å½±ã‚’å‚ç…§ã§ãã‚‹ã‚ˆã†ã«ãƒã‚¤ãƒ³ãƒ‰ï¼ˆæ·±åº¦ãƒ‘ã‚¹ç›´å¾ŒãŒã¡ã‚‡ã†ã©èª­ã‚ã‚‹ç¬é–“ï¼‰
     ID3D11ShaderResourceView* srv = shadowSRV.Get();
     context->PSSetShaderResources(0, 1, &srv);
     ID3D11SamplerState* smp = shadowSampler.Get();
@@ -430,7 +430,7 @@ void Graphics::EndShadowPass()
 
 void Graphics::BeginFrame()
 {
-    // ImGui: V‹KƒtƒŒ[ƒ€ŠJniˆÈ~ ImGui:: ŒÄ‚Ño‚µ‚ª‰Â”\‚É‚È‚éj
+    // ImGui: æ–°è¦ãƒ•ãƒ¬ãƒ¼ãƒ é–‹å§‹ï¼ˆä»¥é™ ImGui:: å‘¼ã³å‡ºã—ãŒå¯èƒ½ã«ãªã‚‹ï¼‰
 #if DEV_TOOLS
     // While the game holds the mouse (hidden and clipped for aiming), keep ImGui
     // off the mouse. The hidden cursor still moves inside the window, so a shot
@@ -446,7 +446,7 @@ void Graphics::BeginFrame()
 #endif
 
     // ========================================
-    // ‰æ–ÊƒNƒŠƒA
+    // ç”»é¢ã‚¯ãƒªã‚¢
     // ========================================
 
     float clearColor[4] =
@@ -457,14 +457,14 @@ void Graphics::BeginFrame()
         1.0f
     };
 
-    //ƒJƒ‰[ƒoƒbƒtƒ@ƒNƒŠƒA
+    //ã‚«ãƒ©ãƒ¼ãƒãƒƒãƒ•ã‚¡ã‚¯ãƒªã‚¢
     context->ClearRenderTargetView(
         rtv.Get(),
         clearColor);
 
     // ========================================
-    // DepthBufferƒNƒŠƒA
-    // –ˆƒtƒŒ[ƒ€‰Šú‰»•K—v
+    // DepthBufferã‚¯ãƒªã‚¢
+    // æ¯ãƒ•ãƒ¬ãƒ¼ãƒ åˆæœŸåŒ–å¿…è¦
     // ========================================
     context->ClearDepthStencilView(
         dsv.Get(),
@@ -472,12 +472,12 @@ void Graphics::BeginFrame()
         1.0f,
         0);
 
-    //EndFrame‚ÅImGui—p‚Énullptr‚É‚µ‚½[“x‚ğ–ˆƒtƒŒ[ƒ€–ß‚·
+    //EndFrameã§ImGuiç”¨ã«nullptrã«ã—ãŸæ·±åº¦ã‚’æ¯ãƒ•ãƒ¬ãƒ¼ãƒ æˆ»ã™
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
-    // SpriteBatch ‚È‚Ç2D•`‰æ‚ª•ÏX‚µ‚½ƒpƒCƒvƒ‰ƒCƒ“ƒXƒe[ƒg‚ğ3D—p‚ÌŠù’è‚Ö–ß‚·B
-    context->OMSetDepthStencilState(nullptr, 0);          // [“xƒeƒXƒg—LŒøiŠù’èj
-    context->RSSetState(nullptr);                          // ƒ\ƒŠƒbƒhE”w–ÊƒJƒŠƒ“ƒOiŠù’èj
-    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);// •s“§–¾iŠù’èj
+    // SpriteBatch ãªã©2Dæç”»ãŒå¤‰æ›´ã—ãŸãƒ‘ã‚¤ãƒ—ãƒ©ã‚¤ãƒ³ã‚¹ãƒ†ãƒ¼ãƒˆã‚’3Dç”¨ã®æ—¢å®šã¸æˆ»ã™ã€‚
+    context->OMSetDepthStencilState(nullptr, 0);          // æ·±åº¦ãƒ†ã‚¹ãƒˆæœ‰åŠ¹ï¼ˆæ—¢å®šï¼‰
+    context->RSSetState(nullptr);                          // ã‚½ãƒªãƒƒãƒ‰ãƒ»èƒŒé¢ã‚«ãƒªãƒ³ã‚°ï¼ˆæ—¢å®šï¼‰
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffff);// ä¸é€æ˜ï¼ˆæ—¢å®šï¼‰
 }
 
 void Graphics::Update(float deltaTime,World& world)
@@ -504,7 +504,7 @@ ID3D11VertexShader* Graphics::GetVertexShader() const
 
 ID3D11PixelShader* Graphics::GetPixelShader() const
 {
-    return shadowPass ? nullptr : pixelShader.Get();   // [“xƒpƒX‚ÍPS•s—v
+    return shadowPass ? nullptr : pixelShader.Get();   // æ·±åº¦ãƒ‘ã‚¹ã¯PSä¸è¦
 }
 
 ID3D11InputLayout* Graphics::GetInputLayout() const
@@ -524,12 +524,12 @@ ID3D11BlendState* Graphics::GetBlendState() const
 
 float Graphics::GetAspectRatio() const
 {
-    return 1280.0f / 720.0f;  // Œã‚Å“®“I
+    return 1280.0f / 720.0f;  // å¾Œã§å‹•çš„
 }
 
 void Graphics::BeginHUD()
 {
-    spriteBatch->Begin();   // Šù’è: ƒAƒ‹ƒtƒ@ƒuƒŒƒ“ƒh/ƒŠƒjƒAƒNƒ‰ƒ“ƒv/[“x‚È‚µ
+    spriteBatch->Begin();   // æ—¢å®š: ã‚¢ãƒ«ãƒ•ã‚¡ãƒ–ãƒ¬ãƒ³ãƒ‰/ãƒªãƒ‹ã‚¢ã‚¯ãƒ©ãƒ³ãƒ—/æ·±åº¦ãªã—
 }
 void Graphics::EndHUD()
 {
@@ -569,7 +569,7 @@ void Graphics::HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 
 void Graphics::HudQuad(float cx, float cy, float w, float h,
     DirectX::XMVECTORF32 color, float rotation)
 {
-    // 1x1ƒeƒNƒXƒ`ƒƒ‚È‚Ì‚Å scale ‚ª‚»‚Ì‚Ü‚ÜÅIƒTƒCƒYBorigin ‚ÍƒeƒNƒZƒ‹’†S
+    // 1x1ãƒ†ã‚¯ã‚¹ãƒãƒ£ãªã®ã§ scale ãŒãã®ã¾ã¾æœ€çµ‚ã‚µã‚¤ã‚ºã€‚origin ã¯ãƒ†ã‚¯ã‚»ãƒ«ä¸­å¿ƒ
     spriteBatch->Draw(whiteTex.Get(), DirectX::XMFLOAT2(cx, cy), nullptr, color,
         rotation, DirectX::XMFLOAT2(0.5f, 0.5f), DirectX::XMFLOAT2(w, h));
 }
@@ -610,14 +610,14 @@ void Graphics::EndFrame()
 {
     
 
-    // ImGui: •`‰æiRTV ‚ğƒoƒCƒ“ƒh‚µ‚Ä‚©‚çƒhƒ[ƒf[ƒ^‚ğ”­sj
+    // ImGui: æç”»ï¼ˆRTV ã‚’ãƒã‚¤ãƒ³ãƒ‰ã—ã¦ã‹ã‚‰ãƒ‰ãƒ­ãƒ¼ãƒ‡ãƒ¼ã‚¿ã‚’ç™ºè¡Œï¼‰
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
 #if DEV_TOOLS
     ImGui::Render();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 #endif
     // ========================================
-    // ƒoƒbƒNƒoƒbƒtƒ@•\¦
+    // ãƒãƒƒã‚¯ãƒãƒƒãƒ•ã‚¡è¡¨ç¤º
     // ========================================
 
     swapChain->Present(1, 0);

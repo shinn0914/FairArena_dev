@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -52,10 +52,10 @@ public:
     void EndHUD();
     void HudText(const std::string& text, float x, float y,DirectX::XMVECTORF32 color = DirectX::Colors::White, float scale = 1.0f);
     void HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color);
-    /// @brief 1x1”’ƒeƒNƒXƒ`ƒƒ‚ğ’†SŠî€‚Å‰ñ“]•`‰æ‚·‚éi•ûŒüƒ}[ƒJ[—pj
+    /// @brief 1x1ç™½ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’ä¸­å¿ƒåŸºæº–ã§å›è»¢æç”»ã™ã‚‹ï¼ˆæ–¹å‘ãƒãƒ¼ã‚«ãƒ¼ç”¨ï¼‰
     void HudQuad(float cx, float cy, float w, float h,
         DirectX::XMVECTORF32 color, float rotation);
-    /// @brief ‰æ–Êü•Ó‚ª”Z‚­‚È‚éƒrƒlƒbƒg‚ğ‘S‰æ–Ê‚Éd‚Ë‚éi”í’e‰‰o—pj
+    /// @brief ç”»é¢å‘¨è¾ºãŒæ¿ƒããªã‚‹ãƒ“ãƒãƒƒãƒˆã‚’å…¨ç”»é¢ã«é‡ã­ã‚‹ï¼ˆè¢«å¼¾æ¼”å‡ºç”¨ï¼‰
     void HudVignette(DirectX::XMVECTORF32 color);
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
@@ -69,7 +69,7 @@ public:
 
     // ========================================
     // ConstantBuffer
-    // GPU‚Ös—ñ‚ğ‘—‚é
+    // GPUã¸è¡Œåˆ—ã‚’é€ã‚‹
     // ========================================
     struct ConstantBuffer
     {
@@ -78,9 +78,9 @@ public:
         DirectX::XMMATRIX projection;
     };
 
-    /// @brief ‰e‚Ì[“xƒpƒX‚ğŠJn‚·‚éi¬Œ÷‚Å truejBˆÈŒã GetVertexShader ‚Í[“x—p‚ğ•Ô‚·B
+    /// @brief å½±ã®æ·±åº¦ãƒ‘ã‚¹ã‚’é–‹å§‹ã™ã‚‹ï¼ˆæˆåŠŸã§ trueï¼‰ã€‚ä»¥å¾Œ GetVertexShader ã¯æ·±åº¦ç”¨ã‚’è¿”ã™ã€‚
     bool BeginShadowPass();
-    /// @brief [“xƒpƒX‚ğI—¹‚µA’Êí‚Ì•`‰ææ‚Ö–ß‚·B
+    /// @brief æ·±åº¦ãƒ‘ã‚¹ã‚’çµ‚äº†ã—ã€é€šå¸¸ã®æç”»å…ˆã¸æˆ»ã™ã€‚
     void EndShadowPass();
     bool IsShadowPass() const { return shadowPass; }
     ID3D11ShaderResourceView* GetShadowSRV() const { return shadowSRV.Get(); }
@@ -93,7 +93,7 @@ public:
 private:
 
     // ========================================
-    // ’¸“_\‘¢‘Ì
+    // é ‚ç‚¹æ§‹é€ ä½“
     // ========================================
     struct Vertex
     {
@@ -104,7 +104,7 @@ private:
     HWND hwnd = nullptr;
 
 
-    //ƒvƒŒƒCƒ„[
+    //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼
     Player player;
 
 private:
@@ -139,19 +139,19 @@ private:
 
     std::unique_ptr<DirectX::SpriteBatch> spriteBatch;
     std::unique_ptr<DirectX::SpriteFont>  spriteFont;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteTex; ///< 1x1”’F“h‚è‹éŒ`—p
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteTex; ///< 1x1ç™½ï¼šå¡—ã‚ŠçŸ©å½¢ç”¨
 
-    /// @brief b2 ‚É‘—‚éƒ‰ƒCƒgs—ñi[“xƒpƒX‚Æ‰e”»’è‚Å‹¤—pj
+    /// @brief b2 ã«é€ã‚‹ãƒ©ã‚¤ãƒˆè¡Œåˆ—ï¼ˆæ·±åº¦ãƒ‘ã‚¹ã¨å½±åˆ¤å®šã§å…±ç”¨ï¼‰
     struct LightCB { DirectX::XMMATRIX lightView; DirectX::XMMATRIX lightProj; };
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D>          shadowTex;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView>   shadowDSV;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadowSRV;
     Microsoft::WRL::ComPtr<ID3D11SamplerState>       shadowSampler;
-    Microsoft::WRL::ComPtr<ID3D11VertexShader>       shadowVS;   ///< ‹¤—L’¸“_Œ`®—p‚Ì[“xƒVƒF[ƒ_
+    Microsoft::WRL::ComPtr<ID3D11VertexShader>       shadowVS;   ///< å…±æœ‰é ‚ç‚¹å½¢å¼ç”¨ã®æ·±åº¦ã‚·ã‚§ãƒ¼ãƒ€
     Microsoft::WRL::ComPtr<ID3D11Buffer>             lightCB;
 
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> vignetteTex; ///< ’†S0¨ü•Ó1‚ÌƒAƒ‹ƒtƒ@Œù”z
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> vignetteTex; ///< ä¸­å¿ƒ0â†’å‘¨è¾º1ã®ã‚¢ãƒ«ãƒ•ã‚¡å‹¾é…
 
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;

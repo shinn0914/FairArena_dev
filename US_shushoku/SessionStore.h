@@ -1,7 +1,7 @@
-/**
+﻿/**
  * @file SessionStore.h
- * @brief �i�s���̎����ւ̕��A���� exe �ׂ̗ɕۑ�����B
- *        �N���b�V���� Alt+F4 �Ńv���Z�X�������Ă��A����N���ŕ��A�ł���悤�ɂ���B
+ * @brief 進行中の試合への復帰鍵を exe の隣に保存する。
+ *        クラッシュや Alt+F4 でプロセスが消えても、次回起動で復帰できるようにする。
  */
 #pragma once
 #include <cstdint>
@@ -10,22 +10,22 @@
 class SessionStore
 {
 public:
-    /// @brief �ۑ���̐ڔ����B�f�o�b�O�ŕ����N������Ƃ��̏Փ˂������B
+    /// @brief 保存先の接尾辞。デバッグで複数起動するときの衝突を避ける。
     static void SetProfile(const std::string& profile);
 
-    /// @brief �}�b�`�������ɌĂԁB���A�ɕK�v�Ȍ��Ǝ����������o���B
+    /// @brief マッチ成立時に呼ぶ。復帰に必要な鍵と時刻を書き出す。
     static void Save(uint32_t sessionID, uint64_t token, const std::string& serverIp);
 
-    /// @brief ����������������ĂԁB�L�^�������B
+    /// @brief 試合が決着したら呼ぶ。記録を消す。
     static void Clear();
 
-    /// @brief �������ɒ���I�ɌĂԁB�L�^�̌��͂��̂܂܂ŁA�������������ɍX�V����B
-    ///        �N�����́u�Â�����L�^�͎g��Ȃ��v������A�}�b�`��������ł͂Ȃ�
-    ///        �Ō�Ɏ������������������琔���邽�߁B
+    /// @brief 試合中に定期的に呼ぶ。記録の鍵はそのままで、時刻だけを今に更新する。
+    ///        起動時の「古すぎる記録は使わない」判定を、マッチ成立からではなく
+    ///        最後に試合中だった時刻から数えるため。
     static void Touch();
 
-    /// @brief �L���ȋL�^������� true�B�Â�������͖̂����Ƃ��ď����B
-    /// @param maxAgeSec ������Â��L�^�͕��A�Ɏg��Ȃ�
+    /// @brief 有効な記録があれば true。古すぎるものは無効として消す。
+    /// @param maxAgeSec これより古い記録は復帰に使わない
     static bool Load(uint32_t& sessionID, uint64_t& token, std::string& serverIp,
         int maxAgeSec);
 };

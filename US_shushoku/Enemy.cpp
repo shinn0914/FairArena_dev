@@ -1,4 +1,4 @@
-#include "Enemy.h"
+Ôªø#include "Enemy.h"
 #include"Graphics.h"
 #include"DebugRenderer.h"
 #include"Camera.h"
@@ -83,7 +83,7 @@ void Enemy::UpdateAI(float deltaTime, const DirectX::SimpleMath::Vector3& player
     float distance =
         direction.Length();
 
-    // ãﬂÇ∑Ç¨ÇΩÇÁé~Ç‹ÇÈ
+    // Ëøë„Åô„Åé„Åü„ÇâÊ≠¢„Åæ„Çã
     if (distance <= attackRange)
     {
         if (attackTimer >= attackInterval)
@@ -188,8 +188,8 @@ void Enemy::Draw(Graphics& graphics,Camera& camera)
         &cbuffer);
 
     // ========================================
-    // ï`âÊ
-    // 36í∏ì_
+    // ÊèèÁîª
+    // 36È†ÇÁÇπ
     // ========================================
 
     context->Draw(36, 0);
@@ -243,7 +243,7 @@ void Enemy::CreateMesh(Graphics& graphics)
 {
     Vertex vertices[] =
     {
-        // ëOñ 
+        // ÂâçÈù¢
        
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
@@ -252,7 +252,7 @@ void Enemy::CreateMesh(Graphics& graphics)
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1,1,-1), Vector4(0,1,1,1) },
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },
-        // îwñ 
+        // ËÉåÈù¢
         { Vector3(-1,-1,1), Vector4(0,1,1,1) },
         { Vector3(1, 1,1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,1), Vector4(0,1,1,1) },
@@ -261,7 +261,7 @@ void Enemy::CreateMesh(Graphics& graphics)
         { Vector3(1,-1,1), Vector4(0,1,1,1) },
         { Vector3(1, 1,1), Vector4(0,1,1,1) },
 
-        // ç∂
+        // Â∑¶
         { Vector3(-1,-1, 1), Vector4(0,1,1,1) },
         { Vector3(-1, 1, 1), Vector4(0,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
@@ -270,7 +270,7 @@ void Enemy::CreateMesh(Graphics& graphics)
         { Vector3(-1, 1,-1), Vector4(0,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
 
-        // âE
+        // Âè≥
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1, 1,-1), Vector4(0,1,1,1) },
         { Vector3(1, 1, 1), Vector4(0,1,1,1) },
@@ -279,7 +279,7 @@ void Enemy::CreateMesh(Graphics& graphics)
         { Vector3(1, 1, 1), Vector4(0,1,1,1) },
         { Vector3(1,-1, 1), Vector4(0,1,1,1) },
 
-        // è„
+        // ‰∏ä
         { Vector3(-1,1,-1), Vector4(0,1,1,1) },
         { Vector3(-1,1, 1), Vector4(0,1,1,1) },
         { Vector3(1,1, 1), Vector4(0,1,1,1) },
@@ -288,7 +288,7 @@ void Enemy::CreateMesh(Graphics& graphics)
         { Vector3(1,1, 1), Vector4(0,1,1,1) },
         { Vector3(1,1,-1), Vector4(0,1,1,1) },
 
-        // â∫
+        // ‰∏ã
         { Vector3(-1,-1, 1), Vector4(0,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(0,1,1,1) },
         { Vector3(1,-1,-1), Vector4(0,1,1,1) },

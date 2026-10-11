@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include<cstdint>
 
 #pragma pack(push,1)
@@ -13,12 +13,12 @@ enum class PacketType :uint8_t
 	GameEnd		= 6,
 	RoundEnd	= 7,
 	RoundStart	= 8,
-	NetSim		= 9,	///< ƒNƒ‰ƒCƒAƒ“ƒg¨ƒT[ƒo[: ‹^—ƒlƒbƒgİ’èiƒfƒoƒbƒOj
-	MapData		= 10,	///< server¨client: ‘I‘ğƒ}ƒbƒv‚ÌƒWƒIƒƒgƒŠ
-	MapSelect	= 11,	///< client¨server: ŠJ”­—pƒ}ƒbƒv‘I‘ğ
-	PeerStatus = 12, ///< server¨client: ‘Šè‚ÌÚ‘±ó‘Ô‚Æ—P—\c‚è
-	JoinSession = 13, ///< client¨server: ƒZƒbƒVƒ‡ƒ“ID‚Æƒg[ƒNƒ“‚Å–{lŠm”F
-	ResumeSession = 14, ///< server¨client: ‡“r’†‚Ö‚Ì•œ‹A
+	NetSim		= 9,	///< ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆâ†’ã‚µãƒ¼ãƒãƒ¼: ç–‘ä¼¼ãƒãƒƒãƒˆè¨­å®šï¼ˆãƒ‡ãƒãƒƒã‚°ï¼‰
+	MapData		= 10,	///< serverâ†’client: é¸æŠãƒãƒƒãƒ—ã®ã‚¸ã‚ªãƒ¡ãƒˆãƒª
+	MapSelect	= 11,	///< clientâ†’server: é–‹ç™ºç”¨ãƒãƒƒãƒ—é¸æŠ
+	PeerStatus = 12, ///< serverâ†’client: ç›¸æ‰‹ã®æ¥ç¶šçŠ¶æ…‹ã¨çŒ¶äºˆæ®‹ã‚Š
+	JoinSession = 13, ///< clientâ†’server: ã‚»ãƒƒã‚·ãƒ§ãƒ³IDã¨ãƒˆãƒ¼ã‚¯ãƒ³ã§æœ¬äººç¢ºèª
+	ResumeSession = 14, ///< serverâ†’client: è©¦åˆé€”ä¸­ã¸ã®å¾©å¸°
 	MatchCancelled = 15,	///< server->client: the joined match will not start; a disconnect follows
 };
 
@@ -49,8 +49,8 @@ struct PlayerInputPacket
 	uint32_t tick;
 	uint8_t  buttons[3];
 	uint16_t yaw[3];
-	uint16_t pitch[3];      // ’Ç‰ÁFËŒ‚•ûŒü‚Ìã‰ºŠp
-	uint16_t bufferTicks;   // ’Ç‰ÁF‘Šè‚ğ–ß‚· tick ”i•âŠÔbuffer€tickj
+	uint16_t pitch[3];      // è¿½åŠ ï¼šå°„æ’ƒæ–¹å‘ã®ä¸Šä¸‹è§’
+	uint16_t bufferTicks;   // è¿½åŠ ï¼šç›¸æ‰‹ã‚’æˆ»ã™ tick æ•°ï¼ˆè£œé–“bufferÃ·tickï¼‰
 	uint32_t viewTick[3];   ///< per input: the server tick of the opponent the client had
 							///< on screen when it made that input (1/256 tick, 0 = none)
 };
@@ -80,18 +80,18 @@ struct AuthState
 struct GameStatePacket
 {
 	PacketType type = PacketType::GameState;
-	uint32_t lastSeq0; ///< Player0 ‚ÌÅŒã‚Éˆ—‚µ‚½ seq
-	uint32_t lastSeq1; ///< Player1 ‚ÌÅŒã‚Éˆ—‚µ‚½ seq
+	uint32_t lastSeq0; ///< Player0 ã®æœ€å¾Œã«å‡¦ç†ã—ãŸ seq
+	uint32_t lastSeq1; ///< Player1 ã®æœ€å¾Œã«å‡¦ç†ã—ãŸ seq
 	float p0x, p0y, p0z;
 	float p1x, p1y, p1z;
 	int p0hp, p1hp;
-	uint16_t p0yaw, p1yaw;		///< ŠeƒvƒŒƒCƒ„[‚ÌŒü‚«(Angle16 raw)Bƒ‚ƒfƒ‹•`‰æ—p
+	uint16_t p0yaw, p1yaw;		///< å„ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®å‘ã(Angle16 raw)ã€‚ãƒ¢ãƒ‡ãƒ«æç”»ç”¨
 	uint16_t p0pitch, p1pitch;  ///< pitch (Angle16 raw). The tracer needs the vertical aim
-	uint8_t p0Fired, p1Fired;	///< ‚±‚Ì”zM‹æŠÔ‚Å”­–C‚µ‚½‚©ieº/ƒGƒtƒFƒNƒg—pj
-	uint32_t seq;   ///< ‘—M˜A”ÔiƒNƒ‰ƒCƒAƒ“ƒg‚ÅƒƒXŒŸ’mj
-	uint32_t atdDeltaMs;    ///< “K‰ŠÔ’x‰„(ms) ¦ƒfƒoƒbƒO•\¦
-	uint8_t  atdInteracting; ///< Œğí’†ƒtƒ‰ƒO ¦ƒfƒoƒbƒO•\¦
-	uint8_t  atdFasterID;    ///< ‘¬‚¢‘¤ID(0/1) ¦ƒfƒoƒbƒO•\¦
+	uint8_t p0Fired, p1Fired;	///< ã“ã®é…ä¿¡åŒºé–“ã§ç™ºç ²ã—ãŸã‹ï¼ˆéŠƒå£°/ã‚¨ãƒ•ã‚§ã‚¯ãƒˆç”¨ï¼‰
+	uint32_t seq;   ///< é€ä¿¡é€£ç•ªï¼ˆã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã§ãƒ­ã‚¹æ¤œçŸ¥ï¼‰
+	uint32_t atdDeltaMs;    ///< é©å¿œæ™‚é–“é…å»¶(ms) â€»ãƒ‡ãƒãƒƒã‚°è¡¨ç¤º
+	uint8_t  atdInteracting; ///< äº¤æˆ¦ä¸­ãƒ•ãƒ©ã‚° â€»ãƒ‡ãƒãƒƒã‚°è¡¨ç¤º
+	uint8_t  atdFasterID;    ///< é€Ÿã„å´ID(0/1) â€»ãƒ‡ãƒãƒƒã‚°è¡¨ç¤º
 	uint32_t  authTick;   ///< tick that 'auth' corresponds to (this receiver only)
 	AuthState auth;       ///< authoritative state of the receiving player
 	uint16_t  roundRemainTicks; ///< remaining round time in ticks (ms would overflow u16 past 65s)
@@ -120,21 +120,21 @@ static constexpr uint8_t MATCH_DRAW = 0xFF;
 
 /**
  * @struct PeerStatusPacket
- * @brief ‘Šè‚ªØ’f‚µ‚½‚±‚Æ‚ÆA‡‚ªI‚í‚é‚Ü‚Å‚Ì—P—\‚ğc‚Á‚½‘¤‚Ö“`‚¦‚éB
- *        —P—\’†‚ÍƒT[ƒo[‚ªƒVƒ€‚ğ~‚ß‚é‚Ì‚ÅAó‚¯æ‚Á‚½‘¤‚à“ü—Í‚ğ~‚ß‚éB
+ * @brief ç›¸æ‰‹ãŒåˆ‡æ–­ã—ãŸã“ã¨ã¨ã€è©¦åˆãŒçµ‚ã‚ã‚‹ã¾ã§ã®çŒ¶äºˆã‚’æ®‹ã£ãŸå´ã¸ä¼ãˆã‚‹ã€‚
+ *        çŒ¶äºˆä¸­ã¯ã‚µãƒ¼ãƒãƒ¼ãŒã‚·ãƒ ã‚’æ­¢ã‚ã‚‹ã®ã§ã€å—ã‘å–ã£ãŸå´ã‚‚å…¥åŠ›ã‚’æ­¢ã‚ã‚‹ã€‚
  */
 struct PeerStatusPacket
 {
 	PacketType type = PacketType::PeerStatus;
-	uint8_t    disconnected;    ///< 1=‘Šè‚ªØ’f’†
-	uint16_t   graceRemainMs;   ///< —P—\‚Ìc‚è(ms)
+	uint8_t    disconnected;    ///< 1=ç›¸æ‰‹ãŒåˆ‡æ–­ä¸­
+	uint16_t   graceRemainMs;   ///< çŒ¶äºˆã®æ®‹ã‚Š(ms)
 };
 
 struct RoundEndPacket {
 	PacketType type = PacketType::RoundEnd;
 	uint8_t roundWinnerID; ///< round winner (0/1), or ROUND_DRAW
-	uint8_t p0Rounds;      ///< ƒvƒŒƒCƒ„[0‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
-	uint8_t p1Rounds;      ///< ƒvƒŒƒCƒ„[1‚ÌŠl“¾ƒ‰ƒEƒ“ƒh”
+	uint8_t p0Rounds;      ///< ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼0ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
+	uint8_t p1Rounds;      ///< ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼1ã®ç²å¾—ãƒ©ã‚¦ãƒ³ãƒ‰æ•°
 	uint16_t intervalMs;   ///< interval length; the client counts it down locally
 	///< because GameState is not sent during the interval
 };
@@ -175,8 +175,8 @@ struct MapSelectPacket {
 
 /**
  * @struct JoinSessionPacket
- * @brief GameServer Ú‘±’¼Œã‚É‘—‚èA‚Ç‚ÌƒZƒbƒVƒ‡ƒ“‚Ì’N‚©‚ğ–¼æ‚éB
- *        æ’…‡ƒyƒAƒŠƒ“ƒO‚ğ”p‚µAÄÚ‘±‚Ì“y‘ä‚É‚à‚È‚éB
+ * @brief GameServer æ¥ç¶šç›´å¾Œã«é€ã‚Šã€ã©ã®ã‚»ãƒƒã‚·ãƒ§ãƒ³ã®èª°ã‹ã‚’åä¹—ã‚‹ã€‚
+ *        å…ˆç€é †ãƒšã‚¢ãƒªãƒ³ã‚°ã‚’å»ƒã—ã€å†æ¥ç¶šã®åœŸå°ã«ã‚‚ãªã‚‹ã€‚
  */
 struct JoinSessionPacket
 {
@@ -187,8 +187,8 @@ struct JoinSessionPacket
 
 /**
  * @struct ResumeSessionPacket
- * @brief ÄÚ‘±‚µ‚½ƒNƒ‰ƒCƒAƒ“ƒg‚Ö‘—‚éBGameStart ‚Æˆá‚¢ƒXƒ|[ƒ“‚Ö–ß‚³‚È‚¢B
- *        ó‚¯æ‚Á‚½‘¤‚ÍŸ‚Ì GameState ‚ÌŒ ˆĞó‘Ô‚ğ‚»‚Ì‚Ü‚ÜÌ—p‚·‚éB
+ * @brief å†æ¥ç¶šã—ãŸã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã¸é€ã‚‹ã€‚GameStart ã¨é•ã„ã‚¹ãƒãƒ¼ãƒ³ã¸æˆ»ã•ãªã„ã€‚
+ *        å—ã‘å–ã£ãŸå´ã¯æ¬¡ã® GameState ã®æ¨©å¨çŠ¶æ…‹ã‚’ãã®ã¾ã¾æ¡ç”¨ã™ã‚‹ã€‚
  */
 struct ResumeSessionPacket
 {

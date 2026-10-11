@@ -1,30 +1,30 @@
-/**
+ï»¿/**
  * @file PacketType.h
- * @brief ƒNƒ‰ƒCƒAƒ“ƒgEƒT[ƒo[ŠÔ‚Å‹¤—L‚·‚éƒpƒPƒbƒgí•Ê‚Ì—ñ‹“Œ^B
- *        GameServer ‘¤‚Ì PacketType ‚Æ’l‚ğˆê’v‚³‚¹‚é‚±‚ÆB
+ * @brief ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆãƒ»ã‚µãƒ¼ãƒãƒ¼é–“ã§å…±æœ‰ã™ã‚‹ãƒ‘ã‚±ãƒƒãƒˆç¨®åˆ¥ã®åˆ—æŒ™å‹ã€‚
+ *        GameServer å´ã® PacketType ã¨å€¤ã‚’ä¸€è‡´ã•ã›ã‚‹ã“ã¨ã€‚
  */
 #pragma once
 #include <cstdint>
 
  /**
   * @enum PacketType
-  * @brief ƒpƒPƒbƒg‚Ìí•ÊB1ƒoƒCƒg–Ú‚ÉŠi”[‚µ‚ÄƒpƒPƒbƒg‚ğ¯•Ê‚·‚éB
+  * @brief ãƒ‘ã‚±ãƒƒãƒˆã®ç¨®åˆ¥ã€‚1ãƒã‚¤ãƒˆç›®ã«æ ¼ç´ã—ã¦ãƒ‘ã‚±ãƒƒãƒˆã‚’è­˜åˆ¥ã™ã‚‹ã€‚
   */
 enum class PacketType : uint8_t
 {
-    GameStart   = 1, ///< ƒT[ƒo[¨ƒNƒ‰ƒCƒAƒ“ƒg: ƒQ[ƒ€ŠJn’Ê’m + playerID
-    PlayerInput = 2, ///< ƒNƒ‰ƒCƒAƒ“ƒg¨ƒT[ƒo[: –ˆƒtƒŒ[ƒ€ˆÊ’u‘—M
-    ShootInput  = 3, ///< ƒNƒ‰ƒCƒAƒ“ƒg¨ƒT[ƒo[: ËŒ‚î•ñ‘—M
-    GameState   = 4, ///< ƒT[ƒo[¨ƒNƒ‰ƒCƒAƒ“ƒg: —¼ƒvƒŒƒCƒ„[ˆÊ’uEHP
-    HitResult   = 5, ///< ƒT[ƒo[¨ƒNƒ‰ƒCƒAƒ“ƒg: –½’†Œ‹‰Ê
-    GameEnd     = 6, ///< ƒT[ƒo[¨ƒNƒ‰ƒCƒAƒ“ƒg: Ÿ”sŠm’è
-    RoundEnd    = 7 ,///< ƒ‰ƒEƒ“ƒhI—¹’Ê’m
-    RoundStart  = 8, ///< ƒ‰ƒEƒ“ƒhŠJni“€Œ‹‰ğœj
-    NetSim      = 9, ///< ƒNƒ‰ƒCƒAƒ“ƒg¨ƒT[ƒo[: ‹^—ƒlƒbƒgİ’èiƒfƒoƒbƒOj
-    MapData     = 10, ///< server¨client: ‘I‘ğƒ}ƒbƒv‚ÌƒWƒIƒƒgƒŠ
-    MapSelect   = 11, ///< client¨server: ŠJ”­—pƒ}ƒbƒv‘I‘ğ
-    PeerStatus = 12, ///< server¨client: ‘Šè‚ÌÚ‘±ó‘Ô‚Æ—P—\c‚è
-    JoinSession = 13, ///< client¨server: ƒZƒbƒVƒ‡ƒ“ID‚Æƒg[ƒNƒ“‚Å–{lŠm”F
-    ResumeSession = 14, ///< server¨client: ‡“r’†‚Ö‚Ì•œ‹A
+    GameStart   = 1, ///< ã‚µãƒ¼ãƒãƒ¼â†’ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ: ã‚²ãƒ¼ãƒ é–‹å§‹é€šçŸ¥ + playerID
+    PlayerInput = 2, ///< ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆâ†’ã‚µãƒ¼ãƒãƒ¼: æ¯ãƒ•ãƒ¬ãƒ¼ãƒ ä½ç½®é€ä¿¡
+    ShootInput  = 3, ///< ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆâ†’ã‚µãƒ¼ãƒãƒ¼: å°„æ’ƒæƒ…å ±é€ä¿¡
+    GameState   = 4, ///< ã‚µãƒ¼ãƒãƒ¼â†’ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ: ä¸¡ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ä½ç½®ãƒ»HP
+    HitResult   = 5, ///< ã‚µãƒ¼ãƒãƒ¼â†’ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ: å‘½ä¸­çµæœ
+    GameEnd     = 6, ///< ã‚µãƒ¼ãƒãƒ¼â†’ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆ: å‹æ•—ç¢ºå®š
+    RoundEnd    = 7 ,///< ãƒ©ã‚¦ãƒ³ãƒ‰çµ‚äº†é€šçŸ¥
+    RoundStart  = 8, ///< ãƒ©ã‚¦ãƒ³ãƒ‰é–‹å§‹ï¼ˆå‡çµè§£é™¤ï¼‰
+    NetSim      = 9, ///< ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆâ†’ã‚µãƒ¼ãƒãƒ¼: ç–‘ä¼¼ãƒãƒƒãƒˆè¨­å®šï¼ˆãƒ‡ãƒãƒƒã‚°ï¼‰
+    MapData     = 10, ///< serverâ†’client: é¸æŠãƒãƒƒãƒ—ã®ã‚¸ã‚ªãƒ¡ãƒˆãƒª
+    MapSelect   = 11, ///< clientâ†’server: é–‹ç™ºç”¨ãƒãƒƒãƒ—é¸æŠ
+    PeerStatus = 12, ///< serverâ†’client: ç›¸æ‰‹ã®æ¥ç¶šçŠ¶æ…‹ã¨çŒ¶äºˆæ®‹ã‚Š
+    JoinSession = 13, ///< clientâ†’server: ã‚»ãƒƒã‚·ãƒ§ãƒ³IDã¨ãƒˆãƒ¼ã‚¯ãƒ³ã§æœ¬äººç¢ºèª
+    ResumeSession = 14, ///< serverâ†’client: è©¦åˆé€”ä¸­ã¸ã®å¾©å¸°
     MatchCancelled = 15, ///< server->client: the joined match will not start; a disconnect follows
 };

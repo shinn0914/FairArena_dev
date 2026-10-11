@@ -1,4 +1,4 @@
-#include "Timer.h"
+ï»¿#include "Timer.h"
 Timer::Timer()
 {
     previous = std::chrono::steady_clock::now();
@@ -10,8 +10,8 @@ void Timer::Update()
     deltaTime = std::chrono::duration<float>(current - previous).count();
     previous = current;
 
-    // ƒtƒŒ[ƒ€ŠÔ‚ÌãŒÀF— ‰æ–Ê/ƒ[ƒh“™‚ÌƒXƒpƒCƒN‚Å•¨—‚ª”j’]‚·‚é‚Ì‚ğ–h‚®
-    if (deltaTime > 0.05f) deltaTime = 0.05f;   // 20fps ‘Š“–‚Å“ª‘Å‚¿
+    // ãƒ•ãƒ¬ãƒ¼ãƒ æ™‚é–“ã®ä¸Šé™ï¼šè£ç”»é¢/ãƒ­ãƒ¼ãƒ‰ç­‰ã®ã‚¹ãƒ‘ã‚¤ã‚¯ã§ç‰©ç†ãŒç ´ç¶»ã™ã‚‹ã®ã‚’é˜²ã
+    if (deltaTime > 0.05f) deltaTime = 0.05f;   // 20fps ç›¸å½“ã§é ­æ‰“ã¡
 }
 
 float Timer::DeltaTime() const

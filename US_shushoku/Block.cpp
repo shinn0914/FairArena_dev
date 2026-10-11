@@ -1,4 +1,4 @@
-#include "Block.h"
+ï»¿#include "Block.h"
 #include "Graphics.h"
 #include"DebugRenderer.h"
 #include"Camera.h"
@@ -21,7 +21,7 @@ Block::Block(
     SetPosition(x, y, z);
 
     // ========================================
-    // AABBÝ’è
+    // AABBè¨­å®š
     // ========================================
 
     aabb = Collision::SetAABB(
@@ -36,12 +36,12 @@ Block::Block(
 void Block::CreateMesh(Graphics& graphics)
 {
     // ========================================
-    // —§•û‘ÌƒƒbƒVƒ…
+    // ç«‹æ–¹ä½“ãƒ¡ãƒƒã‚·ãƒ¥
     // ========================================
 
     Vertex vertices[] =
     {
-        // ‘O–Ê
+        // å‰é¢
         { Vector3(-1,-1,-1), Vector4(1,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(1,1,1,1) },
         { Vector3(1, 1,-1), Vector4(1,1,1,1) },
@@ -50,7 +50,7 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(1, 1,-1), Vector4(1,1,1,1) },
         { Vector3(1,-1,-1), Vector4(1,1,1,1) },
 
-        // ”w–Ê
+        // èƒŒé¢
         { Vector3(-1,-1,1), Vector4(1,1,1,1) },
         { Vector3(1, 1,1), Vector4(1,1,1,1) },
         { Vector3(-1, 1,1), Vector4(1,1,1,1) },
@@ -59,7 +59,7 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(1,-1,1), Vector4(1,1,1,1) },
         { Vector3(1, 1,1), Vector4(1,1,1,1) },
 
-        // ¶
+        // å·¦
         { Vector3(-1,-1, 1), Vector4(1,1,1,1) },
         { Vector3(-1, 1, 1), Vector4(1,1,1,1) },
         { Vector3(-1, 1,-1), Vector4(1,1,1,1) },
@@ -68,7 +68,7 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(-1, 1,-1), Vector4(1,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(1,1,1,1) },
 
-        // ‰E
+        // å³
         { Vector3(1,-1,-1), Vector4(1,1,1,1) },
         { Vector3(1, 1,-1), Vector4(1,1,1,1) },
         { Vector3(1, 1, 1), Vector4(1,1,1,1) },
@@ -77,7 +77,7 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(1, 1, 1), Vector4(1,1,1,1) },
         { Vector3(1,-1, 1), Vector4(1,1,1,1) },
 
-        // ã
+        // ä¸Š
         { Vector3(-1,1,-1), Vector4(1,0,1,1) },
         { Vector3(-1,1, 1), Vector4(1,0,1,1) },
         { Vector3(1,1, 1), Vector4(1,0,1,1) },
@@ -86,7 +86,7 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(1,1, 1), Vector4(1,0,1,1) },
         { Vector3(1,1,-1), Vector4(1,0,1,1) },
 
-        // ‰º
+        // ä¸‹
         { Vector3(-1,-1, 1), Vector4(1,1,1,1) },
         { Vector3(-1,-1,-1), Vector4(1,1,1,1) },
         { Vector3(1,-1,-1), Vector4(1,1,1,1) },
@@ -186,8 +186,8 @@ void Block::Draw(Graphics& graphics,Camera& camera)
         &cbuffer);
 
     // ========================================
-    // •`‰æ
-    // 36’¸“_
+    // æç”»
+    // 36é ‚ç‚¹
     // ========================================
 
     context->Draw(36, 0);

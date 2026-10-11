@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file ServerPlayer.cpp
  * @brief ServerPlayer および AABB の実装。
  */

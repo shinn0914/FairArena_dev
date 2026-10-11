@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include<Windows.h>
 
@@ -9,7 +9,7 @@ public:
 
 	static bool KeyDown(int key);
 
-	//RawInputƒ}ƒEƒXˆÚ“®—Ê
+	//RawInputãƒã‚¦ã‚¹ç§»å‹•é‡
 	static LONG GetMouseDeltaX();
 	static LONG GetMouseDeltaY();
 
@@ -17,33 +17,33 @@ public:
 
 	static void SetMouseDelta(LONG x, LONG y);
 
-	/// @brief ClipCursor ‚Ì‘ÎÛƒEƒBƒ“ƒhƒE‚ğ“o˜^‚·‚éB‹N“®‚É1“xŒÄ‚ÔB
+	/// @brief ClipCursor ã®å¯¾è±¡ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ã‚’ç™»éŒ²ã™ã‚‹ã€‚èµ·å‹•æ™‚ã«1åº¦å‘¼ã¶ã€‚
 	static void AttachWindow(HWND hwnd);
 
-	/// @brief ƒQ[ƒ€‘¤‚ªƒ}ƒEƒX‚ğ’Í‚İ‚½‚¢‚©‚ğİ’è‚·‚éBƒIƒvƒVƒ‡ƒ“•\¦’†‚Í falseB
+	/// @brief ã‚²ãƒ¼ãƒ å´ãŒãƒã‚¦ã‚¹ã‚’æ´ã¿ãŸã„ã‹ã‚’è¨­å®šã™ã‚‹ã€‚ã‚ªãƒ—ã‚·ãƒ§ãƒ³è¡¨ç¤ºä¸­ã¯ falseã€‚
 	static void SetWantCapture(bool want);
 
-	/// @brief ƒEƒBƒ“ƒhƒE‚ªƒAƒNƒeƒBƒu‚©‚ğ’Ê’m‚·‚éBWindowProc ‚©‚çŒÄ‚ÔB
+	/// @brief ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãŒã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã‹ã‚’é€šçŸ¥ã™ã‚‹ã€‚WindowProc ã‹ã‚‰å‘¼ã¶ã€‚
 	static void SetFocused(bool focused);
 
-	/// @brief ƒEƒBƒ“ƒhƒE‚ª“®‚¢‚½EƒTƒCƒY‚ª•Ï‚í‚Á‚½‚Æ‚«‚É•Â‚¶‚ß”ÍˆÍ‚ğ“\‚è’¼‚·B
+	/// @brief ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãŒå‹•ã„ãŸãƒ»ã‚µã‚¤ã‚ºãŒå¤‰ã‚ã£ãŸã¨ãã«é–‰ã˜è¾¼ã‚ç¯„å›²ã‚’è²¼ã‚Šç›´ã™ã€‚
 	static void RefreshClip();
 
-	/// @brief ÀÛ‚Éƒ}ƒEƒX‚ğ’Í‚ñ‚Å‚¢‚é‚©B‹“_‘€ì‚Ì‰Â”Û‚Ég‚¤B
+	/// @brief å®Ÿéš›ã«ãƒã‚¦ã‚¹ã‚’æ´ã‚“ã§ã„ã‚‹ã‹ã€‚è¦–ç‚¹æ“ä½œã®å¯å¦ã«ä½¿ã†ã€‚
 	static bool IsMouseCaptured();
 
-	/// @brief “o˜^Ï‚İ‚ÌƒEƒBƒ“ƒhƒEƒnƒ“ƒhƒ‹BƒJ[ƒ\ƒ‹À•W‚Ì•ÏŠ·‚Ég‚¤B
+	/// @brief ç™»éŒ²æ¸ˆã¿ã®ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãƒãƒ³ãƒ‰ãƒ«ã€‚ã‚«ãƒ¼ã‚½ãƒ«åº§æ¨™ã®å¤‰æ›ã«ä½¿ã†ã€‚
 	static HWND GetWindow();
 
 private:
-	/// @brief wantCapture ‚Æ focused ‚©‚çÀÛ‚Ì•ß‘¨ó‘Ô‚ğŒˆ‚ß‚Ä”½‰f‚·‚éB
+	/// @brief wantCapture ã¨ focused ã‹ã‚‰å®Ÿéš›ã®æ•æ‰çŠ¶æ…‹ã‚’æ±ºã‚ã¦åæ˜ ã™ã‚‹ã€‚
 	static void Apply();
 
 	static inline LONG deltaX = 0;
 	static inline LONG deltaY = 0;
 
 	static inline HWND targetHwnd = nullptr;
-	static inline bool wantCapture = false;  ///< ƒQ[ƒ€‘¤‚Ì—v‹
-	static inline bool focused = true;       ///< ƒEƒBƒ“ƒhƒE‚ªƒAƒNƒeƒBƒu‚©
-	static inline bool captured = false;     ///< ÀÛ‚É’Í‚ñ‚Å‚¢‚é‚©
+	static inline bool wantCapture = false;  ///< ã‚²ãƒ¼ãƒ å´ã®è¦æ±‚
+	static inline bool focused = true;       ///< ã‚¦ã‚£ãƒ³ãƒ‰ã‚¦ãŒã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã‹
+	static inline bool captured = false;     ///< å®Ÿéš›ã«æ´ã‚“ã§ã„ã‚‹ã‹
 };

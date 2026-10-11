@@ -1,25 +1,25 @@
-#pragma once
+ï»¿#pragma once
 #include <cstdint>
 #include<string>
 #include<winsock2.h>
 /**
  * @class ServerDiscovery
- * @brief UDP ƒuƒ[ƒhƒLƒƒƒXƒg‚ğóM‚µ‚Äƒ}ƒbƒ`ƒƒCƒLƒ“ƒOƒT[ƒo[‚Ì IP ‚ğ©“®ŒŸo‚·‚éƒNƒ‰ƒXB
+ * @brief UDP ãƒ–ãƒ­ãƒ¼ãƒ‰ã‚­ãƒ£ã‚¹ãƒˆã‚’å—ä¿¡ã—ã¦ãƒãƒƒãƒãƒ¡ã‚¤ã‚­ãƒ³ã‚°ã‚µãƒ¼ãƒãƒ¼ã® IP ã‚’è‡ªå‹•æ¤œå‡ºã™ã‚‹ã‚¯ãƒ©ã‚¹ã€‚
  */
 class ServerDiscovery
 {
 public:
     /**
-     * @brief ƒuƒ[ƒhƒLƒƒƒXƒg‚ğ‘Ò‚¿ó‚¯‚ÄƒT[ƒo[ IP ‚ğ•Ô‚·B
-     * @param timeoutSec ƒ^ƒCƒ€ƒAƒEƒg•b”
-     * @return ”­Œ©‚µ‚½ƒT[ƒo[‚Ì IP •¶š—ñBŒ©‚Â‚©‚ç‚È‚¯‚ê‚Î "127.0.0.1"
+     * @brief ãƒ–ãƒ­ãƒ¼ãƒ‰ã‚­ãƒ£ã‚¹ãƒˆã‚’å¾…ã¡å—ã‘ã¦ã‚µãƒ¼ãƒãƒ¼ IP ã‚’è¿”ã™ã€‚
+     * @param timeoutSec ã‚¿ã‚¤ãƒ ã‚¢ã‚¦ãƒˆç§’æ•°
+     * @return ç™ºè¦‹ã—ãŸã‚µãƒ¼ãƒãƒ¼ã® IP æ–‡å­—åˆ—ã€‚è¦‹ã¤ã‹ã‚‰ãªã‘ã‚Œã° "127.0.0.1"
      */
     static std::string Discover(int timeoutSec = 5);
 
-    /** @brief ƒuƒ[ƒhƒLƒƒƒXƒgóM‚Ég‚¤ƒ|[ƒg”Ô† */
+    /** @brief ãƒ–ãƒ­ãƒ¼ãƒ‰ã‚­ãƒ£ã‚¹ãƒˆå—ä¿¡ã«ä½¿ã†ãƒãƒ¼ãƒˆç•ªå· */
     static constexpr uint16_t BROADCAST_PORT = 7779;
 
-    /** @brief ƒT[ƒo[‚ª‘—M‚·‚é¯•Ê•¶š—ñ */
+    /** @brief ã‚µãƒ¼ãƒãƒ¼ãŒé€ä¿¡ã™ã‚‹è­˜åˆ¥æ–‡å­—åˆ— */
     static constexpr const char* BROADCAST_MSG = "MATCH_SERVER";
 };
 

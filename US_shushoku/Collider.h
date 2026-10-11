@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "Collision.h"
 
 enum class ColliderType

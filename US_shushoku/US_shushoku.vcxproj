@@ -83,8 +83,8 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(ProjectDir)*.hlsl" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
+      <Command>xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsl" "$(OutDir)Shaders"
+xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsli" "$(OutDir)Shaders"</Command>
     </PostBuildEvent>
     <FxCompile>
       <ShaderModel>5.0</ShaderModel>
@@ -107,8 +107,8 @@ xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(ProjectDir)*.hlsl" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
+      <Command>xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsl" "$(OutDir)Shaders"
+xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsli" "$(OutDir)Shaders"</Command>
     </PostBuildEvent>
     <FxCompile>
       <ShaderModel>5.0</ShaderModel>
@@ -121,7 +121,7 @@ xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)imgui;$(ProjectDir)thirdparty\assimp\include;$(ProjectDir)thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(SolutionDir)Shared;$(ProjectDir)imgui;$(ProjectDir)thirdparty\assimp\include;$(ProjectDir)thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -131,9 +131,8 @@ xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
       <AdditionalLibraryDirectories>$(ProjectDir)thirdparty\assimp\lib;$(ProjectDir)thirdparty\enet\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(ProjectDir)*.hlsl" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)hud.spritefont" "$(OutDir)"
+      <Command>xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsl" "$(OutDir)Shaders"
+xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsli" "$(OutDir)Shaders"
 xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </PostBuildEvent>
     <FxCompile>
@@ -150,7 +149,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(ProjectDir)imgui;$(ProjectDir)thirdparty\assimp\include;$(ProjectDir)thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)Source;$(SolutionDir)Shared;$(ProjectDir)imgui;$(ProjectDir)thirdparty\assimp\include;$(ProjectDir)thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
@@ -162,9 +161,8 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <AdditionalLibraryDirectories>$(ProjectDir)thirdparty\assimp\lib;$(ProjectDir)thirdparty\enet\lib</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
-      <Command>xcopy /Y /D "$(ProjectDir)*.hlsl" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)hud.spritefont" "$(OutDir)"
+      <Command>xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsl" "$(OutDir)Shaders"
+xcopy /Y /I /D "$(ProjectDir)Shaders\*.hlsli" "$(OutDir)Shaders"
 xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </PostBuildEvent>
     <FxCompile>
@@ -172,23 +170,23 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </FxCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Application.cpp" />
-    <ClCompile Include="AudioManager.cpp" />
-    <ClCompile Include="Billboard.cpp" />
-    <ClCompile Include="Block.cpp" />
-    <ClCompile Include="Bullet.cpp" />
-    <ClCompile Include="Camera.cpp" />
-    <ClCompile Include="Collider.cpp" />
-    <ClCompile Include="Collision.cpp" />
-    <ClCompile Include="Debug.cpp" />
-    <ClCompile Include="DebugRenderer.cpp" />
-    <ClCompile Include="Enemy.cpp" />
-    <ClCompile Include="EnemyBodyCollider.cpp" />
-    <ClCompile Include="EnemyHeadCollider.cpp" />
-    <ClCompile Include="GameObject.cpp" />
-    <ClCompile Include="GameScene.cpp" />
-    <ClCompile Include="GameSettings.cpp" />
-    <ClCompile Include="Graphics.cpp" />
+    <ClCompile Include="Source\App\Application.cpp" />
+    <ClCompile Include="Source\App\AudioManager.cpp" />
+    <ClCompile Include="Source\Render\Billboard.cpp" />
+    <ClCompile Include="Source\World\Block.cpp" />
+    <ClCompile Include="Source\World\Bullet.cpp" />
+    <ClCompile Include="Source\World\Camera.cpp" />
+    <ClCompile Include="Source\Collision\Collider.cpp" />
+    <ClCompile Include="Source\Collision\Collision.cpp" />
+    <ClCompile Include="Source\App\Debug.cpp" />
+    <ClCompile Include="Source\Render\DebugRenderer.cpp" />
+    <ClCompile Include="Source\World\Enemy.cpp" />
+    <ClCompile Include="Source\Collision\EnemyBodyCollider.cpp" />
+    <ClCompile Include="Source\Collision\EnemyHeadCollider.cpp" />
+    <ClCompile Include="Source\World\GameObject.cpp" />
+    <ClCompile Include="Source\Scene\GameScene.cpp" />
+    <ClCompile Include="Source\App\GameSettings.cpp" />
+    <ClCompile Include="Source\Render\Graphics.cpp" />
     <ClCompile Include="imgui\imgui.cpp" />
     <ClCompile Include="imgui\imgui_demo.cpp" />
     <ClCompile Include="imgui\imgui_draw.cpp" />
@@ -196,130 +194,99 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="imgui\imgui_impl_win32.cpp" />
     <ClCompile Include="imgui\imgui_tables.cpp" />
     <ClCompile Include="imgui\imgui_widgets.cpp" />
-    <ClCompile Include="Input.cpp" />
-    <ClCompile Include="main.cpp" />
-    <ClCompile Include="MatchmakingClient.cpp" />
-    <ClCompile Include="MatchmakingScene.cpp" />
-    <ClCompile Include="Model.cpp" />
-    <ClCompile Include="NetWorkManager.cpp" />
-    <ClCompile Include="Obstacle.cpp" />
-    <ClCompile Include="OptionsOverlay.cpp" />
-    <ClCompile Include="Player.cpp" />
-    <ClCompile Include="RemotePlayer.cpp" />
-    <ClCompile Include="RemotePlayerBodyCollider.cpp" />
-    <ClCompile Include="RemotePlayerHeadCollider.cpp" />
-    <ClCompile Include="ResultScene.cpp" />
-    <ClCompile Include="SceneManager.cpp" />
-    <ClCompile Include="ServerDiscovery.cpp" />
-    <ClCompile Include="SessionStore.cpp" />
-    <ClCompile Include="ShaderUtil.cpp" />
-    <ClCompile Include="Timer.cpp" />
-    <ClCompile Include="TitleScene.cpp" />
-    <ClCompile Include="Window.cpp" />
-    <ClCompile Include="World.cpp" />
+    <ClCompile Include="Source\App\Input.cpp" />
+    <ClCompile Include="Source\App\main.cpp" />
+    <ClCompile Include="Source\Network\MatchmakingClient.cpp" />
+    <ClCompile Include="Source\Scene\MatchmakingScene.cpp" />
+    <ClCompile Include="Source\Render\Model.cpp" />
+    <ClCompile Include="Source\Network\NetworkManager.cpp" />
+    <ClCompile Include="Source\World\Obstacle.cpp" />
+    <ClCompile Include="Source\UI\OptionsOverlay.cpp" />
+    <ClCompile Include="Source\World\Player.cpp" />
+    <ClCompile Include="Source\World\RemotePlayer.cpp" />
+    <ClCompile Include="Source\Collision\RemotePlayerBodyCollider.cpp" />
+    <ClCompile Include="Source\Collision\RemotePlayerHeadCollider.cpp" />
+    <ClCompile Include="Source\Scene\ResultScene.cpp" />
+    <ClCompile Include="Source\Scene\SceneManager.cpp" />
+    <ClCompile Include="Source\Network\ServerDiscovery.cpp" />
+    <ClCompile Include="Source\Network\SessionStore.cpp" />
+    <ClCompile Include="Source\Render\ShaderUtil.cpp" />
+    <ClCompile Include="Source\App\Timer.cpp" />
+    <ClCompile Include="Source\Scene\TitleScene.cpp" />
+    <ClCompile Include="Source\App\Window.cpp" />
+    <ClCompile Include="Source\World\World.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Application.h" />
-    <ClInclude Include="AudioManager.h" />
-    <ClInclude Include="Billboard.h" />
-    <ClInclude Include="Block.h" />
-    <ClInclude Include="Bullet.h" />
-    <ClInclude Include="Camera.h" />
-    <ClInclude Include="Collider.h" />
-    <ClInclude Include="Collision.h" />
-    <ClInclude Include="Debug.h" />
-    <ClInclude Include="DebugRenderer.h" />
-    <ClInclude Include="DeterminismTest.h" />
-    <ClInclude Include="DevTools.h" />
-    <ClInclude Include="Enemy.h" />
-    <ClInclude Include="EnemyBodyCollider.h" />
-    <ClInclude Include="EnemyHeadCollider.h" />
-    <ClInclude Include="Fixed.h" />
-    <ClInclude Include="FixedMath.h" />
-    <ClInclude Include="GameObject.h" />
-    <ClInclude Include="GameScene.h" />
-    <ClInclude Include="GameSettings.h" />
-    <ClInclude Include="Graphics.h" />
-    <ClInclude Include="Hitbox.h" />
+    <ClInclude Include="Source\App\Application.h" />
+    <ClInclude Include="Source\App\AudioManager.h" />
+    <ClInclude Include="Source\Render\Billboard.h" />
+    <ClInclude Include="Source\World\Block.h" />
+    <ClInclude Include="Source\World\Bullet.h" />
+    <ClInclude Include="Source\World\Camera.h" />
+    <ClInclude Include="Source\Collision\Collider.h" />
+    <ClInclude Include="Source\Collision\Collision.h" />
+    <ClInclude Include="Source\App\Debug.h" />
+    <ClInclude Include="Source\Render\DebugRenderer.h" />
+    <ClInclude Include="..\Shared\Sim\DeterminismTest.h" />
+    <ClInclude Include="Source\App\DevTools.h" />
+    <ClInclude Include="Source\World\Enemy.h" />
+    <ClInclude Include="Source\Collision\EnemyBodyCollider.h" />
+    <ClInclude Include="Source\Collision\EnemyHeadCollider.h" />
+    <ClInclude Include="..\Shared\Sim\Fixed.h" />
+    <ClInclude Include="..\Shared\Sim\FixedMath.h" />
+    <ClInclude Include="Source\World\GameObject.h" />
+    <ClInclude Include="Source\Scene\GameScene.h" />
+    <ClInclude Include="Source\App\GameSettings.h" />
+    <ClInclude Include="Source\Render\Graphics.h" />
+    <ClInclude Include="..\Shared\Sim\Hitbox.h" />
     <ClInclude Include="imgui\imgui.h" />
-    <ClInclude Include="Input.h" />
-    <ClInclude Include="MatchmakingClient.h" />
-    <ClInclude Include="MatchmakingScene.h">
+    <ClInclude Include="Source\App\Input.h" />
+    <ClInclude Include="Source\Network\MatchmakingClient.h" />
+    <ClInclude Include="Source\Scene\MatchmakingScene.h">
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
     </ClInclude>
-    <ClInclude Include="MatchPackets.h" />
-    <ClInclude Include="MatchPacketType.h" />
-    <ClInclude Include="Model.h" />
-    <ClInclude Include="MoveSim.h" />
-    <ClInclude Include="NetRand.h" />
-    <ClInclude Include="NetworkManager.h" />
-    <ClInclude Include="Obstacle.h" />
-    <ClInclude Include="OptionsOverlay.h" />
-    <ClInclude Include="Packets.h" />
-    <ClInclude Include="PacketType.h" />
-    <ClInclude Include="Player.h" />
-    <ClInclude Include="RemotePlayer.h" />
-    <ClInclude Include="RemotePlayerBodyCollider.h" />
-    <ClInclude Include="RemotePlayerHeadCollider.h" />
-    <ClInclude Include="ResultScene.h" />
-    <ClInclude Include="Scene.h" />
-    <ClInclude Include="SceneManager.h" />
-    <ClInclude Include="SceneType.h" />
-    <ClInclude Include="ServerDiscovery.h" />
-    <ClInclude Include="SessionStore.h" />
-    <ClInclude Include="ShaderUtil.h" />
-    <ClInclude Include="Timer.h" />
-    <ClInclude Include="TitleScene.h" />
-    <ClInclude Include="UiParts.h" />
-    <ClInclude Include="UiText.h" />
-    <ClInclude Include="WeaponSim.h" />
-    <ClInclude Include="Window.h" />
-    <ClInclude Include="World.h" />
+    <ClInclude Include="..\Shared\Net\MatchPackets.h" />
+    <ClInclude Include="..\Shared\Net\MatchPacketType.h" />
+    <ClInclude Include="Source\Render\Model.h" />
+    <ClInclude Include="..\Shared\Sim\MoveSim.h" />
+    <ClInclude Include="..\Shared\Sim\NetRand.h" />
+    <ClInclude Include="Source\Network\NetworkManager.h" />
+    <ClInclude Include="Source\World\Obstacle.h" />
+    <ClInclude Include="Source\UI\OptionsOverlay.h" />
+    <ClInclude Include="..\Shared\Net\Packets.h" />
+    <ClInclude Include="Source\World\Player.h" />
+    <ClInclude Include="Source\World\RemotePlayer.h" />
+    <ClInclude Include="Source\Collision\RemotePlayerBodyCollider.h" />
+    <ClInclude Include="Source\Collision\RemotePlayerHeadCollider.h" />
+    <ClInclude Include="Source\Scene\ResultScene.h" />
+    <ClInclude Include="Source\Scene\Scene.h" />
+    <ClInclude Include="Source\Scene\SceneManager.h" />
+    <ClInclude Include="Source\Scene\SceneType.h" />
+    <ClInclude Include="Source\Network\ServerDiscovery.h" />
+    <ClInclude Include="Source\Network\SessionStore.h" />
+    <ClInclude Include="Source\Render\ShaderUtil.h" />
+    <ClInclude Include="Source\App\Timer.h" />
+    <ClInclude Include="Source\Scene\TitleScene.h" />
+    <ClInclude Include="Source\UI\UiParts.h" />
+    <ClInclude Include="Source\UI\UiText.h" />
+    <ClInclude Include="..\Shared\Sim\WeaponSim.h" />
+    <ClInclude Include="Source\App\Window.h" />
+    <ClInclude Include="Source\World\World.h" />
   </ItemGroup>
   <ItemGroup>
-    <FxCompile Include="BillboardPS.hlsl">
+    <FxCompile Include="Shaders\BillboardPS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
     </FxCompile>
-    <FxCompile Include="BillboardVS.hlsl">
+    <FxCompile Include="Shaders\BillboardVS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
     </FxCompile>
-    <FxCompile Include="ModelPS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
-    </FxCompile>
-    <FxCompile Include="ModelShadowVS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
-    </FxCompile>
-    <FxCompile Include="ModelVS.hlsl">
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
-      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
-      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
-    </FxCompile>
-    <FxCompile Include="PixelShader.hlsl">
+    <FxCompile Include="Shaders\ModelPS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
@@ -329,7 +296,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
     </FxCompile>
-    <FxCompile Include="ShadowVS.hlsl">
+    <FxCompile Include="Shaders\ModelShadowVS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
@@ -339,7 +306,37 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
     </FxCompile>
-    <FxCompile Include="VertexShader.hlsl">
+    <FxCompile Include="Shaders\ModelVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="Shaders\PixelShader.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="Shaders\ShadowVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
+      <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="Shaders\VertexShader.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
@@ -351,7 +348,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Common.hlsli" />
+    <None Include="Shaders\Common.hlsli" />
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

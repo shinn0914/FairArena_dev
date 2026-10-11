@@ -3,9 +3,9 @@
  * @brief GameSession の実装。入力受信・当たり判定・勝敗判定を行う。
  */
 #include "GameSession.h"
-#include "Packets.h"
-#include"Fixed.h"
-#include"Hitbox.h"
+#include "Net/Packets.h"
+#include"Sim/Fixed.h"
+#include"Sim/Hitbox.h"
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>

@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include<cstdint>
-#include"MoveSim.h"
+#include"Sim/MoveSim.h"
 
 /**
  * @struct PositionSnapshot

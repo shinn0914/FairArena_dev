@@ -3,7 +3,7 @@
  * @brief ServerPlayer および AABB の実装。
  */
 #include "ServerPlayer.h"
-#include "Hitbox.h"
+#include "Sim/Hitbox.h"
 #include <algorithm>
 #include <cmath>
 

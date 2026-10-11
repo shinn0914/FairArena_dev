@@ -1,12 +1,12 @@
 ﻿#pragma once
 #include <cstdint>
-#include"Packets.h"
+#include"Net/Packets.h"
 #include<deque>
 #include <enet/enet.h>
 #include "ServerPlayer.h"
 #include"MapPatterns.h"
-#include"MoveSim.h"
-#include"WeaponSim.h"
+#include"Sim/MoveSim.h"
+#include"Sim/WeaponSim.h"
 #include<map>
 #include<vector>
 

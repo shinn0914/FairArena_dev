@@ -14,9 +14,8 @@
 #>
 param(
     [string]$Tool = "$env:USERPROFILE\Desktop\HAL\MakeSpriteFont.exe",
-    [string]$Source = (Join-Path $PSScriptRoot '..\US_shushoku\UiText.h'),
-    [string]$Out = (Join-Path $PSScriptRoot '..\US_shushoku\hud.spritefont')
-)
+    [string]$Source = (Join-Path $PSScriptRoot '..\US_shushoku\Source\UI\UiText.h'),
+    [string]$Out = (Join-Path $PSScriptRoot '..\US_shushoku\assets\Fonts\hud.spritefont'))
 $ErrorActionPreference = 'Stop'
 
 if (-not (Test-Path -LiteralPath $Tool)) { throw "MakeSpriteFont.exe not found: $Tool (pass -Tool)" }

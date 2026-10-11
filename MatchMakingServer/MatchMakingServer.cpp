@@ -27,8 +27,8 @@
 #include <chrono>      // 計測用
 #include <cstdio>      // printf / fflush
 #include<random>
-#include "MatchPackets.h"
-#include "MatchPacketType.h"
+#include "Net/MatchPackets.h"
+#include "Net/MatchPacketType.h"
 
  /// @brief セッション用トークンを作る。決定論シムの NetRand は
  ///        シードから予測できるので使わない（スロット乗っ取りを防ぐ）。

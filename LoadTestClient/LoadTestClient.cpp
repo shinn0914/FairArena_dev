@@ -27,9 +27,9 @@
 #include <thread>
 #include <cmath>
 
-#include "../MatchMakingServer/MatchPackets.h"
-#include "../GameServer/Packets.h"
-#include "../GameServer/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
+#include "Net/MatchPackets.h"
+#include "Net/Packets.h"
+#include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr uint16_t GAME_PORT = 7777;

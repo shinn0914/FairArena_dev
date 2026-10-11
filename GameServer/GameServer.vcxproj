@@ -106,7 +106,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)US_shushoku\thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Shared;$(SolutionDir)US_shushoku\thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
@@ -125,7 +125,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)US_shushoku\thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Shared;$(SolutionDir)US_shushoku\thirdparty\enet\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
@@ -144,17 +144,17 @@
     <ClCompile Include="ServerPlayer.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="DeterminismTest.h" />
-    <ClInclude Include="Fixed.h" />
-    <ClInclude Include="FixedMath.h" />
+    <ClInclude Include="..\Shared\Sim\DeterminismTest.h" />
+    <ClInclude Include="..\Shared\Sim\Fixed.h" />
+    <ClInclude Include="..\Shared\Sim\FixedMath.h" />
     <ClInclude Include="GameSession.h" />
-    <ClInclude Include="Hitbox.h" />
+    <ClInclude Include="..\Shared\Sim\Hitbox.h" />
     <ClInclude Include="MapPatterns.h" />
-    <ClInclude Include="MoveSim.h" />
-    <ClInclude Include="NetRand.h" />
-    <ClInclude Include="Packets.h" />
+    <ClInclude Include="..\Shared\Sim\MoveSim.h" />
+    <ClInclude Include="..\Shared\Sim\NetRand.h" />
+    <ClInclude Include="..\Shared\Net\Packets.h" />
     <ClInclude Include="ServerPlayer.h" />
-    <ClInclude Include="WeaponSim.h" />
+    <ClInclude Include="..\Shared\Sim\WeaponSim.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

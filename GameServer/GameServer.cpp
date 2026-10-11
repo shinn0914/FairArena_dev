@@ -25,7 +25,8 @@
 #include <cstring>
 #include<cstdio>
 #include "GameSession.h"
-#include "DeterminismTest.h"
+#include "Sim/DeterminismTest.h"
+#include "Net/MatchPackets.h"   // SessionStart / SessionReady（マッチングサーバーと共通の定義）
 #include <mutex>
 
   /// @brief クライアント向け ENet リスンポート
@@ -36,29 +37,6 @@ static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 
 /// @brief 同時接続できるクライアントの最大数
 static constexpr size_t MAX_CLIENTS = 400;
-
-#pragma pack(push, 1)
-
-/**
- * @struct SessionStartPacket
- * @brief MatchmakingServer → GameServer。両スロットの鍵を預ける。
- */
-struct SessionStartPacket
-{
-    uint32_t sessionID;
-    uint64_t token0;
-    uint64_t token1;
-};
-
-/**
- * @struct SessionReadyPacket
- * @brief MatchmakingServer への返答パケット。
- */
-struct SessionReadyPacket
-{
-    uint32_t sessionID;
-    uint8_t  accepted;
-};
 
 /**
  * @struct PendingSession
@@ -79,7 +57,6 @@ struct PendingSession
 ///        （20秒）待つので、通常はサーバーが先に決めて伝える
 static constexpr double PENDING_TIMEOUT_MS = 15000.0;
 
-#pragma pack(pop)
 
 /// @brief MatchmakingServer から通知された予約済みスロット数
 static std::atomic<int> g_pendingSlots{ 0 };

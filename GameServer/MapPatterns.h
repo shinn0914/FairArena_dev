@@ -1,7 +1,7 @@
 ﻿#pragma once
 #include <cstdint>
 #include <vector>
-#include "Packets.h"   // MapObstacle
+#include "Net/Packets.h"   // MapObstacle
 
 // Obstacle geometry is Q16.16 raw (value * 65536). Only values that divide
 // exactly are used, so nothing here introduces a rounding difference.

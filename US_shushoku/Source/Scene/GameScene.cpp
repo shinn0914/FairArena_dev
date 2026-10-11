@@ -1,0 +1,1177 @@
+﻿/**
+ * @file GameScene.cpp
+ * @brief GameScene の実装。Phase3 専用サーバー構成対応版。
+ */
+#include "Scene/GameScene.h"
+#include "Render/Graphics.h"
+#include "App/Input.h"
+#include "Render/DebugRenderer.h"
+#include "Scene/SceneType.h"
+#include "Collision/Collision.h"
+#include"App/Debug.h"
+#include "imgui.h"
+#include"App/DevTools.h"
+#include"Network/SessionStore.h"
+#include"Sim/Hitbox.h"
+#include"UI/UiText.h"
+#include<cmath>
+
+using namespace DirectX::SimpleMath;
+
+GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef,
+    const std::string& ip,bool resume)
+    : network(net), audio(audioRef), serverIp(ip)
+{
+    world.Initialize(graphics);
+    viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
+    Billboard::Initialize(graphics);
+
+
+    WeaponInit(weaponSim, 0);   // 武器0で初期化
+    SetNetworkCallbacks();
+    Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
+    if (resume)
+    {
+        // 起動直後の復帰。既存の再接続ループにそのまま乗せる。
+        // 試合は既に始まっているので、開始待ちのタイムアウトは掛けない
+        reconnecting = true;
+        reconnectTimer = 0.0f;
+        reconnectElapsed = 0.0f;
+        gameStarted = false;
+        matchBegun = true;
+    }
+}
+
+
+GameScene::~GameScene()
+{
+    Input::SetWantCapture(false);   // 結果画面ではカーソルを返す
+}
+
+void GameScene::SetNetworkCallbacks()
+{
+    // ゲーム開始通知: playerID を受け取りスポーン位置を設定する
+    network.onGameStart = [this](uint8_t id, uint32_t graceMs)
+        {
+            playerID = id;
+            matchBegun = true;   // 開始待ちのタイムアウトを止める
+            // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
+            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
+            char b[64];
+            sprintf_s(b, "[GameScene] GameStart playerID=%u", id);
+            Debug::Log(b);
+            world.SetPlayerSpawn(playerID);
+            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
+            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
+            simState = SimState{};
+            simState.pos.x = FX_ZERO;
+            simState.pos.y = Fixed::FromInt(-1);
+            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
+            gameStartTime = static_cast<uint32_t>(GetTickCount64());
+        };
+
+    // 毎フレームの GameState: RemotePlayer 位置・HP を更新する
+    network.onGameState = [this](const GameStatePacket& p)
+        {
+            if (!resyncPending) gameStarted = true;
+            if (inInterval) return;
+
+            roundRemainTicks = p.roundRemainTicks;
+            
+            auto* remote = world.GetRemotePlayer();
+            if (!remote) return;
+
+            if (playerID == 0)
+            {
+                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp, p.seq, p.serverTick);
+                world.GetPlayer()->SetHP(p.p0hp);
+            }
+            else
+            {
+                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp, p.seq, p.serverTick);
+                world.GetPlayer()->SetHP(p.p1hp);
+            }
+            uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
+            uint16_t rpitchRaw = (playerID == 0) ? p.p1pitch : p.p0pitch;
+            remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
+            // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
+            uint8_t rFired = (playerID == 0) ? p.p1Fired : p.p0Fired;
+            if (rFired && !inInterval)
+            {
+                remote->OnFired();                 // 射撃モーション
+                auto rp = remote->GetPosition();
+                audio.Play3D("gunshot", { rp.x, rp.y + 1.5f, rp.z }, 1.0f);
+
+                // Angle16 は uint16 だが pitch は負を取る。sin/cos は周期的なので
+                // 符号を戻さずそのまま換算しても向きは一致する。
+                // 式は WeaponSim.h の AimDir と同じ＝サーバーが実際に使ったレイと揃う
+                float ryaw = ryawRaw * (6.283185307179586f / 65536.0f);
+                float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
+                float cp = cosf(rpitch);
+
+                world.GetBullets().emplace_back(
+                    DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
+                    DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
+                    BULLET_SPEED);
+            }
+            atdDelta = p.atdDeltaMs;
+            atdInteracting = (p.atdInteracting != 0);
+            atdFasterID = p.atdFasterID;
+            // --- reconciliation: compare our prediction at authTick with the server ---
+            if (p.authTick != 0)
+            {
+                SimState auth{};
+                auth.pos = { Fixed::FromRaw(p.auth.px), Fixed::FromRaw(p.auth.py), Fixed::FromRaw(p.auth.pz) };
+                auth.vel = { Fixed::FromRaw(p.auth.vx), Fixed::FromRaw(p.auth.vy), Fixed::FromRaw(p.auth.vz) };
+                auth.onGround = (p.auth.onGround != 0);
+                auth.prevJump = (p.auth.prevJump != 0);
+
+                //サーバー権威の武器状態を復元
+                WeaponState authW{};
+                authW.weaponId = p.auth.wWeaponId;
+                authW.ammo = p.auth.wAmmo;
+                authW.reserve = p.auth.wReserve;
+                authW.nextFireTick = p.auth.wNextFireTick;
+                authW.reloadEndTick = p.auth.wReloadEndTick;
+                authW.prevReload = (p.auth.wPrevReload != 0);
+
+                if (resyncPending)
+                {
+                    // 復帰直後は未ack入力の履歴が無効。再適用せず権威状態をそのまま採用する
+                    simState = auth;
+                    weaponSim = authW;
+                    simTick = p.authTick;
+                    for (ShotEntry& e : shotLog) e = ShotEntry{};   // 復帰前の射撃は突き合わせようがない
+                    lastAuthTick = p.authTick;
+                    histState[simTick & (HIST - 1)] = auth;
+                    histWeapon[simTick & (HIST - 1)] = authW;
+                    reconcileError = { 0.0f, 0.0f, 0.0f };
+                    simAccum = 0.0f;
+                    gameStarted = true;
+                    resyncPending = false;
+                    reconnecting = false;
+                }
+                else if (p.authTick > lastAuthTick && p.authTick <= simTick)
+                {
+                    // サーバーが処理し終えた tick の射撃を締める。ヒット結果は GameState と
+                    // 同じ下りのキューで先に送られるので、ここまでに届いていなければ
+                    // サーバーは外れと判定している（再送で遅れて届いた分は onHitResult が戻す）
+                    uint32_t from = (p.authTick - lastAuthTick > SHOT_LOG)
+                        ? p.authTick - SHOT_LOG : lastAuthTick;
+                    for (uint32_t t = from + 1; t <= p.authTick; ++t)
+                    {
+                        ShotEntry& e = shotLog[t % SHOT_LOG];
+                        if (e.tick != t || e.state != SHOT_PENDING) continue;
+                        if (e.predicted != 0) { e.state = SHOT_GHOST; hitPred.ghost++; }
+                        else { e.state = SHOT_DONE; }
+                    }
+                    lastAuthTick = p.authTick;
+                    bool tooOld = (simTick - p.authTick) >= (uint32_t)(HIST - 1);
+                    const SimState& mine = histState[p.authTick & (HIST - 1)];
+                    const WeaponState& mineW = histWeapon[p.authTick & (HIST - 1)];
+
+                    bool moveMatch = mine.pos == auth.pos
+                        && mine.vel == auth.vel
+                        && mine.onGround == auth.onGround
+                        && mine.prevJump == auth.prevJump;
+                    bool wpnMatch = mineW.weaponId == authW.weaponId
+                        && mineW.ammo == authW.ammo
+                        && mineW.reserve == authW.reserve
+                        && mineW.nextFireTick == authW.nextFireTick
+                        && mineW.reloadEndTick == authW.reloadEndTick
+                        && mineW.prevReload == authW.prevReload;
+                    bool match = !tooOld && moveMatch && wpnMatch;
+
+                    if (!match)
+                    {
+                        FxVec3 before = simState.pos;   // 補正前の予測位置
+
+                        reconcileCount++;
+
+                        // 原因の内訳。資料で「原因不明」としている補正回数を、
+                        // どの項目で食い違ったかまで分解する。
+                        // 1回の補正が複数に該当するので、合計は回数を超える
+                        if (tooOld)                         reconCause[0]++;
+                        if (!(mine.pos == auth.pos))        reconCause[1]++;
+                        if (!(mine.vel == auth.vel))        reconCause[2]++;
+                        if (mine.onGround != auth.onGround) reconCause[3]++;
+                        if (mine.prevJump != auth.prevJump) reconCause[4]++;
+                        if (!wpnMatch)                      reconCause[5]++;
+
+                        // 【切り分け用】どのフィールドが食い違ったか、どれだけ飛んだか
+                        sprintf_s(reconWhy, "%s%s%s%s%s%s",
+                            tooOld ? "old " : "",
+                            (mine.pos == auth.pos) ? "" : "pos ",
+                            (mine.vel == auth.vel) ? "" : "vel ",
+                            (mine.onGround == auth.onGround) ? "" : "grd ",
+                            (mine.prevJump == auth.prevJump) ? "" : "jmp ",
+                            wpnMatch ? "" : "wpn ");
+                        reconLastD = sqrtf(
+                            (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) * (mine.pos.x.ToFloat() - auth.pos.x.ToFloat()) +
+                            (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) * (mine.pos.y.ToFloat() - auth.pos.y.ToFloat()) +
+                            (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()) * (mine.pos.z.ToFloat() - auth.pos.z.ToFloat()));
+                        reconFlash = 0.4f;
+
+                        // 権威状態へ巻き戻し、未ack入力を再適用（移動＋武器を同じ枠組みで）
+                        simState = auth;
+                        weaponSim = authW;
+                        histState[p.authTick & (HIST - 1)] = auth;
+                        histWeapon[p.authTick & (HIST - 1)] = authW;
+                        for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
+                        {
+                            SimStep(simState, histInput[t & (HIST - 1)], simWorld);
+                            WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
+                            histState[t & (HIST - 1)] = simState;
+                            histWeapon[t & (HIST - 1)] = weaponSim;
+                        }
+
+                        // 飛んだぶんを見た目のオフセットへ逃がす。シムは権威のまま
+                        reconcileError.x += before.x.ToFloat() - simState.pos.x.ToFloat();
+                        reconcileError.y += before.y.ToFloat() - simState.pos.y.ToFloat();
+                        reconcileError.z += before.z.ToFloat() - simState.pos.z.ToFloat();
+                        if (reconcileError.Length() > RECONCILE_SNAP)
+                            reconcileError = { 0.0f, 0.0f, 0.0f };   // 壁抜け等は隠さない
+                    }
+                }
+            }
+        };
+
+    // 命中結果: 被弾が自分ならHP反映（GameState でも更新されるが即時反映用）
+    network.onHitResult = [this](const HitResultPacket& p)
+        {
+            if (p.targetID == playerID)
+            {
+                // 自分が被弾：HP更新＋赤ビネット＋方向マーカー＋ゴーストバー
+                world.GetPlayer()->SetHP(p.remainingHP);
+                damageTimer = 0.6f;
+                hpGhostDelay = 0.35f;
+                if (auto* r = world.GetRemotePlayer())
+                {
+                    auto rp = r->GetPosition();               // 1v1なので攻撃者＝相手
+                    damageFrom = { rp.x, rp.y, rp.z };
+                }
+                audio.Play("hurt", 0.8f);
+            }
+            else
+            {
+                // 自分が命中させた。撃った瞬間に予測でマーカーを出しているので、
+                // ここでは予測と突き合わせ、予測していなかった当たりだけマーカーを出す
+                ShotEntry& e = shotLog[p.fireTick % SHOT_LOG];
+                bool known = (p.fireTick != 0 && e.tick == p.fireTick);
+                if (known)
+                {
+                    hitPred.confirmTicks += simTick - p.fireTick;
+                    hitPred.confirmCount++;
+                    // 信頼パケットが再送で遅れ、先に GameState を見て外れ扱いにしていた分を戻す
+                    if (e.state == SHOT_GHOST) hitPred.ghost--;
+                }
+
+                if (known && e.predicted != 0)
+                {
+                    hitPred.matched++;
+                    bool predictedHead = (e.predicted == 2);
+                    if (predictedHead != p.isHeadshot)
+                    {
+                        hitPred.headMismatch++;
+                        if (hitMarkTimer > 0.0f) hitMarkHead = p.isHeadshot;   // 出ている間なら色を直す
+                    }
+                }
+                else
+                {
+                    if (known)
+                    {
+                        hitPred.late++;
+                        // 診断用：予測が外れた理由ごとに数える。縁（縮めた分）以外なら、
+                        // サーバーの [Hit] 行と tick で突き合わせられるように位置を残す
+                        if (e.why == 1) hitPred.lateMargin++;
+                        else if (e.why == 2) hitPred.lateCover++;
+                        else hitPred.lateOutside++;
+                        if (e.why != 1)
+                        {
+                            char b[200];
+                            snprintf(b, sizeof(b),
+                                "[Late] tick=%u why=%u view=%.2f pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f)",
+                                p.fireTick, (unsigned)e.why, e.view / 256.0,
+                                e.tx, e.ty, e.tz, e.ex, e.ey, e.ez);
+                            Debug::Log(b);
+                        }
+                    }
+                    hitMarkTimer = 0.25f;
+                    hitMarkHead = p.isHeadshot;
+                    audio.Play("hit", 0.6f);
+                }
+                if (known) e.state = SHOT_CONFIRMED;
+
+                // キルは予測しない。サーバーの確定でだけ出す
+                if (p.remainingHP == 0)
+                {
+                    killTimer = 0.8f;
+                    audio.Play("kill", 0.8f);
+                }
+            }
+        };
+
+    // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
+    network.onGameEnd = [this](uint8_t winnerID)
+        {
+            if (winnerID == MATCH_DRAW)
+            {
+                // 引き分け専用のSEが無いのでここでは鳴らさない。
+                // win/lose のどちらを鳴らしても誤った結果を伝えてしまう
+                resulttype = ResultType::Draw;
+            }
+            else
+            {
+                audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
+                resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+            }
+            // 命中予測の成績。NetDebug の表示は試合が終わると消えるので、コンソールにも残す
+            {
+                char b[200];
+                double confirmMs = hitPred.confirmCount
+                    ? (double)hitPred.confirmTicks / hitPred.confirmCount * (1000.0 / 60.0) : 0.0;
+                snprintf(b, sizeof(b),
+                    "[HitPred] shots=%u pred=%u ok=%u ghost=%u late=%u(margin %u/cover %u/outside %u) headMis=%u confirm=%.0fms",
+                    hitPred.shots, hitPred.predHit, hitPred.matched, hitPred.ghost,
+                    hitPred.late, hitPred.lateMargin, hitPred.lateCover, hitPred.lateOutside,
+                    hitPred.headMismatch, confirmMs);
+                Debug::Log(b);
+            }
+            SessionStore::Clear();   // 決着したので復帰対象から外す
+            finished = true;
+        };
+
+    // ラウンド終了: スコアを更新し自スポーン位置をリセット
+    network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1, uint16_t intervalMs)
+        {
+            inInterval = true; // インターバル凍結開始
+            p0Rounds = p0;
+            p1Rounds = p1;
+            world.SetPlayerSpawn(playerID);
+            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
+            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
+            simState = SimState{};
+            simState.pos.x = FX_ZERO;
+            simState.pos.y = Fixed::FromInt(-1);
+            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
+            simState.onGround = true;   // スポーンは床の上。サーバーが返す状態と揃える
+            WeaponInit(weaponSim, weaponSim.weaponId);
+
+            // 予測履歴を「リセット直後の状態・入力なし」で埋める。
+            // tick 番号はラウンドを跨いでも進み続けるが状態はリセットされるため、
+            // 前ラウンドの履歴を残すとラウンド境界の tick で必ず不一致になり、
+            // 前ラウンドの入力（射撃を含む）が再適用されて弾数が狂う。
+            // サーバーも ResetRound で simStarted を false に戻し、冗長送信の
+            // 最も古い tick (= simTick-2) から作り直すため、境界の tick は
+            // 必ず照合対象になる。
+            for (int i = 0; i < HIST; ++i)
+            {
+                histInput[i] = SimInput{};
+                histState[i] = simState;
+                histWeapon[i] = weaponSim;
+            }
+            reconcileError = { 0.0f, 0.0f, 0.0f };   // 見た目のオフセットも持ち越さない
+
+            // 決着の直前に撃った弾の予測は、インターバルに入ると確かめようがない
+            // （サーバーは入力を捨て、クライアントは GameState を見ない）。
+            // 幽霊ヒットに数えないよう、未確定のまま締める
+            for (ShotEntry& e : shotLog)
+                if (e.state == SHOT_PENDING) e.state = SHOT_DONE;
+
+            // 相手のリスポーン位置を即時反映
+            int remoteID = 1 - playerID;
+            DirectX::SimpleMath::Vector3 remoteSpawn =
+                (remoteID == 0)
+                ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
+                : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
+            world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            world.GetBullets().clear();   // インターバル中は Update が止まるので空中で固まる
+            hpGhost = 100.0f; hpGhostDelay = 0.0f;
+            damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
+            // killTimer / hitMarkTimer はキル演出そのものなので消さない。
+            // インターバル(3秒)より短いので自然に消える。
+            world.GetPlayer()->SetHP(100);   // インターバル突入時に自分のHPも満タンへ
+
+            // インターバルの残りはローカルで減算する。
+            // インターバル中は GameState が飛んでこないため
+            intervalRemain = intervalMs / 1000.0f;
+            roundWasDraw = (winnerID == ROUND_DRAW);
+            // 次の GameState が来るまで前ラウンドの残り時間を出さない
+            roundRemainTicks = 0;
+        };
+
+    // ラウンド開始: 入力凍結を解除する
+    network.onRoundStart = [this]()
+        {
+            inInterval = false;
+            audio.Play("round_start", 0.7f);
+            // 冗長送信の履歴を捨てる。残すとインターバル前の射撃入力が
+            // 最も古い tick として再生され、開始と同時に1発撃たれてしまう。
+            // 向きは現在値を保つ（0 にすると視点が一瞬飛ぶ）
+            histBtn[0] = histBtn[1] = histBtn[2] = 0;
+            intervalRemain = 0.0f;
+        };
+
+    // サーバー切断: 試合未終了なら Disconnect 扱いにする
+    network.onPeerDisconnected = [this]()
+        {
+            if (finished) return;
+
+            // すぐリザルトへ行かず、猶予の間サーバーへ繋ぎ直しに行く。
+            // 既に再接続中なら計時を巻き戻さない。戻すと諦める条件に
+            // 到達できず、繋ぎ直しを永久に繰り返す
+            if (!reconnecting)
+            {
+                reconnecting = true;
+                reconnectElapsed = 0.0f;
+            }
+            reconnectTimer = 0.0f;
+            gameStarted = false;   // 復帰して同期し直すまで入力は送らない
+        };
+
+    network.onPeerStatus = [this](bool disconnected, uint16_t graceMs)
+        {
+            peerDropped = disconnected;
+            peerGraceMs = graceMs;
+        };
+    // マップ受信：Graphics が必要なので、ここでは保存だけして Update で構築する
+    network.onMapData = [this](const MapDataPacket& p) 
+        {
+            pendingMap = p;
+            hasPendingMap = true; 
+            simWorld.obstacles.clear();
+            for (int i = 0; i < p.count; ++i)
+            {
+                const MapObstacle& o = p.obstacles[i];
+                FxAABB b;
+                b.min = { Fixed::FromRaw(o.cx - o.hx), Fixed::FromRaw(o.cy - o.hy), Fixed::FromRaw(o.cz - o.hz) };
+                b.max = { Fixed::FromRaw(o.cx + o.hx), Fixed::FromRaw(o.cy + o.hy), Fixed::FromRaw(o.cz + o.hz) };
+                simWorld.obstacles.push_back(b);
+            }
+        };
+    network.onResumeSession = [this](uint8_t id, uint8_t r0, uint8_t r1, uint32_t graceMs)
+        {
+            playerID = id;
+            p0Rounds = r0;
+            p1Rounds = r1;
+            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
+            resyncPending = true;
+            peerDropped = false;
+            matchBegun = true;
+        };
+
+    // サーバーが「この試合は始まらない（もう無い）」と伝えてきた。直後に切断が来る
+    network.onMatchCancelled = [this](uint8_t reason)
+        {
+            if (finished) return;
+            Debug::Log(reason == CANCEL_UNKNOWN_SESSION
+                ? "[GameScene] match cancelled: the server has no such session"
+                : "[GameScene] match cancelled: the opponent did not join");
+            SessionStore::Clear();   // 始まらない試合に、再起動後に戻ろうとしないように
+            reconnecting = false;
+            // 始まる前なら取り消し。試合の途中から復帰しようとして「無い」と言われたなら、
+            // その試合はもう終わっている。50秒繋ぎ直しを続けず、切断として結果へ進む
+            resulttype = matchBegun ? ResultType::Disconnect : ResultType::Cancelled;
+            finished = true;
+            // ここで network.Disconnect() は呼ばない。ENet のイベント処理の最中なので、
+            // ホストを壊すと落ちる。接続はサーバーが切る
+        };
+}
+
+void GameScene::Update(float dt, Graphics& g)
+{
+    // 試合が始まる前（最初の GameStart まで）の保険。普通はサーバーが 15秒で
+    // 取り消しを送ってくるので、ここで諦めるのはサーバーが何も伝えられない時
+    // （止まっている、届かない）だけ。開始前の繋ぎ直しも、この時間の中でだけ試す
+    if (!matchBegun && !finished)
+    {
+        joinElapsed += dt;
+        if (joinElapsed >= JOIN_TIMEOUT)
+        {
+            Debug::Log("[GameScene] no GameStart in time, giving up");
+            SessionStore::Clear();   // 始まらなかった試合に、再起動後に戻ろうとしないように
+            network.Disconnect();    // サーバーの予約の枠を握ったままにしない
+            reconnecting = false;
+            resulttype = ResultType::Cancelled;
+            finished = true;
+            return;
+        }
+    }
+
+    if (reconnecting)
+    {
+        // 接続完了と ResumeSession を受け取るため、先に ENet を回す。
+        // これが無いと接続成功を検知できず、際限なく接続を重ねてしまう
+        network.Update();
+        // サーバーから取り消しが届いた。繋ぎ直さない
+        if (finished) return;
+
+        reconnectElapsed += dt;
+        reconnectTimer -= dt;
+
+        if (reconnectElapsed >= reconnectGiveup)
+        {
+            // 猶予切れ。サーバーは既に相手の勝ちで畳んでいる
+            SessionStore::Clear();   // 戻れなかったので記録を破棄
+            reconnecting = false;
+            resulttype = ResultType::Disconnect;
+            finished = true;
+            return;
+        }
+
+        // 既に繋がっているなら重ねて呼ばない。呼ぶたびにサーバー側へピアが積み上がる
+        if (!network.IsConnected() && reconnectTimer <= 0.0f)
+        {
+            reconnectTimer = RECONNECT_INTERVAL;
+            // 鍵は NetworkManager が保持したままなので、接続すれば
+            // JoinSession が自動で飛び、サーバーが復帰と判断する
+            network.ConnectToGameServer(serverIp.c_str(), 7777);
+        }
+        return;   // 復帰するまでシムは進めない
+    }
+
+    // 試合中は復帰記録の時刻を更新し続ける。
+    // 再接続中は上の return で通らないので、時刻は「切断した時点」で止まる
+    if (gameStarted && !finished)
+    {
+        sessionTouchTimer -= dt;
+        if (sessionTouchTimer <= 0.0f)
+        {
+            sessionTouchTimer = SESSION_TOUCH_INTERVAL;
+            SessionStore::Touch();
+        }
+    }
+
+    // フレーム時間のスパイクを拾う。描画側の引っかかりと切り分けるため
+    if (dt > dtMax) dtMax = dt;
+    dtWindow += dt;
+    if (dtWindow >= 1.0f) { dtMaxShown = dtMax; dtMax = 0.0f; dtWindow = 0.0f; }
+    if (reconFlash > 0.0f) reconFlash -= dt;
+    if (intervalRemain > 0.0f) intervalRemain -= dt;
+
+    options.Update(audio);
+    network.Update();
+
+    // マップ受信済みならここで障害物を構築（Graphics が要るため Update で）
+    if (hasPendingMap)
+    {
+        world.SetObstacles(pendingMap, g);
+        hasPendingMap = false;
+    }
+
+    // 決定論的移動シム（60Hz固定tick）
+    simAccum += dt;
+    // ウィンドウのドラッグなどでメッセージループが止まると dt が数秒になる。
+    // そのまま回すと数百tickを一度に送り、サーバーの追いつき上限を超えて
+    // 差が永久に閉じなくなる。サーバー側と同じ 250ms で頭打ちにする
+    if (simAccum > 0.25f) simAccum = 0.25f;
+    const float TICK = 1.0f / 60.0f;
+    while (simAccum >= TICK)
+    {
+        simAccum -= TICK;
+        if (inInterval || peerDropped) continue;
+
+        SimInput in{};
+        // オプションを開いている間は操作を受け付けない。
+        // ただし tick は進めて入力(buttons=0)は送り続ける。
+        // 送信を止めるとサーバー側の予測と入力レート制限が崩れるため。
+        if (!options.IsOpen() && !peerDropped)
+        {
+            if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
+            if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
+            if (Input::KeyDown('A'))      in.buttons |= BTN_LEFT;
+            if (Input::KeyDown('D'))      in.buttons |= BTN_RIGHT;
+            if (Input::KeyDown(VK_SPACE)) in.buttons |= BTN_JUMP;
+            if (Input::KeyDown(VK_LBUTTON)) in.buttons |= BTN_SHOOT;
+            if (Input::KeyDown('R'))        in.buttons |= BTN_RELOAD;
+        }
+        // カメラのヨー/ピッチを Angle16 に量子化
+        auto f = camera.GetForward();
+        double yawRad = atan2((double)f.x, (double)f.z);
+        double fy = (double)f.y;
+        if (fy > 1.0) fy = 1.0; else if (fy < -1.0) fy = -1.0;
+        double pitchRad = asin(fy);
+        in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
+        in.pitch = (Angle16)(int32_t)llround(pitchRad * (65536.0 / 6.283185307179586));
+
+        // 移動シム
+        SimStep(simState, in, simWorld);
+        // 武器シム（発砲イベントを受け取る）
+        FireEvent fire = WeaponStep(weaponSim, in, simTick + 1);
+
+        // 撃とうとしたが弾が無い（押しっぱなしで鳴り続けないよう立ち上がりのみ）
+        bool shootNow = (in.buttons & BTN_SHOOT) != 0;
+        if (shootNow && !prevShoot && weaponSim.ammo == 0 && weaponSim.reloadEndTick == 0)
+            audio.Play("empty", 0.6f);
+        prevShoot = shootNow;
+
+        // リロードの立ち上がりで1回だけ鳴らす
+        if (weaponSim.reloadEndTick != 0 && prevReloadEnd == 0) audio.Play("reload", 0.7f);
+        prevReloadEnd = weaponSim.reloadEndTick;
+
+        simTick++;
+
+        // リコンシリエーション履歴
+        histInput[simTick & (HIST - 1)] = in;
+        histState[simTick & (HIST - 1)] = simState;
+        histWeapon[simTick & (HIST - 1)] = weaponSim;
+
+        // 冗長送信用の履歴（[0]が最新）: buttons / yaw / pitch / 見ていた tick
+        histBtn[2] = histBtn[1]; histBtn[1] = histBtn[0]; histBtn[0] = in.buttons;
+        histYaw[2] = histYaw[1]; histYaw[1] = histYaw[0]; histYaw[0] = in.yaw;
+        histPitch[2] = histPitch[1]; histPitch[1] = histPitch[0]; histPitch[0] = in.pitch;
+        // この入力を作った時に画面に出ていた相手が、サーバーの何 tick 目か。
+        // 相手の位置は直前のフレームの world.Update で補間したもので、その時の値を
+        // そのまま送る。サーバーはこの tick へ巻き戻して判定するので、
+        // 往復遅延やキュー待ちを推定して足し合わせる必要がない。
+        // 入力ごとに持つのは、ロスで次のパケットから復元された入力にも正しい値を付けるため
+        histView[2] = histView[1]; histView[1] = histView[0];
+        histView[0] = (uint32_t)(world.GetRemotePlayer()->GetViewTick() * VIEW_TICK_ONE + 0.5);
+
+        // 補間の遅れ（tick）。サーバーが「申告 − 推定」を比べるのと、
+        // 申告が無いときの推定に使う。補間バッファに1フレーム分を足す。
+        // 入力を取る時点で画面に出ているのは1つ前のフレームで補間した相手のため
+        double viewDelayMs = world.GetRemotePlayer()->GetBufferMs() + dt * 1000.0;
+        uint16_t bufTicks = (uint16_t)(viewDelayMs / (1000.0 / 60.0) + 0.5);
+
+        if (gameStarted)
+            network.SendPlayerInput(simTick, histBtn, histYaw, histPitch, bufTicks, histView);
+
+        // 発砲したら視覚用のローカル弾を生成（当たり判定はサーバー権威）
+        if (fire.fired && !inInterval)
+        {
+            recoilTimer = RECOIL_TIME;   // ビューモデルを後ろ・上へ蹴る
+            muzzleTimer = MUZZLE_TIME;
+            muzzleRoll = (float)(rand() % 628) * 0.01f;
+            audio.Play("gunshot", 0.7f);
+            world.GetBullets().emplace_back(
+                MuzzleWorldPos(),
+                camera.GetForward(),
+                BULLET_SPEED,
+                true);          // 自分の弾。曳光弾を太く描く
+
+            // 当たりの予測。simTick はこの入力の tick 番号（サーバーが fireTick として返す値）
+            PredictHit(simTick, fire);
+        }
+    }
+    // 補正誤差を指数減衰させ、見た目だけ滑らかに追いつかせる。
+    // expf を使うのは、フレーム落ちで dt が大きいとき線形式だと符号が反転するため。
+    reconcileError *= expf(-dt / RECONCILE_TAU);
+    if (reconcileError.Length() < 0.001f) reconcileError = { 0.0f, 0.0f, 0.0f };
+
+    world.GetPlayer()->SetPosition(
+        simState.pos.x.ToFloat() + reconcileError.x,
+        simState.pos.y.ToFloat() + reconcileError.y,
+        simState.pos.z.ToFloat() + reconcileError.z);
+
+    if (!inInterval)              // ← world.Update をガード
+        world.Update(dt, camera);
+
+    auto p = world.GetPlayerPosition();
+    camera.SetPosition({ p.x, p.y + 1.5f, p.z });
+    camera.Update(dt);
+    // 聞き手＝自分。カメラの位置と向きを毎フレーム反映する
+    auto lp = camera.GetPosition();
+    auto lf = camera.GetForward();
+    audio.SetListener({ lp.x, lp.y, lp.z }, { lf.x, lf.y, lf.z });
+    if (!inInterval)
+    {
+        // 足音は直前と同じ番号を除いた4種から引くので、同じ音が連続しない
+        auto stepName = [this]() {
+            int i = rand() % 4;
+            if (i >= lastStepIndex) ++i;   // 直前の番号を飛ばす
+            lastStepIndex = i;
+            char n[16]; sprintf_s(n, "footstep_%02d", i + 1);
+            return std::string(n);
+            };
+
+        // 自分：2Dで小さめ（自分の足音は方向を持たない）
+        float ownSpd = sqrtf(simState.vel.x.ToFloat() * simState.vel.x.ToFloat()
+            + simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
+        if (simState.onGround && ownSpd > 2.0f)
+        {
+            footTimerOwn -= dt;
+            if (footTimerOwn <= 0.0f) { footTimerOwn = 0.34f; audio.Play(stepName(), 0.35f); }
+        }
+        else footTimerOwn = 0.0f;
+
+        // 相手：3D定位（対戦の索敵情報になる）
+        if (auto* r = world.GetRemotePlayer())
+        {
+            if (r->GetSpeed() > 2.0f)
+            {
+                footTimerRemote -= dt;
+                if (footTimerRemote <= 0.0f)
+                {
+                    footTimerRemote = 0.34f;
+                    auto rp = r->GetPosition();
+                    audio.Play3D(stepName(), { rp.x, rp.y, rp.z }, 0.9f);
+                }
+            }
+            else footTimerRemote = 0.0f;
+        }
+        // 弾がステージに当たった位置で着弾音。自分・相手どちらの弾でも鳴る
+        for (const auto& ip : world.GetImpacts())
+            audio.Play3D("impact", { ip.x, ip.y, ip.z }, 0.5f);
+    }
+
+    // --- 命中フィードバックのタイマー減衰 ---
+    if (hitMarkTimer > 0.0f) hitMarkTimer -= dt;
+    if (killTimer > 0.0f) killTimer -= dt;
+    if (damageTimer > 0.0f) damageTimer -= dt;
+    if (recoilTimer > 0.0f) recoilTimer -= dt;
+    if (muzzleTimer > 0.0f) muzzleTimer -= dt;
+
+    // HPゴーストバー：少し待ってから毎秒60HP分で追いつく
+    float hpNow = (float)world.GetPlayer()->GetHP();
+    if (hpGhost > hpNow)
+    {
+        if (hpGhostDelay > 0.0f) hpGhostDelay -= dt;
+        else                     hpGhost -= 60.0f * dt;
+        if (hpGhost < hpNow) hpGhost = hpNow;
+    }
+    else hpGhost = hpNow;   // 回復・リスポーン時は即追従
+}
+
+void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
+{
+    ShotEntry& e = shotLog[fireTick % SHOT_LOG];
+    e.tick = fireTick;
+    e.predicted = 0;
+    e.why = 0;
+    e.state = SHOT_PENDING;
+    hitPred.shots++;
+
+    RemotePlayer* remote = world.GetRemotePlayer();
+    if (!remote) return;
+
+    // サーバーの ResolveShot と同じ手順を、今この画面に見えている相手に対して行う。
+    // サーバーはラグ補償で「撃った側が見ていた位置」へ巻き戻して判定するので、
+    // 同じものを見ていることになる。
+    // 原点は予測中の自分の目。向きは決定論シムの fire.dir で、サーバーが使う値と同じ
+    // （曳光弾の描画に使うカメラの向きとは、丸めの分だけ違う）
+    Fixed eyeY = simState.pos.y;
+    eyeY += SimConst::EYE_HEIGHT;
+    const float ox = simState.pos.x.ToFloat();
+    const float oy = eyeY.ToFloat();
+    const float oz = simState.pos.z.ToFloat();
+    const float dx = fire.dir.x.ToFloat();
+    const float dy = fire.dir.y.ToFloat();
+    const float dz = fire.dir.z.ToFloat();
+
+    const Vector3 tp = remote->GetPosition();
+
+    // 診断用：使った位置と、この入力で申告した tick を残す（histView[0] がこの入力の分）
+    e.view = histView[0];
+    e.tx = tp.x; e.ty = tp.y; e.tz = tp.z;
+    e.ex = ox; e.ey = oy; e.ez = oz;
+
+    // 診断用：縮めない箱（サーバーと同じ大きさ）でも判定する。予測が外れでサーバーが
+    // 当たりだった時に、縁・遮蔽・箱の外のどれが理由だったかを分けるため
+    const bool fullHit =
+        Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::HeadBox(tp.x, tp.y, tp.z))
+        || Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::BodyBox(tp.x, tp.y, tp.z));
+    if (!fullHit) { e.why = 3; return; }
+
+    // 遮蔽。相手の胴の中心までの間に障害物があれば無効（サーバーと同じ基準）
+    const float vx = tp.x - ox;
+    const float vy = tp.y + Hitbox::COVER_AIM_HEIGHT - oy;
+    const float vz = tp.z - oz;
+    const float distToTarget = sqrtf(vx * vx + vy * vy + vz * vz);
+    for (const FxAABB& o : simWorld.obstacles)
+    {
+        const Hitbox::Box ob = { o.min.x.ToFloat(), o.min.y.ToFloat(), o.min.z.ToFloat(),
+                                 o.max.x.ToFloat(), o.max.y.ToFloat(), o.max.z.ToFloat() };
+        if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, distToTarget, ob)) { e.why = 2; return; }
+    }
+
+    // 箱は各面を PREDICT_SHRINK だけ内側に寄せる。縁をかすめる弾はサーバーの確定に任せ、
+    // 「当たったと出たのにダメージが入らない」を減らす。頭を先に見るのもサーバーと同じ
+    const Hitbox::Box head = Hitbox::HeadBox(tp.x, tp.y, tp.z, PREDICT_SHRINK);
+    const Hitbox::Box body = Hitbox::BodyBox(tp.x, tp.y, tp.z, PREDICT_SHRINK);
+    const bool hitHead = Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, head);
+    const bool hitBody = !hitHead
+        && Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, body);
+    if (!hitHead && !hitBody) { e.why = 1; return; }
+
+    // 当たり。マーカーと命中音をこの場で出す。ダメージ・HP・キルはサーバーの確定を待つ
+    e.predicted = hitHead ? 2 : 1;
+    hitPred.predHit++;
+    hitMarkTimer = 0.25f;
+    hitMarkHead = hitHead;
+    audio.Play("hit", 0.6f);
+}
+
+DirectX::SimpleMath::Vector3 GameScene::MuzzleWorldPos()
+{
+    using namespace DirectX::SimpleMath;
+
+    auto cp = camera.GetPosition();
+    auto cf = camera.GetForward();
+
+    Vector3 fwd(cf.x, cf.y, cf.z);                fwd.Normalize();
+    Vector3 right = Vector3(0, 1, 0).Cross(fwd);  right.Normalize();
+
+    // ビューモデルの銃口。localOffset の平行移動(0.18, -0.15, 0.35)に対応する実測値
+    return Vector3(cp.x, cp.y, cp.z)
+        + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
+}
+
+void GameScene::Draw(Graphics& g)
+{
+    // 影の深度パス：ライト視点でシーンをもう一度描いて深度だけ焼く
+    if (g.BeginShadowPass())
+    {
+        world.Draw(g, camera);
+        g.EndShadowPass();
+    }
+    world.Draw(g, camera);
+    // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
+    if (auto* r = world.GetRemotePlayer(); r && r->GetMuzzleTimer() > 0.0f)
+    {
+        auto m = r->GetMuzzlePosition();
+        Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.5f,
+            { 1.0f, 0.85f, 0.45f, 1.0f }, r->GetMuzzleRoll());
+    }
+    // 一人称ビューモデル（カメラ固定・常に最前面）
+    if (viewModel.IsLoaded())
+    {
+        using namespace DirectX;
+        // 反動：撃った瞬間に最大、RECOIL_TIME かけて元へ戻る
+        float k = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
+        XMMATRIX localOffset =
+            XMMatrixScaling(0.10f, 0.10f, 0.10f) *
+            XMMatrixRotationY(-XM_PIDIV2 + 0.1f) *
+            XMMatrixRotationX(-k * 0.12f) *                  // 銃口を跳ね上げる
+            XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);  // 後ろへ引く
+        XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
+        g.ClearDepth();                                      // 銃を常に手前に
+        viewModel.Draw(g, camera, localOffset * camWorld, VIEWMODEL_FOV);
+        // 自分のマズルフラッシュ。銃に隠されないようもう一度深度を捨てる
+        if (muzzleTimer > 0.0f)
+        {
+            DirectX::SimpleMath::Vector3 m = MuzzleWorldPos();
+            g.ClearDepth();
+            Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f,
+                { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
+        }
+    }
+    // ネットコード デバッグ表示
+    if (auto* remote = world.GetRemotePlayer())
+    {
+#if DEV_TOOLS
+        ImGui::Begin("NetDebug");
+        ImGui::Text("RTT        : %u ms", network.GetRTT());
+        // 入力を送ってから、その tick の権威状態が返るまでの往復（上り＋キュー待ち＋下り）。
+        // 上の RTT は ENet の実測で模擬遅延を含まないので、NetSim の効き具合はこちらで見る
+        ImGui::Text("Loop       : %d ticks", (int)(simTick - lastAuthTick));
+        ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
+        ImGui::Text("Interp buf : %.1f ms", remote->GetBufferMs());
+        ImGui::Text("ATD delta  : %u ms", atdDelta);
+        ImGui::Text("Interacting: %s", atdInteracting ? "ON" : "OFF");
+        ImGui::Text("Faster     : P%u", atdFasterID);
+        ImGui::Text("Loss       : %.1f %%", remote->GetLossPct());
+        ImGui::Text("Bandwidth  : %.1f KB/s", network.GetBandwidthKBps());
+        ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
+        ImGui::Text("FPS        : %.0f", ImGui::GetIO().Framerate);
+        ImGui::Text("Reconciles : %d", reconcileCount);
+        // 命中予測の成績。ok=予測と確定が一致、ghost=予測は当たりだがサーバーは外れ、
+        // late=予測は外れだがサーバーは当たり。Confirm は撃ってから確定が届くまでの平均
+        ImGui::Text("Hit pred   : %u/%u shots  ok %u  ghost %u  late %u  head-mis %u",
+            hitPred.predHit, hitPred.shots, hitPred.matched, hitPred.ghost,
+            hitPred.late, hitPred.headMismatch);
+        ImGui::Text("Confirm    : %.0f ms avg", hitPred.confirmCount
+            ? (double)hitPred.confirmTicks / hitPred.confirmCount * (1000.0 / 60.0) : 0.0);
+        ImGui::Checkbox("Debug AABB", &DebugRenderer::enabled);
+        ImGui::Checkbox("Sim Debug", &showSimDebug);
+        ImGui::End();
+
+        ImGui::Begin("NetSim (server)");
+        bool changed = false;
+        changed |= ImGui::Checkbox("Enabled", &simEnabled);
+        changed |= ImGui::RadioButton("P0", &simTarget, 0); ImGui::SameLine();
+        changed |= ImGui::RadioButton("P1", &simTarget, 1);
+        // 下り（サーバー→クライアント）と上り（クライアント→サーバー）は別の値。
+        // 1つの値を両方へ掛けると往復で2倍になるので、方向ごとに持たせる
+        ImGui::Separator();
+        ImGui::Text("Down (server -> client)");
+        changed |= ImGui::SliderFloat("Down latency ms", &simDownLatency, 0.0f, 300.0f);
+        changed |= ImGui::SliderFloat("Down jitter ms", &simDownJitter, 0.0f, 100.0f);
+        changed |= ImGui::SliderFloat("Down loss %", &simDownLoss, 0.0f, 30.0f);
+        ImGui::Separator();
+        ImGui::Text("Up (client -> server)");
+        changed |= ImGui::SliderFloat("Up latency ms", &simUpLatency, 0.0f, 300.0f);
+        changed |= ImGui::SliderFloat("Up jitter ms", &simUpJitter, 0.0f, 100.0f);
+        changed |= ImGui::SliderFloat("Up loss %", &simUpLoss, 0.0f, 30.0f);
+        ImGui::Separator();
+        // 揺れは足さない。先入れ先出しなので平均が単純に半分にはならず、表示が嘘になる
+        ImGui::Text("RTT +%.0f ms (up %.0f + down %.0f)",
+            simUpLatency + simDownLatency, simUpLatency, simDownLatency);
+        if (changed)
+            network.SendNetSim((uint8_t)simTarget, simEnabled,
+                (uint32_t)simDownLatency, (uint32_t)simDownJitter, (uint32_t)simDownLoss,
+                (uint32_t)simUpLatency, (uint32_t)simUpJitter, (uint32_t)simUpLoss);
+        ImGui::End();
+        ImGui::Begin("Map (dev)");
+        // サーバーの MapPatterns.h の MapPatternCount() と合わせること。
+        // 0=Open(遮蔽なし・検証用) / 1=Skirmish / 2=Ledge
+        constexpr uint8_t MAP_PATTERN_COUNT = 3;
+        for (uint8_t i = 0; i < MAP_PATTERN_COUNT; ++i) {
+            char label[16]; sprintf_s(label, "Pattern %d", i);
+            if (ImGui::Button(label)) network.SendMapSelect(i);
+            ImGui::SameLine();
+        }
+        ImGui::End();
+#endif
+    }
+
+    DebugRenderer::Render(g, camera);
+
+    // ---- HUD (SpriteBatch/SpriteFont) ----
+    {
+        // SpriteBatch 既定は乗算済みアルファ。半透明を正しく出すため rgb に a を掛ける
+        auto RGBA = [](float r, float g, float b, float a)
+            {
+                DirectX::XMVECTORF32 c; c.f[0] = r * a; c.f[1] = g * a; c.f[2] = b * a; c.f[3] = a; return c;
+            };
+
+        int hp = world.GetPlayer()->GetHP();
+        if (hp < 0) hp = 0; else if (hp > 100) hp = 100;
+        float hpRatio = hp / 100.0f;
+
+        int myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
+        int enemyRounds = (playerID == 0) ? p1Rounds : p0Rounds;
+
+        g.BeginHUD();
+
+        g.HudCrosshair();
+        const float cx = 640.0f, cy = 360.0f;
+
+        // ① ヒットマーカー：クロスヘアを囲む4本の斜線
+        if (hitMarkTimer > 0.0f)
+        {
+            float a = hitMarkTimer / 0.25f;                 // フェードアウト
+            auto  c = hitMarkHead ? RGBA(1.0f, 0.35f, 0.2f, a)   // ヘッドショット=橙赤
+                : RGBA(1.0f, 1.0f, 1.0f, a);   // 通常=白
+            const float r0 = 8.0f, len = 10.0f, th = 2.5f;
+            for (int i = 0; i < 4; ++i)
+            {
+                float ang = DirectX::XM_PIDIV4 + i * DirectX::XM_PIDIV2;  // 斜め4方向
+                float mx = cx + cosf(ang) * (r0 + len * 0.5f);
+                float my = cy + sinf(ang) * (r0 + len * 0.5f);
+                g.HudQuad(mx, my, len, th, c, ang);
+            }
+        }
+
+        // ③ キル確定：大きめの X ＋ テキスト
+        if (killTimer > 0.0f)
+        {
+            float a = killTimer > 0.5f ? 1.0f : killTimer / 0.5f;
+            auto  c = RGBA(1.0f, 0.25f, 0.25f, a);
+            const float len = 26.0f, th = 3.5f;
+            g.HudQuad(cx, cy, len, th, c, DirectX::XM_PIDIV4);
+            g.HudQuad(cx, cy, len, th, c, -DirectX::XM_PIDIV4);
+            std::string k = UiText::ELIMINATED;
+            DirectX::XMFLOAT2 ks = g.HudMeasure(k, 0.9f);
+            g.HudText(k, cx - ks.x * 0.5f, cy + 44.0f, c, 0.9f);
+        }
+
+        // ② 被弾：赤ビネット ＋ 攻撃方向マーカ
+        if (damageTimer > 0.0f)
+        {
+            float a = damageTimer / 0.6f;
+            g.HudVignette(RGBA(0.85f, 0.05f, 0.05f, a * 0.75f));
+
+            // 自分の向き基準で攻撃者の方位角を出す（0=正面, +=右）
+            auto  f = camera.GetForward();
+            auto  me = world.GetPlayerPosition();
+            float fx = f.x, fz = f.z;
+            float dx = damageFrom.x - me.x, dz = damageFrom.z - me.z;
+            float fl = sqrtf(fx * fx + fz * fz), dl = sqrtf(dx * dx + dz * dz);
+            if (fl > 0.001f && dl > 0.001f)
+            {
+                fx /= fl; fz /= fl; dx /= dl; dz /= dl;
+                float ang = atan2f(fx * dz - fz * dx, fx * dx + fz * dz);
+                const float R = 110.0f;
+                float mx = cx + sinf(ang) * R;
+                float my = cy - cosf(ang) * R;
+                g.HudQuad(mx, my, 46.0f, 6.0f, RGBA(1.0f, 0.15f, 0.15f, a), ang);
+            }
+        }
+
+
+        // HPバー（左下）: 枠 + 下地 + 残量(緑→赤) + 数値
+        const float bx = 40, by = 660, bw = 320, bh = 26;
+        g.HudRect(bx - 2, by - 2, bw + 4, bh + 4, RGBA(0, 0, 0, 0.6f));
+        g.HudRect(bx, by, bw, bh, RGBA(0.15f, 0.15f, 0.15f, 0.85f));
+        // ゴースト（削られた分を白く残す）→ 本体の順に重ねる
+        g.HudRect(bx, by, bw * (hpGhost / 100.0f), bh, RGBA(1.0f, 1.0f, 1.0f, 0.55f));
+        g.HudRect(bx, by, bw * hpRatio, bh, RGBA(1.0f - hpRatio, hpRatio, 0.15f, 1.0f));
+
+        // 弾数（右下・右寄せ）
+        std::string ammo = std::to_string(weaponSim.ammo) + " / " + std::to_string(weaponSim.reserve);
+        DirectX::XMFLOAT2 asz = g.HudMeasure(ammo, 1.0f);
+        g.HudText(ammo, 1240 - asz.x, 654, RGBA(1, 1, 1, 1), 1.0f);
+
+        // リロード進捗（弾数の上）
+        if (weaponSim.reloadEndTick != 0)
+        {
+            uint32_t total = GetWeaponDef(weaponSim.weaponId).reloadTicks;
+            uint32_t remain = (weaponSim.reloadEndTick > simTick) ? (weaponSim.reloadEndTick - simTick) : 0;
+            float prog = (total > 0) ? 1.0f - (float)remain / (float)total : 1.0f;
+            const float rx = 1040, ry = 636, rw = 200, rh = 8;
+            g.HudRect(rx, ry, rw, rh, RGBA(0.15f, 0.15f, 0.15f, 0.85f));
+            g.HudRect(rx, ry, rw * prog, rh, RGBA(1.0f, 0.8f, 0.1f, 1.0f));
+        }
+
+        // ラウンドスコア（上中央）: 自分 - 相手
+        std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
+        DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
+        g.HudText(score, 640 - ssz.x * 0.5f, 10, RGBA(1, 1, 1, 1), 1.2f);
+
+        // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
+        // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。
+        // 試合開始直後とラウンド開始直後に 0:00 が赤く出るのを防ぐ
+        if (inInterval || roundRemainTicks > 0)
+        {
+            std::string t;
+            DirectX::XMVECTORF32 tc = RGBA(1, 1, 1, 1);
+            if (inInterval)
+            {
+                int s = (int)ceilf(intervalRemain);
+                if (s < 0) s = 0;
+                if (roundWasDraw)
+                {
+                    // 引き分けはスコアが動かないので、理由を明示しないと
+                    // 「何も起きなかった」ように見える
+                    t = UiText::DrawNextRound(s);
+                    tc = RGBA(1.0f, 0.8f, 0.2f, 1.0f);
+                }
+                else
+                {
+                    t = UiText::NextRound(s);
+                    tc = RGBA(0.6f, 0.8f, 1.0f, 1.0f);
+                }
+            }
+            else
+            {
+                // 切り上げ。開始直後に 1:00 と出し、0 は時間切れの瞬間だけにする
+                int s = (roundRemainTicks + 59) / 60;
+                char buf[16];
+                sprintf_s(buf, "%d:%02d", s / 60, s % 60);
+                t = buf;
+                if (s <= 10) tc = RGBA(1.0f, 0.3f, 0.2f, 1.0f);   // 残り10秒で赤
+            }
+            DirectX::XMFLOAT2 tsz = g.HudMeasure(t, 1.0f);
+            g.HudText(t, 640 - tsz.x * 0.5f, 66, tc, 1.0f);
+        }
+
+        options.Draw(g);
+
+        // 【切り分け用】補正と描画スパイクを並べて出す
+        if (showSimDebug)
+        {
+            char b[96];
+            sprintf_s(b, "RECON %.3f x%d [%s] old%d pos%d vel%d grd%d jmp%d wpn%d",
+                reconLastD, reconcileCount, reconWhy,
+                reconCause[0], reconCause[1], reconCause[2],
+                reconCause[3], reconCause[4], reconCause[5]);
+            g.HudText(b, 20, 560,
+                reconFlash > 0.0f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+            sprintf_s(b, "start=%d intv=%d drop=%d opt=%d tick=%u",
+                gameStarted ? 1 : 0, inInterval ? 1 : 0, peerDropped ? 1 : 0,
+                options.IsOpen() ? 1 : 0, simTick);
+            g.HudText(b, 20, 650, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+
+            sprintf_s(b, "dtMax %.1f ms", dtMaxShown * 1000.0f);
+            g.HudText(b, 20, 590,
+                dtMaxShown > 0.012f ? RGBA(1.0f, 0.25f, 0.15f, 1.0f) : RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+            float spd = sqrtf(
+                simState.vel.x.ToFloat() * simState.vel.x.ToFloat() +
+                simState.vel.z.ToFloat() * simState.vel.z.ToFloat());
+            sprintf_s(b, "spd %.1f / %d", spd, 10);
+            g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+            DirectX::SimpleMath::Vector3 rp{ 0, 0, 0 };
+            if (auto* r = world.GetRemotePlayer()) rp = r->GetPosition();
+            sprintf_s(b, "auth=%u remote=(%.1f,%.1f)", lastAuthTick, rp.x, rp.z);
+            g.HudText(b, 20, 680, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
+        }
+
+        // 相手が切断中。猶予が切れると自分の勝ちで試合が終わる
+        if (peerDropped)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
+            const char* msg = UiText::OPPONENT_DISCONNECTED;
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 300, RGBA(1.0f, 0.5f, 0.3f, 1.0f), 1.2f);
+
+            char b[64];
+            sprintf_s(b, "%d", (peerGraceMs + 999) / 1000);
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 2.0f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 350, RGBA(1, 1, 1, 1), 2.0f);
+        }
+
+        // 試合が始まる前。相手が GameServer に入ってくるのを待っている。
+        // 以前はここで何も出ず、固まったように見えた
+        if (!matchBegun)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            const char* msg = UiText::WAITING_OPPONENT;
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
+
+            char b[32];
+            sprintf_s(b, "%d", (int)joinElapsed);
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
+        }
+
+        // 試合中の切断から繋ぎ直している。開始前の繋ぎ直しは上の表示にまとめる
+        if (reconnecting && matchBegun)
+        {
+            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            const char* msg = UiText::RECONNECTING;
+            DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
+            g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
+
+            char b[32];
+            sprintf_s(b, "%d", (int)(reconnectGiveup - reconnectElapsed));
+            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
+            g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
+        }
+
+        g.EndHUD();
+    }
+    // 弾のデバッグ表示
+    for (auto& bullet : world.GetBullets())
+    {
+        DebugRenderer::DrawAABB(
+            Collision::SetAABB(bullet.Getposition(), 0.2f, 0.2f, 0.2f));
+    }
+
+}
+
+bool GameScene::IsFinished() const
+{
+    return finished;
+}
+
+SceneType GameScene::GetNextScene() const
+{
+    return SceneType::Result;
+}
+
+ResultType GameScene::GetResultType() const
+{
+    return resulttype;
+}
+
+MatchSummary GameScene::GetMatchSummary() const
+{
+    MatchSummary s;
+    s.type = resulttype;
+    // スコアは自分から見た向きに直す。p0Rounds / p1Rounds はサーバーの席番号の順
+    s.myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
+    s.oppRounds = (playerID == 0) ? p1Rounds : p0Rounds;
+    return s;
+}

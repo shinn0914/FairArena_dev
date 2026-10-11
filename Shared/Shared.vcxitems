@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <HasSharedItems>true</HasSharedItems>
+    <ItemsProjectGuid>{0282944F-ACBE-4495-BDB6-AC22B5A548F9}</ItemsProjectGuid>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ProjectCapability Include="SourceItemsFromImports" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\DeterminismTest.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Fixed.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\FixedMath.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Hitbox.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\MoveSim.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\NetRand.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\WeaponSim.h" />
+  </ItemGroup>
+</Project>

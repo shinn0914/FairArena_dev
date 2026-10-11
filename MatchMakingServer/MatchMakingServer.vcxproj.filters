@@ -1,22 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Shared">
-      <UniqueIdentifier>{CEF39AC6-EE26-4472-932C-9060232AEA43}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Shared\Net">
-      <UniqueIdentifier>{98ACF0F0-2F55-4DBC-B43D-FD7063493D7C}</UniqueIdentifier>
-    </Filter>
-  </ItemGroup>
-  <ItemGroup>
     <ClCompile Include="MatchMakingServer.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="..\Shared\Net\MatchPackets.h">
-      <Filter>Shared\Net</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Net\MatchPacketType.h">
-      <Filter>Shared\Net</Filter>
-    </ClInclude>
   </ItemGroup>
 </Project>

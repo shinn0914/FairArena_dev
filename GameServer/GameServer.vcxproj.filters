@@ -1,48 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Shared">
-      <UniqueIdentifier>{4B8B2C2D-EADA-42C0-9F52-51FCA64C0DF1}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Shared\Net">
-      <UniqueIdentifier>{E6B832BF-9777-431A-8F81-6928AE7700A1}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Shared\Sim">
-      <UniqueIdentifier>{EB81301B-65AE-43A5-A35A-8DB1525B5384}</UniqueIdentifier>
-    </Filter>
-  </ItemGroup>
-  <ItemGroup>
     <ClCompile Include="GameServer.cpp" />
     <ClCompile Include="GameSession.cpp" />
     <ClCompile Include="ServerPlayer.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\Shared\Sim\DeterminismTest.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\Fixed.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\FixedMath.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
     <ClInclude Include="GameSession.h" />
-    <ClInclude Include="..\Shared\Sim\Hitbox.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
     <ClInclude Include="MapPatterns.h" />
-    <ClInclude Include="..\Shared\Sim\MoveSim.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\NetRand.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Net\Packets.h">
-      <Filter>Shared\Net</Filter>
-    </ClInclude>
     <ClInclude Include="ServerPlayer.h" />
-    <ClInclude Include="..\Shared\Sim\WeaponSim.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
   </ItemGroup>
 </Project>

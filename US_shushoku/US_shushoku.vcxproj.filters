@@ -1,94 +1,88 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="App">
-      <UniqueIdentifier>{86E23112-81CC-4D88-B7CD-5CB007F0F4AB}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Collision">
-      <UniqueIdentifier>{769312DD-DAC6-44C3-8808-BBA9309F0674}</UniqueIdentifier>
-    </Filter>
     <Filter Include="imgui">
-      <UniqueIdentifier>{2EE02683-4A71-439E-B618-474BD594FE7E}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Network">
-      <UniqueIdentifier>{9BFFFA41-A220-4845-B17A-63F6D6C5B4C5}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Render">
-      <UniqueIdentifier>{8AA9DD36-A905-4834-8465-3940085F9A01}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Scene">
-      <UniqueIdentifier>{2A3DEFF9-8B06-4A78-98DB-87D3E82A7955}</UniqueIdentifier>
+      <UniqueIdentifier>{77FB005F-AB0F-4AB0-BA37-1BD4E80025C9}</UniqueIdentifier>
     </Filter>
     <Filter Include="Shaders">
-      <UniqueIdentifier>{1F9B8AC8-13F4-497D-BDF0-1A47A735C004}</UniqueIdentifier>
+      <UniqueIdentifier>{9BE52FCD-5A6C-4053-B88F-5622DDCC53EF}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Shared">
-      <UniqueIdentifier>{7709DB4E-6340-41EE-ADB4-3567F8ADF1E5}</UniqueIdentifier>
+    <Filter Include="Source">
+      <UniqueIdentifier>{47A45F0E-1D5A-499D-83CC-99B52EDD6646}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Shared\Net">
-      <UniqueIdentifier>{4AD6B3E0-DA76-4B00-9C56-C8DF321075E7}</UniqueIdentifier>
+    <Filter Include="Source\App">
+      <UniqueIdentifier>{1FBF2D06-FF5C-4A18-902B-4831C303EF1A}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Shared\Sim">
-      <UniqueIdentifier>{5865A708-5265-45A9-BCD7-E0738EAC21C2}</UniqueIdentifier>
+    <Filter Include="Source\Collision">
+      <UniqueIdentifier>{684282C6-58BD-429F-9509-E87AF3DA1FB4}</UniqueIdentifier>
     </Filter>
-    <Filter Include="UI">
-      <UniqueIdentifier>{5896BC85-0FFD-41A6-843A-5549A6CB671B}</UniqueIdentifier>
+    <Filter Include="Source\Network">
+      <UniqueIdentifier>{8E1910A3-E0C5-4BA9-87D8-23B722682A7B}</UniqueIdentifier>
     </Filter>
-    <Filter Include="World">
-      <UniqueIdentifier>{C445FCB8-B32C-45DE-9083-F1889BF8CFCA}</UniqueIdentifier>
+    <Filter Include="Source\Render">
+      <UniqueIdentifier>{35553A15-6A59-4064-9FF7-C9B9A2044A0F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\Scene">
+      <UniqueIdentifier>{46C9DB54-9265-4471-87A8-CE39F995EBA9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\UI">
+      <UniqueIdentifier>{773BEE68-B5D7-490D-9EE3-11B35778EFC2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source\World">
+      <UniqueIdentifier>{F59CA266-CBE3-4AE8-A556-4472EE92B4BE}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\App\Application.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\AudioManager.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\Render\Billboard.cpp">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Block.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Bullet.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Camera.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\Collider.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\Collision.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\Debug.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\Render\DebugRenderer.cpp">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Enemy.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\EnemyBodyCollider.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\EnemyHeadCollider.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\GameObject.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\GameScene.cpp">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\GameSettings.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\Render\Graphics.cpp">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="imgui\imgui.cpp">
       <Filter>imgui</Filter>
@@ -112,228 +106,198 @@
       <Filter>imgui</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\Input.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\main.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\Network\MatchmakingClient.cpp">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\MatchmakingScene.cpp">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Render\Model.cpp">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="Source\Network\NetworkManager.cpp">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Obstacle.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\UI\OptionsOverlay.cpp">
-      <Filter>UI</Filter>
+      <Filter>Source\UI</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\Player.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\RemotePlayer.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\RemotePlayerBodyCollider.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\Collision\RemotePlayerHeadCollider.cpp">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\ResultScene.cpp">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\SceneManager.cpp">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Network\ServerDiscovery.cpp">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClCompile>
     <ClCompile Include="Source\Network\SessionStore.cpp">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClCompile>
     <ClCompile Include="Source\Render\ShaderUtil.cpp">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\Timer.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\TitleScene.cpp">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\App\Window.cpp">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClCompile>
     <ClCompile Include="Source\World\World.cpp">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\AudioManager.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\Render\Billboard.h">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Block.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Bullet.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Camera.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\Collider.h">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\Collision.h">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\Debug.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\Render\DebugRenderer.h">
-      <Filter>Render</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\DeterminismTest.h">
-      <Filter>Shared\Sim</Filter>
+      <Filter>Source\Render</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\DevTools.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Enemy.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\EnemyBodyCollider.h">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\EnemyHeadCollider.h">
-      <Filter>Collision</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\Fixed.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\FixedMath.h">
-      <Filter>Shared\Sim</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\GameObject.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\GameScene.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\GameSettings.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\Render\Graphics.h">
-      <Filter>Render</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\Hitbox.h">
-      <Filter>Shared\Sim</Filter>
+      <Filter>Source\Render</Filter>
     </ClInclude>
     <ClInclude Include="imgui\imgui.h">
       <Filter>imgui</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\Input.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\Network\MatchmakingClient.h">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\MatchmakingScene.h">
-      <Filter>Scene</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Net\MatchPackets.h">
-      <Filter>Shared\Net</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Net\MatchPacketType.h">
-      <Filter>Shared\Net</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Render\Model.h">
-      <Filter>Render</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\MoveSim.h">
-      <Filter>Shared\Sim</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\NetRand.h">
-      <Filter>Shared\Sim</Filter>
+      <Filter>Source\Render</Filter>
     </ClInclude>
     <ClInclude Include="Source\Network\NetworkManager.h">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Obstacle.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\UI\OptionsOverlay.h">
-      <Filter>UI</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Net\Packets.h">
-      <Filter>Shared\Net</Filter>
+      <Filter>Source\UI</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Player.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\RemotePlayer.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\RemotePlayerBodyCollider.h">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\Collision\RemotePlayerHeadCollider.h">
-      <Filter>Collision</Filter>
+      <Filter>Source\Collision</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\ResultScene.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\Scene.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\SceneManager.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\SceneType.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Network\ServerDiscovery.h">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClInclude>
     <ClInclude Include="Source\Network\SessionStore.h">
-      <Filter>Network</Filter>
+      <Filter>Source\Network</Filter>
     </ClInclude>
     <ClInclude Include="Source\Render\ShaderUtil.h">
-      <Filter>Render</Filter>
+      <Filter>Source\Render</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\Timer.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\TitleScene.h">
-      <Filter>Scene</Filter>
+      <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\UI\UiParts.h">
-      <Filter>UI</Filter>
+      <Filter>Source\UI</Filter>
     </ClInclude>
     <ClInclude Include="Source\UI\UiText.h">
-      <Filter>UI</Filter>
-    </ClInclude>
-    <ClInclude Include="..\Shared\Sim\WeaponSim.h">
-      <Filter>Shared\Sim</Filter>
+      <Filter>Source\UI</Filter>
     </ClInclude>
     <ClInclude Include="Source\App\Window.h">
-      <Filter>App</Filter>
+      <Filter>Source\App</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\World.h">
-      <Filter>World</Filter>
+      <Filter>Source\World</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

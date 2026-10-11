@@ -96,6 +96,11 @@ static double Pct(const std::vector<double>& v, double p)
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    // ログは UTF-8（/utf-8 でビルド）。Windows のコンソールの既定は CP932 なので合わせる。
+    // Linux（EC2）は最初から UTF-8
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     std::string host = "127.0.0.1";
     int    count = 10;
     Mode   mode = Mode::Match;

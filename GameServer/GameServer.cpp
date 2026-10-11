@@ -257,7 +257,12 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
 
 int main(int argc, char** argv)
 {
-        // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
+#ifdef _WIN32
+    // ログは UTF-8（/utf-8 でビルド）。Windows のコンソールの既定は CP932 なので合わせる。
+    // Linux（EC2）は最初から UTF-8
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+    // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
     for (int i = 1; i < argc; ++i)
     {

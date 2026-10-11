@@ -1,0 +1,9 @@
+root = true
+
+# Visual Studio が新しいファイルを CP932 で保存しないようにする
+[*.{cpp,h,hpp,inl}]
+charset = utf-8-bom
+
+# HLSL のコンパイラは BOM を想定していない
+[*.{hlsl,hlsli}]
+charset = utf-8

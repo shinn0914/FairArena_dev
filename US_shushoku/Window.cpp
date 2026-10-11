@@ -6,6 +6,9 @@
 bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
+    // ログは UTF-8（/utf-8 でビルドしている）。コンソールの既定は CP932 なので、
+    // 合わせないと日本語が化ける
+    SetConsoleOutputCP(CP_UTF8);
 
     // SubSystem=Windows では起動時 stdout が無効なため、
     // 一度でも書き込みに失敗していると cout に badbit が残り、

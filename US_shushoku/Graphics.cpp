@@ -291,7 +291,10 @@ bool Graphics::Initialize(HWND hwnd)
     }
     catch (const std::exception& e)
     {
-        MessageBoxA(hwnd, e.what(), "hud.spritefont の読み込みに失敗", MB_OK);
+        // 文字列は UTF-8 なので、A 版に渡すと CP932 として読まれて化ける。W 版で渡す
+        std::string what = e.what();
+        MessageBoxW(hwnd, std::wstring(what.begin(), what.end()).c_str(),
+            L"hud.spritefont の読み込みに失敗", MB_OK);
         throw;
     }
     // 1x1白テクスチャ：HPバーやクロスヘアなど単色矩形をSpriteBatchで描くため

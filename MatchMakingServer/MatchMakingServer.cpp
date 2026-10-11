@@ -150,6 +150,11 @@ bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID,uint64_t toke
 
 int main()
 {
+#ifdef _WIN32
+    // ログは UTF-8（/utf-8 でビルド）。Windows のコンソールの既定は CP932 なので合わせる。
+    // Linux（EC2）は最初から UTF-8
+    SetConsoleOutputCP(CP_UTF8);
+#endif
     if (enet_initialize() != 0)
     {
         std::cerr << "[MatchmakingServer] ENet の初期化に失敗しました\n";

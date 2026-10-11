@@ -2,12 +2,13 @@
  * @file UiParts.h
  * @brief Small HUD helpers shared by the title, matchmaking and result screens.
  *        Call the drawing helpers between Graphics::BeginHUD and EndHUD.
- *        ASCII only on purpose: it is included from UTF-8 and Shift-JIS files.
+ *        Strings shown on screen come from UiText.h.
  */
 #pragma once
 #include <string>
 #include "Graphics.h"
 #include "Input.h"
+#include "UiText.h"
 
 namespace UiParts
 {
@@ -36,12 +37,12 @@ namespace UiParts
     {
         static const char* const rows[][2] =
         {
-            { "W A S D",    "MOVE"    },
-            { "MOUSE",      "AIM"     },
-            { "LEFT CLICK", "SHOOT"   },
-            { "R",          "RELOAD"  },
-            { "SPACE",      "JUMP"    },
-            { "ESC",        "OPTIONS" },
+            { UiText::KEY_MOVE,    UiText::ACT_MOVE    },
+            { UiText::KEY_AIM,     UiText::ACT_AIM     },
+            { UiText::KEY_SHOOT,   UiText::ACT_SHOOT   },
+            { UiText::KEY_RELOAD,  UiText::ACT_RELOAD  },
+            { UiText::KEY_JUMP,    UiText::ACT_JUMP    },
+            { UiText::KEY_OPTIONS, UiText::ACT_OPTIONS },
         };
         const int   count = 6;
         const float rowH = 36.0f;
@@ -50,7 +51,7 @@ namespace UiParts
         const float h = 60.0f + rowH * count + 8.0f;
 
         g.HudRect(x, top, w, h, Rgba(0.0f, 0.0f, 0.0f, 0.45f));
-        g.HudText("CONTROLS", x + 24.0f, top + 14.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.7f);
+        g.HudText(UiText::CONTROLS, x + 24.0f, top + 14.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.7f);
         for (int i = 0; i < count; ++i)
         {
             float y = top + 60.0f + rowH * i;

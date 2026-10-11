@@ -8,6 +8,7 @@
 #include "Debug.h"
 #include "SessionStore.h"
 #include "UiParts.h"
+#include"UiText.h"
 #include <string>
 
 MatchmakingScene::MatchmakingScene(
@@ -56,6 +57,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
             pendingDisconnect = false;
+            failNoOpponent = true;   // サーバーには繋がっていた。相手がいなかった
             state = MatchmakingState::Failed;
             Debug::Log("[MatchmakingScene] matching timed out");
             break;
@@ -114,22 +116,26 @@ void MatchmakingScene::Draw(Graphics& g)
     case MatchmakingState::Idle:
     case MatchmakingState::Searching:
     {
-        // One more dot each second, so a slow search and a frozen screen look
-        // different. Pad with spaces to keep the centred text from wobbling.
+        // 1秒ごとに点を1つ増やし、探している途中と固まった画面を見分けられるようにする。
+        // 文字の幅がそろっていないフォントなので、空白で幅を合わせると左右に揺れる。
+        // 点が3つのときの幅で左端を決めて固定する
+        const float scale = 1.3f;
         int dots = (int)elapsed % 4;
-        std::string text = "SEARCHING FOR OPPONENT"
-            + std::string(dots, '.') + std::string(3 - dots, ' ');
-        CenterText(g, text, 110.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.3f);
+        std::string full = std::string(UiText::SEARCHING) + "...";
+        float left = (SCREEN_W - g.HudMeasure(full, scale).x) * 0.5f;
+        g.HudText(std::string(UiText::SEARCHING) + std::string(dots, '.'), left, 110.0f,
+            Rgba(1.0f, 1.0f, 1.0f, 1.0f), scale);
         ControlsPanel(g, 230.0f);
-        CenterText(g, "ESC: CANCEL", 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
+        CenterText(g, UiText::SEARCH_CANCEL, 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
         break;
     }
     case MatchmakingState::Found:
-        CenterText(g, "MATCH FOUND!", 300.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 1.6f);
+        CenterText(g, UiText::MATCH_FOUND, 300.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 1.6f);
         break;
     case MatchmakingState::Failed:
-        CenterText(g, "SERVER NOT RESPONDING", 280.0f, Rgba(1.0f, 0.5f, 0.3f, 1.0f), 1.3f);
-        CenterText(g, "RETURNING TO TITLE", 350.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
+        CenterText(g, failNoOpponent ? UiText::NO_OPPONENT : UiText::SERVER_UNREACHABLE,
+            280.0f, Rgba(1.0f, 0.5f, 0.3f, 1.0f), 1.3f);
+        CenterText(g, UiText::RETURNING_TO_TITLE, 350.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
         break;
     }
 

@@ -329,6 +329,9 @@
     <ClInclude Include="UiParts.h">
       <Filter>UI・Input・Audio</Filter>
     </ClInclude>
+    <ClInclude Include="UiText.h">
+      <Filter>UI・Input・Audio</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="BillboardPS.hlsl">

@@ -13,6 +13,7 @@
 #include"DevTools.h"
 #include"SessionStore.h"
 #include"Hitbox.h"
+#include"UiText.h"
 #include<cmath>
 
 using namespace DirectX::SimpleMath;
@@ -970,7 +971,7 @@ void GameScene::Draw(Graphics& g)
             const float len = 26.0f, th = 3.5f;
             g.HudQuad(cx, cy, len, th, c, DirectX::XM_PIDIV4);
             g.HudQuad(cx, cy, len, th, c, -DirectX::XM_PIDIV4);
-            std::string k = "ELIMINATED";
+            std::string k = UiText::ELIMINATED;
             DirectX::XMFLOAT2 ks = g.HudMeasure(k, 0.9f);
             g.HudText(k, cx - ks.x * 0.5f, cy + 44.0f, c, 0.9f);
         }
@@ -1026,14 +1027,14 @@ void GameScene::Draw(Graphics& g)
         // ラウンドスコア（上中央）: 自分 - 相手
         std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
         DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
-        g.HudText(score, 640 - ssz.x * 0.5f, 24, RGBA(1, 1, 1, 1), 1.2f);
+        g.HudText(score, 640 - ssz.x * 0.5f, 10, RGBA(1, 1, 1, 1), 1.2f);
 
         // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
         // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。
         // 試合開始直後とラウンド開始直後に 0:00 が赤く出るのを防ぐ
         if (inInterval || roundRemainTicks > 0)
         {
-            char t[24];
+            std::string t;
             DirectX::XMVECTORF32 tc = RGBA(1, 1, 1, 1);
             if (inInterval)
             {
@@ -1043,12 +1044,12 @@ void GameScene::Draw(Graphics& g)
                 {
                     // 引き分けはスコアが動かないので、理由を明示しないと
                     // 「何も起きなかった」ように見える
-                    sprintf_s(t, "DRAW - NEXT %d", s);
+                    t = UiText::DrawNextRound(s);
                     tc = RGBA(1.0f, 0.8f, 0.2f, 1.0f);
                 }
                 else
                 {
-                    sprintf_s(t, "NEXT %d", s);
+                    t = UiText::NextRound(s);
                     tc = RGBA(0.6f, 0.8f, 1.0f, 1.0f);
                 }
             }
@@ -1056,11 +1057,13 @@ void GameScene::Draw(Graphics& g)
             {
                 // 切り上げ。開始直後に 1:00 と出し、0 は時間切れの瞬間だけにする
                 int s = (roundRemainTicks + 59) / 60;
-                sprintf_s(t, "%d:%02d", s / 60, s % 60);
+                char buf[16];
+                sprintf_s(buf, "%d:%02d", s / 60, s % 60);
+                t = buf;
                 if (s <= 10) tc = RGBA(1.0f, 0.3f, 0.2f, 1.0f);   // 残り10秒で赤
             }
             DirectX::XMFLOAT2 tsz = g.HudMeasure(t, 1.0f);
-            g.HudText(t, 640 - tsz.x * 0.5f, 70, tc, 1.0f);
+            g.HudText(t, 640 - tsz.x * 0.5f, 66, tc, 1.0f);
         }
 
         options.Draw(g);
@@ -1098,7 +1101,7 @@ void GameScene::Draw(Graphics& g)
         if (peerDropped)
         {
             g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
-            const char* msg = "OPPONENT DISCONNECTED";
+            const char* msg = UiText::OPPONENT_DISCONNECTED;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 300, RGBA(1.0f, 0.5f, 0.3f, 1.0f), 1.2f);
 
@@ -1113,7 +1116,7 @@ void GameScene::Draw(Graphics& g)
         if (!matchBegun)
         {
             g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
-            const char* msg = "WAITING FOR OPPONENT...";
+            const char* msg = UiText::WAITING_OPPONENT;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
 
@@ -1127,7 +1130,7 @@ void GameScene::Draw(Graphics& g)
         if (reconnecting && matchBegun)
         {
             g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
-            const char* msg = "RECONNECTING...";
+            const char* msg = UiText::RECONNECTING;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
 

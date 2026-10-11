@@ -7,16 +7,19 @@
 #include "AudioManager.h"
 #include "GameSettings.h"
 #include "Input.h"
+#include"UiText.h"
 #include <Windows.h>
 #include <cstdio>
 
 namespace
 {
     // HUD は 1280x720 基準。パネルとスライダーの配置(px)
-    constexpr float PANEL_X = 340.0f, PANEL_Y = 150.0f;
-    constexpr float PANEL_W = 600.0f, PANEL_H = 472.0f;
+    // 日本語のフォントは字が縦に大きく、行の下寄りに描かれる（倍率1.0で字の下端が y+54）。
+    // ラベル・バー・数値・「ESC で閉じる」が重ならないよう、間隔を 110→130 に広げてパネルを伸ばした
+    constexpr float PANEL_X = 340.0f, PANEL_Y = 100.0f;
+    constexpr float PANEL_W = 600.0f, PANEL_H = 560.0f;
     constexpr float BAR_X = 380.0f, BAR_W = 520.0f, BAR_H = 14.0f;
-    constexpr float BAR_Y[3] = { 280.0f, 390.0f, 500.0f };   ///< 110px 間隔
+    constexpr float BAR_Y[3] = { 260.0f, 390.0f, 520.0f };   ///< 130px 間隔
     constexpr int   SLIDER_COUNT = 3;
     constexpr float KNOB_W = 14.0f, KNOB_H = 30.0f;
     constexpr float GRAB_PAD = 16.0f;   ///< 掴み判定を上下左右に広げる余裕(px)
@@ -134,18 +137,18 @@ void OptionsOverlay::Draw(Graphics& g)
     g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
     g.HudRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, RGBA(0.08f, 0.09f, 0.12f, 0.95f));
 
-    g.HudText("OPTIONS", PANEL_X + 30, PANEL_Y + 26, RGBA(1, 1, 1, 1), 1.3f);
-    g.HudText("ESC to close", PANEL_X + 30, PANEL_Y + PANEL_H - 42,
+    g.HudText(UiText::OPTIONS, PANEL_X + 30, PANEL_Y + 26, RGBA(1, 1, 1, 1), 1.3f);
+    g.HudText(UiText::OPTIONS_CLOSE, PANEL_X + 30, PANEL_Y + PANEL_H - 70,
         RGBA(0.6f, 0.65f, 0.7f, 1.0f), 0.8f);
 
-    const char* labels[3] = { "MOUSE SENSITIVITY", "VOLUME", "FIELD OF VIEW" };
+    const char* labels[3] = { UiText::OPT_SENSITIVITY, UiText::OPT_VOLUME, UiText::OPT_FOV };
 
     for (int i = 0; i < SLIDER_COUNT; ++i)
     {
         float t = GetNormalized(i);
 
         // ラベルはバーの上、数値はバーの下に置いて重ならないようにする
-        g.HudText(labels[i], BAR_X, BAR_Y[i] - 34,
+        g.HudText(labels[i], BAR_X, BAR_Y[i] - 60,
             RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
 
         g.HudRect(BAR_X, BAR_Y[i], BAR_W, BAR_H, RGBA(0.20f, 0.22f, 0.26f, 1.0f));
@@ -164,6 +167,6 @@ void OptionsOverlay::Draw(Graphics& g)
             sprintf_s(buf, "%d", (int)(DirectX::XMConvertToDegrees(horiz) + 0.5f));
         }
         else             sprintf_s(buf, "%d", (int)(t * 100.0f + 0.5f));
-        g.HudText(buf, BAR_X, BAR_Y[i] + 30, RGBA(1, 1, 1, 1), 0.9f);
+        g.HudText(buf, BAR_X, BAR_Y[i] + 18, RGBA(1, 1, 1, 1), 0.9f);
     }
 }

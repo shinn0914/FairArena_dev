@@ -132,7 +132,9 @@ xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /D "$(ProjectDir)*.hlsl" "$(OutDir)"
-xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"</Command>
+xcopy /Y /D "$(ProjectDir)*.hlsli" "$(OutDir)"
+xcopy /Y /D "$(ProjectDir)hud.spritefont" "$(OutDir)"
+xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </PostBuildEvent>
     <FxCompile>
       <ShaderModel>5.0</ShaderModel>
@@ -269,6 +271,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Timer.h" />
     <ClInclude Include="TitleScene.h" />
     <ClInclude Include="UiParts.h" />
+    <ClInclude Include="UiText.h" />
     <ClInclude Include="WeaponSim.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="World.h" />

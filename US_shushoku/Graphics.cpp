@@ -9,6 +9,7 @@
 #include "imgui_impl_win32.h"
 #include"ShaderUtil.h"
 #include"DevTools.h"
+#include<unordered_set>
 
 Graphics::~Graphics()
 {
@@ -553,12 +554,30 @@ namespace
         MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), &w[0], len);
         return w;
     }
+
+    // フォントに無い文字は '?' で描かれるだけで気づきにくい。UiText.h を変えたのに
+    // フォントを作り直し忘れたときのために、文字ごとに最初の1回だけログに出す
+    void ReportMissingGlyphs(const DirectX::SpriteFont& font, const std::wstring& w)
+    {
+        static std::unordered_set<wchar_t> reported;
+        for (wchar_t c : w)
+        {
+            if (font.ContainsCharacter(c) || !reported.insert(c).second) continue;
+            char utf8[8] = {};
+            WideCharToMultiByte(CP_UTF8, 0, &c, 1, utf8, sizeof(utf8) - 1, nullptr, nullptr);
+            char b[128];
+            sprintf_s(b, "[Font] missing glyph '%s' (U+%04X): run tools/make_hud_font.ps1",
+                utf8, (unsigned)c);
+            Debug::Log(b);
+        }
+    }
 }
 
 void Graphics::HudText(const std::string& text, float x, float y,
     DirectX::XMVECTORF32 color, float scale)
 {
     std::wstring w = Utf8ToWide(text);
+    ReportMissingGlyphs(*spriteFont, w);
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2(x, y), color, 0.0f,
         DirectX::XMFLOAT2(0, 0), scale);
@@ -592,6 +611,7 @@ DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
 void Graphics::DrawTextUI(const std::string& text, int x, int y)
 {
     std::wstring w = Utf8ToWide(text);
+    ReportMissingGlyphs(*spriteFont, w);
     spriteBatch->Begin();
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2((float)x, (float)y), DirectX::Colors::White);

@@ -66,6 +66,7 @@ private:
     float elapsed = 0.0f;     ///< seconds spent searching
     float failTimer = 0.0f;   ///< seconds the failure message has been up
     bool  toTitle = false;    ///< leaving for the title instead of a match
+    bool  failNoOpponent = false; ///< 失敗の理由。true＝30秒探して誰もいなかった、false＝サーバーに繋がらなかった
 
     /// @brief Give up on a search that finds nobody. The demo bot is always
     ///        queued, so in practice this fires only when the servers are down.

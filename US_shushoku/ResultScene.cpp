@@ -1,25 +1,40 @@
 ﻿#include "ResultScene.h"
 #include "Input.h"
 #include "Debug.h"
+#include"UiText.h"
 #include <cmath>
 #include <string>
 
 namespace
 {
     /// 画面に出す見出し。enum の名前（Clear / Gameover）は昔の一人用の名残なので、表示だけ対戦向けにする。
-    /// Disconnect は「自分がサーバーに繋ぎ直せなかった」ときだけ来る。相手が戻らなかったときは
-    /// サーバーが GameEnd を送るので VICTORY になる
+   /// Disconnect は「自分がサーバーに繋ぎ直せなかった」ときだけ来る。相手が戻らなかったときは
+   /// サーバーが GameEnd を送るので VICTORY になる
     const char* Headline(ResultType t)
+    {
+        switch (t)
+        {
+        case ResultType::Clear:      return UiText::RESULT_VICTORY;
+        case ResultType::Gameover:   return UiText::RESULT_DEFEAT;
+        case ResultType::Disconnect: return UiText::RESULT_CONNECTION_LOST;
+        case ResultType::Draw:       return UiText::RESULT_DRAW;
+        case ResultType::Cancelled:  return UiText::RESULT_CANCELLED;
+        }
+        return "";
+    }
+
+    /// ログに残す名前。画面の見出しは日本語になったので、後から検索できるよう英語で別に持つ
+    const char* LogName(ResultType t)
     {
         switch (t)
         {
         case ResultType::Clear:      return "VICTORY";
         case ResultType::Gameover:   return "DEFEAT";
-        case ResultType::Disconnect: return "CONNECTION LOST";
+        case ResultType::Disconnect: return "CONNECTION_LOST";
         case ResultType::Draw:       return "DRAW";
-        case ResultType::Cancelled:  return "MATCH CANCELLED";
+        case ResultType::Cancelled:  return "CANCELLED";
         }
-        return "";
+        return "UNKNOWN";
     }
 
     DirectX::XMVECTORF32 HeadlineColor(ResultType t)
@@ -39,7 +54,7 @@ ResultScene::ResultScene(Graphics& graphics, const MatchSummary& result)
     : summary(result)
 {
     // 展示中に何が起きたかを後から追えるよう、結果をコンソールにも残す
-    Debug::Log(std::string("[Result] ") + Headline(summary.type) + " "
+    Debug::Log(std::string("[Result] ") + LogName(summary.type) + " "
         + std::to_string(summary.myRounds) + "-" + std::to_string(summary.oppRounds));
 }
 
@@ -69,9 +84,9 @@ void ResultScene::Draw(Graphics& g)
     // 成績（G3）はこの間（y=400〜520）に入れる
 
     int sec = (int)ceilf(remain > 0.0f ? remain : 0.0f);
-    CenterText(g, "BACK TO TITLE IN " + std::to_string(sec), 560.0f,
+    CenterText(g, UiText::BackToTitleIn(sec), 560.0f,
         Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
-    CenterText(g, "CLICK OR PRESS ENTER", 600.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.8f);
+    CenterText(g, UiText::RESULT_CONFIRM, 600.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.8f);
 
     g.EndHUD();
 }

@@ -280,9 +280,14 @@ bool Graphics::Initialize(HWND hwnd)
     ImGui_ImplDX11_Init(device.Get(), context.Get());
 #endif
     // --- 2D HUD (DirectXTK SpriteBatch/SpriteFont) ---
-    spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());    try
+    spriteBatch = std::make_unique<DirectX::SpriteBatch>(context.Get());
+    try
     {
         spriteFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"hud.spritefont");
+        // A character missing from the font throws inside DrawString and takes
+        // the game down mid-match. Draw '?' instead so a missing glyph only
+        // shows up as a wrong character on screen.
+        spriteFont->SetDefaultCharacter(L'?');
     }
     catch (const std::exception& e)
     {
@@ -530,10 +535,27 @@ void Graphics::EndHUD()
 {
     spriteBatch->End();
 }
+namespace
+{
+    // HUD strings are UTF-8 (the Japanese ones live in UiText.h) and
+    // SpriteFont takes UTF-16. ASCII converts to exactly what it did before.
+    // A byte sequence that is not valid UTF-8 becomes U+FFFD, which the font
+    // lacks, so it draws as the default '?' rather than throwing.
+    std::wstring Utf8ToWide(const std::string& text)
+    {
+        if (text.empty()) return std::wstring();
+        int len = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
+        if (len <= 0) return std::wstring();
+        std::wstring w(len, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), &w[0], len);
+        return w;
+    }
+}
+
 void Graphics::HudText(const std::string& text, float x, float y,
     DirectX::XMVECTORF32 color, float scale)
 {
-    std::wstring w(text.begin(), text.end());   // ASCII‘O’ñ‚ÌŠÈˆÕƒƒCƒh‰»
+    std::wstring w = Utf8ToWide(text);
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2(x, y), color, 0.0f,
         DirectX::XMFLOAT2(0, 0), scale);
@@ -559,14 +581,14 @@ void Graphics::HudVignette(DirectX::XMVECTORF32 color)
 }
 DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
 {
-    std::wstring w(text.begin(), text.end());
+    std::wstring w = Utf8ToWide(text);
     DirectX::XMVECTOR size = spriteFont->MeasureString(w.c_str());
     return DirectX::XMFLOAT2(DirectX::XMVectorGetX(size) * scale,
         DirectX::XMVectorGetY(size) * scale);
 }
 void Graphics::DrawTextUI(const std::string& text, int x, int y)
 {
-    std::wstring w(text.begin(), text.end());
+    std::wstring w = Utf8ToWide(text);
     spriteBatch->Begin();
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2((float)x, (float)y), DirectX::Colors::White);

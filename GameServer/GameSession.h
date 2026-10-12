@@ -7,6 +7,7 @@
 #include"MapPatterns.h"
 #include"Sim/MoveSim.h"
 #include"Sim/WeaponSim.h"
+#include"Net/GameMode.h"
 #include<map>
 #include<vector>
 
@@ -20,10 +21,10 @@ class GameSession
 public:
     /**
      * @brief コンストラクタ
-     * @param p0 プレイヤー0 の ENetPeer
-     * @param p1 プレイヤー1 の ENetPeer
+     * @param mode  試合のモード。人数とチーム分けはここから決まる
+     * @param peers 席ごとの ENetPeer。モードの人数分が埋まっていること
      */
-    GameSession(ENetPeer* p0, ENetPeer* p1);
+    GameSession(GameMode mode, ENetPeer* const peers[MAX_PLAYERS]);
 
     /**
      * @brief ゲーム開始通知（GameStart パケット）を両クライアントに送信する。
@@ -61,7 +62,10 @@ public:
     ///        left to match on. Use this for disconnects; HasPeer for packets.
     bool OwnsPeerPointer(const ENetPeer* p) const
     {
-        return p && (peers[0] == p || peers[1] == p);
+        if (!p) return false;
+        for (int i = 0; i < playerCount; ++i)
+            if (peers[i] == p) return true;
+        return false;
     }
 
     /**
@@ -89,23 +93,41 @@ public:
     /// @brief Ticks where the queue held nothing for the tick and the previous
     ///        input was reused. A direct measure of how much input the network
     ///        is losing; the client sees each one as a reconcile correction.
-    uint32_t GetStarveCount(int slot) const { return starveCount[slot & 1]; }
+    uint32_t GetStarveCount(int slot) const { return starveCount[SafeSlot(slot)]; }
 
     /// @brief Pending inputs for the slot, and how far the newest tick we have
     ///        received runs ahead of the one we are about to consume.
     ///        Negative lag means the server has overrun the client, after which
     ///        every arrival is discarded as too old.
-    uint32_t GetQueueSize(int slot) const { return (uint32_t)inputQueue[slot & 1].size(); }
+    uint32_t GetQueueSize(int slot) const { return (uint32_t)inputQueue[SafeSlot(slot)].size(); }
     int32_t  GetTickLag(int slot) const
     {
-        int i = slot & 1;
+        int i = SafeSlot(slot);
         return (int32_t)((int64_t)lastRecvTick[i] - (int64_t)nextTick[i]);
     }
     /// @brief Ticks the slot was held back to wait for a late input instead of
     ///        guessing it, and how many ticks of buffer the holds add right now.
-    uint32_t GetHoldCount(int slot) const { return holdCount[slot & 1]; }
-    uint32_t GetHoldDebt(int slot) const { return holdDebt[slot & 1]; }
+    uint32_t GetHoldCount(int slot) const { return holdCount[SafeSlot(slot)]; }
+    uint32_t GetHoldDebt(int slot) const { return holdDebt[SafeSlot(slot)]; }
 private:
+    /// @brief 計測の窓口に渡された席番号を配列の範囲に収める。範囲外は席0として扱う
+    static int SafeSlot(int slot) { return (slot >= 0 && slot < MAX_PLAYERS) ? slot : 0; }
+
+    GameMode mode;                  ///< 試合のモード
+    int      playerCount;           ///< この試合の人数（モードで決まる）
+    uint8_t  team[MAX_PLAYERS] = {};///< 席ごとのチーム番号（TeamOf で決める）
+
+    /// @brief その接続が座っている席。どの席でもなければ -1
+    int  SlotOf(const ENetPeer* p) const;
+    /// @brief 誰か1人でも切断中か。切断中は試合全体を止める
+    bool AnyDropped() const;
+    /// @brief 生き残りが1チームだけならそのチーム、それ以外は -1
+    int  LastTeamStanding() const;
+    /// @brief 時間切れのときの勝ちチーム。チームごとの HP の合計が
+    ///        ただ1つ最大のチーム。並んだら -1（引き分け）
+    int  TimeUpWinnerTeam() const;
+    /// @brief 試合終了時の勝ちチーム。獲得ラウンドがただ1つ最大のチーム。並んだら -1
+    int  LeadingTeam() const;
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
      * @param host ENetHost
@@ -115,11 +137,11 @@ private:
     /// @brief 距離ベースの交戦判定と Δ（速い側への遅延量）を更新する。
     void UpdateAdaptiveTimeDelay();
 
-    ENetPeer* peers[2];   ///< 各クライアントのピア
+    ENetPeer* peers[MAX_PLAYERS] = {};   ///< 各クライアントのピア
     /// @brief connectID of each peer. ENet hands out ENetPeer structs from a
     ///        fixed array and reuses them, so a bare pointer can match a
     ///        different connection that happened to land in the same slot.
-    uint32_t peerIds[2] = { 0, 0 };
+    uint32_t peerIds[MAX_PLAYERS] = {};
 
     /// @brief Does this connection still occupy the slot?
     ///        The pointer alone is not enough once a peer has been reset.
@@ -127,9 +149,9 @@ private:
     {
         return p && peers[slot] == p && peerIds[slot] == p->connectID;
     }
-    ServerPlayer players[2]; ///< 各プレイヤーのサーバー状態
+    ServerPlayer players[MAX_PLAYERS]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
-    bool dropped[2] = { false, false };  ///< スロットごとの切断状態
+    bool dropped[MAX_PLAYERS] = {};  ///< スロットごとの切断状態
     int  graceTicks = 0;                 ///< 猶予の残り tick。落ちている間だけ減る
 
     /// @brief How much grace the whole match may spend, as a multiple of one
@@ -140,17 +162,14 @@ private:
 
 
 
-    /// ラウンド情報
-    int p0Rounds = 0;
-    int p1Rounds = 0;
+    /// ラウンド情報。先取数と消化ラウンドの上限はモードの規則（RuleOf）から取る
+    int teamRounds[MAX_TEAMS] = {};              ///< チームごとの獲得ラウンド数
     bool inInterval = false;
-    static constexpr int MAX_ROUNDS = 5;
-    static constexpr int MAX_ROUNDS_PLAYED = 9;  ///< hard cap: repeated draws must not stall the match
     static constexpr int ROUND_TICKS = 3600;     ///< 60s at 60Hz
     int roundTicks = ROUND_TICKS;                ///< remaining round time in ticks
     int roundsPlayed = 0;                        ///< rounds finished, draws included
 
-    bool firedFlag[2] = { false, false };   ///< 次の配信までに発砲したか
+    bool firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか
 
     // Adaptive Time Delay（案A：速い側へ送る GameState を遅延）
     double atdDeltaMs = 0.0;        ///< 現在のΔ(ms、速い側に付与)
@@ -170,7 +189,7 @@ private:
         uint32_t flags;                           ///< ENet packet flags
         double   sendAtMs;
     };
-    std::deque<DelayedPacket> delayQueue[2];
+    std::deque<DelayedPacket> delayQueue[MAX_PLAYERS];
     /// @brief Queue a packet for one player behind the current down-link delay
     ///        (ATD on the faster side, plus NetSim latency and jitter).
     void QueueDown(int i, const void* data, size_t size, uint32_t flags, double nowMs);
@@ -187,20 +206,20 @@ private:
     // NetSim (debug): degrade the target player's link, each direction on its
     // own. Every value is applied at exactly one point so no delay is charged
     // twice. Down feeds RewindRttMs and DownLatencyMs; up feeds RewindRttMs only.
-    float simDownLatencyMs[2] = { 0, 0 };
-    float simDownJitterMs[2] = { 0, 0 };
-    float simDownLossPct[2] = { 0, 0 };
-    float simUpLatencyMs[2] = { 0, 0 };
-    float simUpJitterMs[2] = { 0, 0 };
-    float simUpLossPct[2] = { 0, 0 };
+    float simDownLatencyMs[MAX_PLAYERS] = {};
+    float simDownJitterMs[MAX_PLAYERS] = {};
+    float simDownLossPct[MAX_PLAYERS] = {};
+    float simUpLatencyMs[MAX_PLAYERS] = {};
+    float simUpJitterMs[MAX_PLAYERS] = {};
+    float simUpLossPct[MAX_PLAYERS] = {};
 
     /// @brief An input held back by the uplink NetSim until releaseAtMs.
     struct DelayedInput { PlayerInputPacket pkt; double releaseAtMs; };
-    std::deque<DelayedInput> inDelayQueue[2];
+    std::deque<DelayedInput> inDelayQueue[MAX_PLAYERS];
 
-    uint32_t starveCount[2] = { 0, 0 };
-    uint32_t lastRecvTick[2] = { 0, 0 };  ///< newest tick number seen from each slot
-    uint32_t starveRun[2] = { 0, 0 };   ///< consecutive starved ticks per slot
+    uint32_t starveCount[MAX_PLAYERS] = {};
+    uint32_t lastRecvTick[MAX_PLAYERS] = {};  ///< newest tick number seen from each slot
+    uint32_t starveRun[MAX_PLAYERS] = {};   ///< consecutive starved ticks per slot
     /// @brief Starving this long means the tick numbering has drifted apart,
     ///        not that a few packets were lost. Rebuild from whatever arrives next.
     static constexpr uint32_t STARVE_RESYNC_TICKS = 60;
@@ -212,24 +231,24 @@ private:
 
 
     // --- adaptive input buffer: hold on a late input, shrink when calm ---
-    uint32_t holdDebt[2] = { 0, 0 };        ///< net ticks pushed back by holds; capped by MAX_HOLD_DEBT
-    uint32_t holdRun[2] = { 0, 0 };         ///< consecutive holds waiting for one late input
-    uint32_t lateRun[2] = { 0, 0 };         ///< consecutive packets that arrived entirely too late
-    uint32_t holdCount[2] = { 0, 0 };       ///< total holds (STAT)
-    uint32_t shrinkCount[2] = { 0, 0 };     ///< total shrinks (match summary)
-    uint32_t payback[2] = { 0, 0 };         ///< holds to give back at once: their stall was guessed through anyway
-    uint32_t paybackCount[2] = { 0, 0 };    ///< total ticks given back that way (match summary)
-    bool     stallGuessed[2] = { false, false }; ///< the current stall has already needed a guess
-    uint32_t qMinWindow[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu }; ///< smallest queue seen this window
-    uint32_t windowTicks[2] = { 0, 0 };
-    bool     shrinkPending[2] = { false, false };
+    uint32_t holdDebt[MAX_PLAYERS] = {};        ///< net ticks pushed back by holds; capped by MAX_HOLD_DEBT
+    uint32_t holdRun[MAX_PLAYERS] = {};         ///< consecutive holds waiting for one late input
+    uint32_t lateRun[MAX_PLAYERS] = {};         ///< consecutive packets that arrived entirely too late
+    uint32_t holdCount[MAX_PLAYERS] = {};       ///< total holds (STAT)
+    uint32_t shrinkCount[MAX_PLAYERS] = {};     ///< total shrinks (match summary)
+    uint32_t payback[MAX_PLAYERS] = {};         ///< holds to give back at once: their stall was guessed through anyway
+    uint32_t paybackCount[MAX_PLAYERS] = {};    ///< total ticks given back that way (match summary)
+    bool     stallGuessed[MAX_PLAYERS] = {}; ///< the current stall has already needed a guess
+    uint32_t qMinWindow[MAX_PLAYERS] = {}; ///< smallest queue seen this window
+    uint32_t windowTicks[MAX_PLAYERS] = {};
+    bool     shrinkPending[MAX_PLAYERS] = {};
     /// @brief Forget what the adaptive buffer learned. Called when the queue
     ///        starts up, since every rebuild passes through there.
     void ResetAdaptiveBuffer(int i);
 
     // --- guess scoring: compare each guessed tick with its late real input ---
-    uint32_t recvAimTick[2] = { 0, 0 };     ///< tick of the newest packet seen
-    Angle16  recvYaw[2][2] = {};            ///< its yaw: [0] = recvAimTick, [1] = one tick before
+    uint32_t recvAimTick[MAX_PLAYERS] = {};     ///< tick of the newest packet seen
+    Angle16  recvYaw[MAX_PLAYERS][2] = {};            ///< its yaw: [0] = recvAimTick, [1] = one tick before
     struct GuessEntry
     {
         uint32_t tick = 0;
@@ -239,7 +258,7 @@ private:
         bool     judged = true;    ///< nothing to judge until a guess is written
     };
     static constexpr uint32_t GUESS_LOG = 64;
-    GuessEntry guessLog[2][GUESS_LOG];
+    GuessEntry guessLog[MAX_PLAYERS][GUESS_LOG];
     struct GuessStats
     {
         uint32_t judged = 0;
@@ -251,7 +270,7 @@ private:
         uint64_t aimErrHold = 0;      ///< sum of |error| in Angle16 units
         uint64_t aimErrExtrap = 0;
     };
-    GuessStats guessStats[2];
+    GuessStats guessStats[MAX_PLAYERS];
     static constexpr int AIM_MISS_UNITS = 182;   ///< one degree in Angle16
     /// @brief Yaw for a guessed tick: the newest packet's rate of turn carried on,
     ///        at most MAX_HOLD_TICKS ahead. Half the error of holding it on EC2.
@@ -278,12 +297,12 @@ private:
 
     void ResolveShot(int shooter, const FireEvent& fire);
 
-    /// @brief End the current round. winnerID < 0 means a draw (no score awarded).
+    /// @brief End the current round. winnerTeam < 0 means a draw (no score awarded).
     ///        Called both from a kill and from the round timer running out.
-    void EndRound(int winnerID);
+    void EndRound(int winnerTeam);
 
     // --- deterministic server-side simulation (stage 3) ---
-    SimState simState[2];                       ///< authoritative motion state
+    SimState simState[MAX_PLAYERS];                       ///< authoritative motion state
     SimWorld simWorld;                          ///< fixed-point static world
     /// @brief 受け取った入力と、サーバーに届いた時刻(serverSimTick)。
     ///        ラグ補償で「どれだけ前に撃たれた入力か」を知るために到着時刻を持つ。
@@ -293,11 +312,11 @@ private:
         uint32_t arrivalTick;
         uint32_t viewTick;      ///< what the client was showing (1/256 tick, 0 = not declared)
     };
-    std::map<uint32_t, QueuedInput> inputQueue[2]; ///< tick -> input (dedup by key)
-    SimInput lastInput[2];                      ///< reused when the queue starves
-    uint32_t nextTick[2] = { 0, 0 };            ///< next tick to consume
-    bool     simStarted[2] = { false, false };  ///< false until the queue buffers up
-    uint32_t lastAppliedTick[2] = { 0, 0 };     ///< reported in GameState
+    std::map<uint32_t, QueuedInput> inputQueue[MAX_PLAYERS]; ///< tick -> input (dedup by key)
+    SimInput lastInput[MAX_PLAYERS];                      ///< reused when the queue starves
+    uint32_t nextTick[MAX_PLAYERS] = {};            ///< next tick to consume
+    bool     simStarted[MAX_PLAYERS] = {};  ///< false until the queue buffers up
+    uint32_t lastAppliedTick[MAX_PLAYERS] = {};     ///< reported in GameState
 
     double simAccumMs = 0.0;    ///< 60Hz accumulator (server loop is not 60Hz)
     double lastUpdateMs = 0.0;
@@ -330,14 +349,14 @@ private:
     ///        second left 380ms of extra input delay for 20s on EC2.
     ///        18 ticks = 300ms, above the 12 seen under 80ms of local jitter.
     static constexpr size_t QUEUE_RESYNC = 18;
-    uint32_t gameStateSeq[2] = { 0, 0 };   ///< per-player packet sequence (was single)
+    uint32_t gameStateSeq[MAX_PLAYERS] = {};   ///< per-player packet sequence (was single)
 
     uint32_t     serverSimTick = 0;   ///< server-wide sim counter (lag comp key)
-    WeaponState  weapon[2];           ///< authoritative weapon state
-    int          tickBudget[2] = { BURST_MAX, BURST_MAX }; ///< speed validation: real-time advance credits
-    uint16_t     bufferTicks[2] = {}; ///< each client's interp delay in ticks
+    WeaponState  weapon[MAX_PLAYERS];           ///< authoritative weapon state
+    int          tickBudget[MAX_PLAYERS] = {}; ///< speed validation: real-time advance credits
+    uint16_t     bufferTicks[MAX_PLAYERS] = {}; ///< each client's interp delay in ticks
 
-    uint32_t     viewTick[2] = {};    ///< view tick of the input applied last (1/256 tick, 0 = not declared)
+    uint32_t     viewTick[MAX_PLAYERS] = {};    ///< view tick of the input applied last (1/256 tick, 0 = not declared)
     /// @brief How much older than the server's own measurement (link delay +
     ///        queue wait + at most MAX_INTERP_TICKS of interpolation) a declared
     ///        view tick may be. Only the old side is limited by the estimate:
@@ -354,9 +373,9 @@ private:
         double   sumDiff = 0.0;  ///< sum of (declared - estimated) rewind, in ticks
         double   sumAbs = 0.0;   ///< sum of |declared - estimated|
     };
-    ViewStats viewStats[2];
+    ViewStats viewStats[MAX_PLAYERS];
 
-    uint32_t     queueWait[2] = {};   ///< 直近に消費した入力がキューで待った tick 数
+    uint32_t     queueWait[MAX_PLAYERS] = {};   ///< 直近に消費した入力がキューで待った tick 数
 
     static constexpr uint16_t MAX_INTERP_TICKS = 20;  ///< 申告できる補間遅れの上限(333ms)
     static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< 巻き戻しの上限(1秒)。履歴は128tickある

@@ -46,10 +46,11 @@ static constexpr size_t MAX_CLIENTS = 400;
 struct PendingSession
 {
     uint32_t  sessionID = 0;
-    uint64_t  token[2] = {};      ///< 各スロットの鍵
-    ENetPeer* peer[2] = {};       ///< 埋まったピア
-    GameSession* session = nullptr; ///< 2枠揃ったら生成
-    double    createdMs = 0.0;    ///< 期限切れ判定用
+    GameMode  mode = GameMode::Duel;          ///< 席の数はモードで決まる
+    uint64_t  token[MAX_PLAYERS] = {};        ///< 各スロットの鍵
+    ENetPeer* peer[MAX_PLAYERS] = {};         ///< 埋まったピア
+    GameSession* session = nullptr;           ///< 全席がそろったら生成
+    double    createdMs = 0.0;                ///< 期限切れ判定用
 };
 
 /// @brief 予約から両者が揃うまでの猶予。過ぎたら入室済みの側へ取り消しを伝えて破棄する。
@@ -133,6 +134,7 @@ void TcpListenerThread()
             std::lock_guard<std::mutex> lock(g_pendingMutex);
             PendingSession ps{};
             ps.sessionID = startPkt.sessionID;
+            ps.mode = GameMode::Duel;   // SessionStart にモードが入るのは 1b から
             ps.token[0] = startPkt.token0;
             ps.token[1] = startPkt.token1;
             ps.createdMs = NowMs();
@@ -179,7 +181,8 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
     {
         if (ps.sessionID != jp.sessionID) continue;
 
-        for (int s = 0; s < 2; ++s)
+        const int seats = RuleOf(ps.mode).players;
+        for (int s = 0; s < seats; ++s)
         {
             if (ps.token[s] != jp.token) continue;
 
@@ -215,9 +218,13 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
             std::cout << "[GameServer] JoinSession sid=" << jp.sessionID
                 << " slot=" << s << "\n";
 
-            if (ps.peer[0] && ps.peer[1] && !ps.session)
+            bool full = true;
+            for (int i = 0; i < seats; ++i)
+                if (!ps.peer[i]) { full = false; break; }
+
+            if (full && !ps.session)
             {
-                ps.session = new GameSession(ps.peer[0], ps.peer[1]);
+                ps.session = new GameSession(ps.mode, ps.peer);
                 ps.session->Start();
                 sessions.push_back(ps.session);
                 std::cout << "[GameServer] セッション開始 sid=" << jp.sessionID << "\n";
@@ -366,7 +373,7 @@ int main(int argc, char** argv)
                 {
                     std::lock_guard<std::mutex> lock(g_pendingMutex);
                     for (auto& ps : g_pending)
-                        for (int s = 0; s < 2; ++s)
+                        for (int s = 0; s < MAX_PLAYERS; ++s)
                             if (ps.peer[s] == event.peer) ps.peer[s] = nullptr;
                 }
             }
@@ -388,7 +395,7 @@ int main(int argc, char** argv)
             {
                 if (ps.session || (now - ps.createdMs) <= PENDING_TIMEOUT_MS) continue;
                 int joined = 0;
-                for (int s = 0; s < 2; ++s)
+                for (int s = 0; s < MAX_PLAYERS; ++s)
                 {
                     if (!ps.peer[s]) continue;
                     CancelPeer(ps.peer[s], CANCEL_NO_OPPONENT);

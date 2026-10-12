@@ -39,5 +39,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\WeaponSim.h">
       <Filter>Sim</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

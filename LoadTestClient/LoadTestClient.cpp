@@ -32,7 +32,6 @@
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 
 static constexpr uint16_t MATCH_PORT = 7778;
-static constexpr uint16_t GAME_PORT = 7777;
 static constexpr double   TICK_MS = 1000.0 / 60.0;
 
 /// Demo opponent tuning. Both values make the bot weaker as they grow.
@@ -73,8 +72,9 @@ struct Bot
     uint16_t  histYaw[3]{};
     uint16_t  histPitch[3]{};
     uint32_t  rng = 1;        ///< 入力生成用の xorshift 状態
-    uint32_t sessionID = 0;   ///< MatchFound で受け取ったセッション
+    uint64_t sessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
     uint64_t token = 0;       ///< 同スロットの鍵
+    ENetAddress gameAddr{};   ///< MatchFound で受け取ったゲームサーバーの住所
     uint8_t  slot = 0;          ///< 自分が p0 か p1 か。GameStart で確定する
     float    myX = 0, myZ = 0;
     float    oppX = 0, oppZ = 0;
@@ -130,9 +130,9 @@ int main(int argc, char** argv)
     if (enet_initialize() != 0) { printf("enet_initialize failed\n"); return 1; }
     g_t0 = clk::now();
 
-    ENetAddress mmAddr{}, gameAddr{};
+    // ゲームサーバーの住所は MatchFound で受け取る（Bot::gameAddr）
+    ENetAddress mmAddr{};
     enet_address_set_host(&mmAddr, host.c_str());   mmAddr.port = MATCH_PORT;
-    enet_address_set_host(&gameAddr, host.c_str()); gameAddr.port = GAME_PORT;
 
     // マッチング用と対戦用でホストを分ける（実クライアントと同じ構成）
     ENetHost* mmHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
@@ -180,8 +180,7 @@ int main(int argc, char** argv)
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
             if (ev.type == ENET_EVENT_TYPE_CONNECT && b)
             {
-                JoinQueuePacket pkt{};
-                pkt.port = 0;
+                JoinQueuePacket pkt{};   // 版とモード（1対1）は初期値のまま
                 enet_peer_send(b->mmPeer, 0,
                     enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
                 b->state = St::Queued;
@@ -189,20 +188,45 @@ int main(int argc, char** argv)
             }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
-                if (b && ev.packet->dataLength >= sizeof(MatchFoundPacket))
+                const size_t n = ev.packet->dataLength;
+                MatchPacketType t{};
+                if (n >= 1) std::memcpy(&t, ev.packet->data, sizeof(t));
+
+                if (b && t == MatchPacketType::MatchFound && b->state == St::Queued)
                 {
-                    MatchPacketType t{};
-                    std::memcpy(&t, ev.packet->data, sizeof(t));
-                    if (t == MatchPacketType::MatchFound && b->state == St::Queued)
+                    // 入口のパケットは後ろに足すだけなので、知っている長さ以上なら読む
+                    MatchFoundPacket mf{};
+                    if (n >= sizeof(mf)) std::memcpy(&mf, ev.packet->data, sizeof(mf));
+                    if (n < sizeof(mf) || mf.version != PROTOCOL_VERSION)
+                    {
+                        // 古いサーバー（EC2 への入れ忘れ）。繋がずに止める
+                        printf("[DEMO] MatchFound の版が違う (%zuB, v%u)\n", n, (unsigned)mf.version);
+                        fflush(stdout);
+                        b->state = St::Failed;
+                    }
+                    else
                     {
                         b->tMatch = NowMs();
                         b->state = St::Matched;
-                        MatchFoundPacket mf{};
-                        std::memcpy(&mf, ev.packet->data, sizeof(mf));
                         b->sessionID = mf.sessionID;
                         b->token = mf.token;
-                        printf("[DEMO] MatchFound sid=%u\n", mf.sessionID); fflush(stdout);
+                        // 0 ならロビーと同じ住所
+                        b->gameAddr.host = mf.gameHost ? mf.gameHost : mmAddr.host;
+                        b->gameAddr.port = mf.gamePort;
+                        printf("[DEMO] MatchFound sid=%llu port=%u\n",
+                            (unsigned long long)mf.sessionID, (unsigned)mf.gamePort);
+                        fflush(stdout);
                     }
+                }
+                else if (b && t == MatchPacketType::Rejected && n >= sizeof(RejectedPacket))
+                {
+                    RejectedPacket rj{};
+                    std::memcpy(&rj, ev.packet->data, sizeof(rj));
+                    printf("[DEMO] rejected: reason=%u server accepts v%u-v%u (we are v%u)\n",
+                        (unsigned)rj.reason, (unsigned)rj.minVersion, (unsigned)rj.maxVersion,
+                        (unsigned)PROTOCOL_VERSION);
+                    fflush(stdout);
+                    b->state = St::Failed;
                 }
                 enet_packet_destroy(ev.packet);
             }
@@ -233,7 +257,7 @@ int main(int argc, char** argv)
             else
             {
                 if (b.mmPeer) { enet_peer_disconnect(b.mmPeer, 0); b.mmPeer = nullptr; }
-                b.gamePeer = enet_host_connect(gameHost, &gameAddr, 1, 0);
+                b.gamePeer = enet_host_connect(gameHost, &b.gameAddr, 1, 0);
                 if (b.gamePeer) { b.gamePeer->data = &b; b.state = St::GameConnecting; }
                 else
                 {
@@ -275,21 +299,26 @@ int main(int argc, char** argv)
                         b->slot = gp.playerID;
                     }
                     else if (pt == PacketType::GameState
-                        && ev.packet->dataLength >= sizeof(GameStatePacket))
+                        && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE)
                     {
+                        // 人数分だけ届く。人数が上限以下で、長さがぴったりのときだけ使う
+                        const size_t n = ev.packet->dataLength;
                         GameStatePacket gs{};
-                        std::memcpy(&gs, ev.packet->data, sizeof(gs));
-                        if (b->slot == 0)
+                        std::memcpy(&gs, ev.packet->data, n < sizeof(gs) ? n : sizeof(gs));
+                        if (gs.playerCount <= MAX_PLAYERS && n == GameStateWireSize(gs.playerCount)
+                            && b->slot < gs.playerCount)
                         {
-                            b->myX = gs.p0x; b->myZ = gs.p0z; b->oppX = gs.p1x; b->oppZ = gs.p1z;
+                            // 相手は自分以外の最初の席（1対1）。いちばん近い敵を狙うのは step5
+                            int opp = (b->slot == 0) ? 1 : 0;
+                            if (opp < gs.playerCount)
+                            {
+                                b->myX = gs.players[b->slot].x; b->myZ = gs.players[b->slot].z;
+                                b->oppX = gs.players[opp].x;    b->oppZ = gs.players[opp].z;
+                                b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
+                                b->haveState = true;
+                                ++b->gsRecv;
+                            }
                         }
-                        else
-                        {
-                            b->myX = gs.p1x; b->myZ = gs.p1z; b->oppX = gs.p0x; b->oppZ = gs.p0z;
-                        }
-                        b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
-                        b->haveState = true;
-                        ++b->gsRecv;
                     }
                     else if (pt == PacketType::GameEnd)
                     {

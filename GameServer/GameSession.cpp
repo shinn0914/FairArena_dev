@@ -116,6 +116,7 @@ void GameSession::Start()
     {
         GameStartPacket pkt{};
         pkt.playerID = i;
+        pkt.mode = mode;
         pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
         ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         enet_peer_send(peers[i], 0, ep);
@@ -201,7 +202,7 @@ void GameSession::Update(ENetHost* host)
                 else
                 {
                     GameEndPacket gp{};
-                    gp.winnerID = (aliveTeams == 1) ? (uint8_t)aliveTeam : MATCH_DRAW;
+                    gp.winnerTeam = (aliveTeams == 1) ? (uint8_t)aliveTeam : MATCH_DRAW;
                     for (int i = 0; i < playerCount; ++i)
                     {
                         if (dropped[i]) continue;
@@ -209,7 +210,7 @@ void GameSession::Update(ENetHost* host)
                             &gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
                         enet_peer_send(peers[i], 0, ep);
                     }
-                    std::cout << "[GameSession] grace expired. team" << (int)gp.winnerID << " wins\n";
+                    std::cout << "[GameSession] grace expired. team" << (int)gp.winnerTeam << " wins\n";
                 }
 
                 // 残ったピアも明示的に切る。GameEnd が届かないと
@@ -530,8 +531,8 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     // 本人へ: playerID とラウンド数。GameStart と違いスポーンへは戻さない
     ResumeSessionPacket rp{};
     rp.playerID = (uint8_t)slot;
-    rp.p0Rounds = (uint8_t)teamRounds[0];   // パケットの形は 1b で teamRounds に変える
-    rp.p1Rounds = (uint8_t)teamRounds[1];
+    rp.mode = mode;
+    for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
     rp.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
@@ -561,33 +562,35 @@ void GameSession::BroadcastGameState(ENetHost* host)
 {
     double now = NowMs();
 
+    // --- 全員に同じ部分：全員の見た目・ATD の表示・ラウンドの残り ---
+    GameStatePacket shared{};
+    // この位置が何 tick 目のものか。履歴（SaveHistoryTick）と同じ番号なので、
+    // クライアントが「見ていた tick」を申告すれば、同じ位置へ巻き戻せる
+    shared.serverTick = serverSimTick;
+    shared.atdDeltaMs = (uint32_t)atdDeltaMs;
+    shared.atdInteracting = interacting ? 1 : 0;
+    shared.atdFasterID = (uint8_t)fasterID;
+    shared.roundRemainTicks = (uint16_t)(roundTicks > 0 ? roundTicks : 0);
+    shared.playerCount = (uint8_t)playerCount;
+    for (int p = 0; p < playerCount; ++p)
+    {
+        PlayerView& v = shared.players[p];
+        v.x = players[p].x; v.y = players[p].y; v.z = players[p].z;
+        v.yaw = (uint16_t)lastInput[p].yaw;
+        v.pitch = (uint16_t)lastInput[p].pitch;
+        v.hp = (uint8_t)(players[p].hp > 0 ? players[p].hp : 0);
+        v.fired = firedFlag[p] ? 1 : 0;
+    }
+    // 送るのは人数分だけ。1対1は 106B、4人は 142B
+    const size_t wireSize = GameStateWireSize(playerCount);
+
     for (int i = 0; i < playerCount; ++i)
     {
         // Packet loss simulation (NetSim, down). GameState だけが対象。
         // ヒット結果などの信頼パケットは実際の回線でも再送されるので落とさない
         if (simDownLossPct[i] > 0.0f && (rand() % 100) < (int)simDownLossPct[i]) continue;
 
-        GameStatePacket pkt{};
-        // --- shared part: both players' render positions / HP / ATD debug ---
-        pkt.lastSeq0 = lastAppliedTick[0];
-        pkt.lastSeq1 = lastAppliedTick[1];
-        // この位置が何 tick 目のものか。履歴（SaveHistoryTick）と同じ番号なので、
-        // クライアントが「見ていた tick」を申告すれば、同じ位置へ巻き戻せる
-        pkt.serverTick = serverSimTick;
-        pkt.p0x = players[0].x; pkt.p0y = players[0].y; pkt.p0z = players[0].z;
-        pkt.p1x = players[1].x; pkt.p1y = players[1].y; pkt.p1z = players[1].z;
-        pkt.p0yaw = (uint16_t)lastInput[0].yaw;
-        pkt.p1yaw = (uint16_t)lastInput[1].yaw;
-        pkt.p0pitch = (uint16_t)lastInput[0].pitch;
-        pkt.p1pitch = (uint16_t)lastInput[1].pitch;
-        pkt.p0Fired = firedFlag[0] ? 1 : 0;
-        pkt.p1Fired = firedFlag[1] ? 1 : 0;
-        pkt.p0hp = players[0].hp;
-        pkt.p1hp = players[1].hp;
-        pkt.atdDeltaMs = (uint32_t)atdDeltaMs;
-        pkt.atdInteracting = interacting ? 1 : 0;
-        pkt.atdFasterID = (uint8_t)fasterID;
-        pkt.roundRemainTicks = (uint16_t)(roundTicks > 0 ? roundTicks : 0);
+        GameStatePacket pkt = shared;
 
         // --- per-receiver part: sequence + authoritative state ---
         pkt.seq = ++gameStateSeq[i];
@@ -608,7 +611,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.wPrevReload = weapon[i].prevReload ? 1 : 0;
 
         // ATD と NetSim の下り遅延は QueueDown の中で掛かる
-        QueueDown(i, &pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED, now);
+        QueueDown(i, &pkt, wireSize, ENET_PACKET_FLAG_UNSEQUENCED, now);
     }
 
     // 全員分のパケットを作り終えてからクリアする
@@ -886,6 +889,7 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
                 rx, ry, rz, ox, oy, oz, head ? "head" : "body");
 
         HitResultPacket hit{};
+        hit.shooterID = (uint8_t)shooter;
         hit.targetID = (uint8_t)target;
         hit.damage = dmg; hit.isHeadshot = head; hit.remainingHP = players[target].hp;
         // 撃った側の tick 番号。TickSim が WeaponStep の直後に lastAppliedTick へ入れている。
@@ -919,9 +923,8 @@ void GameSession::EndRound(int winnerTeam)
 
     // ラウンド終了を全員へ通知
     RoundEndPacket rp{};
-    rp.roundWinnerID = (winnerTeam < 0) ? ROUND_DRAW : (uint8_t)winnerTeam;
-    rp.p0Rounds = (uint8_t)teamRounds[0];   // パケットの形は 1b で teamRounds に変える
-    rp.p1Rounds = (uint8_t)teamRounds[1];
+    rp.roundWinnerTeam = (winnerTeam < 0) ? ROUND_DRAW : (uint8_t)winnerTeam;
+    for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
     rp.intervalMs = (uint16_t)(INTERVAL_TICKS * 1000 / 60);
     // ヒット結果と同じ下りのキューに通す。直接送ると、遅延が掛かっている時に
     // ラウンド終了がキルのヒット結果を追い越し、クライアントが HP を戻した後で
@@ -942,13 +945,13 @@ void GameSession::EndRound(int winnerTeam)
         // 上限で終わる場合は誰も先取していないので、スコア比較でしか決まらない
         GameEndPacket gp{};
         int w = LeadingTeam();
-        gp.winnerID = (w < 0) ? MATCH_DRAW : (uint8_t)w;
+        gp.winnerTeam = (w < 0) ? MATCH_DRAW : (uint8_t)w;
 
         std::cout << "[GameSession] match over. score=";
         for (int t = 0; t < rule.teams; ++t)
             std::cout << (t ? "-" : "") << teamRounds[t];
         std::cout << " played=" << roundsPlayed
-            << " winner=" << (int)gp.winnerID << "\n";
+            << " winner=" << (int)gp.winnerTeam << "\n";
 
         // 待つ・縮める・推測の回数と、推測の採点。
         for (int i = 0; i < playerCount; ++i)

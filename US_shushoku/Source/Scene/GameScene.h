@@ -62,7 +62,7 @@ private:
     Model viewModel;   ///< 自分視点の銃（一人称ビューモデル）
     OptionsOverlay options;   ///< ESC で開く設定画面
 
-    std::string serverIp;        ///< 再接続先
+    std::string serverIp;        ///< ロビーの住所（繋ぎ直し先のゲームサーバーは NetworkManager が覚えている）
     bool  reconnecting = false;  ///< 切断後、復帰を試みている
     float reconnectTimer = 0.0f; ///< 次の試行までの残り(s)
     float reconnectElapsed = 0.0f; ///< 切断からの経過(s)
@@ -104,16 +104,26 @@ private:
     static constexpr float BULLET_SPEED = 250.0f;  ///< 見た目の弾速(units/s)。判定はヒットスキャンなので飾り
 
     ResultType resulttype = ResultType::Clear;
-    uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の ID（0 or 1）
-    uint8_t p0Rounds = 0; ///< プレイヤー0の獲得ラウンド数
-    uint8_t p1Rounds = 0; ///< プレイヤー1の獲得ラウンド数
+    uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の席
+    GameMode   mode = GameMode::Duel;          ///< 試合のモード（GameStart / ResumeSession で受け取る）
+    uint8_t    teamRounds[MAX_TEAMS] = {};     ///< チームごとの獲得ラウンド数
+
+    /// @brief 自分のチーム
+    uint8_t MyTeam() const { return TeamOf(mode, playerID); }
+    /// @brief 描画する相手の席。自分と別のチームの最初の席（1対1では相手）。
+    ///        4人を描き分けるのは step4。見つからなければ -1
+    int OpponentSlot(int playerCount) const;
+    /// @brief 自分のチームの獲得ラウンド数
+    int MyRounds() const { return teamRounds[MyTeam()]; }
+    /// @brief 相手チームの獲得ラウンド数（複数あれば最大。1対1では相手）
+    int EnemyRounds() const;
     uint16_t roundRemainTicks = 0;   ///< remaining round time in ticks (from GameState)
     float    intervalRemain = 0.0f;  ///< remaining interval in seconds (counted locally)
     bool     roundWasDraw = false;   ///< last round ended in a draw (equal HP at time up)
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
     bool     atdInteracting = false; ///< 交戦中 ※デバッグ
-    uint8_t  atdFasterID = 0;        ///< 速い側ID ※デバッグ
+    uint8_t  atdFasterID = 0;        ///< 速い側の席 ※デバッグ
     int   simTarget = 0;      ///< 劣化対象 P0/P1
     bool  simEnabled = false;
     float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim sliders, server -> client

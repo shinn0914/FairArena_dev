@@ -62,6 +62,7 @@ private:
 
     MatchFoundPacket  foundPacket{};
     bool              pendingDisconnect = false; ///< a match arrived; leave on the next update
+    bool              pendingReject = false;     ///< ロビーに断られた。ENet の処理が終わってから畳む
 
     float elapsed = 0.0f;     ///< seconds spent searching
     float failTimer = 0.0f;   ///< seconds the failure message has been up
@@ -75,5 +76,5 @@ private:
     static constexpr float FAIL_SHOW = 3.0f;
 
     static constexpr uint16_t MATCH_PORT = 7778;  ///< matchmaking server
-    static constexpr uint16_t GAME_PORT = 7777;   ///< GameServer
+    // ゲームサーバーの住所とポートは MatchFound で受け取る
 };

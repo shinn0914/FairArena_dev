@@ -24,6 +24,12 @@ MatchmakingScene::MatchmakingScene(
             foundPacket = pkt;
             pendingDisconnect = true;
         };
+    // 版やモードが合わずに断られた。理由はログに出ている。
+    // 画面は「サーバーに接続できませんでした」で済ませる（専用の文言は足さない）
+    matchClient.onRejected = [this](uint8_t)
+        {
+            pendingReject = true;
+        };
 }
 
 void MatchmakingScene::Update(float dt, Graphics& g)
@@ -64,6 +70,19 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         }
         matchClient.Update();
 
+        if (pendingReject)
+        {
+            // ロビーに断られた。ENet の受信処理の中ではホストを壊せないので、ここで畳む
+            pendingReject = false;
+            pendingDisconnect = false;
+            matchClient.Disconnect();
+            network.DestroyMatchmakingHost();
+            failNoOpponent = false;   // 「サーバーに接続できませんでした」を出す
+            state = MatchmakingState::Failed;
+            Debug::Log("[MatchmakingScene] rejected by the lobby");
+            break;
+        }
+
         if (pendingDisconnect)
         {
             pendingDisconnect = false;
@@ -72,13 +91,25 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
 
-            // Hand over the key the GameServer checks before connecting
-            network.SetSessionKey(foundPacket.sessionID, foundPacket.token);
+            // 繋ぐゲームサーバー。住所が 0 ならロビーと同じマシン
+            std::string gameHost = serverIp;
+            if (foundPacket.gameHost != 0)
+            {
+                ENetAddress a{};
+                a.host = foundPacket.gameHost;
+                char buf[64] = {};
+                if (enet_address_get_host_ip(&a, buf, sizeof(buf)) == 0) gameHost = buf;
+            }
+
+            // Hand over the key the GameServer checks, and where to use it
+            network.SetSessionKey(foundPacket.sessionID, foundPacket.token,
+                gameHost, foundPacket.gamePort);
 
             // Keep the key so a crash can rejoin on the next launch
-            SessionStore::Save(foundPacket.sessionID, foundPacket.token, serverIp);
+            SessionStore::Save(foundPacket.sessionID, foundPacket.token,
+                gameHost, foundPacket.gamePort);
 
-            if (!network.ConnectToGameServer(serverIp.c_str(), GAME_PORT))
+            if (!network.ConnectToGameServer())
             {
                 Debug::Log("[MatchmakingScene] could not connect to the GameServer");
                 SessionStore::Clear();   // nothing to rejoin
@@ -86,7 +117,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
                 return;
             }
 
-            Debug::Log("[MatchmakingScene] connecting to GameServer: " + serverIp);
+            Debug::Log("[MatchmakingScene] connecting to GameServer: " + gameHost
+                + ":" + std::to_string(foundPacket.gamePort));
             state = MatchmakingState::Found;
             finished = true;
         }
@@ -171,8 +203,8 @@ void MatchmakingScene::StartMatching()
         return;
     }
 
-    // listenPort has been unused since Phase 3, so send 0
-    matchClient.JoinQueue(0);
+    // モードを選ぶ画面は step3。それまでは1対1で並ぶ
+    matchClient.JoinQueue(GameMode::Duel);
     state = MatchmakingState::Searching;
     elapsed = 0.0f;
     Debug::Log("[MatchmakingScene] matching started");

@@ -48,12 +48,28 @@ GameScene::~GameScene()
     Input::SetWantCapture(false);   // 結果画面ではカーソルを返す
 }
 
+int GameScene::OpponentSlot(int playerCount) const
+{
+    for (int s = 0; s < playerCount && s < MAX_PLAYERS; ++s)
+        if (TeamOf(mode, (uint8_t)s) != MyTeam()) return s;
+    return -1;
+}
+
+int GameScene::EnemyRounds() const
+{
+    int best = 0;
+    for (int t = 0; t < RuleOf(mode).teams; ++t)
+        if (t != MyTeam() && teamRounds[t] > best) best = teamRounds[t];
+    return best;
+}
+
 void GameScene::SetNetworkCallbacks()
 {
     // ゲーム開始通知: playerID を受け取りスポーン位置を設定する
-    network.onGameStart = [this](uint8_t id, uint32_t graceMs)
+    network.onGameStart = [this](uint8_t id, GameMode m, uint32_t graceMs)
         {
             playerID = id;
+            mode = m;
             matchBegun = true;   // 開始待ちのタイムアウトを止める
             // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
@@ -81,21 +97,21 @@ void GameScene::SetNetworkCallbacks()
             auto* remote = world.GetRemotePlayer();
             if (!remote) return;
 
-            if (playerID == 0)
-            {
-                remote->SetNetworkState({ p.p1x, p.p1y, p.p1z }, p.p1hp, p.seq, p.serverTick);
-                world.GetPlayer()->SetHP(p.p0hp);
-            }
-            else
-            {
-                remote->SetNetworkState({ p.p0x, p.p0y, p.p0z }, p.p0hp, p.seq, p.serverTick);
-                world.GetPlayer()->SetHP(p.p1hp);
-            }
-            uint16_t ryawRaw = (playerID == 0) ? p.p1yaw : p.p0yaw;
-            uint16_t rpitchRaw = (playerID == 0) ? p.p1pitch : p.p0pitch;
+            // 自分の席が届いた人数の中に無ければ使わない（席や人数の食い違い）
+            if (playerID >= p.playerCount) return;
+            // 描画する相手は1人（1対1）。4人を描き分けるのは step4
+            int opp = OpponentSlot(p.playerCount);
+            if (opp < 0) return;
+            const PlayerView& me = p.players[playerID];
+            const PlayerView& rv = p.players[opp];
+
+            remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick);
+            world.GetPlayer()->SetHP(me.hp);
+            uint16_t ryawRaw = rv.yaw;
+            uint16_t rpitchRaw = rv.pitch;
             remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
             // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
-            uint8_t rFired = (playerID == 0) ? p.p1Fired : p.p0Fired;
+            uint8_t rFired = rv.fired;
             if (rFired && !inInterval)
             {
                 remote->OnFired();                 // 射撃モーション
@@ -247,12 +263,13 @@ void GameScene::SetNetworkCallbacks()
                 hpGhostDelay = 0.35f;
                 if (auto* r = world.GetRemotePlayer())
                 {
-                    auto rp = r->GetPosition();               // 1v1なので攻撃者＝相手
+                    // 攻撃者は p.shooterID。描画している相手は1人なので、その位置を使う（step4 で撃った人の位置に）
+                    auto rp = r->GetPosition();
                     damageFrom = { rp.x, rp.y, rp.z };
                 }
                 audio.Play("hurt", 0.8f);
             }
-            else
+            else if (p.shooterID == playerID)
             {
                 // 自分が命中させた。撃った瞬間に予測でマーカーを出しているので、
                 // ここでは予測と突き合わせ、予測していなかった当たりだけマーカーを出す
@@ -311,10 +328,10 @@ void GameScene::SetNetworkCallbacks()
             }
         };
 
-    // 勝敗確定: winnerID と自分の playerID を比較して結果を決定する
-    network.onGameEnd = [this](uint8_t winnerID)
+    // 勝敗確定: 勝ったチームと自分のチームを比較して結果を決定する
+    network.onGameEnd = [this](uint8_t winnerTeam)
         {
-            if (winnerID == MATCH_DRAW)
+            if (winnerTeam == MATCH_DRAW)
             {
                 // 引き分け専用のSEが無いのでここでは鳴らさない。
                 // win/lose のどちらを鳴らしても誤った結果を伝えてしまう
@@ -322,8 +339,9 @@ void GameScene::SetNetworkCallbacks()
             }
             else
             {
-                audio.Play(winnerID == playerID ? "win" : "lose", 0.8f);
-                resulttype = (winnerID == playerID) ? ResultType::Clear : ResultType::Gameover;
+                bool won = (winnerTeam == MyTeam());
+                audio.Play(won ? "win" : "lose", 0.8f);
+                resulttype = won ? ResultType::Clear : ResultType::Gameover;
             }
             // 命中予測の成績。NetDebug の表示は試合が終わると消えるので、コンソールにも残す
             {
@@ -342,11 +360,10 @@ void GameScene::SetNetworkCallbacks()
         };
 
     // ラウンド終了: スコアを更新し自スポーン位置をリセット
-    network.onRoundEnd = [this](uint8_t winnerID, uint8_t p0, uint8_t p1, uint16_t intervalMs)
+    network.onRoundEnd = [this](uint8_t winnerTeam, const uint8_t* rounds, uint16_t intervalMs)
         {
             inInterval = true; // インターバル凍結開始
-            p0Rounds = p0;
-            p1Rounds = p1;
+            for (int t = 0; t < MAX_TEAMS; ++t) teamRounds[t] = rounds[t];
             world.SetPlayerSpawn(playerID);
             // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
             camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
@@ -378,13 +395,13 @@ void GameScene::SetNetworkCallbacks()
             for (ShotEntry& e : shotLog)
                 if (e.state == SHOT_PENDING) e.state = SHOT_DONE;
 
-            // 相手のリスポーン位置を即時反映
-            int remoteID = 1 - playerID;
+            // 相手のリスポーン位置を即時反映（出現地点をモードごとにするのは step2）
+            int remoteID = OpponentSlot(RuleOf(mode).players);
             DirectX::SimpleMath::Vector3 remoteSpawn =
                 (remoteID == 0)
                 ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
                 : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
-            world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            if (remoteID >= 0) world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
             world.GetBullets().clear();   // インターバル中は Update が止まるので空中で固まる
             hpGhost = 100.0f; hpGhostDelay = 0.0f;
             damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
@@ -395,7 +412,7 @@ void GameScene::SetNetworkCallbacks()
             // インターバルの残りはローカルで減算する。
             // インターバル中は GameState が飛んでこないため
             intervalRemain = intervalMs / 1000.0f;
-            roundWasDraw = (winnerID == ROUND_DRAW);
+            roundWasDraw = (winnerTeam == ROUND_DRAW);
             // 次の GameState が来るまで前ラウンドの残り時間を出さない
             roundRemainTicks = 0;
         };
@@ -449,11 +466,11 @@ void GameScene::SetNetworkCallbacks()
                 simWorld.obstacles.push_back(b);
             }
         };
-    network.onResumeSession = [this](uint8_t id, uint8_t r0, uint8_t r1, uint32_t graceMs)
+    network.onResumeSession = [this](uint8_t id, GameMode m, const uint8_t* rounds, uint32_t graceMs)
         {
             playerID = id;
-            p0Rounds = r0;
-            p1Rounds = r1;
+            mode = m;
+            for (int t = 0; t < MAX_TEAMS; ++t) teamRounds[t] = rounds[t];
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             resyncPending = true;
             peerDropped = false;
@@ -466,6 +483,8 @@ void GameScene::SetNetworkCallbacks()
             if (finished) return;
             Debug::Log(reason == CANCEL_UNKNOWN_SESSION
                 ? "[GameScene] match cancelled: the server has no such session"
+                : reason == CANCEL_VERSION
+                ? "[GameScene] match cancelled: the server runs another protocol version"
                 : "[GameScene] match cancelled: the opponent did not join");
             SessionStore::Clear();   // 始まらない試合に、再起動後に戻ろうとしないように
             reconnecting = false;
@@ -525,7 +544,7 @@ void GameScene::Update(float dt, Graphics& g)
             reconnectTimer = RECONNECT_INTERVAL;
             // 鍵は NetworkManager が保持したままなので、接続すれば
             // JoinSession が自動で飛び、サーバーが復帰と判断する
-            network.ConnectToGameServer(serverIp.c_str(), 7777);
+            network.ConnectToGameServer();   // MatchFound か session.txt で覚えたゲームサーバーへ
         }
         return;   // 復帰するまでシムは進めない
     }
@@ -939,8 +958,8 @@ void GameScene::Draw(Graphics& g)
         if (hp < 0) hp = 0; else if (hp > 100) hp = 100;
         float hpRatio = hp / 100.0f;
 
-        int myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
-        int enemyRounds = (playerID == 0) ? p1Rounds : p0Rounds;
+        int myRounds = MyRounds();
+        int enemyRounds = EnemyRounds();
 
         g.BeginHUD();
 
@@ -1170,8 +1189,8 @@ MatchSummary GameScene::GetMatchSummary() const
 {
     MatchSummary s;
     s.type = resulttype;
-    // スコアは自分から見た向きに直す。p0Rounds / p1Rounds はサーバーの席番号の順
-    s.myRounds = (playerID == 0) ? p0Rounds : p1Rounds;
-    s.oppRounds = (playerID == 0) ? p1Rounds : p0Rounds;
+    // スコアは自分から見た向きに直す。teamRounds はサーバーのチーム番号の順
+    s.myRounds = (uint8_t)MyRounds();
+    s.oppRounds = (uint8_t)EnemyRounds();
     return s;
 }

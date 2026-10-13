@@ -53,8 +53,25 @@ static constexpr const char* BROADCAST_MSG = "MATCH_SERVER";
 /// @brief GameServer の内部 TCP 通信ポート
 static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
 
+/// @brief クライアントが繋ぐゲームサーバーのポート。MatchFound で知らせる
+///        （S1 でゲームサーバーが名乗り出るようになったら、登録簿から取る）
+static constexpr uint16_t GAME_PORT = 7777;
+
+/// @brief 受け付けるクライアントの最小の版。S4 で古い版を残すときは、ここを下げる
+static constexpr uint16_t MIN_CLIENT_VERSION = PROTOCOL_VERSION;
+
 static std::atomic<bool>     g_running = true;
-static std::atomic<uint32_t> g_sessionID = 1;
+
+/// @brief セッション ID の上位32bit。起動した時刻（秒）を入れ、マッチングを
+///        再起動しても、ゲームサーバーに残っている前の試合と番号が重ならないようにする
+static uint64_t              g_sessionEpoch = 0;
+/// @brief セッション ID の下位32bit（通し番号）
+static std::atomic<uint32_t> g_sessionSeq = 1;
+
+static uint64_t NextSessionID()
+{
+    return (g_sessionEpoch << 32) | (uint64_t)g_sessionSeq.fetch_add(1);
+}
 
 /**
  * @struct ClientInfo
@@ -64,6 +81,7 @@ struct ClientInfo
 {
     ENetPeer* peer;
     bool      ready;
+    GameMode  mode = GameMode::Duel;   ///< 並んだモード（待ち行列を分けるのは S4）
 };
 
 /**
@@ -99,7 +117,7 @@ void BroadcastThread()
  * @return 受け付けられた場合 true
  */
 
-bool NotifyGameServer(const char* gameServerIp, uint32_t sessionID,uint64_t token0,uint64_t token1)
+bool NotifyGameServer(const char* gameServerIp, uint64_t sessionID, uint64_t token0, uint64_t token1)
 {
 #ifdef _WIN32
     SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -176,7 +194,13 @@ int main()
         return 1;
     }
 
+    // セッション ID の上位に、起動した時刻（秒）を入れる
+    g_sessionEpoch = (uint64_t)std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count() & 0xFFFFFFFFu;
+
     std::cout << "[MatchmakingServer] 起動完了 ポート: " << MATCHMAKING_PORT << "\n";
+    std::cout << "[MatchmakingServer] protocol v" << MIN_CLIENT_VERSION << "〜v" << PROTOCOL_VERSION
+        << " を受け付ける\n";
 
     std::vector<ClientInfo> waitingClients;
 
@@ -200,18 +224,47 @@ int main()
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
-                if (event.packet->dataLength >= sizeof(JoinQueuePacket))
+                const uint8_t* d = event.packet->data;
+                const size_t   n = event.packet->dataLength;
+                if (n >= 1 && (MatchPacketType)d[0] == MatchPacketType::JoinQueue)
                 {
+                    // 版番号は種類の直後。審査版のクライアントはここに 0（未使用の port）を入れている。
+                    // 入口のパケットは後ろに欄を足すだけなので、知っている長さ以上なら読む
+                    uint16_t ver = 0;
+                    if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+
                     JoinQueuePacket pkt{};
-                    std::memcpy(&pkt, event.packet->data, sizeof(pkt));
-                    if (pkt.type == MatchPacketType::JoinQueue)
+                    uint8_t reject = 0xFF;   // 0xFF = 受け付ける
+                    if (ver < MIN_CLIENT_VERSION || ver > PROTOCOL_VERSION || n < sizeof(JoinQueuePacket))
+                        reject = REJECT_VERSION;
+                    else
+                    {
+                        std::memcpy(&pkt, d, sizeof(pkt));
+                        // 2対2と4人戦は、試合のルール（step2）とモードの選択（step3）ができてから開ける
+                        if (pkt.mode != GameMode::Duel) reject = REJECT_MODE;
+                    }
+
+                    if (reject != 0xFF)
+                    {
+                        RejectedPacket rj{};
+                        rj.reason = reject;
+                        rj.minVersion = MIN_CLIENT_VERSION;
+                        rj.maxVersion = PROTOCOL_VERSION;
+                        enet_peer_send(event.peer, 0,
+                            enet_packet_create(&rj, sizeof(rj), ENET_PACKET_FLAG_RELIABLE));
+                        enet_peer_disconnect_later(event.peer, 0);
+                        std::cout << "[MatchmakingServer] JoinQueue 拒否 理由=" << (int)reject
+                            << " 版=" << ver << " (" << n << "B)\n";
+                    }
+                    else
                     {
                         for (auto& c : waitingClients)
                         {
                             if (c.peer == event.peer)
                             {
                                 c.ready = true;
-                                std::cout << "[MatchmakingServer] JoinQueue 受信\n";
+                                c.mode = pkt.mode;
+                                std::cout << "[MatchmakingServer] JoinQueue 受信 版=" << ver << "\n";
                                 break;
                             }
                         }
@@ -252,7 +305,7 @@ int main()
             ENetPeer* p0 = readyList[0]->peer;
             ENetPeer* p1 = readyList[1]->peer;
 
-            uint32_t sid = g_sessionID.fetch_add(1);
+            uint64_t sid = NextSessionID();
             uint64_t tok0 = MakeToken();
             uint64_t tok1 = MakeToken();
 
@@ -281,6 +334,8 @@ int main()
                 matchPkt.sessionID = sid;
                 matchPkt.token = slotTok[s];
                 matchPkt.slot = (uint8_t)s;
+                matchPkt.gameHost = 0;          // 0 = ロビーと同じ住所（ゲームサーバーは同じマシン）
+                matchPkt.gamePort = GAME_PORT;
                 ENetPacket* ep = enet_packet_create(
                     &matchPkt, sizeof(matchPkt), ENET_PACKET_FLAG_RELIABLE);
                 enet_peer_send(slotPeer[s], 0, ep);

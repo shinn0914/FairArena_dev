@@ -54,15 +54,16 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     SessionStore::SetProfile(profile);
 
-    uint32_t    resumeSid = 0;
+    uint64_t    resumeSid = 0;
     uint64_t    resumeTok = 0;
-    std::string resumeIp;
-    if (SessionStore::Load(resumeSid, resumeTok, resumeIp, 60))
+    std::string resumeHost;
+    uint16_t    resumePort = 0;
+    if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, 60))
     {
-        // 進行中の試合が残っている。タイトルを飛ばして復帰へ
+        // 進行中の試合が残っている。タイトルを飛ばして復帰へ。
+        // 繋ぎ直す先は記録したゲームサーバー。serverIp（ロビー）は変えない
         Debug::Log("[Application] 進行中の試合を検出。復帰を試みます");
-        serverIp = resumeIp;
-        network.SetSessionKey(resumeSid, resumeTok);
+        network.SetSessionKey(resumeSid, resumeTok, resumeHost, resumePort);
         sceneManager.SetResumeNextGame(true);
         sceneManager.ChangeScene(SceneType::Game, graphics, network, serverIp);
     }

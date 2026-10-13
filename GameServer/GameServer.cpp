@@ -45,7 +45,7 @@ static constexpr size_t MAX_CLIENTS = 400;
  */
 struct PendingSession
 {
-    uint32_t  sessionID = 0;
+    uint64_t  sessionID = 0;                  ///< 64bit。マッチングを再起動しても前の試合と重ならない
     GameMode  mode = GameMode::Duel;          ///< 席の数はモードで決まる
     uint64_t  token[MAX_PLAYERS] = {};        ///< 各スロットの鍵
     ENetPeer* peer[MAX_PLAYERS] = {};         ///< 埋まったピア
@@ -295,6 +295,10 @@ int main(int argc, char** argv)
     }
 
     std::cout << "[GameServer] 起動完了 ポート: " << GAME_PORT << "\n";
+    // 通信の版と、毎 tick の GameState の大きさ（資料の数字と突き合わせる）
+    std::cout << "[GameServer] protocol v" << PROTOCOL_VERSION
+        << " GameState 2人=" << GameStateWireSize(2) << "B "
+        << MAX_PLAYERS << "人=" << GameStateWireSize(MAX_PLAYERS) << "B\n";
 
     std::vector<ENetPeer*>    waitingClients;
     std::vector<GameSession*> sessions;
@@ -331,12 +335,27 @@ int main(int argc, char** argv)
                 if (event.packet->dataLength >= sizeof(PacketType))
                     std::memcpy(&pt, event.packet->data, sizeof(pt));
 
-                if (pt == PacketType::JoinSession
-                    && event.packet->dataLength >= sizeof(JoinSessionPacket))
+                if (pt == PacketType::JoinSession)
                 {
-                    JoinSessionPacket jp{};
-                    std::memcpy(&jp, event.packet->data, sizeof(jp));
-                    HandleJoinSession(server, event.peer, jp, sessions);
+                    // 版番号は種類の直後。版が違うか長さが足りなければ古いクライアントなので、
+                    // 理由を伝えて切る（審査版の JoinSession は 13B で、ここには
+                    // セッション ID の下位が入っているので、版としては意味の無い値になる）
+                    uint16_t ver = 0;
+                    if (event.packet->dataLength >= 1 + sizeof(uint16_t))
+                        std::memcpy(&ver, event.packet->data + 1, sizeof(ver));
+                    if (ver != PROTOCOL_VERSION
+                        || event.packet->dataLength < sizeof(JoinSessionPacket))
+                    {
+                        std::cout << "[GameServer] JoinSession 拒否(版 " << ver
+                            << " / " << event.packet->dataLength << "B)\n";
+                        CancelPeer(event.peer, CANCEL_VERSION);
+                    }
+                    else
+                    {
+                        JoinSessionPacket jp{};
+                        std::memcpy(&jp, event.packet->data, sizeof(jp));
+                        HandleJoinSession(server, event.peer, jp, sessions);
+                    }
                     enet_packet_destroy(event.packet);
                     continue;
                 }

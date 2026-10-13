@@ -19,8 +19,13 @@ NetworkManager::~NetworkManager()
     Disconnect();
 }
 
-bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
+bool NetworkManager::ConnectToGameServer()
 {
+    if (gameHost.empty() || gamePort == 0)
+    {
+        Debug::Log("[NetworkManager] 繋ぐゲームサーバーが決まっていません");
+        return false;
+    }
     // 再接続で二重に作らないよう、古いホストを畳んでから作り直す
     if (host)
     {
@@ -37,8 +42,8 @@ bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
     }
 
     ENetAddress address{};
-    enet_address_set_host(&address, ip);
-    address.port = port;
+    enet_address_set_host(&address, gameHost.c_str());
+    address.port = gamePort;
 
     peer = enet_host_connect(host, &address, 1, 0);
     if (!peer)
@@ -47,14 +52,17 @@ bool NetworkManager::ConnectToGameServer(const char* ip, uint16_t port)
         return false;
     }
 
-    Debug::Log("[NetworkManager] GameServer に接続中: " + std::string(ip));
+    Debug::Log("[NetworkManager] GameServer に接続中: " + gameHost + ":" + std::to_string(gamePort));
     return true;
 }
 
-void NetworkManager::SetSessionKey(uint32_t sessionID, uint64_t token)
+void NetworkManager::SetSessionKey(uint64_t sessionID, uint64_t token,
+    const std::string& host_, uint16_t port_)
 {
     joinSessionID = sessionID;
     joinToken = token;
+    gameHost = host_;
+    gamePort = port_;
 }
 
 void NetworkManager::Disconnect()
@@ -173,16 +181,19 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             GameStartPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onGameStart(p.playerID, p.graceMs);
+            onGameStart(p.playerID, p.mode, p.graceMs);
         }
         break;
 
     case PacketType::GameState:
-        if (size >= sizeof(GameStatePacket) && onGameState)
+        // 人数分だけ届く。人数が上限以下で、長さがぴったりのときだけ使う
+        // （構造体は最大人数分の大きさなので、短い分は 0 のまま）
+        if (size >= GAME_STATE_HEADER_SIZE && onGameState)
         {
             GameStatePacket p{};
-            std::memcpy(&p, data, sizeof(p));
-            onGameState(p);
+            std::memcpy(&p, data, size < sizeof(p) ? size : sizeof(p));
+            if (p.playerCount <= MAX_PLAYERS && size == GameStateWireSize(p.playerCount))
+                onGameState(p);
         }
         break;
 
@@ -200,7 +211,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             GameEndPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onGameEnd(p.winnerID);
+            onGameEnd(p.winnerTeam);
         }
         break;
 
@@ -209,7 +220,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             RoundEndPacket pkt{};
             std::memcpy(&pkt, data, sizeof(pkt));
-            onRoundEnd(pkt.roundWinnerID, pkt.p0Rounds, pkt.p1Rounds, pkt.intervalMs);
+            onRoundEnd(pkt.roundWinnerTeam, pkt.teamRounds, pkt.intervalMs);
         }
         break;
     case PacketType::RoundStart:
@@ -234,7 +245,7 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         {
             ResumeSessionPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onResumeSession(p.playerID, p.p0Rounds, p.p1Rounds,p.graceMs);
+            onResumeSession(p.playerID, p.mode, p.teamRounds, p.graceMs);
         }
         break;
     case PacketType::MatchCancelled:

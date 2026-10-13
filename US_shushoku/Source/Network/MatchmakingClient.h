@@ -34,6 +34,10 @@ public:
      */
     std::function<void(const MatchFoundPacket& packet)> onMatchFound;
 
+    /// @brief ロビーに断られた（版やモードが合わない）、または MatchFound の版が違った。
+    ///        理由は RejectedPacket::reason の値（REJECT_VERSION など）。この後は繋がない
+    std::function<void(uint8_t reason)> onRejected;
+
     /**
      * @brief マッチメイキングサーバーに接続する。
      * @param serverIp  接続先サーバーのIPアドレス
@@ -42,10 +46,10 @@ public:
      */
     bool Connect(const std::string& serverIp, uint16_t port = 7778);
     /**
-     * @brief マッチ待ちキューへの参加パケットを送信する。
-     * @param listenPort 自分がホスト役になったときに使用するポート番号
-     */
-    void JoinQueue(uint16_t listenPort);
+    * @brief マッチ待ちキューへの参加パケットを送信する。版番号は自動で入る。
+    * @param mode 並びたいモード
+    */
+    void JoinQueue(GameMode mode);
 
     /**
      * @brief 受信パケットを処理する。毎フレーム呼び出す。

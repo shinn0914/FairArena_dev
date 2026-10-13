@@ -12,6 +12,7 @@
 #include <winsock2.h>
 #include <enet/enet.h>
 #include <functional>
+#include<string>
 #include "Net/Packets.h"
 
  /**
@@ -24,15 +25,16 @@ public:
     ~NetworkManager();
 
     /**
-     * @brief ゲームサーバーに接続する。
-     * @param ip   接続先 IP またはホスト名
-     * @param port 接続先ポート（デフォルト: 7777）
+     * @brief SetSessionKey で覚えたゲームサーバーに接続する。
+     *        繋ぎ直しも同じ住所へ行うので、引数は取らない。
      * @return 成功した場合 true
      */
-    bool ConnectToGameServer(const char* ip, uint16_t port = 7777);
+    bool ConnectToGameServer();
 
-    /// @brief JoinSession で名乗る鍵。ConnectToGameServer より前に設定する。
-    void SetSessionKey(uint32_t sessionID, uint64_t token);
+    /// @brief JoinSession で名乗る鍵と、繋ぐゲームサーバーの住所。
+    ///        ConnectToGameServer より前に設定する（住所は MatchFound か session.txt から）。
+    void SetSessionKey(uint64_t sessionID, uint64_t token,
+        const std::string& gameHost, uint16_t gamePort);
 
     /// @brief 接続を切断し ENetHost を解放する。
     void Disconnect();
@@ -63,9 +65,9 @@ public:
     // コールバック（GameScene でセットする）
     // ========================================
 
-    /// @brief ゲーム開始通知。playerID(0 or 1) を受け取る。
+    /// @brief ゲーム開始通知。席番号とモードを受け取る。
     /// @param graceMs サーバーが切断スロットを保持する時間
-    std::function<void(uint8_t playerID, uint32_t graceMs)> onGameStart;
+    std::function<void(uint8_t playerID, GameMode mode, uint32_t graceMs)> onGameStart;
 
     /// @brief 毎フレームの GameState 受信。
     std::function<void(const GameStatePacket&)>    onGameState;
@@ -73,15 +75,15 @@ public:
     /// @brief 命中結果受信。
     std::function<void(const HitResultPacket&)>    onHitResult;
 
-    /// @brief 勝敗確定受信。winnerID(0 or 1) を受け取る。
-    std::function<void(uint8_t winnerID)>          onGameEnd;
+    /// @brief 勝敗確定受信。勝ったチーム（MATCH_DRAW なら引き分け）を受け取る。
+    std::function<void(uint8_t winnerTeam)>        onGameEnd;
 
     /// @brief ラウンド終了時に呼ばれるコールバック。
-    /// @param roundWinnerID このラウンドの勝者ID（ROUND_DRAW なら引き分け）
-    /// @param p0Rounds プレイヤー0の獲得ラウンド数
-    /// @param p1Rounds プレイヤー1の獲得ラウンド数
+    /// @param roundWinnerTeam このラウンドを取ったチーム（ROUND_DRAW なら引き分け）
+    /// @param teamRounds チームごとの獲得ラウンド数（MAX_TEAMS 個）
     /// @param intervalMs 次ラウンドまでのインターバル長(ms)
-    std::function<void(uint8_t, uint8_t, uint8_t, uint16_t)> onRoundEnd;
+    std::function<void(uint8_t roundWinnerTeam, const uint8_t* teamRounds,
+        uint16_t intervalMs)> onRoundEnd;
 
     /// @brief ラウンド開始（インターバル終了）時に呼ばれるコールバック。
     std::function<void()>                          onRoundStart;
@@ -102,8 +104,8 @@ public:
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 
-    /// @brief 試合途中への復帰。playerID とラウンド数を受け取る。
-    std::function<void(uint8_t playerID, uint8_t p0Rounds, uint8_t p1Rounds,
+    /// @brief 試合途中への復帰。席番号・モード・チームごとのラウンド数を受け取る。
+    std::function<void(uint8_t playerID, GameMode mode, const uint8_t* teamRounds,
         uint32_t graceMs)> onResumeSession;
 
     /// @brief Send the NetSim settings to the server (debug). Down is server to
@@ -142,8 +144,10 @@ private:
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
 
-    uint32_t joinSessionID = 0;   ///< MatchFound で受け取ったセッション
-    uint64_t joinToken = 0;       ///< 同スロットの鍵
+    uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
+    uint64_t    joinToken = 0;       ///< 同スロットの鍵
+    std::string gameHost;            ///< 繋ぐゲームサーバーの住所（繋ぎ直しもここへ）
+    uint16_t    gamePort = 0;        ///< 同じくポート
 
     double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
     double bandwidthKBps = 0; double pktPerSec = 0;

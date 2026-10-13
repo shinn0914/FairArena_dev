@@ -37,14 +37,15 @@ void SessionStore::SetProfile(const std::string& profile)
     g_profile = profile;
 }
 
-void SessionStore::Save(uint32_t sessionID, uint64_t token, const std::string& serverIp)
+void SessionStore::Save(uint64_t sessionID, uint64_t token, const std::string& gameHost, uint16_t gamePort)
 {
     std::ofstream fs(StorePath());
     if (!fs) { Debug::Log("[SessionStore] 保存に失敗しました"); return; }
 
     fs << "session " << sessionID << "\n";
     fs << "token " << token << "\n";
-    fs << "ip " << serverIp << "\n";
+    fs << "ip " << gameHost << "\n";     // ロビーではなく、繋いでいたゲームサーバーの住所
+    fs << "port " << gamePort << "\n";
     // プロセスをまたぐので壁時計を使う。steady_clock は再起動で基準が変わる
     fs << "time " << (long long)std::time(nullptr) << "\n";
 }
@@ -56,23 +57,25 @@ void SessionStore::Clear()
 
 void SessionStore::Touch()
 {
-    uint32_t    sid = 0;
+    uint64_t    sid = 0;
     uint64_t    tok = 0;
     std::string ip;
+    uint16_t    port = 0;
     // 古さで消されないよう上限を最大にして読み、同じ鍵で書き直す（時刻だけが新しくなる）
-    if (Load(sid, tok, ip, (std::numeric_limits<int>::max)()))
-        Save(sid, tok, ip);
+    if (Load(sid, tok, ip, port, (std::numeric_limits<int>::max)()))
+        Save(sid, tok, ip, port);
 }
 
-bool SessionStore::Load(uint32_t& sessionID, uint64_t& token, std::string& serverIp,
-    int maxAgeSec)
+bool SessionStore::Load(uint64_t& sessionID, uint64_t& token, std::string& gameHost,
+    uint16_t& gamePort, int maxAgeSec)
 {
     std::ifstream fs(StorePath());
     if (!fs) return false;
 
-    uint32_t    sid = 0;
+    uint64_t    sid = 0;
     uint64_t    tok = 0;
     std::string ip;
+    unsigned    port = 0;    // 65535 を超える壊れた値を見分けるため、いったん unsigned で読む
     long long   saved = 0;
 
     std::string key;
@@ -81,11 +84,18 @@ bool SessionStore::Load(uint32_t& sessionID, uint64_t& token, std::string& serve
         if (key == "session")    fs >> sid;
         else if (key == "token") fs >> tok;
         else if (key == "ip")    fs >> ip;
+        else if (key == "port")  fs >> port;
         else if (key == "time")  fs >> saved;
         else { std::string skip; fs >> skip; }
     }
 
     if (sid == 0 || tok == 0 || ip.empty()) return false;
+    if (port == 0 || port > 0xFFFF)
+    {
+        // port が無いのは版2より前の記録。その試合にはもう戻れないので消す
+        Clear();
+        return false;
+    }
 
     long long age = (long long)std::time(nullptr) - saved;
     if (age < 0 || age > maxAgeSec)
@@ -97,6 +107,7 @@ bool SessionStore::Load(uint32_t& sessionID, uint64_t& token, std::string& serve
 
     sessionID = sid;
     token = tok;
-    serverIp = ip;
+    gameHost = ip;
+    gamePort = (uint16_t)port;
     return true;
 }

@@ -39,17 +39,18 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 	return false;
 }
 
-void MatchmakingClient::JoinQueue(uint16_t listenPort)
+void MatchmakingClient::JoinQueue(GameMode mode)
 {
 	if (!connected) return;
 
-	JoinQueuePacket pkt{};
-	pkt.port = listenPort;
+	JoinQueuePacket pkt{};   // 版番号は初期値（PROTOCOL_VERSION）
+	pkt.mode = mode;
 
 	ENetPacket* enetPkt = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
 
 	enet_peer_send(peer, 0, enetPkt);
-	Debug::Log("[MatchmakingClient] JoinQueue 送信 ポート: " + std::to_string(listenPort));
+	Debug::Log("[MatchmakingClient] JoinQueue 送信 版: " + std::to_string(PROTOCOL_VERSION)
+		+ " モード: " + std::to_string((int)mode));
 }
 
 void MatchmakingClient::Update()
@@ -141,12 +142,36 @@ void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)
 	switch (type)
 	{
 	case MatchPacketType::MatchFound:
-		if (size >= sizeof(MatchFoundPacket) && onMatchFound)
+	{
+		// 入口のパケットは後ろに欄を足すだけなので、知っている長さ以上なら読む。
+		// 短い、または版が違うのは古いサーバー（EC2 への入れ忘れ）。繋がずに止める
+		MatchFoundPacket pkt{};
+		if (size >= sizeof(pkt)) std::memcpy(&pkt, data, sizeof(pkt));
+		if (size < sizeof(pkt) || pkt.version != PROTOCOL_VERSION)
 		{
-			MatchFoundPacket pkt{};
+			Debug::Log(size < sizeof(pkt)
+				? "[MatchmakingClient] MatchFound が短すぎます（" + std::to_string(size)
+				+ "B）。サーバーが古い可能性があります"
+				: "[MatchmakingClient] MatchFound の版が違います（v" + std::to_string(pkt.version)
+				+ "）。サーバーが古い可能性があります");
+			if (onRejected) onRejected(REJECT_VERSION);
+			break;
+		}
+		Debug::Log("[MatchmakingClient] MatchFound 受信");
+		if (onMatchFound) onMatchFound(pkt);
+		break;
+	}
+
+	case MatchPacketType::Rejected:
+		if (size >= sizeof(RejectedPacket))
+		{
+			RejectedPacket pkt{};
 			std::memcpy(&pkt, data, sizeof(pkt));
-			Debug::Log("[MatchmakingClient] MatchFound 受信");
-			onMatchFound(pkt);
+			Debug::Log("[MatchmakingClient] 並ぶのを断られました 理由: " + std::to_string(pkt.reason)
+				+ " サーバーの受け付ける版: v" + std::to_string(pkt.minVersion)
+				+ "〜v" + std::to_string(pkt.maxVersion)
+				+ " こちら: v" + std::to_string(PROTOCOL_VERSION));
+			if (onRejected) onRejected(pkt.reason);
 		}
 		break;
 

@@ -1,5 +1,6 @@
 @echo off
-rem Local 1v1 test loop. Starts the Debug build of both servers and two clients.
+rem Local 1v1 test loop. Starts the Debug build of the matchmaker, two game
+rem servers (7800, 7801), the lobby and two clients.
 rem   - The Map (dev) panel only exists in Debug (DEV_TOOLS = _DEBUG).
 rem   - GameServer ignores MapSelect / NetSim without --allow-dev.
 rem   - Two clients on one PC need separate --profile= values, or they fight
@@ -20,6 +21,7 @@ if not exist "%BIN%\GameServer.exe" (
 rem A server left over from an earlier run keeps its socket, and ENet lets the
 rem second one bind the same port. Packets then reach an unpredictable one.
 taskkill /f /im GameServer.exe >nul 2>&1
+taskkill /f /im LobbyServer.exe >nul 2>&1
 taskkill /f /im MatchMakingServer.exe >nul 2>&1
 
 rem Restarting within 60 seconds makes a client resume the previous match and
@@ -33,6 +35,7 @@ copy /y "%BIN%\US_shushoku.exe" "%BIN%\US_shushoku_B.exe" >nul
 start "MatchMaking"    /d "%BIN%" MatchMakingServer.exe
 start "GameServer7800" /d "%BIN%" GameServer.exe --port=7800 --allow-dev
 start "GameServer7801" /d "%BIN%" GameServer.exe --port=7801 --allow-dev
+start "Lobby"          /d "%BIN%" LobbyServer.exe
 
 rem Give the servers a moment to open their sockets before the clients dial in.
 timeout /t 2 /nobreak >nul

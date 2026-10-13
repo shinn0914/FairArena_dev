@@ -1,0 +1,375 @@
+﻿/**
+ * @file LobbyServer.cpp
+ * @brief ロビー（入口）のエントリーポイント。Linux 対応版。
+ *        クライアントが最初に繋ぐ所（UDP 7778）。並ぶ人の版とモードを確かめて並び券を出し、
+ *        組み合わせはマッチメイカー（TCP 127.0.0.1:7790）に任せる。試合の中身には関わらない。
+ *
+ *        ・JoinQueue を受けたら、版とモードを確かめて並び券（Ticket）をマッチメイカーへ送る
+ *        ・並んでいた人が切断したら、券を取り消す（CancelTicket）
+ *        ・Matched が来たら MatchFound（ゲームサーバーの住所と席の鍵）を、
+ *          TicketFailed が来たら Rejected（理由はそのまま）を送る
+ *        ・マッチメイカーとつながり直したら、持っている券を並んだ順に出し直す。
+ *          つながらない時間が合わせて10秒になった券の人には、Rejected（サーバーなし）を送る
+ */
+#include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
+#include <enet/enet.h>
+#include <iostream>
+#include <vector>
+#include <thread>
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include "Net/MatchPackets.h"
+#include "Net/MatchPacketType.h"
+#include "Link/ServiceMessages.h"
+
+ /// @brief クライアント向け ENet の待ち受けポート
+static constexpr uint16_t LOBBY_PORT = 7778;
+
+/// @brief 同時に繋げるクライアントの最大数
+static constexpr size_t MAX_CLIENTS = 400;
+
+/// @brief 受け付けるクライアントの最小の版。S4 で古い版を残すときは、ここを下げる
+static constexpr uint16_t MIN_CLIENT_VERSION = PROTOCOL_VERSION;
+
+/// @brief マッチメイカーにつながらない時間が、1枚の券で合わせてこれだけになったら断る。
+///        置き場所が見つからないときの10秒（マッチメイカー側）とそろえる
+static constexpr double MM_GIVEUP_MS = 10000.0;
+
+static double NowMs()
+{
+    using namespace std::chrono;
+    return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
+/**
+ * @struct LobbyClient
+ * @brief 繋いでいるクライアント1人。
+ */
+struct LobbyClient
+{
+    ENetPeer* peer = nullptr;
+    uint32_t  ticketId = 0;          ///< 並び券の番号（0 = 並んでいない）
+    uint16_t  version = 0;
+    GameMode  mode = GameMode::Duel;
+    double    noMatchmakerMs = 0.0;  ///< 並んでから、マッチメイカーにつながっていなかった時間の合計
+};
+
+/// @brief 並ぶのを断る。理由と、受け付ける版の範囲を伝えてから切る
+static void Reject(ENetPeer* peer, uint8_t reason)
+{
+    RejectedPacket rj{};
+    rj.reason = reason;
+    rj.minVersion = MIN_CLIENT_VERSION;
+    rj.maxVersion = PROTOCOL_VERSION;
+    enet_peer_send(peer, 0, enet_packet_create(&rj, sizeof(rj), ENET_PACKET_FLAG_RELIABLE));
+    enet_peer_disconnect_later(peer, 0);
+}
+
+int main(int argc, char** argv)
+{
+#ifdef _WIN32
+    // ログは UTF-8（/utf-8 でビルド）。Windows のコンソールの既定は CP932 なので合わせる。
+    // Linux（EC2）は最初から UTF-8
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+    bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
+    std::string mmHost = "127.0.0.1";          ///< マッチメイカーの住所
+    uint16_t    mmPort = MATCHMAKER_LINK_PORT;
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string a = argv[i];
+        if (a == "--bind-loopback")
+        {
+            bindLoopback = true;
+        }
+        else if (a.rfind("--mm=", 0) == 0)
+        {
+            // 例: --mm=127.0.0.1:7790（ポートを省けば 7790）
+            std::string v = a.substr(5);
+            size_t colon = v.find(':');
+            mmHost = v.substr(0, colon);
+            if (colon != std::string::npos) mmPort = (uint16_t)std::atoi(v.c_str() + colon + 1);
+        }
+    }
+
+    if (enet_initialize() != 0)
+    {
+        std::cerr << "[Lobby] ENet の初期化に失敗しました\n";
+        return 1;
+    }
+
+    ENetAddress address{};
+    address.host = ENET_HOST_ANY;
+    if (bindLoopback) enet_address_set_host(&address, "127.0.0.1");
+    address.port = LOBBY_PORT;
+
+    ENetHost* host = enet_host_create(&address, MAX_CLIENTS, 1, 0, 0);
+    if (!host)
+    {
+        std::cerr << "[Lobby] ENetHost の作成に失敗しました\n";
+        enet_deinitialize();
+        return 1;
+    }
+
+    // 名札。起動するたびに変わる。マッチメイカーは券を「名札＋券番号」で見分ける
+    uint64_t instanceId = std::mt19937_64(std::random_device{}())();
+    if (instanceId == 0) instanceId = 1;
+    char idText[24];
+    std::snprintf(idText, sizeof(idText), "%016llX", (unsigned long long)instanceId);
+
+    std::cout << "[Lobby] 起動完了 ポート: " << LOBBY_PORT << "\n";
+    std::cout << "[Lobby] protocol v" << MIN_CLIENT_VERSION << "〜v" << PROTOCOL_VERSION
+        << " を受け付ける\n";
+    std::cout << "[Lobby] マッチメイカー: " << mmHost << ":" << mmPort << " 名札=" << idText << "\n";
+
+    // マッチメイカーへの常時接続。切れたら間隔を広げて繋ぎ直す
+    TcpLink::Connector mm;
+    mm.SetTarget(mmHost, mmPort);
+    double lastPingMs = 0.0;
+
+    std::vector<LobbyClient> clients;
+    uint32_t nextTicketId = 1;
+
+    // --- 負荷計測 ---
+    using clk = std::chrono::steady_clock;
+    auto   statLast = clk::now();
+    int    statLoops = 0, statMatched = 0, statRejected = 0;
+    double lastLoopMs = NowMs();
+
+    auto FindByPeer = [&](ENetPeer* p) -> LobbyClient* {
+        for (auto& c : clients) if (c.peer == p) return &c;
+        return nullptr;
+        };
+    auto FindByTicket = [&](uint32_t id) -> LobbyClient* {
+        if (id == 0) return nullptr;
+        for (auto& c : clients) if (c.ticketId == id) return &c;
+        return nullptr;
+        };
+    auto SendTicket = [&](const LobbyClient& c, double now) {
+        SvcTicket t{};
+        t.ticketId = c.ticketId;
+        t.clientVersion = c.version;
+        t.mode = c.mode;
+        mm.Link().SendMsg((uint8_t)SvcType::Ticket, t, now);
+        };
+
+    while (true)
+    {
+        double now = NowMs();
+        double dt = now - lastLoopMs;
+        lastLoopMs = now;
+        bool sentToClients = false;   // MatchFound / Rejected を積んだ（ループの最後にまとめて送り出す）
+
+        // ===== クライアント（ENet） =====
+        ENetEvent event{};
+        // タイムアウト0：今キューにあるイベントだけ捌いて必ず抜ける。
+        // 10ms待ちにすると到着が続く限り抜けられず、マッチメイカーとの連絡が飢餓状態になる。
+        while (enet_host_service(host, &event, 0) > 0)
+        {
+            if (event.type == ENET_EVENT_TYPE_CONNECT)
+            {
+                std::cout << "[Lobby] クライアント接続\n";
+                LobbyClient c;
+                c.peer = event.peer;
+                clients.push_back(c);
+            }
+            else if (event.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                const uint8_t* d = event.packet->data;
+                const size_t   n = event.packet->dataLength;
+                if (n >= 1 && (MatchPacketType)d[0] == MatchPacketType::JoinQueue)
+                {
+                    // 版番号は種類の直後。審査版のクライアントはここに 0（未使用の port）を入れている。
+                    // 入口のパケットは後ろに欄を足すだけなので、知っている長さ以上なら読む
+                    uint16_t ver = 0;
+                    if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+
+                    JoinQueuePacket pkt{};
+                    uint8_t reject = 0xFF;   // 0xFF = 受け付ける
+                    if (ver < MIN_CLIENT_VERSION || ver > PROTOCOL_VERSION || n < sizeof(JoinQueuePacket))
+                        reject = REJECT_VERSION;
+                    else
+                    {
+                        std::memcpy(&pkt, d, sizeof(pkt));
+                        // 2対2と4人戦は、試合のルール（step2）とモードの選択（step3）ができてから開ける
+                        if (pkt.mode != GameMode::Duel) reject = REJECT_MODE;
+                    }
+
+                    LobbyClient* c = FindByPeer(event.peer);
+                    if (reject != 0xFF)
+                    {
+                        Reject(event.peer, reject);
+                        sentToClients = true;
+                        std::cout << "[Lobby] JoinQueue 拒否 理由=" << (int)reject
+                            << " 版=" << ver << " (" << n << "B)\n";
+                    }
+                    else if (c && c->ticketId == 0)
+                    {
+                        c->ticketId = nextTicketId++;
+                        c->version = ver;
+                        c->mode = pkt.mode;
+                        c->noMatchmakerMs = 0.0;
+                        // つながっていなければ、つながったときに出し直しでまとめて送る
+                        if (mm.Link().IsOpen()) SendTicket(*c, now);
+                        std::cout << "[Lobby] JoinQueue 受信 版=" << ver << " 券=#" << c->ticketId << "\n";
+                    }
+                    // 並んでいる人の2回目の JoinQueue は何もしない
+                }
+                enet_packet_destroy(event.packet);
+            }
+            else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
+            {
+                std::cout << "[Lobby] クライアント切断\n";
+                LobbyClient* c = FindByPeer(event.peer);
+                if (c && c->ticketId != 0 && mm.Link().IsOpen())
+                {
+                    // つながっていないときは送らない。マッチメイカーは外れたロビーの券を捨てていて、
+                    // つながり直したときの出し直しにも、この券は入らない
+                    SvcCancelTicket ct{};
+                    ct.ticketId = c->ticketId;
+                    mm.Link().SendMsg((uint8_t)SvcType::CancelTicket, ct, now);
+                }
+                clients.erase(std::remove_if(clients.begin(), clients.end(),
+                    [&](const LobbyClient& x) { return x.peer == event.peer; }), clients.end());
+            }
+        }
+
+        // ===== マッチメイカー（TCP の常時接続） =====
+        if (mm.Update(now))
+        {
+            // 繋がった（繋ぎ直した）。名乗って、持っている券を並んだ順（券番号の順）に出し直す
+            SvcHello hello{};
+            hello.role = LinkRole::Lobby;
+            hello.buildHash = 0;
+            mm.Link().SendMsg((uint8_t)SvcType::Hello, hello, now);
+
+            SvcLobbyRegister reg{};
+            reg.instanceId = instanceId;
+            mm.Link().SendMsg((uint8_t)SvcType::LobbyRegister, reg, now);
+
+            std::vector<const LobbyClient*> queued;
+            for (const auto& c : clients) if (c.ticketId != 0) queued.push_back(&c);
+            std::sort(queued.begin(), queued.end(),
+                [](const LobbyClient* a, const LobbyClient* b) { return a->ticketId < b->ticketId; });
+            for (const auto* c : queued) SendTicket(*c, now);
+
+            lastPingMs = now;
+            std::cout << "[Lobby] マッチメイカーに接続しました（券 " << queued.size() << " 枚を出しました）\n";
+        }
+
+        bool wasOpen = mm.Link().IsOpen();
+        mm.Link().Poll(now, [&](uint8_t type, const uint8_t* body, size_t size)
+            {
+                switch ((SvcType)type)
+                {
+                case SvcType::HelloAck:
+                    if (size >= sizeof(SvcHelloAck))
+                    {
+                        SvcHelloAck ack{}; std::memcpy(&ack, body, sizeof(ack));
+                        if (!ack.accepted)
+                            std::cout << "[Lobby] マッチメイカーに断られました 理由=" << (int)ack.reason << "\n";
+                    }
+                    break;
+                case SvcType::Matched:
+                {
+                    if (size < sizeof(SvcMatched)) break;
+                    SvcMatched m{}; std::memcpy(&m, body, sizeof(m));
+                    LobbyClient* c = FindByTicket(m.ticketId);
+                    if (!c) break;   // 取り消した券。入らなければゲームサーバーが15秒で取り消す
+
+                    MatchFoundPacket mf{};
+                    mf.sessionID = m.sessionID;
+                    mf.token = m.token;
+                    mf.slot = m.slot;
+                    mf.gameHost = m.gameHost;   // 0 = ロビーと同じ住所
+                    mf.gamePort = m.gamePort;
+                    enet_peer_send(c->peer, 0,
+                        enet_packet_create(&mf, sizeof(mf), ENET_PACKET_FLAG_RELIABLE));
+                    sentToClients = true;
+                    ++statMatched;
+                    std::cout << "[Lobby] MatchFound 送信 券=#" << m.ticketId << " sessionID=" << m.sessionID
+                        << " ポート=" << m.gamePort << "\n";
+                    c->ticketId = 0;
+                    break;
+                }
+                case SvcType::TicketFailed:
+                {
+                    if (size < sizeof(SvcTicketFailed)) break;
+                    SvcTicketFailed f{}; std::memcpy(&f, body, sizeof(f));
+                    LobbyClient* c = FindByTicket(f.ticketId);
+                    if (!c) break;
+                    Reject(c->peer, f.reason);
+                    sentToClients = true;
+                    ++statRejected;
+                    std::cout << "[Lobby] 断りました 券=#" << f.ticketId << " 理由=" << (int)f.reason << "\n";
+                    c->ticketId = 0;
+                    break;
+                }
+                default:
+                    break;   // Ping など。届いたこと自体が生きている知らせ
+                }
+            });
+
+        // 3秒何も届かなければ切れたとみなす。繋ぎ直しは Connector が行う
+        if (mm.Link().IsOpen() && now - mm.Link().LastRecvMs() > LINK_TIMEOUT_MS)
+        {
+            std::cout << "[Lobby] マッチメイカーから応答がありません。繋ぎ直します\n";
+            mm.Link().Close();
+        }
+        if (wasOpen && !mm.Link().IsOpen())
+            std::cout << "[Lobby] マッチメイカーとの接続が切れました（券は持ったまま、繋ぎ直したら出し直します）\n";
+
+        // 生きている知らせ（マッチメイカー側も3秒で切れたとみなす）
+        if (mm.Link().IsOpen() && now - lastPingMs >= LINK_HEARTBEAT_MS)
+        {
+            lastPingMs = now;
+            mm.Link().Send((uint8_t)SvcType::Ping, nullptr, 0, now);
+        }
+
+        // つながっていない間は、並んでいる券ごとに時間を足す。合わせて10秒で断る
+        if (!mm.Link().IsOpen())
+        {
+            for (auto& c : clients)
+            {
+                if (c.ticketId == 0) continue;
+                c.noMatchmakerMs += dt;
+                if (c.noMatchmakerMs < MM_GIVEUP_MS) continue;
+                Reject(c.peer, REJECT_NO_SERVER);
+                sentToClients = true;
+                ++statRejected;
+                std::cout << "[Lobby] マッチメイカーにつながりません。断りました 券=#" << c.ticketId << "\n";
+                c.ticketId = 0;
+            }
+        }
+
+        if (sentToClients) enet_host_flush(host);
+
+        // ===== 1秒ごとの集計 =====
+        ++statLoops;
+        double sinceMs = std::chrono::duration<double, std::milli>(clk::now() - statLast).count();
+        if (sinceMs >= 1000.0)
+        {
+            double sec = sinceMs / 1000.0;
+            int tickets = 0;
+            for (const auto& c : clients) if (c.ticketId != 0) ++tickets;
+
+            printf("[LOBBYSTAT] clients=%zu tickets=%d mm=%d matched/s=%.1f rejected/s=%.1f loopHz=%.1f\n",
+                clients.size(), tickets, mm.Link().IsOpen() ? 1 : 0,
+                statMatched / sec, statRejected / sec, statLoops / sec);
+            fflush(stdout);
+
+            statLast = clk::now();
+            statLoops = 0; statMatched = 0; statRejected = 0;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    enet_host_destroy(host);
+    enet_deinitialize();
+    return 0;
+}

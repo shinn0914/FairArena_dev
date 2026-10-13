@@ -9,6 +9,8 @@
  *
  *        接続する側は最初に SvcHello を送る。受ける側はサーバー同士の版を確かめ、
  *        違えば SvcHelloAck(拒否) を返して切る。その後は役割ごとのメッセージになる。
+ *          ゲームサーバー：Register → 毎秒 Load、Reserve を受けて ReserveResult、試合が終われば SessionClosed
+ *          ロビー　　　　：LobbyRegister → Ticket / CancelTicket、Matched か TicketFailed を受ける
  */
 
  /// @brief サーバー同士の連絡の版。形を変えて EC2 に入れるときに 1 つ上げる。
@@ -27,7 +29,7 @@ static constexpr double LINK_HEARTBEAT_MS = 1000.0;
 enum class LinkRole : uint8_t
 {
     GameServer = 1,
-    Lobby = 2,      ///< S1b で使う
+    Lobby = 2,
 };
 
 /// @brief サーバー同士のメッセージの種類（区切りの3バイト目）
@@ -43,6 +45,12 @@ enum class SvcType : uint8_t
     Reserve = 13,       ///< マッチメイカー → ゲーム：この試合を置いてほしい
     ReserveResult = 14, ///< ゲーム → マッチメイカー：受けたか断ったか
     SessionClosed = 15, ///< ゲーム → マッチメイカー：試合が終わった・予約が消えた
+
+    Ticket = 20,        ///< ロビー → マッチメイカー：並び券（1人に1枚）
+    CancelTicket = 21,  ///< ロビー → マッチメイカー：並び券の取り消し（並んでいた人が切断した）
+    Matched = 22,       ///< マッチメイカー → ロビー：組めた。1人に1通
+    TicketFailed = 23,  ///< マッチメイカー → ロビー：断った（理由はクライアント向けの REJECT_* と同じ値）
+    LobbyRegister = 24, ///< ロビー → マッチメイカー：名札（Hello の直後に1回）
 };
 
 /// @brief SvcHelloAck / SvcRegisterAck / SvcReserveResult の reason
@@ -64,7 +72,7 @@ struct SvcHello
 {
     uint16_t internalVersion = INTERNAL_VERSION;
     LinkRole role;
-    uint32_t buildHash;      ///< 決定論のハッシュ（[DetTest] と同じ値）
+    uint32_t buildHash;      ///< 決定論のハッシュ（[DetTest] と同じ値）。ロビーはシムを持たないので 0
 };
 
 struct SvcHelloAck
@@ -118,6 +126,40 @@ struct SvcSessionClosed
 {
     uint64_t sessionID;
     uint8_t  how;            ///< CLOSED_FINISHED / CLOSED_EXPIRED
+};
+
+struct SvcLobbyRegister
+{
+    uint64_t instanceId;    ///< ロビーが起動するたびに作る乱数。券は「名札＋券番号」で見分ける。
+                            ///< マッチメイカーが再起動して振る番号が変わっても、同じロビーだと分かる
+};
+
+struct SvcTicket
+{
+    uint32_t ticketId;       ///< ロビーが振る通し番号。同じ券が2回届いても1枚として扱う
+    uint16_t clientVersion;  ///< クライアントの版。版とモードが同じ人どうしで組む
+    GameMode mode;
+};
+
+struct SvcCancelTicket
+{
+    uint32_t ticketId;
+};
+
+struct SvcMatched
+{
+    uint32_t ticketId;
+    uint64_t sessionID;
+    uint64_t token;          ///< この人の席の鍵
+    uint8_t  slot;
+    uint32_t gameHost;       ///< MatchFoundPacket と同じ（0 = ロビーと同じ住所）
+    uint16_t gamePort;
+};
+
+struct SvcTicketFailed
+{
+    uint32_t ticketId;
+    uint8_t  reason;         ///< REJECT_*（Net/MatchPackets.h）。ロビーはそのまま Rejected に載せる
 };
 
 #pragma pack(pop)

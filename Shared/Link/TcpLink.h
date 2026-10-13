@@ -9,7 +9,9 @@
  *          recv / send を呼ぶ（スレッドは足さない）。送り切れなかった分は貯めて、次のループで出す
  *        ・TCP_NODELAY：予約のような小さいメッセージを Nagle の仕組みで遅らせない
  *
- *        Windows では、使う前に WSAStartup が要る。各サーバーは enet_initialize で済ませている。
+ *        Windows では、使う前に WSAStartup が要る。ENet を使うサーバー（ゲームサーバー・ロビー）は
+ *        enet_initialize の中で済んでいる。ENet を使わないマッチメイカーは Startup() を呼ぶ
+ *        （winmm.lib をリンクする）。
  *        数値は送り手と受け手のどちらも x86-64（リトルエンディアン）である前提で、そのまま送る
  *        （ゲームのパケットと同じ）。
  */
@@ -19,6 +21,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mmsystem.h>   // timeBeginPeriod
 #else
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -67,6 +70,29 @@ namespace TcpLink
     static const size_t MAX_SEND_BUFFER = 64 * 1024;
     /// @brief 接続の試みをあきらめるまでの時間
     static const double CONNECT_TIMEOUT_MS = 2000.0;
+
+    /// @brief ソケットを使う前に1回呼ぶ。enet_initialize が Windows でしていることと同じ2つ：
+    ///        WSAStartup と、sleep の刻みを 1ms にする timeBeginPeriod(1)。
+    ///        後者が無いと sleep_for(1ms) が 15.6ms になり、ループが毎秒64回しか回らない。
+    ///        Linux では何もしない
+    inline bool Startup()
+    {
+#ifdef _WIN32
+        WSADATA wsa;
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+        timeBeginPeriod(1);
+#endif
+        return true;
+    }
+
+    /// @brief Startup() と対で、終わるときに呼ぶ
+    inline void Cleanup()
+    {
+#ifdef _WIN32
+        timeEndPeriod(1);
+        WSACleanup();
+#endif
+    }
 
     inline void SetNoDelay(Socket s)
     {

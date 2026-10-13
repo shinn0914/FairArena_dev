@@ -7,8 +7,17 @@
     <Filter Include="Sim">
       <UniqueIdentifier>{A2F9C426-8994-4F68-A7E3-6704EF69DC50}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Link">
+      <UniqueIdentifier>{6C1E2B57-3F0A-4D8E-9B21-7A54C0E3D912}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\ServiceMessages.h">
+      <Filter>Link</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\TcpLink.h">
+      <Filter>Link</Filter>
+    </ClInclude>
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h">
       <Filter>Net</Filter>
     </ClInclude>

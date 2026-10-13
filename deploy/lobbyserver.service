@@ -1,0 +1,17 @@
+# ロビー（入口）。クライアントが最初に繋ぐ UDP 7778。
+# マッチメイカー（127.0.0.1:7790）とは自分で繋ぎ直すので、起動の順番は決めない
+[Unit]
+Description=LobbyServer (UDP 7778)
+After=network.target
+# 何度落ちても起こし直す（既定は10秒に5回落ちたら諦める）
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/home/ec2-user/LobbyServer/LobbyServer
+WorkingDirectory=/home/ec2-user/LobbyServer
+Restart=always
+RestartSec=1
+User=ec2-user
+
+[Install]
+WantedBy=multi-user.target

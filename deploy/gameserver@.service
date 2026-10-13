@@ -1,0 +1,17 @@
+# ゲームサーバーの雛形。@ の後ろがポートになる（gameserver@7800 → --port=7800）。
+# 増やすときは: sudo systemctl enable --now gameserver@7802（セキュリティグループで UDP を開けてから）
+[Unit]
+Description=GameServer (UDP %i)
+After=network.target
+# 何度落ちても起こし直す（既定は10秒に5回落ちたら諦める）
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/home/ec2-user/GameServer/GameServer --port=%i
+WorkingDirectory=/home/ec2-user/GameServer
+Restart=always
+RestartSec=1
+User=ec2-user
+
+[Install]
+WantedBy=multi-user.target

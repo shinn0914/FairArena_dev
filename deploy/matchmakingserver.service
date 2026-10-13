@@ -1,11 +1,16 @@
+# マッチメイカー（内部サービス）。127.0.0.1:7790 だけで待ち受け、外には何も開けない。
+# 受付停止は exe の隣の maintenance.flag（tools/ec2_maintenance.ps1 で切り替える）
 [Unit]
-Description=MatchMakingServer
-After=network.target gameserver.service
+Description=MatchMakingServer (TCP 127.0.0.1:7790)
+After=network.target
+# 何度落ちても起こし直す（既定は10秒に5回落ちたら諦める）
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/home/ec2-user/MatchMakingServer/MatchMakingServer
 WorkingDirectory=/home/ec2-user/MatchMakingServer
 Restart=always
+RestartSec=1
 User=ec2-user
 
 [Install]

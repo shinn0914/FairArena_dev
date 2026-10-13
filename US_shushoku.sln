@@ -23,25 +23,28 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tools", "Tools", "{037518DE
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{78C8F4EC-0127-43CC-84DB-DD9B87EA6934}"
 	ProjectSection(SolutionItems) = preProject
-		README.txt = README.txt
-		THIRD_PARTY_NOTICES.txt = THIRD_PARTY_NOTICES.txt
 		docs\dev_local.txt = docs\dev_local.txt
 		docs\game_portfolio.pptx = docs\game_portfolio.pptx
-		docs\network_design_v2.txt = docs\network_design_v2.txt
 		docs\network_design.txt = docs\network_design.txt
+		docs\network_design_v2.txt = docs\network_design_v2.txt
+		README.txt = README.txt
+		THIRD_PARTY_NOTICES.txt = THIRD_PARTY_NOTICES.txt
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Scripts", "Scripts", "{63A3966B-0806-45D4-8727-F5934C571E46}"
 	ProjectSection(SolutionItems) = preProject
-		bot_test_EC2.bat = bot_test_EC2.bat
 		bot_test.bat = bot_test.bat
+		bot_test_EC2.bat = bot_test_EC2.bat
 		client_b.bat = client_b.bat
-		dev_local.bat = dev_local.bat
-		release.bat = release.bat
 		tools\deploy_ec2.ps1 = tools\deploy_ec2.ps1
+		dev_local.bat = dev_local.bat
+		tools\ec2_maintenance.ps1 = tools\ec2_maintenance.ps1
+		deploy\gameserver@.service = deploy\gameserver@.service
+		deploy\lobbyserver.service = deploy\lobbyserver.service
 		tools\make_hud_font.ps1 = tools\make_hud_font.ps1
-		deploy\gameserver.service = deploy\gameserver.service
 		deploy\matchmakingserver.service = deploy\matchmakingserver.service
+		release.bat = release.bat
+		deploy\remote_deploy.sh = deploy\remote_deploy.sh
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Config", "Config", "{2D612CE1-4F47-4B12-95F0-D4C7E5D7222D}"
@@ -52,14 +55,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Config", "Config", "{2D612C
 	EndProjectSection
 EndProject
 Global
-	GlobalSection(SharedMSBuildProjectFiles) = preSolution
-		Shared\Shared.vcxitems*{0282944f-acbe-4495-bdb6-ac22b5a548f9}*SharedItemsImports = 9
-		Shared\Shared.vcxitems*{134ed20a-3e00-4c29-9c2c-6e2d22a38a60}*SharedItemsImports = 4
-		Shared\Shared.vcxitems*{ab97beb9-cb38-415e-9c60-c28918e5b5c8}*SharedItemsImports = 4
-		Shared\Shared.vcxitems*{a9dde2ad-6238-4d63-ad4a-cf6537be2df9}*SharedItemsImports = 4
-		Shared\Shared.vcxitems*{5e2c8b41-7a3d-4f19-9c6e-2b8d0f4a7c13}*SharedItemsImports = 4
-		Shared\Shared.vcxitems*{d725ae82-2241-43a6-b254-9ee2f1eff959}*SharedItemsImports = 4
-	EndGlobalSection
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
 		Debug|x86 = Debug|x86
@@ -113,12 +108,20 @@ Global
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{134ED20A-3E00-4C29-9C2C-6E2D22A38A60} = {A3578C81-34FE-4CE6-9CD0-28B85CD572EF}
-		{AB97BEB9-CB38-415E-9C60-C28918E5B5C8} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{A9DDE2AD-6238-4D63-AD4A-CF6537BE2DF9} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{5E2C8B41-7A3D-4F19-9C6E-2B8D0F4A7C13} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
+		{AB97BEB9-CB38-415E-9C60-C28918E5B5C8} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959} = {037518DE-851D-429A-822F-67BC07FF22EB}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {80B0EA54-1689-4D3A-B597-4C5A5A73E17B}
+	EndGlobalSection
+	GlobalSection(SharedMSBuildProjectFiles) = preSolution
+		Shared\Shared.vcxitems*{0282944f-acbe-4495-bdb6-ac22b5a548f9}*SharedItemsImports = 9
+		Shared\Shared.vcxitems*{134ed20a-3e00-4c29-9c2c-6e2d22a38a60}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{5e2c8b41-7a3d-4f19-9c6e-2b8d0f4a7c13}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{a9dde2ad-6238-4d63-ad4a-cf6537be2df9}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{ab97beb9-cb38-415e-9c60-c28918e5b5c8}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{d725ae82-2241-43a6-b254-9ee2f1eff959}*SharedItemsImports = 4
 	EndGlobalSection
 EndGlobal

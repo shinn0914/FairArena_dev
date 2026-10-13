@@ -16,6 +16,7 @@ rem A local server left running is only confusing here, and a stale resume
 rem record would try to rejoin a session that no longer exists.
 taskkill /f /im GameServer.exe >nul 2>&1
 taskkill /f /im MatchMakingServer.exe >nul 2>&1
+taskkill /f /im LobbyServer.exe >nul 2>&1
 taskkill /f /im LoadTestClient.exe >nul 2>&1
 if exist "%BIN%\session_a.txt" del "%BIN%\session_a.txt"
 

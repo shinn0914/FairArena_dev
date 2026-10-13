@@ -16,8 +16,9 @@ taskkill /f /im MatchMakingServer.exe >nul 2>&1
 taskkill /f /im LoadTestClient.exe >nul 2>&1
 if exist "%BIN%\session_a.txt" del "%BIN%\session_a.txt"
 
-start "MatchMaking" /d "%BIN%" MatchMakingServer.exe
-start "GameServer"  /d "%BIN%" GameServer.exe --allow-dev
+start "MatchMaking"    /d "%BIN%" MatchMakingServer.exe
+start "GameServer7800" /d "%BIN%" GameServer.exe --port=7800 --allow-dev
+start "GameServer7801" /d "%BIN%" GameServer.exe --port=7801 --allow-dev
 
 timeout /t 2 /nobreak >nul
 

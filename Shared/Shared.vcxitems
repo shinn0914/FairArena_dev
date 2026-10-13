@@ -14,6 +14,8 @@
     <ProjectCapability Include="SourceItemsFromImports" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\ServiceMessages.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\TcpLink.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />

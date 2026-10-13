@@ -30,8 +30,9 @@ if exist "%BIN%\session_b.txt" del "%BIN%\session_b.txt"
 rem Keep the copy in step with the build.
 copy /y "%BIN%\US_shushoku.exe" "%BIN%\US_shushoku_B.exe" >nul
 
-start "MatchMaking" /d "%BIN%" MatchMakingServer.exe
-start "GameServer"  /d "%BIN%" GameServer.exe --allow-dev
+start "MatchMaking"    /d "%BIN%" MatchMakingServer.exe
+start "GameServer7800" /d "%BIN%" GameServer.exe --port=7800 --allow-dev
+start "GameServer7801" /d "%BIN%" GameServer.exe --port=7801 --allow-dev
 
 rem Give the servers a moment to open their sockets before the clients dial in.
 timeout /t 2 /nobreak >nul

@@ -1,42 +1,32 @@
 ﻿/**
   * @file GameServer.cpp
   * @brief ゲームサーバーのエントリーポイント。Linux 対応版。
+  *        起動したらマッチメイカーへ TCP の常時接続で名乗り出て、予約を受けて試合を動かす。
+  *        同じマシンでポートを変えて複数起動できる（--port）。
   */
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#define close(s)    closesocket(s)
-#else
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <unistd.h>
-#endif
+#include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
 #include <thread>
-#include <atomic>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
 #include<cstdio>
+#include <string>
 #include "GameSession.h"
 #include "Sim/DeterminismTest.h"
-#include "Net/MatchPackets.h"   // SessionStart / SessionReady（マッチングサーバーと共通の定義）
-#include <mutex>
+#include "Link/ServiceMessages.h"
 
-  /// @brief クライアント向け ENet リスンポート
-static constexpr uint16_t GAME_PORT = 7777;
+  /// @brief クライアント向け ENet の既定ポート。--port で変える（7800〜7805 を使う）
+    static constexpr uint16_t DEFAULT_GAME_PORT = 7800;
 
-/// @brief MatchmakingServer との内部 TCP 通信ポート
-static constexpr uint16_t INTERNAL_TCP_PORT = 7780;
+/// @brief 同時に持てる試合の既定値（予約中を含む）。--capacity で変える
+static constexpr int DEFAULT_CAPACITY = 200;
 
-/// @brief 同時接続できるクライアントの最大数
-static constexpr size_t MAX_CLIENTS = 400;
+/// @brief 遊べるモード。ルールができたモードだけ立てる（2対2と4人戦は step2 から）
+static constexpr uint8_t SUPPORTED_MODES = (uint8_t)(1u << (unsigned)GameMode::Duel);
 
 /**
  * @struct PendingSession
@@ -59,11 +49,9 @@ struct PendingSession
 static constexpr double PENDING_TIMEOUT_MS = 15000.0;
 
 
-/// @brief MatchmakingServer から通知された予約済みスロット数
-static std::atomic<int> g_pendingSlots{ 0 };
-
+/// @brief 予約表（予約中と試合中の両方）。メインのループだけが触るのでロックは要らない
+///        （以前は予約を受ける TCP のスレッドと共有していた）
 static std::vector<PendingSession> g_pending;
-static std::mutex                  g_pendingMutex;
 
 int GameSession::graceTicksSetting = 2700;   ///< 45秒
 bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
@@ -75,84 +63,63 @@ static double NowMs()
 }
 
 /**
- * @brief MatchmakingServer からの TCP 接続を受け付けるスレッド関数。
+ * @brief マッチメイカーからの予約を受ける。受けたら予約表に積み、結果を返す。
+ *        同じセッション ID が既にある・定員いっぱい・遊べないモードなら断る
+ *        （断られたマッチメイカーは、別のゲームサーバーで予約し直す）。
  */
-void TcpListenerThread()
+static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity, double now)
 {
-#ifdef _WIN32
-    SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listenSock == INVALID_SOCKET)
-#else
-    int listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listenSock < 0)
-#endif
+    SvcReserveResult res{};
+    res.sessionID = r.sessionID;
+    res.accepted = 0;
+
+    bool dup = false;
+    for (const auto& ps : g_pending)
+        if (ps.sessionID == r.sessionID) { dup = true; break; }
+
+    if (dup)                                                      res.reason = SVC_DUPLICATE;
+    else if ((int)g_pending.size() >= capacity)                   res.reason = SVC_FULL;
+    else if ((unsigned)r.mode >= 8
+        || (SUPPORTED_MODES & (1u << (unsigned)r.mode)) == 0)     res.reason = SVC_BAD_MESSAGE;
+    else
     {
-        std::cerr << "[GameServer] TCP ソケット作成失敗\n";
-        return;
+        PendingSession ps{};
+        ps.sessionID = r.sessionID;
+        ps.mode = r.mode;
+        for (int s = 0; s < RuleOf(r.mode).players; ++s) ps.token[s] = r.tokens[s];
+        ps.createdMs = now;
+        g_pending.push_back(ps);
+        res.accepted = 1;
+        res.reason = SVC_OK;
     }
 
-    int opt = 1;
-    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR, (char*)&opt, sizeof(opt));
+    link.SendMsg((uint8_t)SvcType::ReserveResult, res, now);
+    std::cout << "[GameServer] 予約 sid=" << r.sessionID
+        << (res.accepted ? " 受付" : " 拒否 理由=");
+    if (!res.accepted) std::cout << (int)res.reason;
+    std::cout << "\n";
+}
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(INTERNAL_TCP_PORT);
-    addr.sin_addr.s_addr = INADDR_ANY;
-
-    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) < 0)
+/**
+ * @brief 毎秒の空き状況をマッチメイカーへ知らせる。生きている知らせも兼ねる。
+ *        数はここで毎回数え直すので、試合終了の知らせ（SessionClosed）が
+ *        切れている間に失われても、次の報告でマッチメイカー側が正しい値に戻る。
+ */
+static void SendLoad(TcpLink::Conn& link, double loopHz, double workAvgMs, double kbOut, double now)
+{
+    SvcLoad ld{};
+    for (const auto& ps : g_pending)
     {
-        std::cerr << "[GameServer] TCP bind 失敗\n";
-        close(listenSock);
-        return;
+        if (!ps.session) { ld.pending++; continue; }
+        if (ps.session->IsFinished()) continue;
+        ld.sessions++;
+        ld.players += RuleOf(ps.mode).players;
     }
-
-    listen(listenSock, 10);
-    std::cout << "[GameServer] TCP リスナー起動 ポート: " << INTERNAL_TCP_PORT << "\n";
-
-    while (true)
-    {
-#ifdef _WIN32
-        SOCKET clientSock = accept(listenSock, nullptr, nullptr);
-        if (clientSock == INVALID_SOCKET) continue;
-#else
-        int clientSock = accept(listenSock, nullptr, nullptr);
-        if (clientSock < 0) continue;
-#endif
-
-        SessionStartPacket startPkt{};
-        int received = recv(clientSock, (char*)&startPkt, sizeof(startPkt), 0);
-        if (received != (int)sizeof(startPkt))
-        {
-            close(clientSock);
-            continue;
-        }
-
-        std::cout << "[GameServer] SessionStart 受信 sessionID="
-            << startPkt.sessionID << "\n";
-
-        {
-            std::lock_guard<std::mutex> lock(g_pendingMutex);
-            PendingSession ps{};
-            ps.sessionID = startPkt.sessionID;
-            ps.mode = GameMode::Duel;   // SessionStart にモードが入るのは 1b から
-            ps.token[0] = startPkt.token0;
-            ps.token[1] = startPkt.token1;
-            ps.createdMs = NowMs();
-            g_pending.push_back(ps);
-        }
-
-        SessionReadyPacket readyPkt{};
-        readyPkt.sessionID = startPkt.sessionID;
-        readyPkt.accepted = 1;
-        send(clientSock, (char*)&readyPkt, sizeof(readyPkt), 0);
-
-        std::cout << "[GameServer] SessionReady 送信 sessionID="
-            << startPkt.sessionID << "\n";
-
-        close(clientSock);
-    }
-
-    close(listenSock);
+    ld.accepting = 1;   // 受付停止は S3（停止の合図で 0 にする）
+    ld.loopHz = (float)loopHz;
+    ld.workAvgMs = (float)workAvgMs;
+    ld.kbOutPerSec = (float)kbOut;
+    link.SendMsg((uint8_t)SvcType::Load, ld, now);
 }
 
 /**
@@ -175,8 +142,6 @@ static void CancelPeer(ENetPeer* peer, uint8_t reason)
 static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
     const JoinSessionPacket& jp, std::vector<GameSession*>& sessions)
 {
-    std::lock_guard<std::mutex> lock(g_pendingMutex);
-
     for (auto& ps : g_pending)
     {
         if (ps.sessionID != jp.sessionID) continue;
@@ -246,12 +211,39 @@ int main(int argc, char** argv)
     // Linux（EC2）は最初から UTF-8
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    uint16_t    gamePort = DEFAULT_GAME_PORT;
+    int         capacity = DEFAULT_CAPACITY;
+    std::string mmHost = "127.0.0.1";          ///< マッチメイカーの住所
+    uint16_t    mmPort = MATCHMAKER_LINK_PORT;
+    bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
+
     // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
-        if (a.rfind("--grace-ms=", 0) == 0)
+        if (a.rfind("--port=", 0) == 0)
+        {
+            gamePort = (uint16_t)std::atoi(a.c_str() + 7);
+        }
+        else if (a.rfind("--capacity=", 0) == 0)
+        {
+            int c = std::atoi(a.c_str() + 11);
+            if (c > 0) capacity = c;
+        }
+        else if (a.rfind("--mm=", 0) == 0)
+        {
+            // 例: --mm=127.0.0.1:7790（ポートを省けば 7790）
+            std::string v = a.substr(5);
+            size_t colon = v.find(':');
+            mmHost = v.substr(0, colon);
+            if (colon != std::string::npos) mmPort = (uint16_t)std::atoi(v.c_str() + colon + 1);
+        }
+        else if (a == "--bind-loopback")
+        {
+            bindLoopback = true;
+        }
+        else if (a.rfind("--grace-ms=", 0) == 0)
         {
             int ms = std::atoi(a.c_str() + 11);
             if (ms > 0)
@@ -277,16 +269,18 @@ int main(int argc, char** argv)
     }
 
     // Determinism self-check: must match the client's [DetTest] hash
-    printf("[DetTest] hash=%08X\n", RunDeterminismTest());
-
-    std::thread tcpThread(TcpListenerThread);
-    tcpThread.detach();
+    const uint32_t detHash = RunDeterminismTest();
+    printf("[DetTest] hash=%08X\n", detHash);
 
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
-    address.port = GAME_PORT;
+    if (bindLoopback) enet_address_set_host(&address, "127.0.0.1");
+    address.port = gamePort;
 
-    ENetHost* server = enet_host_create(&address, MAX_CLIENTS, 1, 0, 0);
+    // 接続の枠は「定員 × 最大人数」に少し余裕を足す（ENet の上限は 4095）
+    size_t peerLimit = (size_t)capacity * MAX_PLAYERS + 16;
+    if (peerLimit > 4095) peerLimit = 4095;
+    ENetHost* server = enet_host_create(&address, peerLimit, 1, 0, 0);
     if (!server)
     {
         std::cerr << "[GameServer] ENetHost の作成に失敗しました\n";
@@ -294,11 +288,17 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    std::cout << "[GameServer] 起動完了 ポート: " << GAME_PORT << "\n";
+    std::cout << "[GameServer] 起動完了 ポート: " << gamePort << " 定員: " << capacity << "試合\n";
     // 通信の版と、毎 tick の GameState の大きさ（資料の数字と突き合わせる）
     std::cout << "[GameServer] protocol v" << PROTOCOL_VERSION
         << " GameState 2人=" << GameStateWireSize(2) << "B "
         << MAX_PLAYERS << "人=" << GameStateWireSize(MAX_PLAYERS) << "B\n";
+    std::cout << "[GameServer] マッチメイカー: " << mmHost << ":" << mmPort << "\n";
+
+    // マッチメイカーへの常時接続。切れても試合は続け、間隔を広げて繋ぎ直す
+    TcpLink::Connector mm;
+    mm.SetTarget(mmHost, mmPort);
+    double lastLoopHz = 0.0, lastWorkAvg = 0.0, lastKbOut = 0.0;   // 直近の [STAT] の値（Load に載せる）
 
     std::vector<ENetPeer*>    waitingClients;
     std::vector<GameSession*> sessions;
@@ -389,22 +389,85 @@ int main(int argc, char** argv)
                 // 予約表からも外す。ENetPeer はホストの配列から再利用されるので、
                 // 切断済みのポインタを残すと、同じ枠を割り当てられた次の接続が
                 // 「同じピアからの再送」と誤判定され、無言で捨てられる
-                {
-                    std::lock_guard<std::mutex> lock(g_pendingMutex);
-                    for (auto& ps : g_pending)
-                        for (int s = 0; s < MAX_PLAYERS; ++s)
-                            if (ps.peer[s] == event.peer) ps.peer[s] = nullptr;
-                }
+                for (auto& ps : g_pending)
+                    for (int s = 0; s < MAX_PLAYERS; ++s)
+                        if (ps.peer[s] == event.peer) ps.peer[s] = nullptr;
             }
         }
 
         for (auto* session : sessions)
             session->Update(server);
 
+        // --- マッチメイカーとの連絡 ---
+        {
+            double now = NowMs();
+            if (mm.Update(now))
+            {
+                // 繋がった（繋ぎ直した）。名乗り、今の空き状況もすぐ知らせる
+                SvcHello hello{};
+                hello.role = LinkRole::GameServer;
+                hello.buildHash = detHash;
+                mm.Link().SendMsg((uint8_t)SvcType::Hello, hello, now);
+
+                SvcRegister reg{};
+                reg.clientVersion = PROTOCOL_VERSION;
+                reg.gamePort = gamePort;
+                reg.publicHost = 0;    // 0 = ロビーと同じ住所（同じマシン）。別のマシンは段階5
+                reg.capacity = (uint16_t)capacity;
+                reg.modeMask = SUPPORTED_MODES;
+                mm.Link().SendMsg((uint8_t)SvcType::Register, reg, now);
+                SendLoad(mm.Link(), lastLoopHz, lastWorkAvg, lastKbOut, now);
+                std::cout << "[GameServer] マッチメイカーに接続しました\n";
+            }
+
+            bool wasOpen = mm.Link().IsOpen();
+            mm.Link().Poll(now, [&](uint8_t type, const uint8_t* body, size_t size)
+                {
+                    switch ((SvcType)type)
+                    {
+                    case SvcType::HelloAck:
+                        if (size >= sizeof(SvcHelloAck))
+                        {
+                            SvcHelloAck ack{}; std::memcpy(&ack, body, sizeof(ack));
+                            if (!ack.accepted)
+                                std::cout << "[GameServer] マッチメイカーに断られました 理由=" << (int)ack.reason << "\n";
+                        }
+                        break;
+                    case SvcType::RegisterAck:
+                        if (size >= sizeof(SvcRegisterAck))
+                        {
+                            SvcRegisterAck ack{}; std::memcpy(&ack, body, sizeof(ack));
+                            if (ack.accepted)
+                                std::cout << "[GameServer] 登録されました サーバー番号=" << ack.serverId << "\n";
+                            else
+                                std::cout << "[GameServer] 登録を断られました 理由=" << (int)ack.reason << "\n";
+                        }
+                        break;
+                    case SvcType::Reserve:
+                        if (size >= sizeof(SvcReserve))
+                        {
+                            SvcReserve r{}; std::memcpy(&r, body, sizeof(r));
+                            HandleReserve(mm.Link(), r, capacity, now);
+                        }
+                        break;
+                    default:
+                        break;   // Ping など。届いたこと自体が生きている知らせ
+                    }
+                });
+
+            // 3秒何も届かなければ切れたとみなす。繋ぎ直しは Connector が行う
+            if (mm.Link().IsOpen() && now - mm.Link().LastRecvMs() > LINK_TIMEOUT_MS)
+            {
+                std::cout << "[GameServer] マッチメイカーから応答がありません。繋ぎ直します\n";
+                mm.Link().Close();
+            }
+            if (wasOpen && !mm.Link().IsOpen())
+                std::cout << "[GameServer] マッチメイカーとの接続が切れました（試合は続けます）\n";
+        }
+
         // 終わったセッションの予約と、揃わないまま期限切れになった予約を捨てる。
         // sessions の delete より前に実行すること（ポインタが生きている間に判定する）
         {
-            std::lock_guard<std::mutex> lock(g_pendingMutex);
             double now = NowMs();
 
             // 揃わないまま期限が切れた予約は、入室済みの側へ取り消しを伝えてから捨てる。
@@ -423,6 +486,19 @@ int main(int argc, char** argv)
                 }
                 std::cout << "[GameServer] 予約の期限切れ sid=" << ps.sessionID
                     << " joined=" << joined << "\n";
+            }
+
+            // 消える試合と予約をマッチメイカーへ知らせる（空きがすぐ増える）。
+            // 切れていて届かなくても、次の Load で数が正しくなる
+            for (const auto& ps : g_pending)
+            {
+                bool done = ps.session ? ps.session->IsFinished()
+                    : (now - ps.createdMs) > PENDING_TIMEOUT_MS;
+                if (!done) continue;
+                SvcSessionClosed sc{};
+                sc.sessionID = ps.sessionID;
+                sc.how = ps.session ? CLOSED_FINISHED : CLOSED_EXPIRED;
+                mm.Link().SendMsg((uint8_t)SvcType::SessionClosed, sc, now);
             }
 
             g_pending.erase(
@@ -490,6 +566,12 @@ int main(int argc, char** argv)
                 sentPk / sec, sentB / sec / 1024.0,
                 starve0, starve1, sv0, sv1, hold0, hold1, debt0, debt1, q0, q1, lag0, lag1);
             fflush(stdout);   // nohup 経由でも即ログに出す
+
+            // 同じ値を毎秒マッチメイカーへ（空き状況と、生きている知らせを兼ねる）
+            lastLoopHz = statLoops / sec;
+            lastWorkAvg = statLoops ? statWorkSum / statLoops : 0.0;
+            lastKbOut = sentB / sec / 1024.0;
+            SendLoad(mm.Link(), lastLoopHz, lastWorkAvg, lastKbOut, NowMs());
 
             statLast = clk::now();
             statLoops = 0; statWorkSum = 0.0; statWorkMax = 0.0;

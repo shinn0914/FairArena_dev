@@ -17,8 +17,9 @@ if not exist "%BIN%\GameServer.exe" (
 
 if exist "%BIN%\session.txt" del "%BIN%\session.txt"
 
-start "MatchMaking" /min /d "%BIN%" MatchMakingServer.exe
-start "GameServer"  /min /d "%BIN%" GameServer.exe
+start "MatchMaking"    /min /d "%BIN%" MatchMakingServer.exe
+start "GameServer7800" /min /d "%BIN%" GameServer.exe --port=7800
+start "GameServer7801" /min /d "%BIN%" GameServer.exe --port=7801
 
 rem Give the servers a moment to open their sockets before the clients dial in.
 timeout /t 2 /nobreak >nul

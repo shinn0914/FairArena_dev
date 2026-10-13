@@ -46,6 +46,8 @@ struct MatchFoundPacket
 /// @brief RejectedPacket::reason
 static constexpr uint8_t REJECT_VERSION = 0;   ///< 版が受け付ける範囲の外
 static constexpr uint8_t REJECT_MODE = 1;      ///< まだ遊べないモード
+static constexpr uint8_t REJECT_NO_SERVER = 2; ///< 組めたが、置けるゲームサーバーが10秒見つからなかった
+static constexpr uint8_t REJECT_MAINTENANCE = 3; ///< 受付停止中（maintenance.flag）
 
 /**
  * @struct RejectedPacket
@@ -60,30 +62,6 @@ struct RejectedPacket
     uint16_t maxVersion;   ///< ロビーが受け付ける最大の版
 };
 
-// ========================================
-// MatchmakingServer → GameServer（TCP 内部通信）
-// サーバー同士の連絡は S1 で作り直す。1b ではセッション ID の幅だけ広げる
-// ========================================
-
-/**
- * @struct SessionStartPacket
- * @brief MatchmakingServer → GameServer。両スロットの鍵を預ける。
- */
-struct SessionStartPacket
-{
-    uint64_t sessionID;
-    uint64_t token0;
-    uint64_t token1;
-};
-
-/**
- * @struct SessionReadyPacket
- * @brief GameServer が SessionStart に対して返すパケット。
- */
-struct SessionReadyPacket
-{
-    uint64_t sessionID; ///< 対応するセッション識別子
-    uint8_t  accepted;  ///< 1: 受付OK, 0: 拒否
-};
+// サーバー同士の連絡（予約など）は Shared/Link/ServiceMessages.h にある
 
 #pragma pack(pop)

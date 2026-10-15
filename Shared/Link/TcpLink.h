@@ -37,6 +37,8 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <thread>
+#include <chrono>
 
 namespace TcpLink
 {
@@ -100,6 +102,38 @@ namespace TcpLink
         setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, sizeof(on));
     }
 
+    /// @brief WaitReadable で眠る最長の時間。マッチメイカーとロビーの予定（生存の知らせ・集計・
+    ///        予約の返事待ちなど）はどれも1秒単位なので、50ms 遅れて気づいても困らない
+    static const int WAIT_MAX_MS = 50;
+
+    /// @brief 渡したソケットのどれかにデータが届く（接続が来る・切れるも含む）か、timeoutMs が過ぎるまで眠る。
+    ///        届いたらすぐ起きるので、反応の速さは変わらず、何もしない間は CPU を使わない。
+    ///        BAD_SOCKET は飛ばす。ループの最後で、決まった時間の sleep の代わりに呼ぶ
+    inline void WaitReadable(const std::vector<Socket>& socks, int timeoutMs)
+    {
+        fd_set r;
+        FD_ZERO(&r);
+        Socket maxSock = 0;
+        bool any = false;
+        for (Socket s : socks)
+        {
+            if (s == BAD_SOCKET) continue;
+            FD_SET(s, &r);
+            if (s > maxSock) maxSock = s;
+            any = true;
+        }
+        if (!any)
+        {
+            // 待つソケットが1つも無い（Windows の select は空だとすぐ失敗する）
+            std::this_thread::sleep_for(std::chrono::milliseconds(timeoutMs));
+            return;
+        }
+        timeval tv{};
+        tv.tv_sec = timeoutMs / 1000;
+        tv.tv_usec = (timeoutMs % 1000) * 1000;
+        ::select((int)maxSock + 1, &r, nullptr, nullptr, &tv);   // Windows では最初の引数は使われない
+    }
+
     /**
      * @class Conn
      * @brief 1本の接続。受け取ったバイト列から1件ずつ取り出し、送る分は貯めて少しずつ出す。
@@ -127,6 +161,9 @@ namespace TcpLink
         }
 
         bool IsOpen() const { return sock != BAD_SOCKET; }
+
+        /// @brief 待つための生のソケット（WaitReadable に渡す）。切れていれば BAD_SOCKET
+        Socket Handle() const { return sock; }
 
         /// @brief 切る。受け取り済みで、まだ取り出していない分は残す
         void Close()
@@ -255,6 +292,9 @@ namespace TcpLink
         }
 
         void Close() { if (sock != BAD_SOCKET) { CloseSocket(sock); sock = BAD_SOCKET; } }
+
+        /// @brief 待つための生のソケット（新しい接続が来ると「読める」になる）
+        Socket Handle() const { return sock; }
 
     private:
         Socket sock = BAD_SOCKET;

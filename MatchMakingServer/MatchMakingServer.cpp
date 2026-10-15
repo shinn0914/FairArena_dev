@@ -12,6 +12,7 @@
  *        ・exe の隣に maintenance.flag があるあいだは受付停止（並んでいる券にも新しい券にも
  *          TicketFailed（メンテナンス）を返す。置き場所を探している組は、そのまま始める）
  *        ・停止の合図ですぐ終わる。待ち行列と登録簿は、ロビーの出し直しとゲームサーバーの名乗り直しで戻る
+ *        ・何も届かない間は眠る（最長 50ms）。届いたらすぐ起きる
  */
 #include "Link/TcpLink.h"
 #include "Link/StopSignal.h"
@@ -781,7 +782,13 @@ int main()
             statLast = clk::now();
             statLoops = 0; statMatches = 0; statFailed = 0;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+        // ロビーかゲームサーバーから何か届く（新しい接続も含む）まで眠る。最長 50ms。
+        // 以前は 1ms ずつ眠って毎秒約900回回っていたので、何もしなくても CPU を約2%使っていた
+        std::vector<TcpLink::Socket> socks;
+        socks.push_back(listener.Handle());
+        for (const auto& e : links) socks.push_back(e.link->Handle());
+        TcpLink::WaitReadable(socks, TcpLink::WAIT_MAX_MS);
     }
 
     // 停止の合図。ロビーとゲームサーバーは繋ぎ直して、券と登録を出し直す

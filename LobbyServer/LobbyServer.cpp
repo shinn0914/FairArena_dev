@@ -12,6 +12,7 @@
  *          つながらない時間が合わせて10秒になった券の人には、Rejected（サーバーなし）を送る
  *        ・停止の合図を受けたら、繋いでいる全員に「再起動します」を付けて切ってから終わる。
  *          クライアントは繋ぎ直して並び直す
+ *        ・何も届かない間は眠る（最長 50ms）。届いたらすぐ起きる
  */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
@@ -371,7 +372,10 @@ int main(int argc, char** argv)
             statLast = clk::now();
             statLoops = 0; statMatched = 0; statRejected = 0;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+        // クライアント（ENet）かマッチメイカーから何か届くまで眠る。最長 50ms。
+        // ENet の再送や生存確認は、起きたときの enet_host_service がまとめて片付ける
+        TcpLink::WaitReadable({ (TcpLink::Socket)host->socket, mm.Link().Handle() }, TcpLink::WAIT_MAX_MS);
     }
 
     // 停止の合図。繋いでいる全員に「再起動します」を付けて切る。並んでいた人のクライアントは

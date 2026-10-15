@@ -68,12 +68,16 @@ private:
     float failTimer = 0.0f;   ///< seconds the failure message has been up
     bool  toTitle = false;    ///< leaving for the title instead of a match
     bool  failNoOpponent = false; ///< 失敗の理由。true＝30秒探して誰もいなかった、false＝サーバーに繋がらなかった
+    bool  lobbyLost = false;      ///< 探している途中でロビーとの接続が切れ、繋ぎ直している
+    float lobbyLostElapsed = 0.0f; ///< 切れてからの秒数
 
     /// @brief Give up on a search that finds nobody. The demo bot is always
     ///        queued, so in practice this fires only when the servers are down.
     static constexpr float SEARCH_TIMEOUT = 30.0f;
     /// @brief How long the failure message stays up before the title returns.
     static constexpr float FAIL_SHOW = 3.0f;
+    /// @brief ロビーが切れてから繋ぎ直しを試す長さ。ロビーの再起動は1〜2秒で済む
+    static constexpr float LOBBY_RETRY_WINDOW = 10.0f;
 
     static constexpr uint16_t MATCH_PORT = 7778;  ///< matchmaking server
     // ゲームサーバーの住所とポートは MatchFound で受け取る

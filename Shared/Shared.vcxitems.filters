@@ -51,5 +51,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\StopSignal.h">
+      <Filter>Link</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

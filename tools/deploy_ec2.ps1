@@ -1,35 +1,41 @@
 <#
   Deploy the servers to EC2: copy the sources and deploy/ (systemd units and
-  remote_deploy.sh), then run remote_deploy.sh there. It builds everything
-  with g++ first and swaps in the new binaries only when every build has
-  passed, installs the units, restarts the services and shows where they
-  stand.
+  the scripts that run there), then run remote_deploy.sh on EC2. It builds
+  everything with g++ first and swaps in only what changed, and only when
+  every build has passed.
 
     .\tools\deploy_ec2.ps1                  # everything
     .\tools\deploy_ec2.ps1 -Target Game     # game servers only (also Match / Lobby)
+    .\tools\deploy_ec2.ps1 -Force           # see below
+    .\tools\deploy_ec2.ps1 -Restart         # swap even what did not change
     .\tools\deploy_ec2.ps1 -DryRun          # print the commands, touch nothing
 
+  Game servers swap without cutting matches (blue/green). They use two sets
+  of ports, 7800-7801 and 7802-7803, in turn: the new build starts on the
+  idle set, and once it has registered with the matchmaker the old set is
+  told to stop. It takes no new matches and exits when its last match ends
+  (up to 15 minutes). If the set to start is still finishing matches from
+  the previous deploy, the script stops; -Force cuts those matches instead.
+  The lobby and the matchmaker restart in a second or two, and players in
+  the queue reconnect and queue again on their own.
+
   On EC2:
-    lobbyserver                UDP 7778   (clients come here first)
-    matchmakingserver          TCP 7790   (127.0.0.1 only)
-    gameserver@7800, @7801     UDP 7800, 7801
-  Open UDP 7800-7805 in the security group before the first run.
+    lobbyserver                       UDP 7778   (clients come here first)
+    matchmakingserver                 TCP 7790   (127.0.0.1 only)
+    gameserver@7800, @7801 or @7802, @7803
+  .\tools\ec2_status.ps1 shows which set is live and what is still stopping.
 
   Layout on EC2 mirrors the repo, so #include "Sim/..." / "Net/..." / "Link/..."
   work with -I../Shared:
     ~/Shared/{Sim,Net,Link}  ~/GameServer  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
-
-  The first run after S1c also moves the old file logs (September load tests)
-  off the server: they are packed, downloaded to -LogBackup and only then
-  deleted there.
 #>
 param(
     [ValidateSet('All', 'Game', 'Match', 'Lobby')][string]$Target = 'All',
-    [int[]]$GamePorts = @(7800, 7801),
+    [switch]$Force,
+    [switch]$Restart,
     [string]$HostName = '35.75.139.198',
     [string]$User = 'ec2-user',
     [string]$Key = "$env:USERPROFILE\Desktop\HAL\us-shushoku-key.pem",
-    [string]$LogBackup = "$env:USERPROFILE\Desktop\HAL\ec2_logs_2026-09.tar.gz",
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -57,27 +63,6 @@ try {
     "== prepare folders"
     Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer ~/MatchMakingServer ~/LobbyServer ~/deploy')
 
-    # Old file logs from before the services wrote to journald. Keep a copy
-    # here, then delete them on the server. Nothing is deleted unless the
-    # download arrived. Later runs find nothing.
-    "== old logs"
-    $logs = 'GameServer/*.log* MatchMakingServer/*.log*'
-    if ($DryRun) { "  (would pack $logs into $LogBackup, then delete them on EC2)" }
-    else {
-        $found = & ssh -i $Key $remote ('ls -d ' + $logs + ' 2>/dev/null')
-        if ($found) {
-            $found | ForEach-Object { "  $_" }
-            $dest = $LogBackup
-            if (Test-Path -LiteralPath $dest) { $dest = $dest -replace '\.tar\.gz$', "_$(Get-Date -Format yyyyMMddHHmmss).tar.gz" }
-            Run 'ssh' @('-i', $Key, $remote, ('shopt -s nullglob; tar czf old_logs.tar.gz ' + $logs))
-            Run 'scp' @('-i', $Key, "${remote}:old_logs.tar.gz", $dest)
-            if (-not (Test-Path -LiteralPath $dest) -or (Get-Item -LiteralPath $dest).Length -eq 0) { throw "download failed, nothing deleted: $dest" }
-            "  saved to $dest ($([math]::Round((Get-Item -LiteralPath $dest).Length / 1MB, 1)) MB)"
-            Run 'ssh' @('-i', $Key, $remote, ('shopt -s nullglob; rm -f old_logs.tar.gz ' + $logs))
-        }
-        else { "  none" }
-    }
-
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
         $files = @(Get-ChildItem -LiteralPath "Shared\$dir" -File -Filter *.h | ForEach-Object { "Shared/$dir/$($_.Name)" })
@@ -92,11 +77,13 @@ try {
     $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh' } | ForEach-Object { "deploy/$($_.Name)" })
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))
 
-    "== build, install and restart on EC2"
-    # Git on Windows checks the script out with CRLF, which bash cannot run
-    $ports = $GamePorts -join ' '
-    Run 'ssh' @('-i', $Key, $remote, ('sed -i ''s/\r$//'' ~/deploy/remote_deploy.sh && bash ~/deploy/remote_deploy.sh ' + $Target + ' ' + $ports))
-    "== done. Each game server should print [DetTest] hash=618BD479 and register with the matchmaker."
+    "== build and swap on EC2"
+    # Git on Windows checks the scripts out with CRLF, which bash cannot run
+    $remoteArgs = $Target
+    if ($Force) { $remoteArgs += ' --force' }
+    if ($Restart) { $remoteArgs += ' --restart' }
+    Run 'ssh' @('-i', $Key, $remote, ('sed -i ''s/\r$//'' ~/deploy/*.sh && bash ~/deploy/remote_deploy.sh ' + $remoteArgs))
+    "== done. New game servers should print [DetTest] hash=618BD479 and register with the matchmaker."
 }
 finally {
     Pop-Location

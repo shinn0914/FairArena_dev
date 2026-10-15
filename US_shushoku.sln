@@ -39,12 +39,14 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Scripts", "Scripts", "{63A3
 		tools\deploy_ec2.ps1 = tools\deploy_ec2.ps1
 		dev_local.bat = dev_local.bat
 		tools\ec2_maintenance.ps1 = tools\ec2_maintenance.ps1
+		tools\ec2_status.ps1 = tools\ec2_status.ps1
 		deploy\gameserver@.service = deploy\gameserver@.service
 		deploy\lobbyserver.service = deploy\lobbyserver.service
 		tools\make_hud_font.ps1 = tools\make_hud_font.ps1
 		deploy\matchmakingserver.service = deploy\matchmakingserver.service
 		release.bat = release.bat
 		deploy\remote_deploy.sh = deploy\remote_deploy.sh
+		deploy\remote_status.sh = deploy\remote_status.sh
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Config", "Config", "{2D612CE1-4F47-4B12-95F0-D4C7E5D7222D}"

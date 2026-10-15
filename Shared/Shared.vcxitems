@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\ServiceMessages.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\StopSignal.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\TcpLink.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />

@@ -14,7 +14,7 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 		Debug::Log("[MatchmakingClient] ENetHost の作成に失敗しました");
 		return false;
 	}
-	ENetAddress address{};
+	address = ENetAddress{};   // Reconnect でも使うので覚えておく
 	enet_address_set_host(&address, serverIp.c_str());
 	address.port = port;
 
@@ -67,9 +67,20 @@ void MatchmakingClient::Update()
 				event.packet->dataLength);
 			enet_packet_destroy(event.packet);
 			break;
+		case ENET_EVENT_TYPE_CONNECT:
+			// Reconnect() の接続が繋がった
+			connecting = false;
+			connected = true;
+			Debug::Log("[MatchmakingClient] ロビーに繋ぎ直しました");
+			break;
+
 		case ENET_EVENT_TYPE_DISCONNECT:
-			Debug::Log("[MatchmakingClient] サーバーから切断されました");
+			// 繋ぎ直しの試みが届かなかったときも、ここに来る
+			Debug::Log(event.data == LOBBY_BYE_RESTART
+				? "[MatchmakingClient] ロビーが再起動するため切断されました"
+				: "[MatchmakingClient] サーバーから切断されました");
 			connected = false;
+			connecting = false;
 			peer = nullptr;
 			break;
 
@@ -94,6 +105,7 @@ void MatchmakingClient::Disconnect()
 	// host is owned by the caller, do not destroy it here
 	host = nullptr;
 	connected = false;
+	connecting = false;
 }
 
 bool MatchmakingClient::IsConnected() const
@@ -105,7 +117,7 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 {
 	host = sharedHost; // 外部のホストを借りる（破棄しない）
 
-	ENetAddress address{};
+	address = ENetAddress{};   // Reconnect でも使うので覚えておく
 	enet_address_set_host(&address, serverIp.c_str());
 	address.port = port;
 
@@ -131,6 +143,23 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 	peer = nullptr;
 	host = nullptr;
 	return false;
+}
+
+bool MatchmakingClient::Reconnect()
+{
+	if (!host) return false;
+
+	// 前の接続は切断の知らせで外れているので、ホストの1つだけの枠がまた使える
+	peer = enet_host_connect(host, &address, 1, 0);
+	if (!peer)
+	{
+		Debug::Log("[MatchmakingClient] 繋ぎ直しの要求に失敗しました");
+		return false;
+	}
+	connecting = true;
+	connected = false;
+	Debug::Log("[MatchmakingClient] ロビーへ繋ぎ直しています");
+	return true;
 }
 
 void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)

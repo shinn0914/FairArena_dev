@@ -83,6 +83,39 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             break;
         }
 
+        // ロビーとの接続が切れた（ロビーの再起動など）。10秒の間は繋ぎ直して、並び直す。
+        // 断られたときは上で畳んでいるので、ここに来るのは理由を告げられない切断だけ。
+        // 待ち時間（elapsed）は戻さない。ロビーが落ち続けても30秒で諦められるように
+        if (!pendingDisconnect && !matchClient.IsConnected())
+        {
+            if (!lobbyLost)
+            {
+                lobbyLost = true;
+                lobbyLostElapsed = 0.0f;
+                Debug::Log("[MatchmakingScene] lost the lobby, reconnecting");
+            }
+            lobbyLostElapsed += dt;
+            if (lobbyLostElapsed >= LOBBY_RETRY_WINDOW)
+            {
+                matchClient.Disconnect();
+                network.DestroyMatchmakingHost();
+                failNoOpponent = false;   // 「サーバーに接続できませんでした」を出す
+                state = MatchmakingState::Failed;
+                Debug::Log("[MatchmakingScene] could not reach the lobby again");
+                break;
+            }
+            // 前の試みが届かずに終わっていれば、次を出す
+            if (!matchClient.IsConnecting()) matchClient.Reconnect();
+            break;
+        }
+        if (lobbyLost)
+        {
+            lobbyLost = false;
+            matchClient.JoinQueue(GameMode::Duel);
+            Debug::Log("[MatchmakingScene] back in the queue after "
+                + std::to_string((int)(lobbyLostElapsed * 1000.0f)) + "ms");
+        }
+
         if (pendingDisconnect)
         {
             pendingDisconnect = false;

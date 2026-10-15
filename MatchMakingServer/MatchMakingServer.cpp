@@ -11,8 +11,10 @@
  *        ・置き場所が見つからないまま 10 秒たったら、ロビーへ TicketFailed（サーバーなし）を送る
  *        ・exe の隣に maintenance.flag があるあいだは受付停止（並んでいる券にも新しい券にも
  *          TicketFailed（メンテナンス）を返す。置き場所を探している組は、そのまま始める）
+ *        ・停止の合図ですぐ終わる。待ち行列と登録簿は、ロビーの出し直しとゲームサーバーの名乗り直しで戻る
  */
 #include "Link/TcpLink.h"
+#include "Link/StopSignal.h"
 #include <iostream>
 #include <vector>
 #include <thread>
@@ -45,8 +47,6 @@ static constexpr double RESERVE_TIMEOUT_MS = 2000.0;
 
 /// @brief 断られたゲームサーバーにもう一度頼むまでの間隔（満員が空くこともある）
 static constexpr double RETRY_TRIED_MS = 1000.0;
-
-static std::atomic<bool>     g_running = true;
 
 /// @brief セッション ID の上位32bit。起動した時刻（秒）を入れ、マッチメイカーを
 ///        再起動しても、ゲームサーバーに残っている前の試合と番号が重ならないようにする
@@ -225,6 +225,7 @@ struct GameServerEntry
     // 毎秒の Load（DB 設計図の SERVER_METRIC にあたる）
     uint16_t sessions = 0, pending = 0, players = 0;
     bool     accepting = false;
+    bool     loadSeen = false;     ///< Load を1回でも受け取った（accepting が本物の値になった）
     float    loopHz = 0.0f, workAvgMs = 0.0f, kbOut = 0.0f;
     uint16_t acceptedSinceLoad = 0;   ///< 予約が通ったが、まだ Load の数に出ていない分
 };
@@ -307,6 +308,7 @@ int main()
     // Linux（EC2）は最初から UTF-8
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    StopSignal::Install();
     if (!TcpLink::Startup())
     {
         std::cerr << "[MatchmakingServer] ソケットの初期化に失敗しました\n";
@@ -446,7 +448,13 @@ int main()
             g.sessions = ld.sessions;
             g.pending = ld.pending;
             g.players = ld.players;
-            g.accepting = (ld.accepting != 0);
+            // 受付停止（停止の合図を受けたゲームサーバー）。新しい試合はもう置かない
+            bool accepting = (ld.accepting != 0);
+            if (g.registered && !accepting && (g.accepting || !g.loadSeen))
+                std::cout << "[MatchmakingServer] ゲームサーバーが受付を止めました 番号=" << g.id
+                << " ポート=" << g.gamePort << " 残り=" << (g.sessions + g.pending) << "試合\n";
+            g.accepting = accepting;
+            g.loadSeen = true;
             g.loopHz = ld.loopHz; g.workAvgMs = ld.workAvgMs; g.kbOut = ld.kbOutPerSec;
             g.acceptedSinceLoad = 0;   // 受け付けた予約は、もう pending に数えられている
             break;
@@ -558,7 +566,7 @@ int main()
         }
         };
 
-    while (g_running)
+    while (!StopSignal::Requested())
     {
         double now = NowMs();
 
@@ -749,7 +757,8 @@ int main()
         {
             double sec = sinceMs / 1000.0;
 
-            // ゲームサーバーごとの「ポート:試合数/定員」。どこに置かれたかが見える
+            // ゲームサーバーごとの「ポート:試合数/定員」。どこに置かれたかが見える。
+            // 受付を止めて、試合が終わるのを待っているものには（停止中）を付ける
             std::string list;
             int lobbies = 0;
             for (const auto& e : links)
@@ -758,6 +767,7 @@ int main()
                 if (e.role != LinkRole::GameServer || !e.gs.registered) continue;
                 list += " " + std::to_string(e.gs.gamePort) + ":" + std::to_string(Busy(e.gs))
                     + "/" + std::to_string(e.gs.capacity);
+                if (e.gs.loadSeen && !e.gs.accepting) list += "(停止中)";
             }
             if (list.empty()) list = " なし";
 
@@ -774,6 +784,9 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
+    // 停止の合図。ロビーとゲームサーバーは繋ぎ直して、券と登録を出し直す
+    std::cout << "[MatchmakingServer] 停止の合図を受けました。終了します\n";
+    links.clear();
     listener.Close();
     TcpLink::Cleanup();
     return 0;

@@ -10,8 +10,11 @@
  *          TicketFailed が来たら Rejected（理由はそのまま）を送る
  *        ・マッチメイカーとつながり直したら、持っている券を並んだ順に出し直す。
  *          つながらない時間が合わせて10秒になった券の人には、Rejected（サーバーなし）を送る
+ *        ・停止の合図を受けたら、繋いでいる全員に「再起動します」を付けて切ってから終わる。
+ *          クライアントは繋ぎ直して並び直す
  */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
+#include "Link/StopSignal.h"
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
@@ -77,7 +80,9 @@ int main(int argc, char** argv)
     // Linux（EC2）は最初から UTF-8
     SetConsoleOutputCP(CP_UTF8);
 #endif
-    bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
+    StopSignal::Install();
+
+    bool        bindLoopback = false;         ///< ローカル試験用：127.0.0.1 だけで待ち受ける
     std::string mmHost = "127.0.0.1";          ///< マッチメイカーの住所
     uint16_t    mmPort = MATCHMAKER_LINK_PORT;
     for (int i = 1; i < argc; ++i)
@@ -158,7 +163,7 @@ int main(int argc, char** argv)
         mm.Link().SendMsg((uint8_t)SvcType::Ticket, t, now);
         };
 
-    while (true)
+    while (!StopSignal::Requested())
     {
         double now = NowMs();
         double dt = now - lastLoopMs;
@@ -369,7 +374,22 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
+    // 停止の合図。繋いでいる全員に「再起動します」を付けて切る。並んでいた人のクライアントは
+    // 繋ぎ直して並び直す（その人たちの券は、このロビーが外れたときにマッチメイカーが捨てる）
+    std::cout << "[Lobby] 停止の合図を受けました。" << clients.size() << " 人に切断を伝えて終了します\n";
+    for (auto& c : clients) enet_peer_disconnect(c.peer, LOBBY_BYE_RESTART);
+    // 切断の知らせが届くのを少し待つ。全員から返事が来れば、すぐ終える
+    const double byeUntilMs = NowMs() + 1000.0;
+    ENetEvent bye{};
+    while (host->connectedPeers > 0 && NowMs() < byeUntilMs)
+    {
+        while (enet_host_service(host, &bye, 10) > 0)
+            if (bye.type == ENET_EVENT_TYPE_RECEIVE) enet_packet_destroy(bye.packet);
+    }
+    mm.Link().Close();
+
     enet_host_destroy(host);
     enet_deinitialize();
+    std::cout << "[Lobby] 終了しました\n";
     return 0;
 }

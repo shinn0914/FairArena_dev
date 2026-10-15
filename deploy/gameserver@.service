@@ -1,5 +1,6 @@
 # ゲームサーバーの雛形。@ の後ろがポートになる（gameserver@7800 → --port=7800）。
-# 増やすときは: sudo systemctl enable --now gameserver@7802（セキュリティグループで UDP を開けてから）
+# デプロイは2組のポート（7800・7801 と 7802・7803）を交互に使う（deploy/remote_deploy.sh）。
+# 増やすときは: sudo systemctl enable --now gameserver@7804（セキュリティグループで UDP を開けてから）
 [Unit]
 Description=GameServer (UDP %i)
 After=network.target
@@ -12,6 +13,10 @@ WorkingDirectory=/home/ec2-user/GameServer
 Restart=always
 RestartSec=1
 User=ec2-user
+# 停止の合図（SIGTERM）を受けると新しい試合を断り、今の試合が全部終わってから自分で終わる。
+# 試合の最長は約11.5分（9ラウンド・ラウンドの間・切断の猶予・入室待ち）なので、15分まで待つ。
+# 過ぎたら systemd が強制終了する
+TimeoutStopSec=15min
 
 [Install]
 WantedBy=multi-user.target

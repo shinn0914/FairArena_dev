@@ -1,15 +1,29 @@
 #!/bin/bash
 # EC2 側のデプロイ。tools/deploy_ec2.ps1 がソースと deploy/ を送ってから呼ぶ。
-#   bash ~/deploy/remote_deploy.sh <All|Game|Match|Lobby> <ゲームサーバーのポート...>
-#   例: bash ~/deploy/remote_deploy.sh All 7800 7801
+#   bash ~/deploy/remote_deploy.sh <All|Game|Match|Lobby> [--force] [--restart]
 #
-# 全部のビルドが通ってから入れ替える。1つでも失敗したらここで止まり、古いものが動き続ける。
-# 各サーバーは 127.0.0.1:7790 で互いに繋ぎ直すので、起動の順番は気にしなくてよい。
+# ・全部のビルドが通ってから入れ替える。1つでも失敗したらここで止まり、古いものが動き続ける
+# ・中身が変わっていないサーバーは起こし直さない（並んでいる人や試合に触らない）
+# ・ゲームサーバーは2組のポートを交互に使う（青緑デプロイ）。空いている組を新しい版で起動し、
+#   マッチメイカーに名乗り出たのを確かめてから、古い組に停止の合図を送る。古い組は新しい試合を
+#   受けず、今の試合が終わりしだい自分で止まる（最長15分、gameserver@.service の TimeoutStopSec）
+# ・前の入れ替えで止めた組がまだ試合中なら、ここで止まる。--force を付けると、その試合を切って進める
+# ・--restart を付けると、中身が変わっていなくても入れ替える（単位の設定を変えたときや、試験のとき）
 set -euo pipefail
 
+# ゲームサーバーのポートの2組（セキュリティグループでは UDP 7800〜7805 を開けてある）
+SET_A=(7800 7801)
+SET_B=(7802 7803)
+
 TARGET=${1:?対象（All / Game / Match / Lobby）を指定してください}
-shift
-PORTS=("$@")
+FORCE=0; RESTART=0
+for a in "${@:2}"; do
+    case "$a" in
+        --force)   FORCE=1 ;;
+        --restart) RESTART=1 ;;
+        *) echo "知らない指定です: $a"; exit 1 ;;
+    esac
+done
 GAME=0; MATCH=0; LOBBY=0
 case "$TARGET" in
     All)   GAME=1; MATCH=1; LOBBY=1 ;;
@@ -18,9 +32,44 @@ case "$TARGET" in
     Lobby) LOBBY=1 ;;
     *) echo "知らない対象です: $TARGET"; exit 1 ;;
 esac
-GAME_UNITS=()
-for p in "${PORTS[@]}"; do GAME_UNITS+=("gameserver@$p"); done
-if ((GAME)) && ((${#GAME_UNITS[@]} == 0)); then echo 'ゲームサーバーのポートがありません'; exit 1; fi
+
+units_of() { local p; for p in "$@"; do printf 'gameserver@%s ' "$p"; done; }
+# 組のどれかが動いているか（試合を受けている）
+in_use() {
+    local p
+    for p in "$@"; do
+        case "$(systemctl is-active "gameserver@$p" || true)" in active|activating|reloading) return 0 ;; esac
+    done
+    return 1
+}
+# 組のどれかが、停止の合図を受けて試合の終わりを待っているか
+draining() {
+    local p
+    for p in "$@"; do
+        if [ "$(systemctl is-active "gameserver@$p" || true)" = deactivating ]; then return 0; fi
+    done
+    return 1
+}
+# 止まりかけのゲームサーバーが最後に出した「残り N 試合」
+remaining() {
+    sudo journalctl -u "gameserver@$1" -n 100 --no-pager -o cat | grep -o '残り [0-9]* 試合' | tail -n 1 || true
+}
+# 実行ファイルの中身が変わったか（今のが無ければ、変わった扱い）。--restart なら、いつも変わった扱い
+changed() { ((RESTART)) || ! cmp -s "$1.new" "$1"; }
+
+OLD=(); NEW=()
+if ((GAME)); then
+    echo '== ゲームサーバーの組'
+    if in_use "${SET_A[@]}" && in_use "${SET_B[@]}"; then
+        echo "両方の組（${SET_A[*]} と ${SET_B[*]}）が動いていて、どちらが今の組か決められません。"
+        echo 'tools\ec2_status.ps1 で様子を見て、要らない方を止めてから、もう一度実行してください'
+        exit 1
+    elif in_use "${SET_B[@]}"; then OLD=("${SET_B[@]}"); NEW=("${SET_A[@]}")
+    elif in_use "${SET_A[@]}"; then OLD=("${SET_A[@]}"); NEW=("${SET_B[@]}")
+    else NEW=("${SET_A[@]}")
+    fi
+    echo "  今の組: ${OLD[*]:-なし}  新しい版を入れる組: ${NEW[*]}"
+fi
 
 echo '== 片付け（2回目からは何も起きない）'
 # フォルダー分けより前の共有ヘッダーの写し。g++ は自分のフォルダーを先に探すので、
@@ -47,6 +96,26 @@ if ((LOBBY)); then
     g++ -std=c++17 -O2 -I../Shared LobbyServer.cpp -o LobbyServer.new -lenet
 fi
 
+# ゲームサーバーを入れ替えるのは、中身が変わったときと、どの組も動いていないときだけ
+GS_SWAP=0
+if ((GAME)) && { changed ~/GameServer/GameServer || ((${#OLD[@]} == 0)); }; then GS_SWAP=1; fi
+
+# 新しい版を入れる組が、前の入れ替えでまだ試合中。ここで止めれば、まだ何も入れ替えていない
+if ((GS_SWAP)) && draining "${NEW[@]}"; then
+    if ((FORCE)); then
+        echo "  前の入れ替えで止めている組（${NEW[*]}）を、試合ごと止めます（--force）"
+        sudo systemctl kill --signal=SIGKILL $(units_of "${NEW[@]}") || true
+        sleep 1
+    else
+        echo "  前の入れ替えで止めている組（${NEW[*]}）が、まだ試合中です:"
+        for p in "${NEW[@]}"; do
+            if draining "$p"; then echo "    gameserver@$p $(remaining "$p")"; fi
+        done
+        echo '  試合が終わるのを待つか（最長15分）、-Force を付けて試合を切って進めてください。何も入れ替えていません'
+        exit 1
+    fi
+fi
+
 echo '== systemd の単位'
 for f in ~/deploy/*.service; do
     # Windows で開くと改行が CRLF になることがあるので、CR を落としてから入れる
@@ -59,33 +128,75 @@ if [ -f /etc/systemd/system/gameserver.service ]; then
     echo '古い gameserver.service を止めて消しました'
 fi
 sudo systemctl daemon-reload
-sudo systemctl enable --quiet matchmakingserver lobbyserver "${GAME_UNITS[@]}"
+sudo systemctl enable --quiet matchmakingserver lobbyserver
 
 echo '== 入れ替え'
 START=$(date '+%Y-%m-%d %H:%M:%S')
-if ((GAME));  then mv -f ~/GameServer/GameServer.new ~/GameServer/GameServer; fi
-if ((MATCH)); then mv -f ~/MatchMakingServer/MatchMakingServer.new ~/MatchMakingServer/MatchMakingServer; fi
-if ((LOBBY)); then mv -f ~/LobbyServer/LobbyServer.new ~/LobbyServer/LobbyServer; fi
-# マッチメイカーを先に起こし直す。S1b より前のマッチメイカーは UDP 7778 を使っているので、
-# それを手放してからロビーを起動する
-if ((MATCH)); then sudo systemctl restart matchmakingserver; fi
-RESTART=()
-if ((GAME));  then RESTART+=("${GAME_UNITS[@]}"); fi
-if ((LOBBY)); then RESTART+=(lobbyserver); fi
-if ((${#RESTART[@]})); then sudo systemctl restart "${RESTART[@]}"; fi
-sleep 3
+MM_SWAP=0; LB_SWAP=0
+# 前の版は .prev に残す（手で戻すとき用）
+swap() { if [ -f "$1" ]; then cp -f "$1" "$1.prev"; fi; mv -f "$1.new" "$1"; }
+if ((GS_SWAP)); then swap ~/GameServer/GameServer
+elif ((GAME)); then rm -f ~/GameServer/GameServer.new; echo '  ゲームサーバー: 変更なし（入れ替えない）'; fi
+if ((MATCH)); then
+    if changed ~/MatchMakingServer/MatchMakingServer || ! systemctl is-active --quiet matchmakingserver; then
+        swap ~/MatchMakingServer/MatchMakingServer; MM_SWAP=1
+    else rm -f ~/MatchMakingServer/MatchMakingServer.new; echo '  マッチメイカー: 変更なし（起こし直さない）'; fi
+fi
+if ((LOBBY)); then
+    if changed ~/LobbyServer/LobbyServer || ! systemctl is-active --quiet lobbyserver; then
+        swap ~/LobbyServer/LobbyServer; LB_SWAP=1
+    else rm -f ~/LobbyServer/LobbyServer.new; echo '  ロビー: 変更なし（起こし直さない）'; fi
+fi
+
+# マッチメイカーとロビーは止めてもすぐ戻る（券はロビーが出し直し、並んでいた人は繋ぎ直して並び直す）。
+# マッチメイカーを先に起こし直す
+if ((MM_SWAP)); then sudo systemctl restart matchmakingserver; echo '  マッチメイカーを起こし直しました'; fi
+if ((LB_SWAP)); then sudo systemctl restart lobbyserver;       echo '  ロビーを起こし直しました'; fi
+
+if ((GS_SWAP)); then
+    NEW_UNITS=$(units_of "${NEW[@]}")
+    sudo systemctl enable --quiet --now $NEW_UNITS
+    echo "  新しい組（${NEW[*]}）を起動しました。マッチメイカーに名乗り出るのを待ちます"
+    ok=1
+    for p in "${NEW[@]}"; do
+        registered=0
+        for _ in $(seq 1 40); do
+            log=$(sudo journalctl -u "gameserver@$p" --since "$START" --no-pager -o cat || true)
+            if grep -q '登録されました' <<< "$log"; then registered=1; break; fi
+            if grep -q '断られました' <<< "$log"; then break; fi
+            sleep 0.5
+        done
+        if ((registered == 0)); then
+            ok=0
+            echo "  gameserver@$p がマッチメイカーに登録されませんでした:"
+            grep -v 'STAT\]' <<< "$log" | tail -n 5 | sed 's/^/    /'
+        fi
+    done
+    if ((ok == 0)); then
+        sudo systemctl disable --quiet --now $NEW_UNITS
+        echo "  新しい組を止めました。今の組（${OLD[*]:-なし}）はそのまま動いています"
+        echo '  （ハッシュ違いで断られたときは、シムを変えたのに PROTOCOL_VERSION を上げていない）'
+        exit 1
+    fi
+    if ((${#OLD[@]})); then
+        OLD_UNITS=$(units_of "${OLD[@]}")
+        sudo systemctl disable --quiet $OLD_UNITS
+        sudo systemctl stop --no-block $OLD_UNITS
+        echo "  古い組（${OLD[*]}）に停止の合図を送りました。今の試合が終わりしだい止まります（最長15分）"
+    fi
+fi
+sleep 2
 
 # ここからは見るだけ。何も見つからなくても止めない
 set +e
 echo '== 状態'
-for u in matchmakingserver lobbyserver "${GAME_UNITS[@]}"; do
-    printf '  %-20s %s\n' "$u" "$(systemctl is-active "$u")"
-done
-echo '== 待ち受け（7777 と 7780 は出なければよい）'
-sudo ss -H -ulpn | grep -E ':(7777|7778|78[0-9]{2})\s'
-sudo ss -H -tlpn | grep -E ':(7780|7790)\s'
+bash ~/deploy/remote_status.sh
 echo '== 起動後のログ（毎秒の集計は除く）'
-for u in matchmakingserver "${GAME_UNITS[@]}" lobbyserver; do
+SHOW=()
+if ((MM_SWAP)); then SHOW+=(matchmakingserver); fi
+if ((GS_SWAP)); then for p in "${NEW[@]}"; do SHOW+=("gameserver@$p"); done; fi
+if ((LB_SWAP)); then SHOW+=(lobbyserver); fi
+for u in "${SHOW[@]}"; do
     echo "-- $u"
     sudo journalctl -u "$u" --since "$START" --no-pager -o cat | grep -v 'STAT\]' | head -n 8
 done

@@ -70,6 +70,16 @@ public:
     /// @brief 外部から ENetHost を受け取って接続する。
     bool Connect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port = 7778);
 
+    /**
+     * @brief 切れたロビーへ、Connect と同じ住所で繋ぎ直す。待たずに戻る。
+     *        繋がると Update() の中で IsConnected() が true になる。並び直すのは呼び出し側。
+     * @return 接続の要求を出せたら true
+     */
+    bool Reconnect();
+
+    /// @brief Reconnect() の接続を待っている途中か
+    bool IsConnecting() const { return connecting; }
+
 private:
     /**
      * @brief 受信したパケットを種別に応じて処理する。
@@ -81,6 +91,8 @@ private:
     ENetHost* host = nullptr; ///< ENet ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool connected = false;   ///< 接続状態フラグ
+    bool connecting = false;  ///< Reconnect() の接続を待っている
+    ENetAddress address{};    ///< 繋いだ先（Reconnect で使う）
 
 };
 

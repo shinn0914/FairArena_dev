@@ -62,6 +62,10 @@ struct RejectedPacket
     uint16_t maxVersion;   ///< ロビーが受け付ける最大の版
 };
 
+/// @brief ロビーが切断するときに付ける理由（enet_peer_disconnect の data）。
+///        パケットの形は変えないので、版は上げない
+static constexpr uint32_t LOBBY_BYE_RESTART = 1;   ///< 停止の合図で終わる。クライアントは繋ぎ直して並び直す
+
 // サーバー同士の連絡（予約など）は Shared/Link/ServiceMessages.h にある
 
 #pragma pack(pop)

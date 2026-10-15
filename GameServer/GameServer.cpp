@@ -3,8 +3,10 @@
   * @brief ゲームサーバーのエントリーポイント。Linux 対応版。
   *        起動したらマッチメイカーへ TCP の常時接続で名乗り出て、予約を受けて試合を動かす。
   *        同じマシンでポートを変えて複数起動できる（--port）。
+  *        停止の合図（SIGTERM・Ctrl+C）を受けたら新しい予約を断り、今の試合が全部終わってから終了する。
   */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
+#include "Link/StopSignal.h"
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
@@ -53,6 +55,12 @@ static constexpr double PENDING_TIMEOUT_MS = 15000.0;
 ///        （以前は予約を受ける TCP のスレッドと共有していた）
 static std::vector<PendingSession> g_pending;
 
+/// @brief 停止の合図を受けた。新しい予約は断り、予約表が空になったら終了する
+static bool g_draining = false;
+
+/// @brief 最後の試合が終わってから終了するまで待つ時間。決着のパケットを届けきるため
+static constexpr double DRAIN_LINGER_MS = 3000.0;
+
 int GameSession::graceTicksSetting = 2700;   ///< 45秒
 bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
 
@@ -64,7 +72,7 @@ static double NowMs()
 
 /**
  * @brief マッチメイカーからの予約を受ける。受けたら予約表に積み、結果を返す。
- *        同じセッション ID が既にある・定員いっぱい・遊べないモードなら断る
+ *        同じセッション ID が既にある・停止の合図を受けた後・定員いっぱい・遊べないモードなら断る
  *        （断られたマッチメイカーは、別のゲームサーバーで予約し直す）。
  */
 static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity, double now)
@@ -78,6 +86,7 @@ static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity
         if (ps.sessionID == r.sessionID) { dup = true; break; }
 
     if (dup)                                                      res.reason = SVC_DUPLICATE;
+    else if (g_draining)                                          res.reason = SVC_NOT_ACCEPTING;
     else if ((int)g_pending.size() >= capacity)                   res.reason = SVC_FULL;
     else if ((unsigned)r.mode >= 8
         || (SUPPORTED_MODES & (1u << (unsigned)r.mode)) == 0)     res.reason = SVC_BAD_MESSAGE;
@@ -115,7 +124,7 @@ static void SendLoad(TcpLink::Conn& link, double loopHz, double workAvgMs, doubl
         ld.sessions++;
         ld.players += RuleOf(ps.mode).players;
     }
-    ld.accepting = 1;   // 受付停止は S3（停止の合図で 0 にする）
+    ld.accepting = g_draining ? 0 : 1;   // 0 ならマッチメイカーはもう置かない
     ld.loopHz = (float)loopHz;
     ld.workAvgMs = (float)workAvgMs;
     ld.kbOutPerSec = (float)kbOut;
@@ -211,6 +220,8 @@ int main(int argc, char** argv)
     // Linux（EC2）は最初から UTF-8
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    StopSignal::Install();
+
     uint16_t    gamePort = DEFAULT_GAME_PORT;
     int         capacity = DEFAULT_CAPACITY;
     std::string mmHost = "127.0.0.1";          ///< マッチメイカーの住所
@@ -299,6 +310,10 @@ int main(int argc, char** argv)
     TcpLink::Connector mm;
     mm.SetTarget(mmHost, mmPort);
     double lastLoopHz = 0.0, lastWorkAvg = 0.0, lastKbOut = 0.0;   // 直近の [STAT] の値（Load に載せる）
+
+    // 停止の合図を受けた後の経過（S3）
+    double drainLogMs = 0.0;      ///< 「残り N 試合」を最後に出した時刻
+    double lingerUntilMs = 0.0;   ///< 試合が0になった後、ここまで待って終了する（0 = まだ）
 
     std::vector<ENetPeer*>    waitingClients;
     std::vector<GameSession*> sessions;
@@ -518,6 +533,42 @@ int main(int argc, char** argv)
                 }),
             sessions.end());
 
+        // 停止の合図（systemctl stop の SIGTERM、手元では Ctrl+C）。
+        // 新しい予約は断り、予約中と試合中のものが全部終わったら終了する。
+        // 入室を待っている予約も、約束した試合なので最後まで面倒を見る
+        {
+            double now = NowMs();
+            if (!g_draining && StopSignal::Requested())
+            {
+                g_draining = true;
+                drainLogMs = now;
+                std::cout << "[GameServer] 停止の合図を受けました。新しい試合は受けず、残り "
+                    << g_pending.size() << " 試合が終わったら終了します（もう一度で今すぐ終了）\n";
+                SendLoad(mm.Link(), lastLoopHz, lastWorkAvg, lastKbOut, now);   // 受付停止をすぐ知らせる
+            }
+            if (g_draining)
+            {
+                if (!g_pending.empty())
+                {
+                    if (now - drainLogMs >= 10000.0)
+                    {
+                        drainLogMs = now;
+                        std::cout << "[GameServer] 受付停止中 残り " << g_pending.size() << " 試合\n";
+                    }
+                }
+                else
+                {
+                    // 決着のパケットを届けきるため、少し待つ。全員が先に抜ければすぐ終える
+                    if (lingerUntilMs == 0.0)
+                    {
+                        lingerUntilMs = now + DRAIN_LINGER_MS;
+                        std::cout << "[GameServer] 試合が0になりました。終了します\n";
+                    }
+                    if (now >= lingerUntilMs || server->connectedPeers == 0) break;
+                }
+            }
+        }
+
         // このループでの実処理時間（スリープを除く）
         double workMs = std::chrono::duration<double, std::milli>(clk::now() - loopBegin).count();
         statWorkSum += workMs;
@@ -591,7 +642,11 @@ int main(int argc, char** argv)
             std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(sleepMs));
     }
 
+    // 停止の合図で、試合が全部終わってから抜けてきた
+    mm.Link().Close();
+    enet_host_flush(server);
     enet_host_destroy(server);
     enet_deinitialize();
+    std::cout << "[GameServer] 終了しました\n";
     return 0;
 }

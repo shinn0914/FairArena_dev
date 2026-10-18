@@ -86,6 +86,8 @@ void GameSession::Start()
     activePattern = (playable > 0)
         ? (uint8_t)(PATTERN_FIRST_PLAYABLE + rand() % playable)
         : PATTERN_OPEN;
+    // 開発用：--map=N で固定されていればそれを使う（--allow-dev のときだけ設定される）
+    if (forcedPattern >= 0) activePattern = (uint8_t)forcedPattern;
     ApplyMapPattern(activePattern);
     ResetRound();
     BroadcastMapData();

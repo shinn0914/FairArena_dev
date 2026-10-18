@@ -94,6 +94,11 @@ public:
     ///        and strip the opponent's cover. Same reasoning as --grace-ms.
     static bool allowDevPackets;
 
+    /// @brief 試合のマップを固定する（-1 は固定しない＝遮蔽のあるマップから選ぶ）。
+    ///        GameServer の --map=N で決まり、--allow-dev と一緒のときだけ効く。
+    ///        ボットの試験で遮蔽の無いマップ（0）に固定し、撃ち合いを必ず起こすため
+    static int forcedPattern;
+
     /// @brief Ticks where the queue held nothing for the tick and the previous
     ///        input was reused. A direct measure of how much input the network
     ///        is losing; the client sees each one as a reconcile correction.

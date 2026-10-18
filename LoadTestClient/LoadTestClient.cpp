@@ -14,6 +14,9 @@
  *   --mode=match|game   match=マッチング成立まで / game=対戦まで（既定 match）
  *   --rate=R            投入レート(人/秒)。0 なら全員同時投入（既定 0）
  *   --duration=S        試験の上限時間(秒)（既定 30）
+ *   --game-mode=duel|team|ffa  並ぶモード（既定 duel）。2対2と4人戦はサーバーが開けている間だけ
+ *   --fight             全員がデモの相手と同じ動き（いちばん近い敵を狙って撃つ）。ルールの試験用。
+ *                       --mode=game を兼ねる。遮蔽の無いマップ（GameServer --allow-dev --map=0）と組む
  */
 #include <enet/enet.h>
 #include <cstdio>
@@ -75,9 +78,11 @@ struct Bot
     uint64_t sessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
     uint64_t token = 0;       ///< 同スロットの鍵
     ENetAddress gameAddr{};   ///< MatchFound で受け取ったゲームサーバーの住所
-    uint8_t  slot = 0;          ///< 自分が p0 か p1 か。GameStart で確定する
+    uint8_t  slot = 0;          ///< 自分の席。GameStart で確定する
+    GameMode matchMode = GameMode::Duel;   ///< 入った試合のモード。GameStart で確定する（チーム分けに使う）
     float    myX = 0, myZ = 0;
-    float    oppX = 0, oppZ = 0;
+    float    oppX = 0, oppZ = 0;     ///< 狙う相手（生きている敵のうち、いちばん近い人）
+    bool     hasTarget = false;      ///< 狙える敵がいる（敵が全員倒れているなら false）
     int      myAmmo = 30;       ///< auth から読む自分の残弾
     bool     haveState = false;
     uint32_t fireCooldown = 0;
@@ -106,9 +111,11 @@ int main(int argc, char** argv)
     Mode   mode = Mode::Match;
     bool strafe = false;    ///< ラグ補償の計測用。左右へ全力往復し射撃しない
     bool demo = false;      ///< exhibition opponent: one bot that queues for ever
+    bool fight = false;     ///< 全員がデモの相手と同じ動きをする（ルールの試験用）
     double rate = 0.0;
     double duration = 30.0;
     double joinDelayMs = 0.0;   ///< test only: wait this long after MatchFound before joining the GameServer
+    GameMode gameMode = GameMode::Duel;   ///< 並ぶモード
 
     for (int i = 1; i < argc; ++i)
     {
@@ -116,16 +123,23 @@ int main(int argc, char** argv)
         if (a.rfind("--host=", 0) == 0)          host = a.substr(7);
         else if (a == "--strafe")                strafe = true;
         else if (a == "--demo")                  demo = true;
+        else if (a == "--fight")                 fight = true;
         else if (a.rfind("--count=", 0) == 0)    count = atoi(a.c_str() + 8);
         else if (a.rfind("--mode=", 0) == 0)     mode = (a.substr(7) == "game") ? Mode::Game : Mode::Match;
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
         else if (a.rfind("--join-delay-ms=", 0) == 0) joinDelayMs = atof(a.c_str() + 16);
+        else if (a.rfind("--game-mode=", 0) == 0)
+        {
+            std::string m = a.substr(12);
+            gameMode = (m == "team") ? GameMode::Team : (m == "ffa") ? GameMode::FreeForAll : GameMode::Duel;
+        }
     }
 
     // The exhibition opponent is a single bot that never stops, so the other
-// switches are forced rather than trusted to the command line.
+    // switches are forced rather than trusted to the command line.
     if (demo) { mode = Mode::Game; count = 1; duration = 1e9; }
+    if (fight) mode = Mode::Game;
 
     if (enet_initialize() != 0) { printf("enet_initialize failed\n"); return 1; }
     g_t0 = clk::now();
@@ -143,8 +157,10 @@ int main(int argc, char** argv)
     std::vector<Bot> bots(count);
     for (int i = 0; i < count; ++i) { bots[i].id = i; bots[i].rng = 12345u + i * 2654435761u; }
 
-    printf("[LOAD] host=%s count=%d mode=%s rate=%.1f duration=%.0fs\n",
-        host.c_str(), count, (mode == Mode::Match ? "match" : "game"), rate, duration);
+    static const char* GAME_MODE_NAMES[] = { "duel", "team", "ffa" };
+    printf("[LOAD] host=%s count=%d mode=%s game-mode=%s rate=%.1f duration=%.0fs%s\n",
+        host.c_str(), count, (mode == Mode::Match ? "match" : "game"),
+        GAME_MODE_NAMES[(int)gameMode], rate, duration, fight ? " fight" : "");
     fflush(stdout);
     if (joinDelayMs > 0.0) { printf("[DEMO] join delay %.0fms (test)\n", joinDelayMs); fflush(stdout); }
 
@@ -180,7 +196,8 @@ int main(int argc, char** argv)
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
             if (ev.type == ENET_EVENT_TYPE_CONNECT && b)
             {
-                JoinQueuePacket pkt{};   // 版とモード（1対1）は初期値のまま
+                JoinQueuePacket pkt{};   // 版は初期値のまま
+                pkt.mode = gameMode;
                 enet_peer_send(b->mmPeer, 0,
                     enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
                 b->state = St::Queued;
@@ -297,6 +314,7 @@ int main(int argc, char** argv)
                         GameStartPacket gp{};
                         std::memcpy(&gp, ev.packet->data, sizeof(gp));
                         b->slot = gp.playerID;
+                        b->matchMode = gp.mode;
                     }
                     else if (pt == PacketType::GameState
                         && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE)
@@ -308,16 +326,27 @@ int main(int argc, char** argv)
                         if (gs.playerCount <= MAX_PLAYERS && n == GameStateWireSize(gs.playerCount)
                             && b->slot < gs.playerCount)
                         {
-                            // 相手は自分以外の最初の席（1対1）。いちばん近い敵を狙うのは step5
-                            int opp = (b->slot == 0) ? 1 : 0;
-                            if (opp < gs.playerCount)
+                            b->myX = gs.players[b->slot].x; b->myZ = gs.players[b->slot].z;
+
+                            // 狙うのは、生きている敵のうちいちばん近い人。自分と味方（同じチーム）は狙わない
+                            const uint8_t myTeam = TeamOf(b->matchMode, b->slot);
+                            float best = 1e30f;
+                            b->hasTarget = false;
+                            for (uint8_t i = 0; i < gs.playerCount; ++i)
                             {
-                                b->myX = gs.players[b->slot].x; b->myZ = gs.players[b->slot].z;
-                                b->oppX = gs.players[opp].x;    b->oppZ = gs.players[opp].z;
-                                b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
-                                b->haveState = true;
-                                ++b->gsRecv;
+                                if (TeamOf(b->matchMode, i) == myTeam || gs.players[i].hp == 0) continue;
+                                float dx = gs.players[i].x - b->myX, dz = gs.players[i].z - b->myZ;
+                                float d2 = dx * dx + dz * dz;
+                                if (d2 < best)
+                                {
+                                    best = d2;
+                                    b->oppX = gs.players[i].x; b->oppZ = gs.players[i].z;
+                                    b->hasTarget = true;
+                                }
                             }
+                            b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
+                            b->haveState = true;
+                            ++b->gsRecv;
                         }
                     }
                     else if (pt == PacketType::GameEnd)
@@ -351,6 +380,7 @@ int main(int argc, char** argv)
             else if (now >= b.requeueAtMs)
             {
                 b.tick = 0; b.gsRecv = 0; b.slot = 0;
+                b.matchMode = GameMode::Duel; b.hasTarget = false;
                 b.myAmmo = 30; b.haveState = false;
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
                 b.sessionID = 0; b.token = 0;
@@ -393,12 +423,14 @@ int main(int argc, char** argv)
                         buttons = ((b.tick / 30) & 1) ? BTN_LEFT : BTN_RIGHT;
                         yaw = 0;
                     }
-                    else if (demo)
+                    else if (demo || fight)
                     {
                         buttons = 0;
                         yaw = b.histYaw[0];
 
-                        if (b.haveState)
+                        // 自分が倒れていても撃つのはやめない（倒れた人の弾をサーバーが捨てるかの確認を兼ねる）。
+                        // 狙える敵がいなければ止まって待つ
+                        if (b.haveState && b.hasTarget)
                         {
                             float dx = b.oppX - b.myX, dz = b.oppZ - b.myZ;
                             float dist = std::sqrt(dx * dx + dz * dz);

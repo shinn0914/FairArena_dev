@@ -150,6 +150,7 @@
     <ClInclude Include="MapPatterns.h" />
     <ClInclude Include="Rules\MatchRules.h" />
     <ClInclude Include="Rules\RoundRules.h" />
+    <ClInclude Include="Rules\RulesTest.h" />
     <ClInclude Include="ServerPlayer.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

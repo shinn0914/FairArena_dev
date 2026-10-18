@@ -6,14 +6,14 @@
 
 /**
  * @class TitleScene
- * @brief Title, controls and a prompt. Any confirm key starts matching.
+ * @brief タイトル、操作の説明、案内の文。決定のキーのどれかでマッチングを始める。
  */
 class TitleScene : public Scene
 {
 private:
     bool finished = false;
-    UiParts::PressGate gate;   ///< a key still held from the result screen must not start a match
-    float time = 0.0f;         ///< drives the blinking prompt
+    UiParts::PressGate gate;   ///< 結果の画面から押したままのキーで、試合を始めないようにする
+    float time = 0.0f;         ///< 案内の文の点滅に使う
 
 public:
     TitleScene(Graphics& graphics);

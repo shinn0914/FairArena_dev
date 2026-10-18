@@ -63,7 +63,7 @@ void AudioManager::Play(const std::string& name, float volume)
 {
     auto it = sounds.find(name);
     if (it == sounds.end() || !it->second.sfx) return;
-    it->second.sfx->Play(volume, 0.0f, 0.0f);   // volume, pitch, pan
+    it->second.sfx->Play(volume, 0.0f, 0.0f);   // 音量、音の高さ、左右の位置
 }
 
 void AudioManager::Play3D(const std::string& name, const XMFLOAT3& pos, float volume)

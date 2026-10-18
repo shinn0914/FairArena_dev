@@ -101,7 +101,7 @@ void GameSession::Update(ENetHost* host)
     if (lastUpdateMs == 0.0) lastUpdateMs = now;
     simAccumMs += now - lastUpdateMs;
     lastUpdateMs = now;
-    if (simAccumMs > 250.0) simAccumMs = 250.0;   // clamp after a stall
+    if (simAccumMs > 250.0) simAccumMs = 250.0;   // 止まった後は上限で切る
 
     // 下りの遅延キューは毎 tick 送り出す。以前は BroadcastGameState の中でしか
     // 送っていなかったので、インターバル中は止まっていた。ヒット結果とラウンド終了も
@@ -494,7 +494,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
 
         GameStatePacket pkt = shared;
 
-        // --- per-receiver part: sequence + authoritative state ---
+        // --- 受け取る人ごとの部分：連番と、本人の権威を持つ状態 ---
         pkt.seq = ++gameStateSeq[i];
         pkt.authTick = lastAppliedTick[i];
         pkt.auth.px = simState[i].pos.x.raw;
@@ -528,7 +528,7 @@ void GameSession::QueueDown(int i, const void* data, size_t size, uint32_t flags
     dp.size = (uint16_t)size;
     dp.flags = flags;
 
-    // Delay = ATD (faster side only) + sim down latency + sim down jitter.
+    // 遅延 = ATD（速い側だけ）+ 模擬の下りの遅延 + 模擬の下りの揺れ。
     // 先入れ先出しで送るので、ここで引いた値が前のパケットより短くても追い越さない
     double jit = (simDownJitterMs[i] > 0.0f) ? (rand() % ((int)simDownJitterMs[i] + 1)) : 0.0;
     dp.sendAtMs = nowMs + (i == fasterID ? atdDeltaMs : 0.0) + simDownLatencyMs[i] + jit;
@@ -1090,7 +1090,7 @@ void GameSession::ResetRound()
         players[i].z = simState[i].pos.z.ToFloat();
         players[i].UpdateColliders();
 
-        // Re-sync to whatever tick the client resumes at
+        // クライアントが再開する tick に合わせて組み直す
         inputQueue[i].clear();
         simStarted[i] = false;
         lastAppliedTick[i] = 0;      // 状態をリセットしたので tick 番号も無効にする

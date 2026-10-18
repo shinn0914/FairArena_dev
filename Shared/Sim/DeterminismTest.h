@@ -7,12 +7,12 @@
 
 /**
  * @file DeterminismTest.h
- * @brief Runs a fixed scenario through all deterministic math and returns a
- *        hash. If Windows client and Linux server print the same hash, the
- *        foundation is proven bit-identical.
+ * @brief 決まった手順を、決定論の計算すべてに通してハッシュを返す。Windows の
+ *        クライアントと Linux のサーバーが同じハッシュを出せば、土台がビット単位で
+ *        一致していることの証明になる。
  */
 
- /// @brief FNV-1a accumulation of a 32-bit value.
+ /// @brief 32bit の値を FNV-1a で積み上げる。
 inline uint32_t HashU32(uint32_t h, uint32_t v)
 {
     for (int i = 0; i < 4; ++i)
@@ -23,12 +23,12 @@ inline uint32_t HashU32(uint32_t h, uint32_t v)
     return h;
 }
 
-/// @brief Run the full determinism scenario. Compare the result across platforms.
+/// @brief 決定論の手順を全部走らせる。結果を環境どうしで比べる。
 inline uint32_t RunDeterminismTest()
 {
     uint32_t h = 2166136261u;
 
-    // 1) Arithmetic sweep: mul/div/sqrt over signed ratios
+    // 1) 四則の総当たり：符号付きの分数で、掛け算・割り算・平方根
     for (int i = -100; i <= 100; ++i)
     {
         Fixed a = Fixed::FromRatio(i * 37 + 11, 13);
@@ -38,19 +38,19 @@ inline uint32_t RunDeterminismTest()
         h = HashU32(h, (uint32_t)FxSqrt(a.raw >= 0 ? a : -a).raw);
     }
 
-    // 2) Trig sweep: every 17th angle over the full turn
+    // 2) 三角関数の総当たり：1回転を17刻みで
     for (uint32_t a = 0; a < 65536; a += 17)
     {
         h = HashU32(h, (uint32_t)FxSin((Angle16)a).raw);
         h = HashU32(h, (uint32_t)FxCos((Angle16)a).raw);
     }
 
-    // 3) PRNG stream
+    // 3) 疑似乱数の並び
     NetRand rng(0xC0FFEE01u);
     for (int i = 0; i < 10000; ++i)
         h = HashU32(h, rng.NextU32());
 
-    // 4) Mini physics loop: yaw-driven accel + gravity + ground clamp, 10k ticks
+    // 4) 小さな物理のループ：向きに従う加速 + 重力 + 地面で止める、1万 tick
     FxVec3 pos{ FX_ZERO, FX_ZERO, FX_ZERO };
     FxVec3 vel{ FX_ZERO, FX_ZERO, FX_ZERO };
     const Fixed dt = Fixed::FromRatio(1, 60);
@@ -58,7 +58,7 @@ inline uint32_t RunDeterminismTest()
     const Fixed accel = Fixed::FromInt(30);
     const Fixed ground = Fixed::FromInt(-1);
     Angle16 yaw = 0;
-    // 5) Weapon sim scenario: fire/reload over many ticks with varied input
+    // 5) 武器のシム：いろいろな入力で、たくさんの tick にわたって撃つ・リロードする
     {
         WeaponState w;
         NetRand wr(0x5EED1234u);
@@ -103,9 +103,9 @@ inline uint32_t RunDeterminismTest()
     h = HashU32(h, (uint32_t)pos.z.raw);
     h = HashU32(h, (uint32_t)vel.x.raw);
     h = HashU32(h, (uint32_t)vel.z.raw);
-    // 6) Movement sim: run SimStep against a fixed world so MoveSim changes are covered.
-    //    Sections 1-5 never touch SimStep, so a one-sided MoveSim.h edit used to slip
-    //    through the hash check entirely.
+    // 6) 移動のシム：決まった世界で SimStep を走らせ、MoveSim の変更も確かめる。
+    //    1〜5 は SimStep に触れないので、以前は MoveSim.h を片方だけ直しても
+    //    ハッシュの確認をすり抜けていた。
     {
         SimWorld mw;
         FxAABB box;

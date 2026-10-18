@@ -5,15 +5,15 @@
 
 /**
  * @file MoveSim.h
- * @brief Deterministic player movement simulation (shared client/server).
- *        Port of Player.cpp + World.cpp movement, in Q16.16 fixed point.
- *        Runs at a fixed 60 Hz tick. Integer math only.
+ * @brief 決定論のプレイヤー移動シミュレーション（クライアントとサーバーで共通）。
+ *        Player.cpp と World.cpp の移動を、Q16.16 の固定小数点に移したもの。
+ *        60Hz の決まった tick で動く。整数の計算だけを使う。
  */
 
- /// @brief Axis-aligned box in fixed point.
+ /// @brief 固定小数点の、軸に平行な箱。
 struct FxAABB { FxVec3 min; FxVec3 max; };
 
-/// @brief Input button bits for one tick.
+/// @brief 1 tick 分の入力のボタンのビット。
 enum : uint8_t
 {
     BTN_FWD = 1,
@@ -25,24 +25,24 @@ enum : uint8_t
     BTN_RELOAD = 64,
 };
 
-/// @brief One tick of quantized input (this is what stage 3 will send).
+/// @brief 1 tick 分の量子化した入力（段階3 から、これを送っている）。
 struct SimInput
 {
-    uint8_t buttons = 0; ///< BTN_* bits
-    Angle16 yaw = 0;     ///< view yaw; 0 faces +Z, +16384 faces +X
-    Angle16 pitch = 0;   ///< view pitch; for shooting direction (not used by movement)
+    uint8_t buttons = 0; ///< BTN_* のビット
+    Angle16 yaw = 0;     ///< 視点の左右の向き。0 で +Z、+16384 で +X を向く
+    Angle16 pitch = 0;   ///< 視点の上下の向き。射撃の向きに使う（移動では使わない）
 };
 
-/// @brief Full player motion state.
+/// @brief プレイヤーの動きの状態すべて。
 struct SimState
 {
-    FxVec3 pos{};        ///< feet position
+    FxVec3 pos{};        ///< 足元の位置
     FxVec3 vel{};
     bool   onGround = false;
     bool   prevJump = false;   ///< 前tickのジャンプボタン。押しっぱなしの連続ジャンプを防ぐ
 };
 
-/// @brief Static world for the sim: floor plane, outer walls, obstacles.
+/// @brief シムの動かない世界：床の面、外周の壁、障害物。
 struct SimWorld
 {
     Fixed floorY = Fixed::FromInt(-1);
@@ -53,7 +53,7 @@ struct SimWorld
     std::vector<FxAABB> obstacles;
 };
 
-/// @brief Movement constants, mirrors of the float values in Player.h.
+/// @brief 移動の定数。Player.h の float の値と同じにしてある。
 namespace SimConst
 {
     constexpr Fixed DT = Fixed::FromRatio(1, 60);
@@ -63,20 +63,20 @@ namespace SimConst
     constexpr Fixed JUMP = Fixed::FromInt(11);   // 9 → 11
     constexpr Fixed GRAVITY = Fixed::FromInt(-60);  // 据え置き
     constexpr Fixed MAX_FALL = Fixed::FromInt(-40);   // -20 → -40
-    constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< box half width 0.25
-    constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< box height (feet..feet+1)
-    constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5: feet -> eye
-    constexpr Fixed GROUND_EPS = Fixed::FromRatio(1, 256); ///< ground probe depth (0.0039)
+    constexpr Fixed HALF_W = Fixed::FromRatio(1, 4); ///< 箱の幅の半分 0.25
+    constexpr Fixed HEIGHT = Fixed::FromInt(1);      ///< 箱の高さ（足元から足元+1 まで）
+    constexpr Fixed EYE_HEIGHT = Fixed::FromRatio(3, 2);  // 1.5：足元から目まで
+    constexpr Fixed GROUND_EPS = Fixed::FromRatio(1, 256); ///< 接地を探る深さ（0.0039）
 }
 
-/// @brief Player collision box from feet position.
+/// @brief 足元の位置から、プレイヤーの当たりの箱を作る。
 inline FxAABB PlayerBox(const FxVec3& p)
 {
     return { { p.x - SimConst::HALF_W, p.y,                    p.z - SimConst::HALF_W },
              { p.x + SimConst::HALF_W, p.y + SimConst::HEIGHT, p.z + SimConst::HALF_W } };
 }
 
-/// @brief Strict AABB overlap test.
+/// @brief AABB の重なりの判定（接しているだけなら重ならない）。
 inline bool BoxOverlap(const FxAABB& a, const FxAABB& b)
 {
     return a.min.x < b.max.x && a.max.x > b.min.x
@@ -85,14 +85,14 @@ inline bool BoxOverlap(const FxAABB& a, const FxAABB& b)
 }
 
 /**
- * @brief Advance the state by exactly one 60 Hz tick.
- *        Same code runs on client (prediction) and server (authority).
+ * @brief 状態を、ちょうど 60Hz の1 tick 分進める。
+ *        同じコードがクライアント（予測）とサーバー（権威）で動く。
  */
 inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
 {
     using namespace SimConst;
 
-    // --- input direction from quantized yaw ---
+    // --- 量子化した向きから、入力の方向を出す ---
     FxVec3 fwd{ FxSin(in.yaw), FX_ZERO,  FxCos(in.yaw) };
     FxVec3 right{ FxCos(in.yaw), FX_ZERO, -FxSin(in.yaw) };
 
@@ -104,7 +104,7 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
     bool hasInput = (dir.x.raw != 0 || dir.z.raw != 0);
     if (hasInput) dir = FxNormalize(dir);
 
-    // --- horizontal accel / friction / speed clamp (mirror of Player.cpp) ---
+    // --- 水平の加速・摩擦・速度の上限（Player.cpp と同じ） ---
     // 摩擦は加速の「前」に掛ける。後に掛けると定常速度が
     // ACCEL×(1−FRICTION×DT)÷FRICTION になり、設定値の 1/3 しか出ない。
     if (s.onGround)
@@ -121,7 +121,7 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
         s.vel.z = s.vel.z / hlen * MOVESPEED;
     }
 
-    // --- gravity / fall clamp / jump ---
+    // --- 重力・落下速度の上限・ジャンプ ---
     if (!s.onGround) s.vel.y += GRAVITY * DT;
     if (s.vel.y < MAX_FALL) s.vel.y = MAX_FALL;
 
@@ -135,9 +135,9 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
     }
     s.prevJump = jumpNow;
 
-    s.onGround = false; // re-established by floor/landing below
+    s.onGround = false; // 下の床と着地の処理で、もう一度決める
 
-    // --- X axis: move, wall clamp, obstacle push-out ---
+    // --- X 軸：移動、壁で止める、障害物から押し出す ---
     s.pos.x += s.vel.x * DT;
     if (s.pos.x < w.wallMinX + HALF_W) { s.pos.x = w.wallMinX + HALF_W; s.vel.x = FX_ZERO; }
     if (s.pos.x > w.wallMaxX - HALF_W) { s.pos.x = w.wallMaxX - HALF_W; s.vel.x = FX_ZERO; }
@@ -149,7 +149,7 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
         s.vel.x = FX_ZERO;
     }
 
-    // --- Y axis: move, floor, obstacle land/ceiling ---
+    // --- Y 軸：移動、床、障害物への着地と天井 ---
     s.pos.y += s.vel.y * DT;
     if (s.pos.y <= w.floorY)
     {
@@ -165,7 +165,7 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
         s.vel.y = FX_ZERO;
     }
 
-    // --- Z axis: move, wall clamp, obstacle push-out ---
+    // --- Z 軸：移動、壁で止める、障害物から押し出す ---
     s.pos.z += s.vel.z * DT;
     if (s.pos.z < w.wallMinZ + HALF_W) { s.pos.z = w.wallMinZ + HALF_W; s.vel.z = FX_ZERO; }
     if (s.pos.z > w.wallMaxZ - HALF_W) { s.pos.z = w.wallMaxZ - HALF_W; s.vel.z = FX_ZERO; }
@@ -176,7 +176,7 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
         else if (s.vel.z < FX_ZERO) s.pos.z = o.max.z + HALF_W;
         s.vel.z = FX_ZERO;
     }
-    // --- ground probe ---
+    // --- 接地を探る ---
     // 箱の上面にちょうど乗ると BoxOverlap の厳密不等号で重なりが消え、
     // onGround が 1tick おきに落ちる。そうなるとジャンプの立ち上がりが
     // 半分取りこぼされ、摩擦も半分しか掛からない。

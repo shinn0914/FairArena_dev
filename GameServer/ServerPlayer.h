@@ -62,7 +62,7 @@ struct PositionSnapshot
 
         void UpdateColliders();
 
-        // Position history keyed by server sim tick (for lag compensation).
+        // サーバーのシムの tick ごとの位置の履歴（ラグ補償用）。
         static constexpr int HIST = 128;
         FxVec3   posHist[HIST];
         uint32_t histTick[HIST] = {};   // 保存時の serverSimTick（未保存判定用）

@@ -21,9 +21,9 @@
 #include <thread>
 #include <atomic>
 #include <cstring>
-#include <algorithm>   // std::remove_if
+#include <algorithm>   // std::remove_if を使う
 #include <chrono>      // 計測用
-#include <cstdio>      // printf / fflush
+#include <cstdio>      // printf と fflush を使う
 #include <random>
 #include <memory>
 #include <string>

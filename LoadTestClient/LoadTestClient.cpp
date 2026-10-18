@@ -37,12 +37,12 @@
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr double   TICK_MS = 1000.0 / 60.0;
 
-/// Demo opponent tuning. Both values make the bot weaker as they grow.
-/// Start weak: a visitor who never lands a hit will just walk away.
-static constexpr double   BOT_AIM_ERROR = 0.10;   ///< aim scatter, radians
-static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< ticks between direction flips
-static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< ticks between shots
-static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< pause before queueing again
+/// デモの相手の強さの調整。どちらの値も、大きくするほどボットが弱くなる。
+/// 弱めから始める。一度も当てられない来場者は、そのまま立ち去ってしまう。
+static constexpr double   BOT_AIM_ERROR = 0.10;   ///< 狙いのばらつき（ラジアン）
+static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< 横移動の向きを変えるまでの tick 数
+static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< 次に撃つまでの tick 数
+static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待つ時間
 
 using clk = std::chrono::steady_clock;
 static clk::time_point g_t0;
@@ -110,11 +110,11 @@ int main(int argc, char** argv)
     int    count = 10;
     Mode   mode = Mode::Match;
     bool strafe = false;    ///< ラグ補償の計測用。左右へ全力往復し射撃しない
-    bool demo = false;      ///< exhibition opponent: one bot that queues for ever
+    bool demo = false;      ///< 展示の相手役：いつまでも並び続けるボット1体
     bool fight = false;     ///< 全員がデモの相手と同じ動きをする（ルールの試験用）
     double rate = 0.0;
     double duration = 30.0;
-    double joinDelayMs = 0.0;   ///< test only: wait this long after MatchFound before joining the GameServer
+    double joinDelayMs = 0.0;   ///< 試験専用：MatchFound の後、この時間だけ待ってからゲームサーバーに入る
     GameMode gameMode = GameMode::Duel;   ///< 並ぶモード
 
     for (int i = 1; i < argc; ++i)
@@ -136,8 +136,8 @@ int main(int argc, char** argv)
         }
     }
 
-    // The exhibition opponent is a single bot that never stops, so the other
-    // switches are forced rather than trusted to the command line.
+    // 展示の相手役は止まらないボット1体なので、ほかの指定は
+    // コマンドラインに任せず、ここで決め打ちにする。
     if (demo) { mode = Mode::Game; count = 1; duration = 1e9; }
     if (fight) mode = Mode::Game;
 
@@ -249,10 +249,9 @@ int main(int argc, char** argv)
             }
             else if (ev.type == ENET_EVENT_TYPE_DISCONNECT && b)
             {
-                // Ignore the notice for a peer we have already replaced. Without
-                // this, the late disconnect of the old peer kills the attempt we
-                // just started when queueing again.
-                if (ev.peer != b->mmPeer) { /* stale peer */ }
+                // もう取り替えたピアの知らせは無視する。これが無いと、古いピアの
+                // 遅れて届いた切断が、並び直すために始めたばかりの接続を潰してしまう。
+                if (ev.peer != b->mmPeer) { /* 古いピア */ }
                 else if (b->state == St::MMConnecting || b->state == St::Queued)
                     b->state = St::Failed;
             }
@@ -262,8 +261,8 @@ int main(int argc, char** argv)
         for (auto& b : bots)
         {
             if (b.state != St::Matched) continue;
-            // Test only: stay away from the GameServer for a while after the
-            // match is made, as a frozen or crashed opponent would.
+            // 試験専用：マッチングが決まった後、しばらくゲームサーバーに入らない。
+            // 固まった、または落ちた相手を真似る。
             if (joinDelayMs > 0.0 && NowMs() - b.tMatch < joinDelayMs) continue;
             if (mode == Mode::Match)
             {
@@ -344,14 +343,14 @@ int main(int argc, char** argv)
                                     b->hasTarget = true;
                                 }
                             }
-                            b->myAmmo = gs.auth.wAmmo;   // auth is our own weapon state
+                            b->myAmmo = gs.auth.wAmmo;   // auth は自分の武器の状態
                             b->haveState = true;
                             ++b->gsRecv;
                         }
                     }
                     else if (pt == PacketType::GameEnd)
                     {
-                        b->state = St::Failed;   // demo: the cue to queue again
+                        b->state = St::Failed;   // デモ：並び直す合図
                     }
                 }
                 enet_packet_destroy(ev.packet);
@@ -362,8 +361,8 @@ int main(int argc, char** argv)
             }
         }
 
-        // --- demo: queue again once the match is over, so the next visitor
-        //     always has an opponent waiting ---
+        // --- デモ：試合が終わったら並び直す。次の来場者のために、
+        //     いつも相手が待っているようにする ---
         if (demo && bots[0].state == St::Failed)
         {
             Bot& b = bots[0];
@@ -372,9 +371,8 @@ int main(int argc, char** argv)
 
             if (b.requeueAtMs == 0.0)
             {
-                // Queueing straight away races the server tearing the old
-                // session down, and it also gives the visitor time to read the
-                // result screen.
+                // すぐに並ぶと、サーバーが古いセッションを片付けるのと競り合う。
+                // 待つことで、来場者が結果の画面を読む時間もできる。
                 b.requeueAtMs = now + DEMO_REQUEUE_MS;
             }
             else if (now >= b.requeueAtMs)
@@ -400,10 +398,10 @@ int main(int argc, char** argv)
         if (mode == Mode::Game)
         {
             inputAccum += dt;
-            // The console blocks the whole process while its window is in
-            // selection mode, and the scheduler can stall us too. Without this
-            // the bot dumps every missed tick at once, which the server cannot
-            // drain because catch-up is capped. Same clamp the client has.
+            // コンソールの窓が選択モードの間はプロセス全体が止まるし、
+            // スケジューラーに止められることもある。これが無いと、ボットは逃した tick を
+            // 一度に全部送り、サーバーは追いつきに上限があるので吸い出せない。
+            // クライアントと同じ上限。
             if (inputAccum > 250.0) inputAccum = 250.0;
             while (inputAccum >= TICK_MS)
             {
@@ -435,28 +433,28 @@ int main(int argc, char** argv)
                             float dx = b.oppX - b.myX, dz = b.oppZ - b.myZ;
                             float dist = std::sqrt(dx * dx + dz * dz);
 
-                            // Face the opponent. Angle16: 0 is +Z, 16384 is +X.
+                            // 相手の方を向く。Angle16 では 0 が +Z、16384 が +X。
                             double aim = std::atan2((double)dx, (double)dz);
 
-                            // Miss on purpose. Perfect aim makes the match pointless.
+                            // わざと外す。狙いが完璧だと試合にならない。
                             b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
                             double err = ((double)(b.rng & 0xFFFF) / 65536.0 - 0.5) * BOT_AIM_ERROR;
                             yaw = (uint16_t)(int32_t)llround(
                                 (aim + err) * (65536.0 / 6.283185307179586));
 
-                            // Keep a distance: close in when far, back off when near.
+                            // 距離を保つ。遠ければ近づき、近ければ下がる。
                             if (dist > 14.0f)     buttons |= BTN_FWD;
                             else if (dist < 6.0f) buttons |= BTN_BACK;
 
-                            // Keep moving sideways. Standing still is just a target.
+                            // 横に動き続ける。止まっていたらただの的。
                             if (++b.strafeTimer >= BOT_STRAFE_TICKS)
                             {
                                 b.strafeTimer = 0; b.strafeDir = -b.strafeDir;
                             }
                             buttons |= (b.strafeDir > 0) ? BTN_RIGHT : BTN_LEFT;
 
-                            // Reload when dry. The press is edge triggered, so
-                            // holding it down is harmless.
+                            // 弾が切れたらリロード。押した瞬間だけで反応するので、
+                            // 押しっぱなしでも害は無い。
                             if (b.myAmmo <= 0)
                             {
                                 buttons |= BTN_RELOAD;

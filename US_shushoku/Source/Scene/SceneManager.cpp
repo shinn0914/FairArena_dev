@@ -53,7 +53,7 @@ void SceneManager::Update(float dt, Graphics& g)
 
     if (currentScene->IsFinished())
     {
-        // Game -> Result: take the result and the score, then drop the connection
+        // Game → Result：結果と得点を受け取ってから、接続を切る
         if (currentScene->GetNextScene() == SceneType::Result)
         {
             auto gameScene = dynamic_cast<GameScene*>(currentScene.get());

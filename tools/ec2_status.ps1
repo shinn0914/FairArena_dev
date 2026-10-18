@@ -1,9 +1,8 @@
-<#
-  Show how the servers on EC2 stand, without changing anything: each
-  service and whether it starts on boot, which game server set is live,
-  which one is still finishing matches after a deploy (and how many are
-  left), the open ports, the matchmaker's latest summary line and whether
-  maintenance is on.
+﻿<#
+  EC2 のサーバーの様子を、何も変えずに見せる：各サービスと、起動時に立ち上がるか、
+  どちらのゲームサーバーの組が今の組か、デプロイの後でまだ試合を終えている組は
+  どれか（残りいくつか）、開いているポート、マッチメイカーの最新のまとめの行、
+  メンテナンス中かどうか。
 
     .\tools\ec2_status.ps1
 #>
@@ -15,11 +14,11 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $Key)) { throw "SSH key not found: $Key" }
 
-# The status lines are in Japanese (UTF-8)
+# 状態の行は日本語（UTF-8）
 $oldEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try {
-    # remote_status.sh arrives with the deploy. Strip CR in a copy so this stays read-only.
+    # remote_status.sh はデプロイで届く。CR は写しの上で落とし、ここでは何も書き換えない。
     & ssh -i $Key "$User@$HostName" 'tr -d ''\r'' < ~/deploy/remote_status.sh | bash -s'
     if ($LASTEXITCODE -ne 0) { throw "ssh failed (exit $LASTEXITCODE)" }
 }

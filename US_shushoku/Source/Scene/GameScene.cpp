@@ -133,7 +133,7 @@ void GameScene::SetNetworkCallbacks()
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
             atdFasterID = p.atdFasterID;
-            // --- reconciliation: compare our prediction at authTick with the server ---
+            // --- リコンシリエーション：authTick の時点の自分の予測を、サーバーの状態と比べる ---
             if (p.authTick != 0)
             {
                 SimState auth{};

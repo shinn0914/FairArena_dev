@@ -59,7 +59,7 @@ public:
     /**
      * @brief playerID に基づいてスポーン位置を設定する。
      *        GameStart パケット受信後に呼ぶ。
-     * @param playerID 0 or 1
+     * @param playerID 0 か 1
      */
     void SetPlayerSpawn(int playerID);
 

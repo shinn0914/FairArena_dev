@@ -308,7 +308,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    // Determinism self-check: must match the client's [DetTest] hash
+    // 決定論の自己確認：クライアントの [DetTest] のハッシュと一致しなければならない
     const uint32_t detHash = RunDeterminismTest();
     printf("[DetTest] hash=%08X\n", detHash);
 

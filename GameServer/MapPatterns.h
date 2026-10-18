@@ -3,32 +3,31 @@
 #include <vector>
 #include "Net/Packets.h"   // MapObstacle
 
-// Obstacle geometry is Q16.16 raw (value * 65536). Only values that divide
-// exactly are used, so nothing here introduces a rounding difference.
+// 障害物の形は Q16.16 の生の値（値 × 65536）。割り切れる値だけを使っているので、
+// ここで丸めの差が生まれることはない。
 //
-// The floor is y = -1 and a jump reaches 1.10 above it (velocity runs
-// 11,10,...,1 at 60 Hz, so 66/60). That gives three usable tiers:
+// 床は y = -1。ジャンプは床から 1.10 の高さまで届く（速度は 60Hz で
+// 11,10,...,1 と減るので 66/60）。そのため、使える高さは3段:
 //
-//   tier     top y   above floor   cy       hy      mountable from
+//   種類         上面 y  床からの高さ  cy       hy      どこから乗れるか
 //   ------------------------------------------------------------------
-//   step     -0.25   0.75          -40960   24576   the ground (0.35 spare)
-//   ledge     0.25   1.25          -24576   40960   a step (0.35 spare), never the ground
-//   cover     2.00   3.00           32768   98304   nowhere
+//   段（step）   -0.25   0.75          -40960   24576   床から（0.35 余る）
+//   台（ledge）   0.25   1.25          -24576   40960   段から（0.35 余る）。床からは乗れない
+//   遮蔽（cover） 2.00   3.00           32768   98304   どこからも乗れない
 //
-// Eye level is 1.5 above the feet, so "cover" hides a player completely even
-// when they stand on a ledge: eye y 1.75 against a top of y 2.00.
+// 目の高さは足元から 1.5 なので、台の上に立っていても「遮蔽」に完全に隠れる
+// （目の y 1.75 に対して、上面は y 2.00）。
 //
-// Two rules when adding a pattern:
-//   - keep min.y at or below the floor. The collision box is 1.0 tall but the
-//     eye sits at 1.5, so anything a player can walk under lets the camera
-//     pass straight through it.
-//   - put a step and the ledge it feeds next to each other. A jump only
-//     carries 3.67 horizontally, so tiers that do not touch cannot be climbed.
+// パターンを足すときの決まり2つ:
+//   - min.y は床と同じか、それより下にする。当たりの箱の高さは 1.0 だが、目は 1.5 に
+//     あるので、プレイヤーが下をくぐれるものは、カメラが突き抜けてしまう。
+//   - 段と、そこから乗る台は隣り合わせに置く。ジャンプで横に進めるのは 3.67 だけ
+//     なので、接していない段どうしは登れない。
 
-/// @brief Pattern 0 has no cover at all. Kept for netcode work, where every
-///        sight line being open isolates the occlusion tests. Never played.
+/// @brief パターン0には遮蔽がまったく無い。ネットコードの作業用に残している。
+///        見通しが全部開いているので、遮蔽の判定を切り離して試せる。試合では選ばない。
 inline constexpr uint8_t PATTERN_OPEN = 0;
-/// @brief Normal matches draw from this index upwards.
+/// @brief 通常の試合は、この番号から上のパターンから選ぶ。
 inline constexpr uint8_t PATTERN_FIRST_PLAYABLE = 1;
 
 inline const std::vector<MapObstacle>& GetMapPattern(uint8_t id)
@@ -37,26 +36,26 @@ inline const std::vector<MapObstacle>& GetMapPattern(uint8_t id)
         /* 0 Open */ {},
         /* 1 Skirmish */ {
             //  cx      cy      cz       hx      hy     hz
-            {      0, 32768,      0, 196608, 98304, 39322 }, // center wall  c(0,0.5,0) h(3,1.5,0.6)
+            {      0, 32768,      0, 196608, 98304, 39322 }, // 中央の壁  c(0,0.5,0) h(3,1.5,0.6)
             { 458752, 32768, 262144,  78643, 98304, 78643 }, // c(7,0.5,4)   h(1.2,1.5,1.2)
             {-458752, 32768, 262144,  78643, 98304, 78643 },
             { 458752, 32768,-262144,  78643, 98304, 78643 },
             {-458752, 32768,-262144,  78643, 98304, 78643 },
         },
         /* 2 Ledge */ {
-            // Rotationally symmetric about the origin, so both spawns face the
-            // same layout while the left and right halves differ from each other.
+            // 原点について回転対称なので、両方の出現地点から同じ配置が見える。
+            // 左右の半分は、それぞれ違う形にしてある。
             //  cx        cy      cz        hx      hy     hz
-            {       0,  32768,       0, 196608, 98304,  39322 }, // center wall, breaks the spawn sight line
-            {  327680, -40960,  393216, 131072, 24576, 131072 }, // step  c(5,*,6)    h(2,*,2)     spans x 3..7
+            {       0,  32768,       0, 196608, 98304,  39322 }, // 中央の壁。出現地点どうしの見通しを切る
+            {  327680, -40960,  393216, 131072, 24576, 131072 }, // 段  c(5,*,6)    h(2,*,2)     x 3〜7 を占める
             { -327680, -40960,  393216, 131072, 24576, 131072 },
             {  327680, -40960, -393216, 131072, 24576, 131072 },
             { -327680, -40960, -393216, 131072, 24576, 131072 },
-            {  557056, -24576,  393216,  98304, 40960,  98304 }, // ledge c(8.5,*,6) h(1.5,*,1.5) spans x 7..10
-            { -557056, -24576,  393216,  98304, 40960,  98304 }, // shares the x=7 edge with the step
+            {  557056, -24576,  393216,  98304, 40960,  98304 }, // 台  c(8.5,*,6) h(1.5,*,1.5) x 7〜10 を占める
+            { -557056, -24576,  393216,  98304, 40960,  98304 }, // x=7 の辺を段と共有する
             {  557056, -24576, -393216,  98304, 40960,  98304 },
             { -557056, -24576, -393216,  98304, 40960,  98304 },
-            {  851968,  32768,       0,  39322, 98304, 196608 }, // side wall c(13,0.5,0) h(0.6,1.5,3)
+            {  851968,  32768,       0,  39322, 98304, 196608 }, // 横の壁 c(13,0.5,0) h(0.6,1.5,3)
             { -851968,  32768,       0,  39322, 98304, 196608 },
         },
     };

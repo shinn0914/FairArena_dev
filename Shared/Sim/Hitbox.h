@@ -1,32 +1,30 @@
 ﻿#pragma once
-// Hit volumes and the ray test shared by the server's authoritative hit test
-// and the client's hit prediction. The two must agree exactly, so the numbers
-// and the arithmetic live only here. Keep this file byte-identical in
-// US_shushoku/ and GameServer/, like the SharedSim headers.
-// ASCII only: the two trees are saved in different encodings.
+// 当たりの箱とレイの判定。サーバーの権威を持つ当たり判定と、クライアントの
+// 命中予測の両方で使う。2つはぴったり一致しなければならないので、数値と計算は
+// ここにだけ置く（クライアントとサーバーは、Shared/Sim のこの1つのファイルを読む）。
 
 namespace Hitbox
 {
-    // Body: a box standing on the feet position. Cut at the shoulders so the
-    // air beside the head does not count as a body hit.
-    constexpr float BODY_HALF = 0.40f;    // half width and half depth
-    constexpr float BODY_TOP = 1.55f;     // height above the feet
+    // 胴：足元に立つ箱。肩の高さで切ってあるので、頭の横の空間に当たっても
+    // 胴に当たったことにはならない。
+    constexpr float BODY_HALF = 0.40f;    // 幅と奥行きの半分
+    constexpr float BODY_TOP = 1.55f;     // 足元からの高さ
 
-    // Head: sits directly on the body (Swat.gltf: neck at 1.547, crown at 1.854).
+    // 頭：胴の真上に乗る（Swat.gltf では首が 1.547、頭のてっぺんが 1.854）。
     constexpr float HEAD_HALF = 0.22f;
     constexpr float HEAD_BOTTOM = 1.55f;
     constexpr float HEAD_TOP = 1.85f;
 
-    // Cover is checked along the shot as far as this height on the target.
+    // 遮蔽は、射撃の線に沿って、相手のこの高さまでを調べる。
     constexpr float COVER_AIM_HEIGHT = 0.90f;
 
-    // A shot reaches no further than this.
+    // 弾はこれより遠くへは届かない。
     constexpr float SHOT_MAX_DIST = 100.0f;
 
     struct Box { float minX, minY, minZ, maxX, maxY, maxZ; };
 
-    // Boxes for a player whose feet are at (x, y, z). shrink pulls every face
-    // in by that much: the server passes 0, the client's prediction a margin.
+    // 足元が (x, y, z) にいるプレイヤーの箱。shrink の分だけ、どの面も内側へ寄せる。
+    // サーバーは 0 を、クライアントの予測は余白を渡す。
     inline Box BodyBox(float x, float y, float z, float shrink = 0.0f)
     {
         return { x - BODY_HALF + shrink, y + shrink,            z - BODY_HALF + shrink,
@@ -38,8 +36,8 @@ namespace Hitbox
                  x + HEAD_HALF - shrink, y + HEAD_TOP - shrink,    z + HEAD_HALF - shrink };
     }
 
-    // Ray from (ox, oy, oz) along (dx, dy, dz) against a box, no further than
-    // maxDist. Slab method, one axis at a time.
+    // (ox, oy, oz) から (dx, dy, dz) の向きへ、maxDist までのレイと箱の判定。
+    // スラブ法で、1軸ずつ調べる。
     inline bool RayHitsBox(float ox, float oy, float oz,
         float dx, float dy, float dz,
         float maxDist, const Box& b)
@@ -54,7 +52,7 @@ namespace Hitbox
         {
             if (d[a] > -1e-6f && d[a] < 1e-6f)
             {
-                // Parallel to this pair of faces: inside the slab or never.
+                // この面の組と平行：板の内側にいるか、決して当たらないかのどちらか。
                 if (o[a] < lo[a] || o[a] > hi[a]) return false;
                 continue;
             }

@@ -24,7 +24,7 @@ private:
 	AudioManager audio;   ///< アプリで1つ。シーンより長生きさせる
 	std::unique_ptr<Scene> currentScene;
 
-	MatchSummary summary{};   ///< handed from GameScene to ResultScene
+	MatchSummary summary{};   ///< GameScene から ResultScene へ渡す
 	NetworkManager* network = nullptr;
 	std::string serverIp = "127.0.0.1"; ///< マッチメイキングサーバーIP
 

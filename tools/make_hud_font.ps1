@@ -1,16 +1,16 @@
-<#
-  Rebuild US_shushoku\hud.spritefont from the strings in US_shushoku\UiText.h.
-  Run it again whenever UiText.h changes. A character missing from the font
-  is drawn as '?' and the game logs "[Font] missing glyph" for it.
+﻿<#
+  US_shushoku\Source\UI\UiText.h の文字列から、US_shushoku\assets\Fonts\hud.spritefont を
+  作り直す。UiText.h を変えたら、そのたびに実行する。フォントに無い文字は '?' で描かれ、
+  ゲームはその文字について "[Font] missing glyph" とログに出す。
 
     .\tools\make_hud_font.ps1
     .\tools\make_hud_font.ps1 -Tool "D:\somewhere\MakeSpriteFont.exe"
 
-  Font: Noto Sans JP Bold (SIL OFL 1.1, installed with Windows).
-  Size 32 keeps the em size of the old Consolas font, so the scale factors
-  the screens pass to HudText still fit. Lines get taller (50 -> 62 px).
-  Only the characters inside string literals are taken, so comments in
-  UiText.h do not add glyphs. ASCII 0x20-0x7E is always included.
+  フォント：Noto Sans JP Bold（SIL OFL 1.1、Windows に入っている）。
+  大きさ 32 で前の Consolas と em の大きさがそろうので、各画面が HudText に渡す
+  倍率はそのまま合う。行の高さは高くなる（50 → 62 px）。
+  拾うのは文字列リテラルの中の文字だけなので、UiText.h のコメントは字を増やさない。
+  ASCII の 0x20〜0x7E はいつも入れる。
 #>
 param(
     [string]$Tool = "$env:USERPROFILE\Desktop\HAL\MakeSpriteFont.exe",

@@ -5,18 +5,18 @@
 
 /**
  * @class ResultScene
- * @brief Shows how the match ended, then goes back to the title on its own so
- *        an unattended exhibition machine never sits on a stale result.
+ * @brief 試合の結果を見せ、その後は自分でタイトルへ戻る。
+ *        無人の展示機が古い結果を出したままにならないようにするため。
  */
 class ResultScene : public Scene
 {
 private:
-    /// @brief Seconds before the title comes back without anyone pressing a key.
+    /// @brief 誰もキーを押さなくても、タイトルへ戻るまでの秒数。
     static constexpr float AUTO_RETURN = 15.0f;
 
     bool finished = false;
     MatchSummary summary;
-    UiParts::PressGate gate;     ///< the click that ended the match must not skip this screen
+    UiParts::PressGate gate;     ///< 試合を終えたクリックで、この画面を飛ばさないようにする
     float remain = AUTO_RETURN;
 
 public:

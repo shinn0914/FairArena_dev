@@ -3,8 +3,8 @@
 
 /**
  * @struct NetRand
- * @brief Deterministic PRNG (xorshift32). Same seed => same stream on
- *        both client and server. Reserved for future recoil/spread.
+ * @brief 決定論の疑似乱数（xorshift32）。同じ種なら、クライアントでもサーバーでも
+ *        同じ並びが出る。将来の反動・ばらつき用に取ってある。
  */
 struct NetRand
 {
@@ -12,7 +12,7 @@ struct NetRand
 
     explicit NetRand(uint32_t seed = 1u) : state(seed ? seed : 1u) {}
 
-    /// @brief Next 32-bit value.
+    /// @brief 次の 32bit の値。
     uint32_t NextU32()
     {
         uint32_t x = state;
@@ -23,6 +23,6 @@ struct NetRand
         return x;
     }
 
-    /// @brief Uniform value in [0, n). n must be > 0.
+    /// @brief [0, n) の一様な値。n は 0 より大きいこと。
     uint32_t NextRange(uint32_t n) { return NextU32() % n; }
 };

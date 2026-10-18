@@ -1,8 +1,8 @@
 ﻿/**
  * @file UiParts.h
- * @brief Small HUD helpers shared by the title, matchmaking and result screens.
- *        Call the drawing helpers between Graphics::BeginHUD and EndHUD.
- *        Strings shown on screen come from UiText.h.
+ * @brief タイトル・マッチング・結果の画面で共通に使う、HUD の小さな部品。
+ *        描く部品は Graphics::BeginHUD と EndHUD の間で呼ぶこと。
+ *        画面に出す文字列は UiText.h から取る。
  */
 #pragma once
 #include <string>
@@ -12,17 +12,17 @@
 
 namespace UiParts
 {
-    constexpr float SCREEN_W = 1280.0f;   ///< HUD space matches the 1280x720 window
+    constexpr float SCREEN_W = 1280.0f;   ///< HUD の座標は 1280x720 の窓に合わせてある
 
-    /// @brief A colour for HudText / HudRect. SpriteBatch blends premultiplied
-    ///        alpha, so to fade something scale r, g and b by a as well.
+    /// @brief HudText / HudRect の色。SpriteBatch は乗算済みアルファで混ぜるので、
+    ///        薄くしたいときは r、g、b にも a を掛けること。
     inline DirectX::XMVECTORF32 Rgba(float r, float g, float b, float a)
     {
         DirectX::XMVECTORF32 c = { { { r, g, b, a } } };
         return c;
     }
 
-    /// @brief Draw text centred horizontally on the screen.
+    /// @brief 文字を画面の左右の真ん中に描く。
     inline void CenterText(Graphics& g, const std::string& text, float y,
         DirectX::XMVECTORF32 color, float scale)
     {
@@ -30,9 +30,9 @@ namespace UiParts
         g.HudText(text, (SCREEN_W - size.x) * 0.5f, y, color, scale);
     }
 
-    /// @brief The controls panel. Lists exactly the keys GameScene and
-    ///        OptionsOverlay read, so keep it in step with them.
-    /// @param top  y of the panel's top edge
+    /// @brief 操作の説明の枠。GameScene と OptionsOverlay が読むキーをそのまま並べているので、
+    ///        そちらを変えたらこちらも合わせること。
+    /// @param top  枠の上端の y
     inline void ControlsPanel(Graphics& g, float top)
     {
         static const char* const rows[][2] =
@@ -60,10 +60,10 @@ namespace UiParts
         }
     }
 
-    /// @brief Any of the keys that confirm on a menu screen, but only while
-    ///        the game window is in front. Input::KeyDown also sees keys and
-    ///        clicks made in other windows, and the slides run on the same PC:
-    ///        a click on them would otherwise start a match.
+    /// @brief メニューの画面で決定に使うキーのどれかが押されているか。ただし、
+    ///        ゲームの窓が前にあるときだけ。Input::KeyDown はほかの窓でのキーとクリックも
+    ///        拾い、スライドも同じ PC で動いているので、そうしないとスライドへの
+    ///        クリックで試合が始まってしまう。
     inline bool ConfirmHeld()
     {
         if (GetForegroundWindow() != Input::GetWindow()) return false;
@@ -72,11 +72,10 @@ namespace UiParts
     }
 
     /**
-     * @brief Turns a held key into a single fresh press.
-     *        Input::KeyDown reports whether a key is down right now, so the
-     *        Enter that leaves one screen would also confirm the next one.
-     *        The gate opens only once the screen has been up for MIN_AGE and
-     *        every confirm key has been let go.
+     * @brief 押しっぱなしのキーを、新しい1回の押下に変える。
+     *        Input::KeyDown は今キーが押されているかを返すので、1つの画面を抜けた
+     *        Enter が、次の画面でも決定になってしまう。この関門は、画面が出てから
+     *        MIN_AGE 経ち、決定のキーが全部離されてから初めて開く。
      */
     struct PressGate
     {
@@ -84,7 +83,7 @@ namespace UiParts
         float age = 0.0f;
         bool  armed = false;
 
-        /// @return true on the frame a fresh press arrives
+        /// @return 新しく押されたフレームで true
         bool Update(float dt, bool down)
         {
             age += dt;

@@ -27,18 +27,18 @@ enum class ResultType
     Clear,
     Gameover,
     Disconnect,
-    Draw,       ///< the round cap was reached with an equal score
-    Cancelled   ///< the match never started (opponent did not join, or server unreachable)
+    Draw,       ///< 得点が並んだままラウンドの上限に届いた
+    Cancelled   ///< 試合が始まらなかった（相手が入ってこない、またはサーバーに届かない）
 };
 
 /**
  * @struct MatchSummary
- * @brief What the result screen shows. GameScene fills it in when the match
- *        ends and SceneManager hands it to ResultScene. Match stats go here too.
+ * @brief 結果の画面に出すもの。試合が終わったら GameScene が埋め、
+ *        SceneManager が ResultScene へ渡す。試合の記録もここに足す。
  */
 struct MatchSummary
 {
     ResultType type = ResultType::Clear;
-    uint8_t    myRounds = 0;    ///< rounds this player won
-    uint8_t    oppRounds = 0;   ///< rounds the opponent won
+    uint8_t    myRounds = 0;    ///< このプレイヤーが取ったラウンド数
+    uint8_t    oppRounds = 0;   ///< 相手が取ったラウンド数
 };

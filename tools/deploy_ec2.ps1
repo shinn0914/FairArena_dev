@@ -1,32 +1,30 @@
-<#
-  Deploy the servers to EC2: copy the sources and deploy/ (systemd units and
-  the scripts that run there), then run remote_deploy.sh on EC2. It builds
-  everything with g++ first and swaps in only what changed, and only when
-  every build has passed.
+﻿<#
+  サーバーを EC2 へ入れる：ソースと deploy/（systemd の単位と、EC2 で動かす
+  スクリプト）を送り、EC2 で remote_deploy.sh を動かす。先に全部を g++ でビルドし、
+  ビルドが全部通ったときだけ、変わったものだけを入れ替える。
 
-    .\tools\deploy_ec2.ps1                  # everything
-    .\tools\deploy_ec2.ps1 -Target Game     # game servers only (also Match / Lobby)
-    .\tools\deploy_ec2.ps1 -Force           # see below
-    .\tools\deploy_ec2.ps1 -Restart         # swap even what did not change
-    .\tools\deploy_ec2.ps1 -DryRun          # print the commands, touch nothing
+    .\tools\deploy_ec2.ps1                  # 全部
+    .\tools\deploy_ec2.ps1 -Target Game     # ゲームサーバーだけ（Match / Lobby も指定できる）
+    .\tools\deploy_ec2.ps1 -Force           # 下の説明を参照
+    .\tools\deploy_ec2.ps1 -Restart         # 変わっていないものも入れ替える
+    .\tools\deploy_ec2.ps1 -DryRun          # コマンドを出すだけで、何も触らない
 
-  Game servers swap without cutting matches (blue/green). They use two sets
-  of ports, 7800-7801 and 7802-7803, in turn: the new build starts on the
-  idle set, and once it has registered with the matchmaker the old set is
-  told to stop. It takes no new matches and exits when its last match ends
-  (up to 15 minutes). If the set to start is still finishing matches from
-  the previous deploy, the script stops; -Force cuts those matches instead.
-  The lobby and the matchmaker restart in a second or two, and players in
-  the queue reconnect and queue again on their own.
+  ゲームサーバーは試合を切らずに入れ替える（青緑デプロイ）。7800〜7801 と 7802〜7803 の
+  2組のポートを交互に使う：新しい版を空いている組で起動し、マッチメイカーに登録されたら
+  古い組に停止を伝える。古い組は新しい試合を受けず、最後の試合が終わったら終了する
+  （最長15分）。起動する組が前のデプロイの試合をまだ終えていなければ、スクリプトは
+  そこで止まる。-Force を付けると、その試合を切って進める。
+  ロビーとマッチメイカーは1〜2秒で起動し直り、列に並んでいた人は自分で
+  繋ぎ直して並び直す。
 
-  On EC2:
-    lobbyserver                       UDP 7778   (clients come here first)
-    matchmakingserver                 TCP 7790   (127.0.0.1 only)
-    gameserver@7800, @7801 or @7802, @7803
-  .\tools\ec2_status.ps1 shows which set is live and what is still stopping.
+  EC2 では:
+    lobbyserver                       UDP 7778   （クライアントが最初に来る所）
+    matchmakingserver                 TCP 7790   （127.0.0.1 だけ）
+    gameserver@7800, @7801 か @7802, @7803
+  どちらの組が今の組か、何がまだ止まりかけかは .\tools\ec2_status.ps1 で見られる。
 
-  Layout on EC2 mirrors the repo, so #include "Sim/..." / "Net/..." / "Link/..."
-  work with -I../Shared:
+  EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
+  は -I../Shared で通る:
     ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules)  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
 #>
 param(
@@ -49,11 +47,11 @@ function Run([string]$exe, [string[]]$argv) {
     if ($LASTEXITCODE -ne 0) { throw "$exe failed (exit $LASTEXITCODE)" }
 }
 
-# The servers log in Japanese (UTF-8). Without this the console shows it as CP932.
+# サーバーのログは日本語（UTF-8）。これが無いと、コンソールは CP932 として表示してしまう。
 $oldEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-# Relative paths only: scp mishandles the Japanese folder name in absolute paths
+# 相対パスだけを使う：scp は絶対パスの中の日本語のフォルダー名を正しく扱えない
 Push-Location -LiteralPath $root
 try {
     $game = $Target -in 'All', 'Game'
@@ -71,7 +69,7 @@ try {
     if ($game) {
         $gs = @(Get-ChildItem -LiteralPath 'GameServer' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $gs + @("${remote}:~/GameServer/"))
-        # The match rules live in their own folder (S2c)
+        # 試合のルールは専用のフォルダーにある（S2c）
         $rules = @(Get-ChildItem -LiteralPath 'GameServer\Rules' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Rules/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $rules + @("${remote}:~/GameServer/Rules/"))
     }
@@ -81,7 +79,7 @@ try {
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))
 
     "== build and swap on EC2"
-    # Git on Windows checks the scripts out with CRLF, which bash cannot run
+    # Windows の Git はスクリプトを CRLF で取り出すので、そのままでは bash で動かない
     $remoteArgs = $Target
     if ($Force) { $remoteArgs += ' --force' }
     if ($Restart) { $remoteArgs += ' --restart' }

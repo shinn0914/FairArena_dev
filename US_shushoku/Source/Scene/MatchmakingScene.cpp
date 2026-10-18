@@ -1,6 +1,6 @@
 ﻿/**
  * @file MatchmakingScene.cpp
- * @brief MatchmakingScene: search, connect to the GameServer, or go back to the title.
+ * @brief MatchmakingScene：相手を探し、ゲームサーバーに繋ぐか、タイトルへ戻る。
  */
 #include "Scene/MatchmakingScene.h"
 #include "Render/Graphics.h"
@@ -37,15 +37,15 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     switch (state)
     {
     case MatchmakingState::Idle:
-        // Start searching straight away. The title already asked for a key,
-        // so a second one here only made visitors wait.
+        // すぐに探し始める。タイトルでもうキーを押してもらっているので、
+        // ここでもう一度求めると、来場者を待たせるだけだった。
         StartMatching();
         break;
 
     case MatchmakingState::Searching:
         elapsed += dt;
-        // ESC: stop searching and go back to the title. Without this a
-        // missing opponent left the search on screen with no way out.
+        // ESC：探すのをやめてタイトルへ戻る。これが無いと、相手がいないときに
+        // 探している画面のまま抜け出せなかった。
         if (Input::KeyDown(VK_ESCAPE))
         {
             matchClient.Disconnect();
@@ -56,8 +56,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             Debug::Log("[MatchmakingScene] matching cancelled");
             break;
         }
-        // Nobody came. With the demo bot always queued this means the servers
-        // are down, so say so instead of searching for ever.
+        // 誰も来なかった。デモのボットがいつも並んでいるので、これはサーバーが
+        // 落ちているということ。いつまでも探さずに、そう知らせる。
         if (elapsed >= SEARCH_TIMEOUT)
         {
             matchClient.Disconnect();
@@ -120,7 +120,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         {
             pendingDisconnect = false;
 
-            // Free the matchmaking host before connecting to the GameServer
+            // ゲームサーバーに繋ぐ前に、マッチング用のホストを手放す
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
 
@@ -134,18 +134,18 @@ void MatchmakingScene::Update(float dt, Graphics& g)
                 if (enet_address_get_host_ip(&a, buf, sizeof(buf)) == 0) gameHost = buf;
             }
 
-            // Hand over the key the GameServer checks, and where to use it
+            // ゲームサーバーが確かめる鍵と、それを使う先を渡す
             network.SetSessionKey(foundPacket.sessionID, foundPacket.token,
                 gameHost, foundPacket.gamePort);
 
-            // Keep the key so a crash can rejoin on the next launch
+            // 落ちても次の起動で戻れるように、鍵を取っておく
             SessionStore::Save(foundPacket.sessionID, foundPacket.token,
                 gameHost, foundPacket.gamePort);
 
             if (!network.ConnectToGameServer())
             {
                 Debug::Log("[MatchmakingScene] could not connect to the GameServer");
-                SessionStore::Clear();   // nothing to rejoin
+                SessionStore::Clear();   // 戻る先は無い
                 state = MatchmakingState::Failed;
                 return;
             }
@@ -214,7 +214,7 @@ bool MatchmakingScene::IsFinished() const
 
 SceneType MatchmakingScene::GetNextScene() const
 {
-    // A cancelled or failed search goes back to the title, not into a match
+    // 取りやめた・失敗した探索は、試合ではなくタイトルへ戻る
     return toTitle ? SceneType::Title : SceneType::Game;
 }
 

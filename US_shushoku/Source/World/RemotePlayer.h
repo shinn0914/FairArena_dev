@@ -33,8 +33,8 @@ public:
     double GetBufferMs() const { return bufferDelayMs; }
     /// @brief 計測ジッター(ms)。ImGui デバッグ表示用。
     double GetJitterMs() const { return jitterMs; }
-    /// @brief Server tick of the position shown by the last Update, fractional.
-    ///        0 = nothing to report (no snapshot yet).
+    /// @brief 最後の Update で出した位置の、サーバー tick（小数あり）。
+    ///        0 は知らせるものが無い（まだスナップショットが無い）。
     double GetViewTick() const { return viewTick; }
 
     Collision::AABB GetBodyAABB() const;
@@ -97,10 +97,10 @@ private:
     {
         DirectX::SimpleMath::Vector3 pos;
         double recvTimeMs;
-        uint32_t tick;      ///< server tick this position belongs to
+        uint32_t tick;      ///< この位置が属するサーバー tick
     };
     std::deque<Snapshot> snapshots;   ///< 補間バッファ
-    double viewTick = 0.0;            ///< server tick being shown (fractional), 0 = none
+    double viewTick = 0.0;            ///< 画面に出しているサーバー tick（小数あり）。0 は無し
     double bufferDelayMs = 50.0;      ///< 現在の適応補間遅延(ms)
     double jitterMs = 0.0;      ///< 計測ジッター(ms)
     double avgIntervalMs = 16.6;     ///< パケット到着間隔の移動平均(ms, 60tick想定)

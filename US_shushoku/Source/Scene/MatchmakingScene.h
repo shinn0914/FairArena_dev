@@ -1,7 +1,7 @@
 ﻿/**
  * @file MatchmakingScene.h
- * @brief The matchmaking screen: searches for an opponent as soon as it opens,
- *        then connects to the GameServer and hands over to GameScene.
+ * @brief マッチングの画面：開いたらすぐに相手を探し、
+ *        見つかったらゲームサーバーに繋いで GameScene へ渡す。
  */
 
 #pragma once
@@ -15,31 +15,30 @@ class Graphics;
 
 /**
  * @enum MatchmakingState
- * @brief Where the matchmaking screen is.
+ * @brief マッチングの画面が今どの段階か。
  */
 enum class MatchmakingState
 {
-    Idle,       ///< just opened; searching starts on the first update
-    Searching,  ///< queued on the matchmaking server, waiting for a match
-    Found,      ///< matched and connecting to the GameServer
-    Failed,     ///< could not reach a server; shows a message, then the title
+    Idle,       ///< 開いたところ。最初の更新で探し始める
+    Searching,  ///< マッチングサーバーの列に並び、試合が決まるのを待っている
+    Found,      ///< 決まって、ゲームサーバーに繋いでいる
+    Failed,     ///< サーバーに届かなかった。知らせを出してからタイトルへ
 };
 
 /**
  * @class MatchmakingScene
- * @brief Searches for an opponent without waiting for a key, since the title
- *        screen already asked for one. ESC, a search that finds nobody and a
- *        server that cannot be reached all lead back to the title, so an
- *        unattended exhibition machine never sticks on this screen.
+ * @brief キーを待たずに相手を探す（タイトル画面でもうキーを押してもらっている）。
+ *        ESC、誰も見つからない探索、届かないサーバーは、どれもタイトルへ戻る。
+ *        無人の展示機がこの画面で止まったままにならないようにするため。
  */
 class MatchmakingScene : public Scene
 {
 public:
     /**
-     * @brief Constructor.
-     * @param graphics  graphics
-     * @param net       NetworkManager, used to connect to the GameServer
-     * @param serverIp  address of the matchmaking server and the GameServer
+     * @brief コンストラクタ。
+     * @param graphics  描画
+     * @param net       NetworkManager。ゲームサーバーに繋ぐのに使う
+     * @param serverIp  マッチングサーバーとゲームサーバーの住所
      */
     MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp);
 
@@ -47,11 +46,11 @@ public:
     void Draw(Graphics& g) override;
     bool IsFinished() const override;
 
-    /// @brief GameScene once matched; the title after a cancel or a failure.
+    /// @brief 決まったら GameScene、取りやめや失敗の後はタイトル。
     SceneType GetNextScene() const override;
 
 private:
-    /// @brief Connect to the matchmaking server and join the queue.
+    /// @brief マッチングサーバーに繋いで、列に並ぶ。
     void StartMatching();
 
     NetworkManager& network;
@@ -61,24 +60,24 @@ private:
     bool              finished = false;
 
     MatchFoundPacket  foundPacket{};
-    bool              pendingDisconnect = false; ///< a match arrived; leave on the next update
+    bool              pendingDisconnect = false; ///< 試合が決まった。次の更新で抜ける
     bool              pendingReject = false;     ///< ロビーに断られた。ENet の処理が終わってから畳む
 
-    float elapsed = 0.0f;     ///< seconds spent searching
-    float failTimer = 0.0f;   ///< seconds the failure message has been up
-    bool  toTitle = false;    ///< leaving for the title instead of a match
+    float elapsed = 0.0f;     ///< 探している秒数
+    float failTimer = 0.0f;   ///< 失敗の知らせを出している秒数
+    bool  toTitle = false;    ///< 試合ではなくタイトルへ戻る
     bool  failNoOpponent = false; ///< 失敗の理由。true＝30秒探して誰もいなかった、false＝サーバーに繋がらなかった
     bool  lobbyLost = false;      ///< 探している途中でロビーとの接続が切れ、繋ぎ直している
     float lobbyLostElapsed = 0.0f; ///< 切れてからの秒数
 
-    /// @brief Give up on a search that finds nobody. The demo bot is always
-    ///        queued, so in practice this fires only when the servers are down.
+    /// @brief 誰も見つからない探索を諦めるまでの秒数。デモのボットがいつも並んでいるので、
+    ///        実際にこれが効くのはサーバーが落ちているときだけ。
     static constexpr float SEARCH_TIMEOUT = 30.0f;
-    /// @brief How long the failure message stays up before the title returns.
+    /// @brief 失敗の知らせを出しておく秒数。その後タイトルへ戻る。
     static constexpr float FAIL_SHOW = 3.0f;
     /// @brief ロビーが切れてから繋ぎ直しを試す長さ。ロビーの再起動は1〜2秒で済む
     static constexpr float LOBBY_RETRY_WINDOW = 10.0f;
 
-    static constexpr uint16_t MATCH_PORT = 7778;  ///< matchmaking server
+    static constexpr uint16_t MATCH_PORT = 7778;  ///< マッチングサーバー（ロビー）のポート
     // ゲームサーバーの住所とポートは MatchFound で受け取る
 };

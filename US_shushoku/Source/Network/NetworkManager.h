@@ -45,8 +45,8 @@ public:
     /// @brief プレイヤー入力をサーバーに送信する。
     /// @param seq シーケンス番号
      /// @param timestamp クライアント送信時刻（ms）
-    /// @param viewTick per input, the server tick of the opponent that was on
-    ///        screen when the input was made (1/256 tick, 0 = none)
+    /// @param viewTick 入力ごとに、その入力を作ったときに画面に出ていた相手の
+    ///        サーバー tick（1/256 tick 単位、0 は無し）
     void SendPlayerInput(uint32_t tick, const uint8_t buttons[3],
         const uint16_t yaw[3], const uint16_t pitch[3], uint16_t bufferTicks,
         const uint32_t viewTick[3]);
@@ -94,8 +94,8 @@ public:
     /// @brief サーバーから切断されたとき。
     std::function<void()>                          onPeerDisconnected;
 
-    /// @brief The server says the match will not start, or no longer exists.
-    ///        A disconnect follows; treat it as final, not as a dropped line.
+    /// @brief 試合は始まらない、またはもう無い、とサーバーが言ってきた。
+    ///        この後で接続が切られる。回線が切れたのではなく、最終的な結果として扱う。
     std::function<void(uint8_t reason)>            onMatchCancelled;
 
     /// @brief 相手の接続状態が変わった。第2引数は猶予の残り(ms)
@@ -108,8 +108,8 @@ public:
     std::function<void(uint8_t playerID, GameMode mode, const uint8_t* teamRounds,
         uint32_t graceMs)> onResumeSession;
 
-    /// @brief Send the NetSim settings to the server (debug). Down is server to
-    ///        client and up is client to server; each only touches its own direction.
+    /// @brief NetSim の設定をサーバーへ送る（デバッグ用）。下りはサーバー→クライアント、
+    ///        上りはクライアント→サーバーで、それぞれ自分の向きにしか掛からない。
     void SendNetSim(uint8_t targetID, bool enabled,
         uint32_t downLatencyMs, uint32_t downJitterMs, uint32_t downLossPct,
         uint32_t upLatencyMs, uint32_t upJitterMs, uint32_t upLossPct);

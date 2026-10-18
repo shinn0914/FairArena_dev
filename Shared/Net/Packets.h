@@ -27,14 +27,14 @@ enum class PacketType :uint8_t
 	PeerStatus = 12, ///< server→client: 相手の接続状態と猶予残り
 	JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
 	ResumeSession = 14, ///< server→client: 試合途中への復帰
-	MatchCancelled = 15,	///< server->client: the joined match will not start; a disconnect follows
+	MatchCancelled = 15,	///< サーバー→クライアント：入った試合は始まらない。この後で接続を切る
 };
 
-/// @brief Obstacle AABB: center + half size, Q16.16 raw (deterministic).
+/// @brief 障害物の AABB：中心と半分の大きさ。Q16.16 の生の値（決定論）。
 struct MapObstacle { int32_t cx, cy, cz, hx, hy, hz; };
 
 static constexpr int MAX_OBSTACLES = 16;
-/// @brief PlayerInputPacket::viewTick counts server ticks in units of 1/256 tick.
+/// @brief PlayerInputPacket::viewTick は、サーバーの tick を 1/256 tick 単位で数える。
 static constexpr uint32_t VIEW_TICK_ONE = 256;
 
 struct GameStartPacket
@@ -42,15 +42,15 @@ struct GameStartPacket
 	PacketType type = PacketType::GameStart;
 	uint8_t playerID;	///< 席番号（0〜モードの人数-1）
 	GameMode mode;		///< 試合のモード。チームは TeamOf(mode, 席) で決まる
-	uint32_t graceMs;	///< how long the server holds a dropped slot.
-	///< The client must outlast this, so that the server
-	///< is the one that decides the match is over.
+	uint32_t graceMs;	///< 切断した席をサーバーが空けておく時間。
+	///< クライアントはこれより長く待つこと。試合が終わったと
+	///< 決めるのを、サーバーの側にするため。
 };
 
 /**
  * @struct PlayerInputPacket
- * @brief Client input for a tick, with the 2 previous ticks as redundancy
- *        (unreliable transport, so a lost packet is covered by the next one).
+ * @brief 1 tick 分のクライアントの入力。前の2 tick 分も重ねて送る
+ *        （信頼性の無い送り方なので、失われたパケットは次のパケットで補う）。
  */
 struct PlayerInputPacket
 {
@@ -60,30 +60,30 @@ struct PlayerInputPacket
 	uint16_t yaw[3];
 	uint16_t pitch[3];      // 追加：射撃方向の上下角
 	uint16_t bufferTicks;   // 追加：相手を戻す tick 数（補間buffer÷tick）
-	uint32_t viewTick[3];   ///< per input: the server tick of the opponent the client had
-	///< on screen when it made that input (1/256 tick, 0 = none)
+	uint32_t viewTick[3];   ///< 入力ごとに、その入力を作ったときに画面に出していた相手の
+	///< サーバー tick（1/256 tick 単位、0 は無し）
 };
 
 /**
  * @struct AuthState
- * @brief Authoritative sim state for the receiving player (Q16.16 raw).
- *        Raw is mandatory: float would round away low bits and cause
- *        false mismatches every tick.
+ * @brief 受け取るプレイヤー本人の、権威を持つシムの状態（Q16.16 の生の値）。
+ *        生の値でなければならない。float にすると下の桁が丸められ、
+ *        毎 tick ありもしない食い違いが出る。
  */
 struct AuthState
 {
-	int32_t px, py, pz;   ///< position raw
-	int32_t vx, vy, vz;   ///< velocity raw
+	int32_t px, py, pz;   ///< 位置（生の値）
+	int32_t vx, vy, vz;   ///< 速度（生の値）
 	uint8_t onGround;
-	uint8_t prevJump;     ///< SimState.prevJump (0/1)
-	uint8_t pad[2];       ///< explicit padding, keeps layout obvious
-	uint32_t wNextFireTick;  ///< WeaponState.nextFireTick
-	uint32_t wReloadEndTick; ///< WeaponState.reloadEndTick
-	int32_t  wAmmo;          ///< WeaponState.ammo
-	int32_t  wReserve;       ///< WeaponState.reserve
-	uint8_t  wWeaponId;      ///< WeaponState.weaponId
-	uint8_t  wPrevReload;    ///< WeaponState.prevReload (0/1)
-	uint8_t  wpad[2];        ///< keep layout obvious
+	uint8_t prevJump;     ///< SimState.prevJump の値（0/1）
+	uint8_t pad[2];       ///< 明示的な詰め物。並びを分かりやすくする
+	uint32_t wNextFireTick;  ///< WeaponState.nextFireTick の値
+	uint32_t wReloadEndTick; ///< WeaponState.reloadEndTick の値
+	int32_t  wAmmo;          ///< WeaponState.ammo の値
+	int32_t  wReserve;       ///< WeaponState.reserve の値
+	uint8_t  wWeaponId;      ///< WeaponState.weaponId の値
+	uint8_t  wPrevReload;    ///< WeaponState.prevReload の値（0/1）
+	uint8_t  wpad[2];        ///< 並びを分かりやすくする詰め物
 };
 
 /// @brief GameState に載せる1人分の見た目（全員に同じ内容を送る）。
@@ -106,13 +106,13 @@ struct GameStatePacket
 {
 	PacketType type = PacketType::GameState;
 	uint32_t seq;   ///< 送信連番（クライアントでロス検知）
-	uint32_t serverTick;   ///< server sim tick the positions in this packet belong to
-	uint16_t roundRemainTicks; ///< remaining round time in ticks (ms would overflow u16 past 65s)
+	uint32_t serverTick;   ///< このパケットの位置が属する、サーバーのシムの tick
+	uint16_t roundRemainTicks; ///< ラウンドの残り時間（tick）。ms だと 65秒を超えたところで u16 があふれる
 	uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
 	uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示
 	uint8_t  atdFasterID;    ///< 速い側の席 ※デバッグ表示
-	uint32_t  authTick;   ///< tick that 'auth' corresponds to (this receiver only)
-	AuthState auth;       ///< authoritative state of the receiving player
+	uint32_t  authTick;   ///< auth が対応する tick（受け取る本人の分だけ）
+	AuthState auth;       ///< 受け取るプレイヤー本人の、権威を持つ状態
 	uint8_t  playerCount; ///< 後ろの players に入っている人数
 	PlayerView players[MAX_PLAYERS];   ///< 席の順。送るのは playerCount 人分だけ
 };
@@ -135,7 +135,7 @@ struct HitResultPacket
 	int     damage;
 	bool    isHeadshot;
 	int     remainingHP;
-	uint32_t fireTick;  ///< shooter's tick of the shot; the client matches its hit prediction on it
+	uint32_t fireTick;  ///< 撃った人のその射撃の tick。クライアントは自分の命中予測をこれで突き合わせる
 };
 
 struct GameEndPacket
@@ -144,8 +144,8 @@ struct GameEndPacket
 	uint8_t winnerTeam;   ///< 勝ったチーム。引き分けは MATCH_DRAW
 };
 
-/// @brief GameEndPacket::winnerTeam: the match ended level
-///        (round cap reached with an equal score). Layout is unchanged.
+/// @brief GameEndPacket::winnerTeam：引き分けで試合が終わった
+///        （得点が並んだままラウンドの上限に届いた）。並びは変えていない。
 static constexpr uint8_t MATCH_DRAW = 0xFF;
 
 /**
@@ -164,30 +164,30 @@ struct RoundEndPacket {
 	PacketType type = PacketType::RoundEnd;
 	uint8_t roundWinnerTeam;          ///< このラウンドを取ったチーム。引き分けは ROUND_DRAW
 	uint8_t teamRounds[MAX_TEAMS];    ///< チームごとの獲得ラウンド数
-	uint16_t intervalMs;   ///< interval length; the client counts it down locally
-	///< because GameState is not sent during the interval
+	uint16_t intervalMs;   ///< 合間の長さ。合間の間は GameState を送らないので、
+	///< クライアントが自分で数える
 };
 
-/// @brief RoundEndPacket::roundWinnerTeam: nobody won this round (equal HP at time up).
+/// @brief RoundEndPacket::roundWinnerTeam：このラウンドは誰も取っていない（時間切れで HP が並んだ）。
 static constexpr uint8_t ROUND_DRAW = 0xFF;
 
 struct RoundStartPacket {
 	PacketType type = PacketType::RoundStart;
 };
 
-/// @brief NetSim settings: degrade the target player's link (debug only).
-///        Down and up are separate values, and the server applies each one
-///        in a single place, so a delay is never charged twice.
+/// @brief NetSim の設定：指定したプレイヤーの回線を悪くする（デバッグ専用）。
+///        下りと上りは別々の値で、サーバーはそれぞれを1か所でだけ掛けるので、
+///        遅延を二重に数えることはない。
 struct NetSimPacket {
 	PacketType type = PacketType::NetSim;
-	uint8_t  targetID;       ///< player to degrade (seat); everyone else is cleared
-	uint8_t  enabled;        ///< 0 = off
-	uint32_t downLatencyMs;  ///< server -> client, added delay
-	uint32_t downJitterMs;   ///< server -> client, extra 0..jitter per packet
-	uint32_t downLossPct;    ///< server -> client, drop rate (%)
-	uint32_t upLatencyMs;    ///< client -> server, added delay
-	uint32_t upJitterMs;     ///< client -> server, extra 0..jitter per packet
-	uint32_t upLossPct;      ///< client -> server, drop rate (%)
+	uint8_t  targetID;       ///< 悪くするプレイヤー（席）。ほかの全員は元に戻す
+	uint8_t  enabled;        ///< 0 は無効
+	uint32_t downLatencyMs;  ///< サーバー→クライアント、足す遅延
+	uint32_t downJitterMs;   ///< サーバー→クライアント、パケットごとに 0〜jitter を足す
+	uint32_t downLossPct;    ///< サーバー→クライアント、捨てる割合（%）
+	uint32_t upLatencyMs;    ///< クライアント→サーバー、足す遅延
+	uint32_t upJitterMs;     ///< クライアント→サーバー、パケットごとに 0〜jitter を足す
+	uint32_t upLossPct;      ///< クライアント→サーバー、捨てる割合（%）
 };
 
 struct MapDataPacket {
@@ -226,18 +226,18 @@ struct ResumeSessionPacket
 	uint8_t    playerID;
 	GameMode   mode;		///< GameStart と同じ。起動し直したクライアントは GameStart を見ていない
 	uint8_t    teamRounds[MAX_TEAMS];   ///< チームごとの獲得ラウンド数
-	uint32_t   graceMs;		///< as in GameStart. A client that restarted after a
-	///< crash never saw GameStart, so it learns it here.
+	uint32_t   graceMs;		///< GameStart と同じ。落ちて起動し直したクライアントは
+	///< GameStart を見ていないので、ここで知る。
 };
 
-/// @brief MatchCancelledPacket::reason
-static constexpr uint8_t CANCEL_NO_OPPONENT = 0;      ///< the other player never joined in time
-static constexpr uint8_t CANCEL_UNKNOWN_SESSION = 1;  ///< no such session (server restarted, or the match is over)
+/// @brief MatchCancelledPacket::reason の値
+static constexpr uint8_t CANCEL_NO_OPPONENT = 0;      ///< 相手が時間内に入ってこなかった
+static constexpr uint8_t CANCEL_UNKNOWN_SESSION = 1;  ///< そのセッションは無い（サーバーが起動し直したか、試合が終わった）
 static constexpr uint8_t CANCEL_VERSION = 2;          ///< JoinSession の版が違う（古いクライアント）
 
-/// @brief Server -> client: the match this client joined will not start, or no
-///        longer exists. Sent just before the server disconnects the client, so
-///        the client stops instead of treating it as a dropped line and retrying.
+/// @brief サーバー→クライアント：このクライアントが入った試合は始まらない、またはもう無い。
+///        サーバーが接続を切る直前に送る。クライアントは回線が切れたと思って
+///        繋ぎ直し続けるのではなく、その場で止まる。
 struct MatchCancelledPacket
 {
 	PacketType type = PacketType::MatchCancelled;

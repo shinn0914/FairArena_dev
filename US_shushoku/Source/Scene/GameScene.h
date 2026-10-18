@@ -45,7 +45,7 @@ public:
 
     /// @brief リザルト種別を返す。SceneManager が Result 遷移時に使用する。
     ResultType GetResultType() const;
-    /// @brief The result plus the final score from this player's side.
+    /// @brief 結果と、このプレイヤーから見た最終の得点。
     MatchSummary GetMatchSummary() const;
 
 private:
@@ -84,14 +84,14 @@ private:
     uint16_t peerGraceMs = 0;       ///< 猶予の残り(ms)
 
     bool gameStarted = false; ///< GameState を1回以上受信したら true
-    /// @brief GameStart or ResumeSession has arrived, or this scene resumes a
-    ///        match after a restart. Until then the scene is only waiting for
-    ///        the opponent to join, and JOIN_TIMEOUT applies.
+    /// @brief GameStart か ResumeSession が届いた、または起動し直した後に試合へ戻った。
+    ///        それまでのこの画面は相手が入ってくるのを待っているだけで、
+    ///        JOIN_TIMEOUT が効く。
     bool  matchBegun = false;
-    float joinElapsed = 0.0f;   ///< time spent waiting for GameStart (s)
-    /// @brief Give up waiting for GameStart after this long (s). Longer than the
-    ///        server's 15s: normally the server cancels first and says so. This
-    ///        only covers a server that cannot say anything (down, unreachable).
+    float joinElapsed = 0.0f;   ///< GameStart を待っている時間(s)
+    /// @brief GameStart をこれだけ待ったら諦める(s)。サーバーの15秒より長い。
+    ///        普通はサーバーが先に取りやめて、そう伝えてくる。これは、何も言えない
+    ///        サーバー（落ちている、届かない）のときのための備え。
     static constexpr float JOIN_TIMEOUT = 20.0f;
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
 
@@ -117,17 +117,17 @@ private:
     int MyRounds() const { return teamRounds[MyTeam()]; }
     /// @brief 相手チームの獲得ラウンド数（複数あれば最大。1対1では相手）
     int EnemyRounds() const;
-    uint16_t roundRemainTicks = 0;   ///< remaining round time in ticks (from GameState)
-    float    intervalRemain = 0.0f;  ///< remaining interval in seconds (counted locally)
-    bool     roundWasDraw = false;   ///< last round ended in a draw (equal HP at time up)
+    uint16_t roundRemainTicks = 0;   ///< ラウンドの残り時間（tick。GameState から）
+    float    intervalRemain = 0.0f;  ///< 合間の残り時間（秒。自分で数える）
+    bool     roundWasDraw = false;   ///< 前のラウンドが引き分けで終わった（時間切れで HP が並んだ）
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
     bool     atdInteracting = false; ///< 交戦中 ※デバッグ
     uint8_t  atdFasterID = 0;        ///< 速い側の席 ※デバッグ
     int   simTarget = 0;      ///< 劣化対象 P0/P1
     bool  simEnabled = false;
-    float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim sliders, server -> client
-    float simUpLatency = 0, simUpJitter = 0, simUpLoss = 0;       ///< NetSim sliders, client -> server
+    float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim のスライダー、サーバー→クライアント
+    float simUpLatency = 0, simUpJitter = 0, simUpLoss = 0;       ///< NetSim のスライダー、クライアント→サーバー
 
     MapDataPacket pendingMap{};   ///< 受信したマップ（Update で構築するため保持）
     bool          hasPendingMap = false;
@@ -135,19 +135,19 @@ private:
     SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
     SimWorld simWorld;     ///< シム用静的ワールド
     float    simAccum = 0; ///< 固定tick累積器
-    uint32_t simTick = 0;        ///< client-issued tick number
-    uint8_t  histBtn[3] = {};    ///< [0]=newest
+    uint32_t simTick = 0;        ///< クライアントが振る tick 番号
+    uint8_t  histBtn[3] = {};    ///< [0] が最新
     uint16_t histYaw[3] = {};
     uint16_t histPitch[3] = {};
-    uint32_t histView[3] = {};   ///< server tick of the opponent on screen at each input (1/256 tick)
+    uint32_t histView[3] = {};   ///< 入力ごとの、画面に出ていた相手のサーバー tick（1/256 tick 単位）
 
-    static constexpr int HIST = 128;   ///< ~2s of history (power of two: tick & 127)
-    SimInput histInput[HIST]{};        ///< input applied at that tick
-    SimState histState[HIST]{};        ///< state AFTER applying histInput[tick]
-    WeaponState histWeapon[HIST]{};    ///< weapon state AFTER applying histInput[tick]
-    uint32_t lastAuthTick = 0;         ///< newest authTick already reconciled
-    int      reconcileCount = 0;       ///< ImGui: how many corrections happened
-    int  reconCause[6] = {};   ///< old / pos / vel / grd / jmp / wpn
+    static constexpr int HIST = 128;   ///< 約2秒分の履歴（2のべき乗：tick & 127）
+    SimInput histInput[HIST]{};        ///< その tick に使った入力
+    SimState histState[HIST]{};        ///< histInput[tick] を使った「後」の状態
+    WeaponState histWeapon[HIST]{};    ///< histInput[tick] を使った「後」の武器の状態
+    uint32_t lastAuthTick = 0;         ///< 照らし合わせ済みの最新の authTick
+    int      reconcileCount = 0;       ///< ImGui 用：補正が起きた回数
+    int  reconCause[6] = {};   ///< 補正の原因：old / pos / vel / grd / jmp / wpn
 
     // --- 命中フィードバック ---
     float hitMarkTimer = 0.0f;   ///< ヒットマーカー残り時間(s)
@@ -158,42 +158,42 @@ private:
     float hpGhost = 100.0f; ///< HPバーのゴースト値（遅れて追従）
     float hpGhostDelay = 0.0f;   ///< ゴーストが動き出すまでの待ち(s)
 
-    // --- client-side hit prediction ---
-    /// @brief How far each face of the hit boxes is pulled in when predicting.
-    ///        A shot that only grazes the edge is left for the server to
-    ///        confirm: a late marker in exchange for fewer ghost hits.
+    // --- クライアント側の命中予測 ---
+    /// @brief 予測するときに、当たりの箱の各面をどれだけ内側へ寄せるか。
+    ///        端をかすっただけの射撃はサーバーの確定に任せる。マーカーが遅れる代わりに、
+    ///        幻のヒットが減る。
     static constexpr float PREDICT_SHRINK = 0.02f;
-    static constexpr uint32_t SHOT_LOG = 128;   ///< as many ticks as the input history
+    static constexpr uint32_t SHOT_LOG = 128;   ///< 入力の履歴と同じ tick 数
     enum : uint8_t { SHOT_PENDING, SHOT_CONFIRMED, SHOT_GHOST, SHOT_DONE };
     struct ShotEntry
     {
-        uint32_t tick = 0;       ///< tick of the input that fired; 0 = unused
-        uint8_t  predicted = 0;  ///< 0 miss, 1 body, 2 head
+        uint32_t tick = 0;       ///< 撃った入力の tick。0 は未使用
+        uint8_t  predicted = 0;  ///< 0 外れ、1 胴、2 頭
         uint8_t  state = SHOT_DONE;
-        // --- diagnosis: why a shot the server confirmed was predicted a miss ---
-        uint8_t  why = 0;        ///< 1 only the margin, 2 cover, 3 outside the full-size box
-        uint32_t view = 0;       ///< view tick sent with this input (1/256 tick)
-        float    tx = 0, ty = 0, tz = 0;   ///< target position the prediction used
-        float    ex = 0, ey = 0, ez = 0;   ///< eye position the prediction used
+        // --- 診断：サーバーが当たりと確定した射撃を、なぜ外れと予測したか ---
+        uint8_t  why = 0;        ///< 1 余白の分だけ、2 遮蔽、3 元の大きさの箱の外
+        uint32_t view = 0;       ///< この入力で送った「画面に出していた tick」（1/256 tick 単位）
+        float    tx = 0, ty = 0, tz = 0;   ///< 予測に使った相手の位置
+        float    ex = 0, ey = 0, ez = 0;   ///< 予測に使った目の位置
     };
     ShotEntry shotLog[SHOT_LOG];
     struct HitPredStats
     {
-        uint32_t shots = 0;         ///< shots fired
-        uint32_t predHit = 0;       ///< marker shown on prediction
-        uint32_t matched = 0;       ///< predicted, and the server confirmed it
-        uint32_t ghost = 0;         ///< predicted, but the server judged a miss
-        uint32_t late = 0;          ///< not predicted, confirmed by the server
-        uint32_t lateMargin = 0;    ///< late: the full-size box was hit, only the margin missed
-        uint32_t lateCover = 0;     ///< late: the client saw cover the server did not
-        uint32_t lateOutside = 0;   ///< late: missed even the full-size box
-        uint32_t headMismatch = 0;  ///< head/body differed from the server's
-        uint32_t confirmTicks = 0;  ///< sum of ticks from a shot to its confirmation
+        uint32_t shots = 0;         ///< 撃った数
+        uint32_t predHit = 0;       ///< 予測でマーカーを出した数
+        uint32_t matched = 0;       ///< 予測して、サーバーも当たりと確定した数
+        uint32_t ghost = 0;         ///< 予測したのに、サーバーは外れと判定した数
+        uint32_t late = 0;          ///< 予測しなかったのに、サーバーが当たりと確定した数
+        uint32_t lateMargin = 0;    ///< 遅れ：元の大きさの箱には当たっていて、余白の分だけ外れた
+        uint32_t lateCover = 0;     ///< 遅れ：サーバーには無い遮蔽が、クライアントには見えていた
+        uint32_t lateOutside = 0;   ///< 遅れ：元の大きさの箱にも当たっていなかった
+        uint32_t headMismatch = 0;  ///< 頭か胴かが、サーバーと違った数
+        uint32_t confirmTicks = 0;  ///< 撃ってから確定までの tick の合計
         uint32_t confirmCount = 0;
     };
     HitPredStats hitPred;
-    /// @brief Judge the shot on this screen the way the server will, and show
-    ///        the hit marker at once if it lands.
+    /// @brief この画面での射撃を、サーバーと同じやり方で判定し、
+    ///        当たっていればすぐにヒットマーカーを出す。
     void PredictHit(uint32_t fireTick, const FireEvent& fire);
 
     float footTimerOwn = 0.0f;    ///< 自分の足音インターバル

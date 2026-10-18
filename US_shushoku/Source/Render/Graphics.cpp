@@ -285,9 +285,8 @@ bool Graphics::Initialize(HWND hwnd)
     try
     {
         spriteFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"assets/Fonts/hud.spritefont");
-        // A character missing from the font throws inside DrawString and takes
-        // the game down mid-match. Draw '?' instead so a missing glyph only
-        // shows up as a wrong character on screen.
+        // フォントに無い文字は DrawString の中で例外になり、試合中にゲームが落ちる。
+        // 代わりに '?' を描いて、無い文字は画面で違う文字に見えるだけにする。
         spriteFont->SetDefaultCharacter(L'?');
     }
     catch (const std::exception& e)
@@ -436,10 +435,10 @@ void Graphics::BeginFrame()
 {
     // ImGui: 新規フレーム開始（以降 ImGui:: 呼び出しが可能になる）
 #if DEV_TOOLS
-    // While the game holds the mouse (hidden and clipped for aiming), keep ImGui
-    // off the mouse. The hidden cursor still moves inside the window, so a shot
-    // fired while it sat over a dev panel dragged its slider (NetSim 200 -> 90).
-    // ESC opens the options and releases the mouse; only then can the panels be used.
+    // ゲームがマウスを握っている間（狙うために隠して窓の中に閉じ込めている間）は、
+    // ImGui にマウスを渡さない。隠れたカーソルも窓の中では動いているので、開発用の
+    // パネルの上にあるときに撃つと、スライダーが動いてしまった（NetSim 200 → 90）。
+    // ESC でオプションを開くとマウスが放され、そのときだけパネルを使える。
     ImGuiIO& io = ImGui::GetIO();
     if (Input::IsMouseCaptured()) io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
     else                          io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
@@ -541,10 +540,10 @@ void Graphics::EndHUD()
 }
 namespace
 {
-    // HUD strings are UTF-8 (the Japanese ones live in UiText.h) and
-    // SpriteFont takes UTF-16. ASCII converts to exactly what it did before.
-    // A byte sequence that is not valid UTF-8 becomes U+FFFD, which the font
-    // lacks, so it draws as the default '?' rather than throwing.
+    // HUD の文字列は UTF-8（日本語のものは UiText.h にある）で、SpriteFont は
+    // UTF-16 を受け取る。ASCII は前とまったく同じ文字に変わる。
+    // UTF-8 として正しくないバイト列は U+FFFD になり、フォントに無いので、
+    // 例外にならずに既定の '?' で描かれる。
     std::wstring Utf8ToWide(const std::string& text)
     {
         if (text.empty()) return std::wstring();

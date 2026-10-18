@@ -22,8 +22,8 @@ public:
     void     FillResume(ResumeSessionPacket& rp) const override;
 
 private:
-    static constexpr int ROUND_TICKS = 3600;     ///< 60s at 60Hz
-    static constexpr int INTERVAL_TICKS = 180;   ///< 3 seconds at 60Hz
+    static constexpr int ROUND_TICKS = 3600;     ///< 60Hz で60秒
+    static constexpr int INTERVAL_TICKS = 180;   ///< 60Hz で3秒
 
     /// @brief 生き残りが1チームだけならそのチーム、それ以外は -1
     int  LastTeamStanding(const MatchContext& m) const;

@@ -85,7 +85,7 @@ sudo rm -f /etc/logrotate.d/gameserver
 echo '== ビルド'
 if ((GAME)); then
     cd ~/GameServer
-    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp -o GameServer.new -lenet
+    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp -o GameServer.new -lenet
 fi
 if ((MATCH)); then
     cd ~/MatchMakingServer

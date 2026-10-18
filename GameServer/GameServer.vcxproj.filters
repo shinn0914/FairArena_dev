@@ -4,10 +4,24 @@
     <ClCompile Include="GameServer.cpp" />
     <ClCompile Include="GameSession.cpp" />
     <ClCompile Include="ServerPlayer.cpp" />
+    <ClCompile Include="Rules\RoundRules.cpp">
+      <Filter>Rules</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameSession.h" />
     <ClInclude Include="MapPatterns.h" />
     <ClInclude Include="ServerPlayer.h" />
+    <ClInclude Include="Rules\MatchRules.h">
+      <Filter>Rules</Filter>
+    </ClInclude>
+    <ClInclude Include="Rules\RoundRules.h">
+      <Filter>Rules</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Rules">
+      <UniqueIdentifier>{b0bd37f3-5560-43a4-93db-e7dcc8180814}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
 </Project>

@@ -10,13 +10,17 @@
 #include"Net/GameMode.h"
 #include<map>
 #include<vector>
+#include <memory>
+#include "Rules/MatchRules.h"
 
 /**
  * @class GameSession
  * @brief 1試合分のゲーム状態を管理する。
- *        2クライアントの入力を受け取り、当たり判定・勝敗判定を行う。
+ *        入力を受け取り、シム・当たり判定・送信を行う。
+ *        試合の進め方（ラウンド・勝敗・出現地点）はルール（Rules/）に任せ、
+ *        ルールからのお願い（MatchContext）を引き受ける。
  */
-class GameSession
+class GameSession : private MatchContext
 {
 public:
     /**
@@ -116,18 +120,25 @@ private:
     GameMode mode;                  ///< 試合のモード
     int      playerCount;           ///< この試合の人数（モードで決まる）
     uint8_t  team[MAX_PLAYERS] = {};///< 席ごとのチーム番号（TeamOf で決める）
+    std::unique_ptr<MatchRules> rules;   ///< 試合の進め方（ラウンド・勝敗・出現地点）
+
+    // --- ルールからのお願い（MatchContext）。説明は Rules/MatchRules.h ---
+    int     PlayerCount() const override { return playerCount; }
+    uint8_t SlotTeam(int slot) const override { return team[slot]; }
+    bool    IsAlive(int slot) const override { return players[slot].alive; }
+    int     Hp(int slot) const override { return players[slot].hp; }
+    bool    IsDropped(int slot) const override { return dropped[slot]; }
+    void    RespawnAll() override { ResetRound(); }
+    void    QueueToAll(const void* data, size_t size) override;
+    void    SendToAll(const void* data, size_t size) override;
+    void    SendToPresent(const void* data, size_t size) override;
+    void    FinishMatch(const GameEndPacket& result) override;
+    void    CloseMatch() override;
 
     /// @brief その接続が座っている席。どの席でもなければ -1
     int  SlotOf(const ENetPeer* p) const;
     /// @brief 誰か1人でも切断中か。切断中は試合全体を止める
     bool AnyDropped() const;
-    /// @brief 生き残りが1チームだけならそのチーム、それ以外は -1
-    int  LastTeamStanding() const;
-    /// @brief 時間切れのときの勝ちチーム。チームごとの HP の合計が
-    ///        ただ1つ最大のチーム。並んだら -1（引き分け）
-    int  TimeUpWinnerTeam() const;
-    /// @brief 試合終了時の勝ちチーム。獲得ラウンドがただ1つ最大のチーム。並んだら -1
-    int  LeadingTeam() const;
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
      * @param host ENetHost
@@ -159,15 +170,6 @@ private:
     ///        alternating disconnects can no longer stall a match for ever.
     static constexpr int GRACE_BUDGET_MULT = 2;
     int graceBudgetTicks = graceTicksSetting * GRACE_BUDGET_MULT;
-
-
-
-    /// ラウンド情報。先取数と消化ラウンドの上限はモードの規則（RuleOf）から取る
-    int teamRounds[MAX_TEAMS] = {};              ///< チームごとの獲得ラウンド数
-    bool inInterval = false;
-    static constexpr int ROUND_TICKS = 3600;     ///< 60s at 60Hz
-    int roundTicks = ROUND_TICKS;                ///< remaining round time in ticks
-    int roundsPlayed = 0;                        ///< rounds finished, draws included
 
     bool firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか
 
@@ -297,10 +299,6 @@ private:
 
     void ResolveShot(int shooter, const FireEvent& fire);
 
-    /// @brief End the current round. winnerTeam < 0 means a draw (no score awarded).
-    ///        Called both from a kill and from the round timer running out.
-    void EndRound(int winnerTeam);
-
     // --- deterministic server-side simulation (stage 3) ---
     SimState simState[MAX_PLAYERS];                       ///< authoritative motion state
     SimWorld simWorld;                          ///< fixed-point static world
@@ -320,10 +318,8 @@ private:
 
     double simAccumMs = 0.0;    ///< 60Hz accumulator (server loop is not 60Hz)
     double lastUpdateMs = 0.0;
-    int    intervalTicks = 0;   ///< interval measured in ticks, not seconds
 
     static constexpr double TICK_MS = 1000.0 / 60.0;
-    static constexpr int    INTERVAL_TICKS = 180;  ///< 3 seconds at 60Hz
     static constexpr size_t QUEUE_TARGET = 2;      ///< buffer this many before starting
     /// @brief Longest single wait for one late input. Counted per stall, so a
     ///        latency step followed by jitter still gets its full wait.

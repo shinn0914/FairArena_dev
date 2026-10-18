@@ -1,0 +1,45 @@
+﻿#pragma once
+#include "MatchRules.h"
+
+/**
+ * @class RoundRules
+ * @brief ラウンド制。最後に残ったチームがラウンドを取り、先取数に届くか、
+ *        消化するラウンドの上限に届いたら試合終了（数はモードの規則 RuleOf から取る）。
+ *        時間切れは、チームの HP の合計がただ1つ多いチームの勝ち。並んだら引き分け。
+ */
+class RoundRules : public MatchRules
+{
+public:
+    explicit RoundRules(GameMode m) : mode(m) {}
+
+    void     SpawnPoint(int slot, int& x, int& z) const override;
+    bool     InInterval() const override { return inInterval; }
+    void     TickInterval(MatchContext& m) override;
+    bool     TickRound(MatchContext& m) override;
+    void     OnKilled(MatchContext& m) override;
+    void     OnGraceExpired(MatchContext& m) override;
+    uint16_t RoundRemainTicks() const override { return (uint16_t)(roundTicks > 0 ? roundTicks : 0); }
+    void     FillResume(ResumeSessionPacket& rp) const override;
+
+private:
+    static constexpr int ROUND_TICKS = 3600;     ///< 60s at 60Hz
+    static constexpr int INTERVAL_TICKS = 180;   ///< 3 seconds at 60Hz
+
+    /// @brief 生き残りが1チームだけならそのチーム、それ以外は -1
+    int  LastTeamStanding(const MatchContext& m) const;
+    /// @brief 時間切れのときの勝ちチーム。チームごとの HP の合計が
+    ///        ただ1つ最大のチーム。並んだら -1（引き分け）
+    int  TimeUpWinnerTeam(const MatchContext& m) const;
+    /// @brief 試合終了時の勝ちチーム。獲得ラウンドがただ1つ最大のチーム。並んだら -1
+    int  LeadingTeam() const;
+    /// @brief ラウンドを終える。winnerTeam < 0 は引き分け（得点なし）。
+    ///        倒したときと、時間切れのときの両方から呼ぶ
+    void EndRound(MatchContext& m, int winnerTeam);
+
+    GameMode mode;
+    int  teamRounds[MAX_TEAMS] = {};   ///< チームごとの獲得ラウンド数
+    int  roundsPlayed = 0;             ///< 消化したラウンド数（引き分けも含む）
+    int  roundTicks = ROUND_TICKS;     ///< ラウンドの残り tick
+    bool inInterval = false;           ///< ラウンドの合間か
+    int  intervalTicks = 0;            ///< 合間の経過。秒ではなく tick で数える
+};

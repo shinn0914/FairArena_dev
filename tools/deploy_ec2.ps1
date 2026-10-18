@@ -27,7 +27,7 @@
 
   Layout on EC2 mirrors the repo, so #include "Sim/..." / "Net/..." / "Link/..."
   work with -I../Shared:
-    ~/Shared/{Sim,Net,Link}  ~/GameServer  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
+    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules)  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
 #>
 param(
     [ValidateSet('All', 'Game', 'Match', 'Lobby')][string]$Target = 'All',
@@ -61,7 +61,7 @@ try {
     $lobby = $Target -in 'All', 'Lobby'
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer ~/MatchMakingServer ~/LobbyServer ~/deploy')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/MatchMakingServer ~/LobbyServer ~/deploy')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -71,6 +71,9 @@ try {
     if ($game) {
         $gs = @(Get-ChildItem -LiteralPath 'GameServer' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $gs + @("${remote}:~/GameServer/"))
+        # The match rules live in their own folder (S2c)
+        $rules = @(Get-ChildItem -LiteralPath 'GameServer\Rules' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Rules/$($_.Name)" })
+        Run 'scp' (@('-i', $Key) + $rules + @("${remote}:~/GameServer/Rules/"))
     }
     if ($match) { Run 'scp' @('-i', $Key, 'MatchMakingServer/MatchMakingServer.cpp', "${remote}:~/MatchMakingServer/") }
     if ($lobby) { Run 'scp' @('-i', $Key, 'LobbyServer/LobbyServer.cpp', "${remote}:~/LobbyServer/") }

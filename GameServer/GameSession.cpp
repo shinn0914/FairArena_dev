@@ -35,12 +35,8 @@ static double NowMs()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
-/// @brief 席ごとの出現地点（x, z）。席0と1は今までの z=±15。
-///        席2と3は仮の値で、モードごとの出現地点は step2 で決める
-static const int SPAWN_XZ[MAX_PLAYERS][2] = { { 0, -15 }, { 0, 15 }, { -15, 0 }, { 15, 0 } };
-
 GameSession::GameSession(GameMode m, ENetPeer* const ps[MAX_PLAYERS])
-    : mode(m), playerCount(RuleOf(m).players)
+    : mode(m), playerCount(RuleOf(m).players), rules(MakeRules(m))
 {
     for (int i = 0; i < playerCount; ++i)
     {
@@ -68,45 +64,6 @@ bool GameSession::AnyDropped() const
     for (int i = 0; i < playerCount; ++i)
         if (dropped[i]) return true;
     return false;
-}
-
-int GameSession::LastTeamStanding() const
-{
-    int found = -1;
-    for (int i = 0; i < playerCount; ++i)
-    {
-        if (!players[i].alive) continue;
-        if (found < 0) found = team[i];
-        else if (found != team[i]) return -1;   // 2チーム以上が生きている
-    }
-    return found;
-}
-
-int GameSession::TimeUpWinnerTeam() const
-{
-    int hp[MAX_TEAMS] = {};
-    for (int i = 0; i < playerCount; ++i) hp[team[i]] += players[i].hp;
-
-    int best = -1;
-    bool tie = false;
-    for (int t = 0; t < RuleOf(mode).teams; ++t)
-    {
-        if (best < 0 || hp[t] > hp[best]) { best = t; tie = false; }
-        else if (hp[t] == hp[best]) tie = true;
-    }
-    return tie ? -1 : best;
-}
-
-int GameSession::LeadingTeam() const
-{
-    int best = -1;
-    bool tie = false;
-    for (int t = 0; t < RuleOf(mode).teams; ++t)
-    {
-        if (best < 0 || teamRounds[t] > teamRounds[best]) { best = t; tie = false; }
-        else if (teamRounds[t] == teamRounds[best]) tie = true;
-    }
-    return tie ? -1 : best;
 }
 
 void GameSession::Start()
@@ -152,21 +109,10 @@ void GameSession::Update(ENetHost* host)
     {
         simAccumMs -= TICK_MS;
 
-        if (inInterval)
+        // ラウンドの合間。数えるのも、明けたら次のラウンドを始めるのもルールの仕事
+        if (rules->InInterval())
         {
-            if (++intervalTicks >= INTERVAL_TICKS)
-            {
-                ResetRound();
-                inInterval = false;
-                RoundStartPacket startPkt{};
-                for (int i = 0; i < playerCount; ++i)
-                {
-                    if (!peers[i]) continue;
-                    ENetPacket* ep = enet_packet_create(
-                        &startPkt, sizeof(startPkt), ENET_PACKET_FLAG_RELIABLE);
-                    enet_peer_send(peers[i], 0, ep);
-                }
-            }
+            rules->TickInterval(*this);
             continue;
         }
         // 誰か1人でも切断中はシムを止め、猶予を減らしながら生きている側へ状況を送る。
@@ -181,45 +127,8 @@ void GameSession::Update(ENetHost* host)
 
             if (graceTicks <= 0)
             {
-                // 接続が残っているチームを数える。1つだけならそのチームの勝ち、
-                // 1つも無ければ勝者を決めずに畳む（1対1では「残った側の勝ち／両者不在」）。
-                // 2つ以上残る（3人以上の試合で一部だけ落ちた）ときの扱いは step2 で決める。
-                // それまでは引き分けで畳む
-                bool seen[MAX_TEAMS] = {};
-                int  aliveTeam = -1, aliveTeams = 0;
-                for (int i = 0; i < playerCount; ++i)
-                {
-                    if (dropped[i] || seen[team[i]]) continue;
-                    seen[team[i]] = true;
-                    aliveTeam = team[i];
-                    ++aliveTeams;
-                }
-
-                if (aliveTeams == 0)
-                {
-                    std::cout << "[GameSession] grace expired. everyone gone\n";
-                }
-                else
-                {
-                    GameEndPacket gp{};
-                    gp.winnerTeam = (aliveTeams == 1) ? (uint8_t)aliveTeam : MATCH_DRAW;
-                    for (int i = 0; i < playerCount; ++i)
-                    {
-                        if (dropped[i]) continue;
-                        ENetPacket* ep = enet_packet_create(
-                            &gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
-                        enet_peer_send(peers[i], 0, ep);
-                    }
-                    std::cout << "[GameSession] grace expired. team" << (int)gp.winnerTeam << " wins\n";
-                }
-
-                // 残ったピアも明示的に切る。GameEnd が届かないと
-                // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
-                // disconnect_later なので送信済みの信頼パケットは流し切られる。
-                for (int i = 0; i < playerCount; ++i)
-                    if (peers[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
-                        enet_peer_disconnect_later(peers[i], 0);
-                finished = true;
+                // 猶予が切れた。誰の勝ちにするかはルールが決め、試合を閉じる
+                rules->OnGraceExpired(*this);
                 return;
             }
 
@@ -240,21 +149,12 @@ void GameSession::Update(ENetHost* host)
             continue;
         }
 
-        // ラウンド時間の消費。インターバル中と切断猶予中は上で continue しているので、
-        // 「シムが実際に進んだ tick」だけが減る。猶予でラウンド時間は溶けない
-        if (--roundTicks <= 0)
+        // ラウンドの時計（ルール）。合間と切断の猶予の間は上で continue しているので、
+        // 「シムが実際に進んだ tick」だけが減る。時間切れでラウンドを終えたら false
+        if (!rules->TickRound(*this))
         {
-            // 時間切れ。HP の多いチームの勝ち。同値は引き分けでスコアを増やさない
-            int w = TimeUpWinnerTeam();
-
-            std::cout << "[GameSession] round time up. winner=" << w << " hp=";
-            for (int i = 0; i < playerCount; ++i)
-                std::cout << (i ? "/" : "") << players[i].hp;
-            std::cout << "\n";
-
-            EndRound(w);
-            // EndRound は finished か inInterval のどちらかを必ず立てる。
-            // finished のときに抜けないと roundTicks が負のまま再入して二重終了する
+            // ラウンドの終わりは、試合の終わり（finished）か合間のどちらかを必ず立てる。
+            // finished のときに抜けないと、時計が負のまま再入して二重に終わらせる
             if (finished) return;
             continue;   // この tick はシムを進めない
         }
@@ -316,7 +216,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         return;
     }
 
-    if (inInterval) return; // NetSim 以外はインターバル中無視
+    if (rules->InInterval()) return; // NetSim 以外はインターバル中無視
 
     // 猶予中はシムが止まっているので溜めても消費されない。
     // 溜め続けると復帰後に猶予の長さぶんだけ入力が遅れて適用される
@@ -353,7 +253,7 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
 {
     // 模擬回線で遅らせた分は、積んだ時から状況が変わっていることがある。
     // インターバル中や切断中に解放された入力は OnReceive と同じく捨てる
-    if (inInterval || AnyDropped()) return;
+    if (rules->InInterval() || AnyDropped()) return;
 
     // ここを通った時点を「届いた」とみなす。lastRecvTick も arrivalTick も
     // ここで記録されるので、模擬した上り遅延は queueWait に紛れ込まず
@@ -532,7 +432,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     ResumeSessionPacket rp{};
     rp.playerID = (uint8_t)slot;
     rp.mode = mode;
-    for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
+    rules->FillResume(rp);
     rp.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
@@ -570,7 +470,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
     shared.atdDeltaMs = (uint32_t)atdDeltaMs;
     shared.atdInteracting = interacting ? 1 : 0;
     shared.atdFasterID = (uint8_t)fasterID;
-    shared.roundRemainTicks = (uint16_t)(roundTicks > 0 ? roundTicks : 0);
+    shared.roundRemainTicks = rules->RoundRemainTicks();
     shared.playerCount = (uint8_t)playerCount;
     for (int p = 0; p < playerCount; ++p)
     {
@@ -904,106 +804,85 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
         if (players[target].hp == 0)
         {
             players[target].alive = false;
-            // 生き残りが1チームだけになったらラウンド終了。1対1では撃った側の勝ち
-            int w = LastTeamStanding();
-            if (w >= 0) EndRound(w);
+            // ラウンドを終えるかどうかはルールが決める（ラウンド制なら最後に残ったチームの勝ち）
+            rules->OnKilled(*this);
         }
         return;   // 1発で当たるのは1人だけ
     }
 }
 
-void GameSession::EndRound(int winnerTeam)
+void GameSession::QueueToAll(const void* data, size_t size)
 {
-    // 引き分けでもラウンドは消化したものとして数える。
-    // これが無いと無効ラウンドが無限に続き、試合が終わらない
-    roundsPlayed++;
-
-    // winnerTeam < 0 は引き分け。どのチームのスコアも加算しない
-    if (winnerTeam >= 0 && winnerTeam < MAX_TEAMS) teamRounds[winnerTeam]++;
-
-    // ラウンド終了を全員へ通知
-    RoundEndPacket rp{};
-    rp.roundWinnerTeam = (winnerTeam < 0) ? ROUND_DRAW : (uint8_t)winnerTeam;
-    for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
-    rp.intervalMs = (uint16_t)(INTERVAL_TICKS * 1000 / 60);
-    // ヒット結果と同じ下りのキューに通す。直接送ると、遅延が掛かっている時に
-    // ラウンド終了がキルのヒット結果を追い越し、クライアントが HP を戻した後で
-    // 「残り HP 0」が届いてしまう
-    double endNow = NowMs();
+    double now = NowMs();
     for (int p = 0; p < playerCount; ++p)
-        QueueDown(p, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE, endNow);
+        QueueDown(p, data, size, ENET_PACKET_FLAG_RELIABLE, now);
+}
 
-    // 先取到達、または消化ラウンド上限で試合終了
-    const ModeRule& rule = RuleOf(mode);
-    bool matchOver = (roundsPlayed >= rule.maxRounds);
-    for (int t = 0; t < rule.teams; ++t)
-        if (teamRounds[t] >= rule.roundsToWin) matchOver = true;
-
-    if (matchOver)
+void GameSession::SendToAll(const void* data, size_t size)
+{
+    for (int i = 0; i < playerCount; ++i)
     {
-        // 試合の勝者はラウンド勝者ではなくスコアから導出する。
-        // 上限で終わる場合は誰も先取していないので、スコア比較でしか決まらない
-        GameEndPacket gp{};
-        int w = LeadingTeam();
-        gp.winnerTeam = (w < 0) ? MATCH_DRAW : (uint8_t)w;
-
-        std::cout << "[GameSession] match over. score=";
-        for (int t = 0; t < rule.teams; ++t)
-            std::cout << (t ? "-" : "") << teamRounds[t];
-        std::cout << " played=" << roundsPlayed
-            << " winner=" << (int)gp.winnerTeam << "\n";
-
-        // 待つ・縮める・推測の回数と、推測の採点。
-        for (int i = 0; i < playerCount; ++i)
-        {
-            const GuessStats& s = guessStats[i];
-            double n = s.judged ? (double)s.judged : 1.0;
-            double degHold = (s.aimErrHold / n) * 360.0 / 65536.0;
-            double degExtrap = (s.aimErrExtrap / n) * 360.0 / 65536.0;
-            std::cout << "[GameSession] p" << i
-                << " hold=" << holdCount[i] << " shrink=" << shrinkCount[i]
-                << " payback=" << paybackCount[i]
-                << " guess=" << starveCount[i] << " judged=" << s.judged
-                << " move=" << s.moveMiss
-                << " fire(masked/reuse)=" << s.fireMissMasked << "/" << s.fireMissReuse
-                << " aim>1deg(hold/extrap)=" << s.aimMissHold << "/" << s.aimMissExtrap
-                << " aimErr(hold/extrap)=" << (int)(degHold * 100 + 0.5) / 100.0
-                << "/" << (int)(degExtrap * 100 + 0.5) / 100.0 << "deg\n";
-
-            // 巻き戻し先の申告。vsEstimate は「申告 − 推定」の平均と、絶対値の平均（tick）。
-            // 正の値＝推定では巻き戻しが足りていなかった
-            const ViewStats& v = viewStats[i];
-            double vn = v.declared ? (double)v.declared : 1.0;
-            std::cout << "[GameSession] p" << i
-                << " view: shots=" << v.shots << " declared=" << v.declared
-                << " clamped=" << v.clamped
-                << " vsEstimate(avg/abs)=" << std::round(v.sumDiff / vn * 100.0) / 100.0
-                << "/" << std::round(v.sumAbs / vn * 100.0) / 100.0 << "tick\n";
-        }
-
-        // 試合終了は直接送り、直後に接続を切る。キューに残した分（最後のヒット結果と
-        // ラウンド終了）は二度と送れなくなるので、遅延を待たずにここで全部出す
-        FlushDown(endNow, true);
-
-        for (int i = 0; i < playerCount; ++i)
-        {
-            if (!peers[i]) continue;
-            ENetPacket* ep = enet_packet_create(&gp, sizeof(gp), ENET_PACKET_FLAG_RELIABLE);
-            enet_peer_send(peers[i], 0, ep);
-        }
-        // 残ったピアも明示的に切る。GameEnd が届かないと
-        // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
-        // disconnect_later なので送信済みの信頼パケットは流し切られる。
-        for (int i = 0; i < playerCount; ++i)
-            if (peers[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
-                enet_peer_disconnect_later(peers[i], 0);
-        finished = true;
+        if (!peers[i]) continue;
+        enet_peer_send(peers[i], 0, enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE));
     }
-    else
+}
+
+void GameSession::SendToPresent(const void* data, size_t size)
+{
+    for (int i = 0; i < playerCount; ++i)
     {
-        inInterval = true;
-        intervalTicks = 0;
+        if (dropped[i] || !peers[i]) continue;
+        enet_peer_send(peers[i], 0, enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE));
     }
+}
+
+void GameSession::CloseMatch()
+{
+    // 残ったピアも明示的に切る。GameEnd が届かないと
+    // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
+    // disconnect_later なので送信済みの信頼パケットは流し切られる。
+    for (int i = 0; i < playerCount; ++i)
+        if (peers[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
+            enet_peer_disconnect_later(peers[i], 0);
+    finished = true;
+}
+
+void GameSession::FinishMatch(const GameEndPacket& gp)
+{
+    // 待つ・縮める・推測の回数と、推測の採点。
+    for (int i = 0; i < playerCount; ++i)
+    {
+        const GuessStats& s = guessStats[i];
+        double n = s.judged ? (double)s.judged : 1.0;
+        double degHold = (s.aimErrHold / n) * 360.0 / 65536.0;
+        double degExtrap = (s.aimErrExtrap / n) * 360.0 / 65536.0;
+        std::cout << "[GameSession] p" << i
+            << " hold=" << holdCount[i] << " shrink=" << shrinkCount[i]
+            << " payback=" << paybackCount[i]
+            << " guess=" << starveCount[i] << " judged=" << s.judged
+            << " move=" << s.moveMiss
+            << " fire(masked/reuse)=" << s.fireMissMasked << "/" << s.fireMissReuse
+            << " aim>1deg(hold/extrap)=" << s.aimMissHold << "/" << s.aimMissExtrap
+            << " aimErr(hold/extrap)=" << (int)(degHold * 100 + 0.5) / 100.0
+            << "/" << (int)(degExtrap * 100 + 0.5) / 100.0 << "deg\n";
+
+        // 巻き戻し先の申告。vsEstimate は「申告 − 推定」の平均と、絶対値の平均（tick）。
+        // 正の値＝推定では巻き戻しが足りていなかった
+        const ViewStats& v = viewStats[i];
+        double vn = v.declared ? (double)v.declared : 1.0;
+        std::cout << "[GameSession] p" << i
+            << " view: shots=" << v.shots << " declared=" << v.declared
+            << " clamped=" << v.clamped
+            << " vsEstimate(avg/abs)=" << std::round(v.sumDiff / vn * 100.0) / 100.0
+            << "/" << std::round(v.sumAbs / vn * 100.0) / 100.0 << "tick\n";
+    }
+
+    // 試合終了は直接送り、直後に接続を切る。キューに残した分（最後のヒット結果と
+    // ラウンド終了）は二度と送れなくなるので、遅延を待たずにここで全部出す
+    FlushDown(NowMs(), true);
+
+    SendToAll(&gp, sizeof(gp));
+    CloseMatch();
 }
 
 void GameSession::DrainUplink(double nowMs)
@@ -1201,8 +1080,9 @@ void GameSession::ResetRound()
         players[i].alive = true;
 
         simState[i] = SimState{};
-        simState[i].pos = { Fixed::FromInt(SPAWN_XZ[i][0]), Fixed::FromInt(-1),
-        Fixed::FromInt(SPAWN_XZ[i][1]) };
+        int sx = 0, sz = 0;
+        rules->SpawnPoint(i, sx, sz);   // 出現地点はルールが決める
+        simState[i].pos = { Fixed::FromInt(sx), Fixed::FromInt(-1), Fixed::FromInt(sz) };
         players[i].x = simState[i].pos.x.ToFloat();
         players[i].y = simState[i].pos.y.ToFloat();
         players[i].z = simState[i].pos.z.ToFloat();
@@ -1218,7 +1098,6 @@ void GameSession::ResetRound()
         starveRun[i] = 0;            // 番号を組み直すので連続カウントも畳む
     }
 
-    roundTicks = ROUND_TICKS;   // インターバル終了時に呼ばれるのでここだけで足りる
     atdDeltaMs = 0.0;
     interacting = false;
     for (int i = 0; i < playerCount; ++i)

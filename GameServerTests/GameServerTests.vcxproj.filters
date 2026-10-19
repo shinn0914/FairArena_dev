@@ -18,6 +18,7 @@
     <ClCompile Include="..\GameServer\Fps\ShotJudge.cpp">
       <Filter>GameServer</Filter>
     </ClCompile>
+    <ClCompile Include="MapTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

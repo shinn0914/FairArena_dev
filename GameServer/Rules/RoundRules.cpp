@@ -6,20 +6,10 @@
 #include "RoundRules.h"
 #include <iostream>
 
-/// @brief 席ごとの出現地点（x, z）。席0と1は今までの z=±15。
-///        席2と3は仮の値で、モードごとの出現地点は step2 で決める
-static const int SPAWN_XZ[MAX_PLAYERS][2] = { { 0, -15 }, { 0, 15 }, { -15, 0 }, { 15, 0 } };
-
 std::unique_ptr<MatchRules> MakeRules(GameMode mode)
 {
     // 今はどのモードもラウンド制。リスポーン制を足すときは、ここでモードごとに選ぶ
     return std::make_unique<RoundRules>(mode);
-}
-
-void RoundRules::SpawnPoint(int slot, int& x, int& z) const
-{
-    x = SPAWN_XZ[slot][0];
-    z = SPAWN_XZ[slot][1];
 }
 
 void RoundRules::TickInterval(MatchContext& m)
@@ -40,7 +30,7 @@ bool RoundRules::TickRound(MatchContext& m)
     // 「シムが実際に進んだ tick」だけが減る。猶予でラウンド時間は溶けない
     if (--roundTicks > 0) return true;
 
-    // 時間切れ。HP の多いチームの勝ち。同値は引き分けでスコアを増やさない
+    // 時間切れ。生き残りの多いチーム → HP の合計が多いチームの勝ち。並んだら引き分けでスコアを増やさない
     int w = TimeUpWinnerTeam(m);
 
     std::cout << "[GameSession] round time up. winner=" << w << " hp=";
@@ -66,12 +56,23 @@ void RoundRules::OnKilled(MatchContext& m)
     }
 }
 
+bool RoundRules::ShouldPause(const MatchContext& m) const
+{
+    // 2チーム制（1対1・2対2）で、どちらかのチームが全員いなくなったら止める。
+    // 相手がいないまま進めても試合にならないので、1対1の切断と同じく猶予を待つ。
+    // 1対1は1人落ちれば止まる（今までと同じ）。2対2の1人だけ、4人戦は止めない
+    if (RuleOf(mode).teams != 2) return false;
+    bool present[MAX_TEAMS] = {};
+    for (int i = 0; i < m.PlayerCount(); ++i)
+        if (!m.IsDropped(i)) present[m.SlotTeam(i)] = true;
+    return !present[0] || !present[1];
+}
+
 void RoundRules::OnGraceExpired(MatchContext& m)
 {
     // 接続が残っているチームを数える。1つだけならそのチームの勝ち、
-    // 1つも無ければ勝者を決めずに畳む（1対1では「残った側の勝ち／両者不在」）。
-    // 2つ以上残る（3人以上の試合で一部だけ落ちた）ときの扱いは step2 で決める。
-    // それまでは引き分けで畳む
+    // 1つも無ければ勝者を決めずに畳む（「残った側の勝ち／両者不在」）。
+    // 止めるのは2チーム制で片方が全員いないときだけなので、2つ以上残ることは無い
     bool seen[MAX_TEAMS] = {};
     int  aliveTeam = -1, aliveTeams = 0;
     for (int i = 0; i < m.PlayerCount(); ++i)
@@ -100,6 +101,35 @@ void RoundRules::OnGraceExpired(MatchContext& m)
     m.CloseMatch();
 }
 
+void RoundRules::OnPlayerOut(MatchContext& m)
+{
+    // 外れていない人がいるチームを数える。1つだけなら、そのチームの勝ちで試合を終える
+    // （4人戦の最後の1人）。1つも無ければ、結果を出さずに閉じる。2つ以上なら続ける
+    bool seen[MAX_TEAMS] = {};
+    int  lastTeam = -1, teams = 0;
+    for (int i = 0; i < m.PlayerCount(); ++i)
+    {
+        if (m.IsOut(i)) continue;
+        uint8_t t = m.SlotTeam(i);
+        if (seen[t]) continue;
+        seen[t] = true;
+        lastTeam = t;
+        ++teams;
+    }
+    if (teams >= 2) return;
+
+    if (teams == 0)
+    {
+        std::cout << "[GameSession] everyone is out\n";
+        m.CloseMatch();
+        return;
+    }
+    GameEndPacket gp{};
+    gp.winnerTeam = (uint8_t)lastTeam;
+    std::cout << "[GameSession] only team" << lastTeam << " is left. match over\n";
+    m.FinishMatch(gp);
+}
+
 void RoundRules::FillResume(ResumeSessionPacket& rp) const
 {
     for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
@@ -123,15 +153,27 @@ int RoundRules::AliveTeams(const MatchContext& m, int& lastTeam) const
 
 int RoundRules::TimeUpWinnerTeam(const MatchContext& m) const
 {
+    // 生き残りの人数 → 生き残りの HP の合計、の順に比べる。1対1は時間切れの時点で
+    // 2人とも生きているので、今までどおり HP だけで決まる
+    int alive[MAX_TEAMS] = {};
     int hp[MAX_TEAMS] = {};
-    for (int i = 0; i < m.PlayerCount(); ++i) hp[m.SlotTeam(i)] += m.Hp(i);
+    for (int i = 0; i < m.PlayerCount(); ++i)
+    {
+        if (!m.IsAlive(i)) continue;
+        alive[m.SlotTeam(i)]++;
+        hp[m.SlotTeam(i)] += m.Hp(i);
+    }
 
     int best = -1;
     bool tie = false;
     for (int t = 0; t < RuleOf(mode).teams; ++t)
     {
-        if (best < 0 || hp[t] > hp[best]) { best = t; tie = false; }
-        else if (hp[t] == hp[best]) tie = true;
+        if (best >= 0 && alive[t] == alive[best] && hp[t] == hp[best]) { tie = true; continue; }
+        if (best < 0 || alive[t] > alive[best] || (alive[t] == alive[best] && hp[t] > hp[best]))
+        {
+            best = t;
+            tie = false;
+        }
     }
     return tie ? -1 : best;
 }

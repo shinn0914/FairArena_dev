@@ -29,8 +29,9 @@ public:
     virtual bool    IsAlive(int slot) const = 0;    ///< このラウンドで倒れていない
     virtual int     Hp(int slot) const = 0;
     virtual bool    IsDropped(int slot) const = 0;  ///< 切断中（猶予の間）
+    virtual bool    IsOut(int slot) const = 0;      ///< 猶予が切れて、試合から外れた（戻れない）
 
-    /// @brief 全員を出現地点（MatchRules::SpawnPoint）へ戻し、シム・入力・武器を初期化する
+    /// @brief 外れた人を除く全員を出現地点（マップが決める）へ戻し、シム・入力・武器を初期化する
     virtual void RespawnAll() = 0;
     /// @brief 全員へ、下りの遅延キューを通して送る。同じ tick のヒット結果より後に届く
     virtual void QueueToAll(const void* data, size_t size) = 0;
@@ -53,9 +54,6 @@ class MatchRules
 public:
     virtual ~MatchRules() = default;
 
-    /// @brief 席ごとの出現地点（x, z）
-    virtual void SpawnPoint(int slot, int& x, int& z) const = 0;
-
     /// @brief ラウンドの合間か。合間は入力を受けず、シムも進めない
     virtual bool InInterval() const = 0;
     /// @brief 合間の 1 tick。合間が明けたら全員を戻して、次のラウンドを始める
@@ -64,8 +62,15 @@ public:
     virtual bool TickRound(MatchContext& m) = 0;
     /// @brief 誰かが倒れた（その tick の射撃の処理の中から呼ぶ）
     virtual void OnKilled(MatchContext& m) = 0;
-    /// @brief 切断の猶予が切れた。勝敗を決めて、試合を閉じる
+    /// @brief 切断で試合を止めるか（step2c）。止めている間はシムも入力も進めず、
+    ///        試合全体の猶予（OnGraceExpired）を数える。止めないときは、いない人は
+    ///        そのラウンドは倒れた扱いになり、1人ずつの猶予（OnPlayerOut）を数える
+    virtual bool ShouldPause(const MatchContext& m) const = 0;
+    /// @brief 止めている間の猶予が切れた。勝敗を決めて、試合を閉じる
     virtual void OnGraceExpired(MatchContext& m) = 0;
+    /// @brief 止めていないときに、1人の猶予が切れて試合から外れた（step2c）。
+    ///        残りで試合を続けるか、決着させるかを決める
+    virtual void OnPlayerOut(MatchContext& m) = 0;
 
     /// @brief GameState に載せる、ラウンドの残り tick
     virtual uint16_t RoundRemainTicks() const = 0;

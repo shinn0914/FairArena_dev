@@ -89,7 +89,7 @@ if ((GAME)); then
     g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet
     # 自己試験（ルールと弾の当たり判定）。通らなければここで止まる。まだ何も入れ替えていない
     cd ~/GameServerTests
-    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp \
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp \
         ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests
     if ! ./GameServerTests; then
         echo '  自己試験が通りませんでした。何も入れ替えていません'

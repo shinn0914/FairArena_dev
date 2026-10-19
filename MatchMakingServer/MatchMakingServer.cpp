@@ -88,11 +88,12 @@ struct Ticket
     uint16_t  clientVersion = 0;
     GameMode  mode = GameMode::Duel;
     bool      placing = false;   ///< 組み合わせ済みで置き場所を探している。新しい組には入れない
+    int       rating = 0;        ///< 内部レート。今は使わない（ランクの段階でロビーから受け取り、SeatPlanner が使う）
 };
 
 /**
  * @struct TicketGroup
- * @brief 組み合わせ1つ分。席の順番は券の順番。
+ * @brief 組み合わせ1つ分。席の順番は SeatPlanner が決める（それまでは並んだ順）。
  */
 struct TicketGroup
 {
@@ -207,6 +208,29 @@ public:
 
 private:
     std::vector<Ticket> tickets;   ///< 並んだ順
+};
+
+/**
+ * @class SeatPlanner
+ * @brief 組にした券を席へ割り振る。席の番号でチームが決まる（TeamOf：2対2 なら席0と2、席1と3）。
+ *        今はランダム。後で内部レート（ランク）で釣り合うように組むときは、
+ *        券の rating を見る別の SeatPlanner に差し替える（step2c）。
+ */
+class SeatPlanner
+{
+public:
+    virtual ~SeatPlanner() = default;
+    virtual void Assign(TicketGroup& g) = 0;
+};
+
+/// @brief 席をランダムに並べ替える。1対1 ではどちら側から出るか、2対2 では誰と組むかが毎回変わる
+class RandomSeats : public SeatPlanner
+{
+public:
+    void Assign(TicketGroup& g) override { std::shuffle(g.keys, g.keys + g.seats, rng); }
+
+private:
+    std::mt19937 rng{ std::random_device{}() };
 };
 
 /**
@@ -337,6 +361,7 @@ int main()
 
     std::vector<LinkEntry>    links;
     TicketQueue               queue;
+    std::unique_ptr<SeatPlanner> seatPlanner = std::make_unique<RandomSeats>();   ///< 席の割り振り（差し替えられる）
     std::vector<Placement>    placements;
     std::vector<ExpectedHash> expectedHashes;
     uint16_t nextServerId = 1;
@@ -365,6 +390,18 @@ int main()
         int n = g.sessions + g.pending + g.acceptedSinceLoad;
         for (const auto& p : placements) if (!p.done && p.serverId == g.id) ++n;
         return n;
+        };
+    // 登録済みのゲームサーバーの中に、そのモードを遊べるものがあるか。1 ある、0 無い、
+    // -1 は登録済みのゲームサーバーが1台も無い（そのときは置き場所の待ちに任せる）
+    auto ModeSupport = [&](GameMode m) -> int {
+        bool any = false;
+        for (const auto& e : links)
+        {
+            if (e.role != LinkRole::GameServer || !e.gs.registered || e.dead) continue;
+            any = true;
+            if (e.gs.modeMask & (1u << (unsigned)m)) return 1;
+        }
+        return any ? 0 : -1;
         };
     // いちばん空いているゲームサーバー。版・モード・受付中・定員を満たし、断られていない所から選ぶ
     auto PickServer = [&](const Placement& p) -> LinkEntry* {
@@ -546,6 +583,9 @@ int main()
             SvcTicket tk{}; std::memcpy(&tk, body, sizeof(tk));
             TicketKey k{ e.lobby.instanceId, tk.ticketId };
             if ((uint8_t)tk.mode > (uint8_t)GameMode::FreeForAll) { SendFailed(k, REJECT_MODE, now); break; }
+            // ゲームサーバーはいるのに、どれもこのモードを遊べない（step2c）。並ばせても組めないので断る。
+            // 1台もいないときは断らず、今までどおり置き場所の待ち（最長10秒で NO_SERVER）に任せる
+            if (ModeSupport(tk.mode) == 0) { SendFailed(k, REJECT_MODE, now); break; }
             if (maintenance) { SendFailed(k, REJECT_MAINTENANCE, now); break; }
             Ticket ticket;
             ticket.key = k;
@@ -676,8 +716,9 @@ int main()
         // ===== 組み合わせを作る =====
         if (!maintenance)
         {
-            for (const TicketGroup& g : queue.MakeGroups())
+            for (TicketGroup& g : queue.MakeGroups())
             {
+                seatPlanner->Assign(g);   // 席（＝チーム）を決める
                 Placement p;
                 p.sessionID = NextSessionID();
                 p.clientVersion = g.clientVersion;

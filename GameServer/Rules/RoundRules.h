@@ -5,19 +5,21 @@
  * @class RoundRules
  * @brief ラウンド制。最後に残ったチームがラウンドを取り、先取数に届くか、
  *        消化するラウンドの上限に届いたら試合終了（数はモードの規則 RuleOf から取る）。
- *        時間切れは、チームの HP の合計がただ1つ多いチームの勝ち。並んだら引き分け。
+ *        時間切れは、生き残りの人数 → HP の合計の順に比べ、ただ1つ多いチームの勝ち。並んだら引き分け。
+ *        切断で止めるのは、2チーム制で片方のチームが全員いないときだけ（1対1 と同じ扱い）。
  */
 class RoundRules : public MatchRules
 {
 public:
     explicit RoundRules(GameMode m) : mode(m) {}
 
-    void     SpawnPoint(int slot, int& x, int& z) const override;
     bool     InInterval() const override { return inInterval; }
     void     TickInterval(MatchContext& m) override;
     bool     TickRound(MatchContext& m) override;
     void     OnKilled(MatchContext& m) override;
+    bool     ShouldPause(const MatchContext& m) const override;
     void     OnGraceExpired(MatchContext& m) override;
+    void     OnPlayerOut(MatchContext& m) override;
     uint16_t RoundRemainTicks() const override { return (uint16_t)(roundTicks > 0 ? roundTicks : 0); }
     void     FillResume(ResumeSessionPacket& rp) const override;
 
@@ -27,7 +29,7 @@ private:
 
     /// @brief 生き残っている人がいるチームの数。1つ以上なら lastTeam にその1つを入れる
     int  AliveTeams(const MatchContext& m, int& lastTeam) const;
-    /// @brief 時間切れのときの勝ちチーム。チームごとの HP の合計が
+    /// @brief 時間切れのときの勝ちチーム。生き残りの人数、次に生き残りの HP の合計が
     ///        ただ1つ最大のチーム。並んだら -1（引き分け）
     int  TimeUpWinnerTeam(const MatchContext& m) const;
     /// @brief 試合終了時の勝ちチーム。獲得ラウンドがただ1つ最大のチーム。並んだら -1

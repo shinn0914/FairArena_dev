@@ -314,6 +314,9 @@ int main(int argc, char** argv)
                         std::memcpy(&gp, ev.packet->data, sizeof(gp));
                         b->slot = gp.playerID;
                         b->matchMode = gp.mode;
+                        // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
+                        printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
+                        fflush(stdout);
                     }
                     else if (pt == PacketType::GameState
                         && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE)

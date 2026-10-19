@@ -55,13 +55,6 @@ int GameSession::SlotOf(const ENetPeer* p) const
     return -1;
 }
 
-bool GameSession::AnyDropped() const
-{
-    for (int i = 0; i < playerCount; ++i)
-        if (dropped[i]) return true;
-    return false;
-}
-
 void GameSession::Start()
 {
 
@@ -76,14 +69,16 @@ void GameSession::Start()
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
 
-    // パターン0(Open)は遮蔽が無く検証専用なので、通常の試合では選ばない。
-    // playable が 0 になる将来の編集に備えて剰余のゼロ除算も塞いでおく
-    uint8_t playable = (uint8_t)(MapPatternCount() - PATTERN_FIRST_PLAYABLE);
-    activePattern = (playable > 0)
-        ? (uint8_t)(PATTERN_FIRST_PLAYABLE + rand() % playable)
-        : PATTERN_OPEN;
-    // 開発用：--map=N で固定されていればそれを使う（--allow-dev のときだけ設定される）
-    if (forcedPattern >= 0) activePattern = (uint8_t)forcedPattern;
+    // このモードを遊べるマップから選ぶ（step2c）。パターン0(Open)は遮蔽が無く検証専用なので、
+    // 通常の試合では選ばない。候補が無いときは Open にして、剰余のゼロ除算も塞いでおく
+    uint8_t choices[256];
+    int playable = 0;
+    for (uint8_t id = PATTERN_FIRST_PLAYABLE; id < MapPatternCount(); ++id)
+        if (MapSupports(id, mode)) choices[playable++] = id;
+    activePattern = (playable > 0) ? choices[rand() % playable] : PATTERN_OPEN;
+    // 開発用：--map=N で固定されていればそれを使う（--allow-dev のときだけ設定される）。
+    // そのモードを遊べないマップなら使わない（出現地点が決まっていない）
+    if (forcedPattern >= 0 && MapSupports((uint8_t)forcedPattern, mode)) activePattern = (uint8_t)forcedPattern;
     ApplyMapPattern(activePattern);
     ResetRound();
     BroadcastMapData();
@@ -107,16 +102,22 @@ void GameSession::Update(ENetHost* host)
     {
         simAccumMs -= TICK_MS;
 
+        // 切断で試合を止めるかはルールが決める（1対1 で誰か落ちた、2対2 で片方のチームが全員いない）
+        const bool paused = rules->ShouldPause(*this);
+
+        // 止めていないときは、落ちた人ごとの猶予を減らす。合間も時間は進むので、ここで数える（step2c）
+        if (!paused && TickDropGrace()) return;   // 外れた人が出て、試合が決着した
+
         // ラウンドの合間。数えるのも、明けたら次のラウンドを始めるのもルールの仕事
         if (rules->InInterval())
         {
             rules->TickInterval(*this);
             continue;
         }
-        // 誰か1人でも切断中はシムを止め、猶予を減らしながら生きている側へ状況を送る。
+        // 止めている間はシムを止め、猶予を減らしながら、いる人へ状況を送る。
         // 動かし続けると落ちた側が lastInput の使い回しで滑り、
         // 残った側は無抵抗の的を撃ててしまう。
-        if (AnyDropped())
+        if (paused)
         {
             --graceTicks;
             // 予算も同時に減らす。復帰で余った分は予算に残るので、
@@ -145,6 +146,14 @@ void GameSession::Update(ENetHost* host)
                 }
             }
             continue;
+        }
+
+        // 止めていないときに、いない人はそのラウンドは倒れた扱い（step2c）。
+        // 1対1 は落ちたら必ず止まるので、ここで倒れる人はいない
+        if (DownAbsentPlayers())
+        {
+            if (finished) return;
+            if (rules->InInterval()) continue;   // それでラウンドが終わった
         }
 
         // ラウンドの時計（ルール）。合間と切断の猶予の間は上で continue しているので、
@@ -209,6 +218,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         if (!allowDevPackets) return;
 
         MapSelectPacket pkt{}; std::memcpy(&pkt, packet->data, sizeof(pkt));
+        if (!MapSupports(pkt.patternID, mode)) return;   // このモードの出現地点が無いマップ（step2c）
         ApplyMapPattern(pkt.patternID);
         BroadcastMapData();
         return;
@@ -216,9 +226,9 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 
     if (rules->InInterval()) return; // NetSim 以外はインターバル中無視
 
-    // 猶予中はシムが止まっているので溜めても消費されない。
+    // 試合を止めている間はシムが止まっているので溜めても消費されない。
     // 溜め続けると復帰後に猶予の長さぶんだけ入力が遅れて適用される
-    if (AnyDropped()) return;
+    if (rules->ShouldPause(*this)) return;
 
     if (type == PacketType::PlayerInput
         && packet->dataLength >= sizeof(PlayerInputPacket))
@@ -250,8 +260,8 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
 void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
 {
     // 模擬回線で遅らせた分は、積んだ時から状況が変わっていることがある。
-    // インターバル中や切断中に解放された入力は OnReceive と同じく捨てる
-    if (rules->InInterval() || AnyDropped()) return;
+    // インターバル中や、試合を止めている間に解放された入力は OnReceive と同じく捨てる
+    if (rules->InInterval() || rules->ShouldPause(*this)) return;
 
     // ここを通った時点を「届いた」とみなす。lastRecvTick も arrivalTick も
     // ここで記録されるので、模擬した上り遅延は queueWait に紛れ込まず
@@ -380,8 +390,20 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     // 振り分けで別人と一致しないよう識別子を落としておく
     peerIds[slot] = 0;
 
-    // 猶予は試合全体の予算から切り出す。最初の切断で開始し、2人目が落ちても
-    // 延長しない。予算が尽きていれば 0 のままなので、次の tick で試合が畳まれる
+    // 試合を止めないときの、この人の猶予（step2c）。止めている間は減らない
+    dropGrace[slot] = graceTicksSetting;
+
+    if (!rules->ShouldPause(*this))
+    {
+        // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる
+        std::cout << "[GameSession] player" << slot
+            << " disconnected. playing on, grace " << (dropGrace[slot] * 1000 / 60) << "ms\n";
+        return;
+    }
+
+    // 止める（1対1 で誰か落ちた、2対2 で片方のチームが全員いない）。猶予は試合全体の
+    // 予算から切り出す。最初に止めたときに開始し、もう1人落ちても延長しない。
+    // 予算が尽きていれば 0 のままなので、次の tick で試合が畳まれる
     if (graceTicks <= 0)
     {
         graceTicks = (graceBudgetTicks < graceTicksSetting)
@@ -391,6 +413,38 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     std::cout << "[GameSession] player" << slot
         << " disconnected. grace " << (graceTicks * 1000 / 60)
         << "ms (budget " << (graceBudgetTicks * 1000 / 60) << "ms)\n";
+}
+
+bool GameSession::TickDropGrace()
+{
+    bool anyOut = false;
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (!dropped[i] || out[i]) continue;
+        if (--dropGrace[i] > 0) continue;
+        out[i] = true;
+        anyOut = true;
+        std::cout << "[GameSession] player" << i << " grace expired. out of the match\n";
+    }
+    // 残りで続けるか、決着させるかはルールが決める（4人戦なら最後の1人の勝ち）
+    if (anyOut) rules->OnPlayerOut(*this);
+    return finished;
+}
+
+bool GameSession::DownAbsentPlayers()
+{
+    bool any = false;
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (!dropped[i] || !players[i].alive) continue;
+        // HP も 0 にする。GameState を見る人（ボット・クライアント）にも倒れていると分かる
+        players[i].alive = false;
+        players[i].hp = 0;
+        any = true;
+    }
+    // ラウンドを終えるかどうかはルールが決める（撃たれて倒れたときと同じ）
+    if (any) rules->OnKilled(*this);
+    return any;
 }
 
 bool GameSession::HasPeer(ENetPeer* peer) const
@@ -405,19 +459,26 @@ bool GameSession::IsFinished() const
 
 void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 {
+    // 戻る前に、試合を止めていたか（止めていたなら、ほかの人の tick も進んでいない）
+    const bool wasPaused = rules->ShouldPause(*this);
+
     peers[slot] = newPeer;
     peerIds[slot] = newPeer->connectID;
     dropped[slot] = false;
+    dropGrace[slot] = 0;
 
-    // 全員戻っていれば猶予を解除して再開。まだ誰か落ちていれば計時を続ける
-    if (!AnyDropped()) graceTicks = 0;
+    // 止めるほどの切断が無くなったら、猶予を解除して再開。まだ止めるなら計時を続ける
+    const bool paused = rules->ShouldPause(*this);
+    if (!paused) graceTicks = 0;
 
     // 復帰した側は tick を権威状態に貼り替えるので、サーバーも
     // このスロットの入力を次に届いたものから組み直す。
-    // 生き残っていた側も、猶予のあいだ tick が進んでいないので同じ扱いにする。
-    // ここを片側だけにすると、残った側の入力が猶予の長さぶん遅れ続ける
+    // 止めていたなら、ほかの人も猶予のあいだ tick が進んでいないので同じ扱いにする。
+    // ここを復帰した側だけにすると、残った側の入力が猶予の長さぶん遅れ続ける。
+    // 止めていなければ（2対2の1人・4人戦）、ほかの人は進み続けていたので触らない
     for (int i = 0; i < playerCount; ++i)
     {
+        if (!wasPaused && i != slot) continue;
         inputQueue[i].clear();
         inDelayQueue[i].clear();   // 模擬回線（上り）で止めていた分も古い番号なので捨てる
         simStarted[i] = false;
@@ -435,16 +496,16 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     enet_peer_send(newPeer, 0,
         enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
 
-    // 全員そろったら、ほかの全員へ復帰を知らせる。
-    // まだ誰か落ちていれば、切断中の表示を出したままにする
-    if (!AnyDropped())
+    // 止めていたのが解けたら、ほかの全員へ再開を知らせる。
+    // まだ止めるなら、切断中の表示を出したままにする
+    if (wasPaused && !paused)
     {
         PeerStatusPacket sp{};
         sp.disconnected = 0;
         sp.graceRemainMs = 0;
         for (int i = 0; i < playerCount; ++i)
         {
-            if (i == slot) continue;
+            if (i == slot || dropped[i]) continue;
             enet_peer_send(peers[i], 0,
                 enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
         }
@@ -647,7 +708,8 @@ void GameSession::BroadcastMapData()
     pkt.count = (uint8_t)(obs.size() < MAX_OBSTACLES ? obs.size() : MAX_OBSTACLES);
     for (int i = 0; i < pkt.count; ++i) pkt.obstacles[i] = obs[i];
     for (int i = 0; i < playerCount; ++i) {
-        if (!peers[i]) continue;
+        // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
+        if (!peers[i] || dropped[i]) continue;
         ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         enet_peer_send(peers[i], 0, ep);
     }
@@ -818,7 +880,9 @@ void GameSession::SendToAll(const void* data, size_t size)
 {
     for (int i = 0; i < playerCount; ++i)
     {
-        if (!peers[i]) continue;
+        // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
+        // （止めずに続けるモードでは、切断中の席があるまま試合が進む）
+        if (!peers[i] || dropped[i]) continue;
         enet_peer_send(peers[i], 0, enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE));
     }
 }
@@ -837,8 +901,9 @@ void GameSession::CloseMatch()
     // 残ったピアも明示的に切る。GameEnd が届かないと
     // クライアントが死んだ試合に留まり、次の試合に古い接続が混ざる。
     // disconnect_later なので送信済みの信頼パケットは流し切られる。
+    // 切断中の席のピアは、もう別の接続に使い回されているかもしれないので触らない
     for (int i = 0; i < playerCount; ++i)
-        if (peers[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
+        if (peers[i] && !dropped[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
             enet_peer_disconnect_later(peers[i], 0);
     finished = true;
 }
@@ -910,6 +975,10 @@ void GameSession::TickSim()
 
     for (int i = 0; i < playerCount; ++i)
     {
+        // 切断中の人は入力が届かないので進めない（倒れた扱い。止めないモードだけここに来る）。
+        // 進めると、入力が無いまま組み直しのログを毎秒出してしまう
+        if (dropped[i]) continue;
+
         auto& q = inputQueue[i];
 
         // 溜まりすぎ。待つ処理がバッファを揺れに必要な深さに保つので、
@@ -1101,13 +1170,14 @@ void GameSession::ResetRound()
 {
     for (int i = 0; i < playerCount; ++i)
     {
-        players[i].hp = 100;
-        players[i].alive = true;
+        // 猶予が切れて外れた人は出現しない（step2c）。切断中の人は、試合を止めていなければ
+        // 次の tick に DownAbsentPlayers が倒す（止めているなら、戻るまでそのまま待つ）
+        players[i].hp = out[i] ? 0 : 100;
+        players[i].alive = !out[i];
 
         simState[i] = SimState{};
-        int sx = 0, sz = 0;
-        rules->SpawnPoint(i, sx, sz);   // 出現地点はルールが決める
-        simState[i].pos = { Fixed::FromInt(sx), Fixed::FromInt(-1), Fixed::FromInt(sz) };
+        const SpawnPoint& sp = MapSpawn(activePattern, mode, i);   // 出現地点はマップが決める（step2c）
+        simState[i].pos = { Fixed::FromInt(sp.x), Fixed::FromInt(-1), Fixed::FromInt(sp.z) };
         players[i].x = simState[i].pos.x.ToFloat();
         players[i].y = simState[i].pos.y.ToFloat();
         players[i].z = simState[i].pos.z.ToFloat();

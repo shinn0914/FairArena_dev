@@ -202,8 +202,9 @@ int main(int argc, char** argv)
                     else
                     {
                         std::memcpy(&pkt, d, sizeof(pkt));
-                        // 2対2と4人戦は、試合のルール（step2）とモードの選択（step3）ができてから開ける
-                        if (pkt.mode != GameMode::Duel) reject = REJECT_MODE;
+                        // 知らないモードだけ断る。どのモードを遊べるかはゲームサーバーが名乗り、
+                        // 遊べるゲームサーバーが無いモードはマッチメイカーが断る（step2c）
+                        if ((uint8_t)pkt.mode > (uint8_t)GameMode::FreeForAll) reject = REJECT_MODE;
                     }
 
                     LobbyClient* c = FindByPeer(event.peer);
@@ -222,7 +223,8 @@ int main(int argc, char** argv)
                         c->noMatchmakerMs = 0.0;
                         // つながっていなければ、つながったときに出し直しでまとめて送る
                         if (mm.Link().IsOpen()) SendTicket(*c, now);
-                        std::cout << "[Lobby] JoinQueue 受信 版=" << ver << " 券=#" << c->ticketId << "\n";
+                        std::cout << "[Lobby] JoinQueue 受信 版=" << ver << " モード=" << (int)pkt.mode
+                            << " 券=#" << c->ticketId << "\n";
                     }
                     // 並んでいる人の2回目の JoinQueue は何もしない
                 }

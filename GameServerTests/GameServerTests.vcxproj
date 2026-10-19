@@ -23,6 +23,7 @@
     <ClCompile Include="..\GameServer\Rules\RoundRules.cpp" />
     <ClCompile Include="..\GameServer\ServerPlayer.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MapTests.cpp" />
     <ClCompile Include="RulesTests.cpp" />
     <ClCompile Include="ShotJudgeTests.cpp" />
   </ItemGroup>

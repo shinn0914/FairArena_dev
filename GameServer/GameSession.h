@@ -80,6 +80,8 @@ public:
     bool IsFinished() const;
     /// @brief そのスロットが切断中か。再接続の受け入れ判定に使う。
     bool IsSlotDropped(int slot) const { return dropped[slot]; }
+    /// @brief そのスロットが猶予切れで試合から外れたか。外れた人は戻れない（step2c）
+    bool IsSlotOut(int slot) const { return out[SafeSlot(slot)]; }
     /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
     void Reconnect(int slot, ENetPeer* newPeer);
 
@@ -134,6 +136,7 @@ private:
     bool    IsAlive(int slot) const override { return players[slot].alive; }
     int     Hp(int slot) const override { return players[slot].hp; }
     bool    IsDropped(int slot) const override { return dropped[slot]; }
+    bool    IsOut(int slot) const override { return out[slot]; }
     void    RespawnAll() override { ResetRound(); }
     void    QueueToAll(const void* data, size_t size) override;
     void    SendToAll(const void* data, size_t size) override;
@@ -143,8 +146,6 @@ private:
 
     /// @brief その接続が座っている席。どの席でもなければ -1
     int  SlotOf(const ENetPeer* p) const;
-    /// @brief 誰か1人でも切断中か。切断中は試合全体を止める
-    bool AnyDropped() const;
     /**
      * @brief 両プレイヤーの位置・HP を GameState パケットで送信する。
      * @param host ENetHost
@@ -168,7 +169,17 @@ private:
     ServerPlayer players[MAX_PLAYERS]; ///< 各プレイヤーのサーバー状態
     bool         finished = false; ///< セッション終了フラグ
     bool dropped[MAX_PLAYERS] = {};  ///< スロットごとの切断状態
-    int  graceTicks = 0;                 ///< 猶予の残り tick。落ちている間だけ減る
+    int  graceTicks = 0;                 ///< 試合を止めている間の猶予の残り tick（ルールが止めると決めたとき）
+
+    // 止めないときの切断（2対2の1人・4人戦、step2c）。いない人はそのラウンドは倒れた扱いにし、
+    // 1人ずつ猶予を数える。切れたら外れる
+    int  dropGrace[MAX_PLAYERS] = {};    ///< 落ちた人ごとの猶予の残り tick。止めていない間だけ減る
+    bool out[MAX_PLAYERS] = {};          ///< 猶予が切れて試合から外れた。戻れないし、出現もしない
+    /// @brief 落ちた人ごとの猶予を1 tick 減らし、切れた人を外す。試合が終わったら true
+    bool TickDropGrace();
+    /// @brief いない人を倒れた扱いにする。止めていない間は毎 tick 呼ぶ
+    ///        （ラウンドの始めに戻された人も、ここで倒れる）。倒れた人がいれば true
+    bool DownAbsentPlayers();
 
     /// @brief 試合全体で使える猶予の合計を、1回の切断の猶予の何倍にするか。
     ///        止まるたびにこの残高から差し引くので、交互に切断を繰り返しても

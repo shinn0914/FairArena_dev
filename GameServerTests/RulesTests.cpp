@@ -23,7 +23,7 @@ namespace RulesTest
     public:
         explicit FakeMatch(GameMode m) : mode(m), count(RuleOf(m).players)
         {
-            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = true; hp[i] = 100; dropped[i] = false; }
+            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = true; hp[i] = 100; dropped[i] = false; out[i] = false; }
         }
 
         int     PlayerCount() const override { return count; }
@@ -31,11 +31,13 @@ namespace RulesTest
         bool    IsAlive(int slot) const override { return alive[slot]; }
         int     Hp(int slot) const override { return hp[slot]; }
         bool    IsDropped(int slot) const override { return dropped[slot]; }
+        bool    IsOut(int slot) const override { return out[slot]; }
 
         void RespawnAll() override
         {
             ++respawns;
-            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = true; hp[i] = 100; }
+            // 試合と同じく、外れた人は出現しない
+            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = !out[i]; hp[i] = out[i] ? 0 : 100; }
         }
         void QueueToAll(const void* data, size_t size) override { Record(data, size); }
         void SendToAll(const void* data, size_t size) override { Record(data, size); }
@@ -52,6 +54,7 @@ namespace RulesTest
         bool alive[MAX_PLAYERS];
         int  hp[MAX_PLAYERS];
         bool dropped[MAX_PLAYERS];
+        bool out[MAX_PLAYERS];
 
         // ルールから届いたもの
         int  respawns = 0;       ///< RespawnAll の回数
@@ -220,6 +223,146 @@ namespace RulesTest
         Check(r, m.lastRoundEnd.teamRounds[0] == 0 && m.lastRoundEnd.teamRounds[1] == 0, "duel: 相討ちでは得点が増えない");
         Check(r, rules->InInterval() && !m.finished, "duel: 相討ちの後は合間になり、試合は続く");
     }
+
+    /// @brief 2対2：1人倒れただけでは続き、相手チームが2人とも倒れたらラウンドを取る（step2c）
+    inline void TestTeamRound(Result& r)
+    {
+        FakeMatch m(GameMode::Team);
+        auto rules = MakeRules(GameMode::Team);
+
+        Kill(m, *rules, 1);   // チーム1（席1と3）の1人
+        Check(r, m.roundEnds == 0, "team: 1人倒れただけではラウンドは続く");
+        Kill(m, *rules, 3);
+        Check(r, m.roundEnds == 1 && m.lastRoundEnd.roundWinnerTeam == 0, "team: 相手チームが2人とも倒れたらチーム0がラウンドを取る");
+    }
+
+    /// @brief 時間切れは、生き残りの人数 → 生き残りの HP の合計 → 引き分け（step2c）
+    inline void TestTeamTimeUp(Result& r)
+    {
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.hp[0] = 10; m.hp[2] = 10;          // チーム0は2人とも生きているが、HP が少ない
+            m.alive[3] = false; m.hp[3] = 0;     // チーム1は1人だけ
+            RunToTimeUp(m, *rules);
+            Check(r, m.lastRoundEnd.roundWinnerTeam == 0, "team: 時間切れは、HP が少なくても生き残りの多いチームの勝ち");
+        }
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.hp[0] = 50;                         // 2人ずつ生きていて、チーム0の HP の合計が少ない
+            RunToTimeUp(m, *rules);
+            Check(r, m.lastRoundEnd.roundWinnerTeam == 1, "team: 生き残りが同じなら、HP の合計が多いチームの勝ち");
+        }
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            RunToTimeUp(m, *rules);
+            Check(r, m.lastRoundEnd.roundWinnerTeam == ROUND_DRAW, "team: 人数も HP も並んだら引き分け");
+        }
+    }
+
+    /// @brief 4人戦：最後に残った1人がラウンドを取り、先取数に届いたら試合が終わる（step2c）
+    inline void TestFfaRounds(Result& r)
+    {
+        FakeMatch m(GameMode::FreeForAll);
+        auto rules = MakeRules(GameMode::FreeForAll);
+
+        Kill(m, *rules, 0);
+        Kill(m, *rules, 1);
+        Check(r, m.roundEnds == 0, "ffa: 2人残っていればラウンドは続く");
+        Kill(m, *rules, 2);
+        Check(r, m.roundEnds == 1 && m.lastRoundEnd.roundWinnerTeam == 3, "ffa: 最後に残った席3がラウンドを取る");
+
+        const int need = RuleOf(GameMode::FreeForAll).roundsToWin;
+        for (int k = 1; k < need; ++k)
+        {
+            FinishInterval(m, *rules);
+            Kill(m, *rules, 0);
+            Kill(m, *rules, 1);
+            Kill(m, *rules, 2);
+        }
+        Check(r, m.finished && m.lastGameEnd.winnerTeam == 3, "ffa: 先取数に届いた席3の勝ち");
+    }
+
+    /// @brief 4人戦の時間切れは、生き残りの中で HP の多い人の勝ち（step2c）
+    inline void TestFfaTimeUp(Result& r)
+    {
+        FakeMatch m(GameMode::FreeForAll);
+        auto rules = MakeRules(GameMode::FreeForAll);
+        m.alive[0] = false; m.hp[0] = 0;
+        m.hp[1] = 40; m.hp[2] = 90; m.hp[3] = 60;
+        RunToTimeUp(m, *rules);
+        Check(r, m.lastRoundEnd.roundWinnerTeam == 2, "ffa: 時間切れは、生き残りの中で HP の多い席2の勝ち");
+    }
+
+    /// @brief 切断で止めるのは、2チーム制で片方のチームが全員いないときだけ（step2c）
+    inline void TestPauseRule(Result& r)
+    {
+        {
+            FakeMatch m(GameMode::Duel);
+            auto rules = MakeRules(GameMode::Duel);
+            m.dropped[1] = true;
+            Check(r, rules->ShouldPause(m), "pause: 1対1 は1人落ちれば止める（今までと同じ）");
+        }
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.dropped[1] = true;
+            Check(r, !rules->ShouldPause(m), "pause: 2対2 で1人落ちただけなら止めない");
+            m.dropped[3] = true;
+            Check(r, rules->ShouldPause(m), "pause: 2対2 で片方のチームが2人とも落ちたら止める");
+            m.dropped[3] = false;
+            m.dropped[2] = true;
+            Check(r, !rules->ShouldPause(m), "pause: 両チームから1人ずつ落ちても止めない");
+        }
+        {
+            FakeMatch m(GameMode::FreeForAll);
+            auto rules = MakeRules(GameMode::FreeForAll);
+            m.dropped[0] = m.dropped[1] = m.dropped[2] = true;
+            Check(r, !rules->ShouldPause(m), "pause: 4人戦は何人落ちても止めない");
+        }
+    }
+
+    /// @brief 2対2 で止めている間に猶予が切れたら、いないチームの負け（step2c）
+    inline void TestTeamGraceExpired(Result& r)
+    {
+        FakeMatch m(GameMode::Team);
+        auto rules = MakeRules(GameMode::Team);
+        m.dropped[0] = m.dropped[2] = true;
+        rules->OnGraceExpired(m);
+        Check(r, m.lastGameEnd.winnerTeam == 1 && m.closed, "team: 止めている間に猶予が切れたら、残ったチーム1の勝ち");
+    }
+
+    /// @brief 止めないときに、猶予が切れて外れた人が出た（step2c）
+    inline void TestPlayerOut(Result& r)
+    {
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.dropped[1] = m.out[1] = true;
+            rules->OnPlayerOut(m);
+            Check(r, !m.finished && !m.closed, "out: 2対2 で1人外れても、2対1 で続く");
+        }
+        {
+            FakeMatch m(GameMode::FreeForAll);
+            auto rules = MakeRules(GameMode::FreeForAll);
+            m.dropped[0] = m.out[0] = true;
+            m.dropped[2] = m.out[2] = true;
+            rules->OnPlayerOut(m);
+            Check(r, !m.finished, "out: 4人戦で2人残っていれば続く");
+            m.dropped[3] = m.out[3] = true;
+            rules->OnPlayerOut(m);
+            Check(r, m.finished && m.lastGameEnd.winnerTeam == 1, "out: 4人戦で最後に残った席1の勝ち");
+        }
+        {
+            FakeMatch m(GameMode::FreeForAll);
+            auto rules = MakeRules(GameMode::FreeForAll);
+            for (int i = 0; i < MAX_PLAYERS; ++i) m.dropped[i] = m.out[i] = true;
+            rules->OnPlayerOut(m);
+            Check(r, m.closed && m.gameEnds == 0, "out: 全員外れたら結果を送らずに閉じる");
+        }
+    }
 }
 
 /// @brief ルールの自己試験を全部走らせる
@@ -231,4 +374,11 @@ void RunRulesTests(Test::Result& r)
     RulesTest::TestDuelRoundCap(r);
     RulesTest::TestDuelGrace(r);
     RulesTest::TestDuelTrade(r);
+    RulesTest::TestTeamRound(r);
+    RulesTest::TestTeamTimeUp(r);
+    RulesTest::TestFfaRounds(r);
+    RulesTest::TestFfaTimeUp(r);
+    RulesTest::TestPauseRule(r);
+    RulesTest::TestTeamGraceExpired(r);
+    RulesTest::TestPlayerOut(r);
 }

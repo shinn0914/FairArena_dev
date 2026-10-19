@@ -7,6 +7,9 @@
   */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
+#ifdef _WIN32
+#include <mswsock.h>   // SIO_UDP_CONNRESET
+#endif
 #include <enet/enet.h>
 #include <iostream>
 #include <vector>
@@ -27,8 +30,11 @@
 /// @brief 同時に持てる試合の既定値（予約中を含む）。--capacity で変える
 static constexpr int DEFAULT_CAPACITY = 200;
 
-/// @brief 遊べるモード。ルールができたモードだけ立てる（2対2と4人戦は step2 から）
-static constexpr uint8_t SUPPORTED_MODES = (uint8_t)(1u << (unsigned)GameMode::Duel);
+/// @brief 遊べるモード。ルールができたモードだけ立てる（2対2と4人戦は step2c から）。
+///        マッチメイカーは、どのゲームサーバーも遊べないモードの券を断る。
+///        どのモードを開けるかはここ1か所で決まる（人が選べるようになるのは step3）
+static constexpr uint8_t SUPPORTED_MODES = (uint8_t)((1u << (unsigned)GameMode::Duel)
+    | (1u << (unsigned)GameMode::Team) | (1u << (unsigned)GameMode::FreeForAll));
 
 /**
  * @struct PendingSession
@@ -170,6 +176,15 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
             // 認識していない状態で JoinSession が届く。
             if (ps.session && !ps.session->IsFinished())
             {
+                // 猶予が切れて試合から外れた人は戻れない（step2c）。その人にとって試合はもう無い
+                if (ps.session->IsSlotOut(s))
+                {
+                    std::cout << "[GameServer] JoinSession 拒否(外れた席) sid=" << jp.sessionID
+                        << " slot=" << s << "\n";
+                    CancelPeer(peer, CANCEL_UNKNOWN_SESSION);
+                    return;
+                }
+
                 ENetPeer* old = ps.peer[s];
                 if (old && old != peer && old->state == ENET_PEER_STATE_CONNECTED)
                     enet_peer_disconnect_later(old, 0);
@@ -318,6 +333,19 @@ int main(int argc, char** argv)
         enet_deinitialize();
         return 1;
     }
+#ifdef _WIN32
+    // Windows では、落ちたクライアントへ送った UDP の「ポートが閉じている」という返事が、
+    // 次の受信のエラー（WSAECONNRESET）として返ってくる。ENet はそれを「もう届いていない」と
+    // 受け取って受信を打ち切るので、切断に気づくまでの間（最長約20秒）、残っている人の入力と
+    // 応答が遅れる（4人戦で3人落ちたら、残った人の RTT が 1秒近くまで伸び、入力が間引かれた）。
+    // このエラーを出さないようにする。Linux（EC2）はもともと出さない
+    {
+        BOOL reportReset = FALSE;
+        DWORD bytes = 0;
+        WSAIoctl(server->socket, SIO_UDP_CONNRESET, &reportReset, sizeof(reportReset),
+            nullptr, 0, &bytes, nullptr, nullptr);
+    }
+#endif
 
     std::cout << "[GameServer] 起動完了 ポート: " << gamePort << " 定員: " << capacity << "試合\n";
     // 通信の版と、毎 tick の GameState の大きさ（資料の数字と突き合わせる）

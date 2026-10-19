@@ -37,8 +37,9 @@ namespace Hitbox
     }
 
     // (ox, oy, oz) から (dx, dy, dz) の向きへ、maxDist までのレイと箱の判定。
-    // スラブ法で、1軸ずつ調べる。
-    inline bool RayHitsBox(float ox, float oy, float oz,
+    // スラブ法で、1軸ずつ調べる。当たれば箱に入った所までの距離（0 以上）、
+    // 当たらなければ -1 を返す。距離は、1発の弾が誰に当たるか（いちばん手前）を決めるのに使う
+    inline float RayHitDist(float ox, float oy, float oz,
         float dx, float dy, float dz,
         float maxDist, const Box& b)
     {
@@ -53,7 +54,7 @@ namespace Hitbox
             if (d[a] > -1e-6f && d[a] < 1e-6f)
             {
                 // この面の組と平行：板の内側にいるか、決して当たらないかのどちらか。
-                if (o[a] < lo[a] || o[a] > hi[a]) return false;
+                if (o[a] < lo[a] || o[a] > hi[a]) return -1.0f;
                 continue;
             }
             float t1 = (lo[a] - o[a]) / d[a];
@@ -61,8 +62,16 @@ namespace Hitbox
             if (t1 > t2) { float t = t1; t1 = t2; t2 = t; }
             if (t1 > tmin) tmin = t1;
             if (t2 < tmax) tmax = t2;
-            if (tmin > tmax) return false;
+            if (tmin > tmax) return -1.0f;
         }
-        return true;
+        return tmin;
+    }
+
+    // RayHitDist と同じ判定で、当たったかどうかだけを返す
+    inline bool RayHitsBox(float ox, float oy, float oz,
+        float dx, float dy, float dz,
+        float maxDist, const Box& b)
+    {
+        return RayHitDist(ox, oy, oz, dx, dy, dz, maxDist, b) >= 0.0f;
     }
 }

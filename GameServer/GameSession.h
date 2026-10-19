@@ -12,6 +12,7 @@
 #include<vector>
 #include <memory>
 #include "Rules/MatchRules.h"
+#include "Fps/ShotJudge.h"
 
 /**
  * @class GameSession
@@ -299,7 +300,25 @@ private:
     void BroadcastMapData();
     bool RayBlocked(int a, int b) const;  ///< a→b の視線が障害物で遮られるか
 
-    void ResolveShot(int shooter, const FireEvent& fire);
+    /// @brief 1 tick の中で撃たれた1発。判定は全員の移動と射撃がそろってから、まとめて行う（step2b）。
+    ///        1 tick に入力を2つ進めることがあるので、撃ったときの値は人ごとの変数ではなく、ここに控える
+    struct PendingShot
+    {
+        int      shooter = 0;
+        FxVec3   eye{};           ///< 撃った瞬間の目の位置（権威を持つ位置 + 目の高さ）
+        FxVec3   dir{};           ///< 射撃の向き（長さ1）
+        uint8_t  weaponId = 0;
+        uint32_t fireTick = 0;    ///< 撃った人の tick。HitResult でクライアントへ返す
+        uint32_t viewTick = 0;    ///< 撃ったときに画面に出していた tick（1/256 tick 単位、0 は申告なし）
+        uint32_t queueWait = 0;   ///< その入力がキューで待った tick 数
+    };
+    /// @brief 1 tick に撃たれうる弾の最大数（1人が1 tick に進める入力は最大2つ）
+    static constexpr int MAX_SHOTS_PER_TICK = MAX_PLAYERS * 2;
+    /// @brief この tick の弾をまとめて判定する。当たる相手は tick の始めの生死で探し、
+    ///        HP は全部の弾を見てからまとめて減らす。同じ tick に撃ち合えば相討ちになる
+    void ResolveShots(const PendingShot* shots, int count);
+    /// @brief 1発の弾をラグ補償して、当たる相手を探す（HP はまだ減らさない）
+    ShotHit FindShotTarget(const PendingShot& shot);
 
     // --- サーバー側の決定論シミュレーション（段階3） ---
     SimState simState[MAX_PLAYERS];                       ///< 権威を持つ動きの状態

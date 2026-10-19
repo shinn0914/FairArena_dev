@@ -54,9 +54,16 @@ bool RoundRules::TickRound(MatchContext& m)
 
 void RoundRules::OnKilled(MatchContext& m)
 {
-    // 生き残りが1チームだけになったらラウンド終了。1対1では撃った側の勝ち
-    int w = LastTeamStanding(m);
-    if (w >= 0) EndRound(m, w);
+    // 生き残りが1チームだけになったら、そのチームがラウンドを取る。
+    // 全員が倒れた（同じ tick に撃ち合った、step2b）なら引き分け。2チーム以上残っていれば続ける
+    int last = -1;
+    int teams = AliveTeams(m, last);
+    if (teams == 1) EndRound(m, last);
+    else if (teams == 0)
+    {
+        std::cout << "[GameSession] everyone went down in the same tick. draw\n";
+        EndRound(m, -1);
+    }
 }
 
 void RoundRules::OnGraceExpired(MatchContext& m)
@@ -98,16 +105,20 @@ void RoundRules::FillResume(ResumeSessionPacket& rp) const
     for (int t = 0; t < MAX_TEAMS; ++t) rp.teamRounds[t] = (uint8_t)teamRounds[t];
 }
 
-int RoundRules::LastTeamStanding(const MatchContext& m) const
+int RoundRules::AliveTeams(const MatchContext& m, int& lastTeam) const
 {
-    int found = -1;
+    bool seen[MAX_TEAMS] = {};
+    int  teams = 0;
     for (int i = 0; i < m.PlayerCount(); ++i)
     {
         if (!m.IsAlive(i)) continue;
-        if (found < 0) found = m.SlotTeam(i);
-        else if (found != m.SlotTeam(i)) return -1;   // 2チーム以上が生きている
+        uint8_t t = m.SlotTeam(i);
+        if (seen[t]) continue;
+        seen[t] = true;
+        lastTeam = t;
+        ++teams;
     }
-    return found;
+    return teams;
 }
 
 int RoundRules::TimeUpWinnerTeam(const MatchContext& m) const

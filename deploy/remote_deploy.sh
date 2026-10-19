@@ -3,6 +3,7 @@
 #   bash ~/deploy/remote_deploy.sh <All|Game|Match|Lobby> [--force] [--restart]
 #
 # ・全部のビルドが通ってから入れ替える。1つでも失敗したらここで止まり、古いものが動き続ける
+# ・ゲームサーバーを入れるときは、自己試験（GameServerTests）もビルドして走らせる。通らなければ同じく止まる
 # ・中身が変わっていないサーバーは起こし直さない（並んでいる人や試合に触らない）
 # ・ゲームサーバーは2組のポートを交互に使う（青緑デプロイ）。空いている組を新しい版で起動し、
 #   マッチメイカーに名乗り出たのを確かめてから、古い組に停止の合図を送る。古い組は新しい試合を
@@ -85,7 +86,15 @@ sudo rm -f /etc/logrotate.d/gameserver
 echo '== ビルド'
 if ((GAME)); then
     cd ~/GameServer
-    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp -o GameServer.new -lenet
+    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet
+    # 自己試験（ルールと弾の当たり判定）。通らなければここで止まる。まだ何も入れ替えていない
+    cd ~/GameServerTests
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp \
+        ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests
+    if ! ./GameServerTests; then
+        echo '  自己試験が通りませんでした。何も入れ替えていません'
+        exit 1
+    fi
 fi
 if ((MATCH)); then
     cd ~/MatchMakingServer

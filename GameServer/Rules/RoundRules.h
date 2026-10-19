@@ -25,8 +25,8 @@ private:
     static constexpr int ROUND_TICKS = 3600;     ///< 60Hz で60秒
     static constexpr int INTERVAL_TICKS = 180;   ///< 60Hz で3秒
 
-    /// @brief 生き残りが1チームだけならそのチーム、それ以外は -1
-    int  LastTeamStanding(const MatchContext& m) const;
+    /// @brief 生き残っている人がいるチームの数。1つ以上なら lastTeam にその1つを入れる
+    int  AliveTeams(const MatchContext& m, int& lastTeam) const;
     /// @brief 時間切れのときの勝ちチーム。チームごとの HP の合計が
     ///        ただ1つ最大のチーム。並んだら -1（引き分け）
     int  TimeUpWinnerTeam(const MatchContext& m) const;

@@ -1,11 +1,10 @@
-﻿#pragma once
-#include <cstdio>
-#include <cstring>
-#include "MatchRules.h"
+﻿#include <cstring>
+#include "Rules/MatchRules.h"
+#include "TestCheck.h"
 
 /**
- * @file RulesTest.h
- * @brief ルールの自己試験（step2a）。GameServer --rules-test で走らせる。
+ * @file RulesTests.cpp
+ * @brief ルールの自己試験（step2a で作り、step2b で GameServerTests へ移した）。
  *
  *        ルールは MatchContext を通してしか試合に触らないので、偽物の試合（FakeMatch）を
  *        渡せば、ENet もシムも動かさずに「誰が倒れたら・時間が切れたら・切断したら
@@ -88,16 +87,8 @@ namespace RulesTest
         int      count;
     };
 
-    /// @brief 通った数と通らなかった数
-    struct Result { int pass = 0; int fail = 0; };
-
-    /// @brief ok でなければ NG として what を出す
-    inline void Check(Result& r, bool ok, const char* what)
-    {
-        if (ok) { ++r.pass; return; }
-        ++r.fail;
-        printf("[RulesTest] NG: %s\n", what);
-    }
+    using Test::Result;
+    using Test::Check;
 
     /// @brief 席を倒して、ルールへ知らせる（試合では射撃の処理から呼ばれる）
     inline void Kill(FakeMatch& m, MatchRules& rules, int slot)
@@ -214,18 +205,30 @@ namespace RulesTest
             Check(r, m.gameEnds == 0 && m.closed, "duel: 両方いなければ結果を送らずに閉じる");
         }
     }
+
+    /// @brief 同じ tick に両方が倒れたら（相討ち）、そのラウンドは引き分けで、得点は増えない（step2b）
+    inline void TestDuelTrade(Result& r)
+    {
+        FakeMatch m(GameMode::Duel);
+        auto rules = MakeRules(GameMode::Duel);
+
+        // 試合は、その tick に倒れた人をまとめて倒してから、ルールへ1回だけ知らせる
+        m.alive[0] = m.alive[1] = false;
+        m.hp[0] = m.hp[1] = 0;
+        rules->OnKilled(m);
+        Check(r, m.roundEnds == 1 && m.lastRoundEnd.roundWinnerTeam == ROUND_DRAW, "duel: 相討ちは引き分け");
+        Check(r, m.lastRoundEnd.teamRounds[0] == 0 && m.lastRoundEnd.teamRounds[1] == 0, "duel: 相討ちでは得点が増えない");
+        Check(r, rules->InInterval() && !m.finished, "duel: 相討ちの後は合間になり、試合は続く");
+    }
 }
 
-/// @brief ルールの自己試験を全部走らせる。通らなかった数を返す（0 なら全部通った）
-inline int RunRulesTest()
+/// @brief ルールの自己試験を全部走らせる
+void RunRulesTests(Test::Result& r)
 {
-    RulesTest::Result r;
     RulesTest::TestDuelKill(r);
     RulesTest::TestDuelFirstToWin(r);
     RulesTest::TestDuelTimeUp(r);
     RulesTest::TestDuelRoundCap(r);
     RulesTest::TestDuelGrace(r);
-
-    printf("[RulesTest] ok=%d ng=%d\n", r.pass, r.fail);
-    return r.fail;
+    RulesTest::TestDuelTrade(r);
 }

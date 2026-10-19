@@ -1,7 +1,8 @@
 ﻿<#
   サーバーを EC2 へ入れる：ソースと deploy/（systemd の単位と、EC2 で動かす
   スクリプト）を送り、EC2 で remote_deploy.sh を動かす。先に全部を g++ でビルドし、
-  ビルドが全部通ったときだけ、変わったものだけを入れ替える。
+  ビルドが全部通ったときだけ、変わったものだけを入れ替える。ゲームサーバーを入れるときは
+  自己試験（GameServerTests）もビルドして走らせ、通らなければ何も入れ替えない。
 
     .\tools\deploy_ec2.ps1                  # 全部
     .\tools\deploy_ec2.ps1 -Target Game     # ゲームサーバーだけ（Match / Lobby も指定できる）
@@ -25,7 +26,7 @@
 
   EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
   は -I../Shared で通る:
-    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules)  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
+    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
 #>
 param(
     [ValidateSet('All', 'Game', 'Match', 'Lobby')][string]$Target = 'All',
@@ -59,7 +60,7 @@ try {
     $lobby = $Target -in 'All', 'Lobby'
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/MatchMakingServer ~/LobbyServer ~/deploy')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/deploy')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -72,6 +73,11 @@ try {
         # 試合のルールは専用のフォルダーにある（S2c）
         $rules = @(Get-ChildItem -LiteralPath 'GameServer\Rules' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Rules/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $rules + @("${remote}:~/GameServer/Rules/"))
+        # 弾の当たり判定（step2b）と、デプロイの前に走らせる自己試験
+        $fps = @(Get-ChildItem -LiteralPath 'GameServer\Fps' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Fps/$($_.Name)" })
+        Run 'scp' (@('-i', $Key) + $fps + @("${remote}:~/GameServer/Fps/"))
+        $tests = @(Get-ChildItem -LiteralPath 'GameServerTests' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServerTests/$($_.Name)" })
+        Run 'scp' (@('-i', $Key) + $tests + @("${remote}:~/GameServerTests/"))
     }
     if ($match) { Run 'scp' @('-i', $Key, 'MatchMakingServer/MatchMakingServer.cpp', "${remote}:~/MatchMakingServer/") }
     if ($lobby) { Run 'scp' @('-i', $Key, 'LobbyServer/LobbyServer.cpp', "${remote}:~/LobbyServer/") }

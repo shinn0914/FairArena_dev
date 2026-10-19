@@ -5,7 +5,6 @@
 #include "GameSession.h"
 #include "Net/Packets.h"
 #include"Sim/Fixed.h"
-#include"Sim/Hitbox.h"
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>
@@ -20,9 +19,6 @@ static constexpr int BODY_DAMAGE = 10;
 
 /// @brief 頭部被弾時のダメージ量
 static constexpr int HEAD_DAMAGE = 30;
-
-/// @brief 弾の最大飛距離
-static constexpr float BULLET_MAX_DIST = Hitbox::SHOT_MAX_DIST;
 
 // 下りの遅延キューは GameStatePacket の大きさの枠に入れて運ぶ
 static_assert(sizeof(HitResultPacket) <= sizeof(GameStatePacket), "HitResultPacket must fit DelayedPacket");
@@ -676,19 +672,25 @@ bool GameSession::RayBlocked(int a, int b) const
     return false;
 }
 
-void GameSession::ResolveShot(int shooter, const FireEvent& fire)
+ShotHit GameSession::FindShotTarget(const PendingShot& shot)
 {
-    // 撃てる相手が1人も生きていなければ何もしない（今までの「相手が倒れていたら何もしない」と同じ）
+    const int shooter = shot.shooter;
+
+    // 弾が当たりうる人。撃った本人・味方（同士討ちなし）・倒れている人は外し、弾がすり抜ける。
+    // 生死は tick の始めのまま見る（この tick の弾で倒れた人が決まるのは、全部の弾を見てから）
+    ShotTarget targets[MAX_PLAYERS];
     bool anyTarget = false;
     for (int t = 0; t < playerCount; ++t)
-        if (t != shooter && players[t].alive) { anyTarget = true; break; }
-    if (!anyTarget) return;
+    {
+        targets[t].canBeHit = (t != shooter) && players[t].alive && team[t] != team[shooter];
+        if (targets[t].canBeHit) anyTarget = true;
+    }
+    // 撃てる相手が1人もいなければ何もしない（今までの「相手が倒れていたら何もしない」と同じ）
+    if (!anyTarget) return ShotHit{};
 
-    // 原点：撃った側の権威位置 + 目の高さ（詐称不可）
-    FxVec3 eye = simState[shooter].pos;
-    eye.y += SimConst::EYE_HEIGHT;
-    float ox = eye.x.ToFloat(), oy = eye.y.ToFloat(), oz = eye.z.ToFloat();
-    float dx = fire.dir.x.ToFloat(), dy = fire.dir.y.ToFloat(), dz = fire.dir.z.ToFloat();
+    // 原点：撃った側の権威位置 + 目の高さ（詐称不可）。撃った瞬間の値を控えてある
+    const ShotRay ray{ shot.eye.x.ToFloat(), shot.eye.y.ToFloat(), shot.eye.z.ToFloat(),
+                       shot.dir.x.ToFloat(), shot.dir.y.ToFloat(), shot.dir.z.ToFloat() };
 
     // --- ラグ補償：相手を「撃った側が見ていた瞬間」へ巻き戻す ---
     // 以前は 補間遅れ + 往復遅延 + キュー待ち を足した推定値で巻き戻していた。
@@ -696,7 +698,7 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     // 「画面に出していた相手はサーバーの何 tick 目か」を申告する方式に替えた。
     // 推定値は、申告が無いとき（ボット）の代わりと、申告を信用する範囲の基準に使う
     const double nowT = (double)serverSimTick;
-    const double baseBack = RewindRttMs(shooter) / TICK_MS + (double)queueWait[shooter];
+    const double baseBack = RewindRttMs(shooter) / TICK_MS + (double)shot.queueWait;
     const double estBack = baseBack + (double)bufferTicks[shooter];
 
     ViewStats& vs = viewStats[shooter];
@@ -704,9 +706,9 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
 
     double back = estBack;
     double declView = 0.0;   // 診断用：申告そのもの（切り詰め前）
-    if (viewTick[shooter] != 0)
+    if (shot.viewTick != 0)
     {
-        declView = (double)viewTick[shooter] / (double)VIEW_TICK_ONE;
+        declView = (double)shot.viewTick / (double)VIEW_TICK_ONE;
         back = nowT - declView;
         vs.declared++;
         vs.sumDiff += back - estBack;
@@ -719,7 +721,7 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
         // （1試合で 146発中 53発）、正しい申告を古い側へ切り詰めて幽霊ヒットを出していた。
         // 新しい側は物理的な下限だけを見る：この入力がサーバーに届いた tick
         // （＝今から queueWait 前）より新しい相手は、画面に出ていたはずがない
-        const double lo = (double)queueWait[shooter];
+        const double lo = (double)shot.queueWait;
         const double hi = baseBack + (double)MAX_INTERP_TICKS + (double)VIEW_SLACK_TICKS;
         if (back < lo) { back = lo; vs.clamped++; }
         else if (back > hi) { back = hi; vs.clamped++; }
@@ -731,86 +733,78 @@ void GameSession::ResolveShot(int shooter, const FireEvent& fire)
     double viewT = nowT - back;
     if (viewT < 0.0) viewT = 0.0;
 
-    // tick の途中は前後の履歴を補間する。クライアントの描画と同じ線形補間
+    // 当たりうる人を、その瞬間の位置へ戻す。tick の途中は前後の履歴を補間する
+    // （クライアントの描画と同じ線形補間）
     const uint32_t t0 = (uint32_t)viewT;
     const float frac = (float)(viewT - (double)t0);
-    const WeaponDef& wd = GetWeaponDef(weapon[shooter].weaponId);
-
-    // 撃った人以外の全員を調べ、最初に当たった1人だけにダメージを与える。
-    // 1対1では相手が1人なので今までと同じ。いちばん手前の敵を選ぶことと、
-    // 味方を外すこと（同士討ちなし）は step2 で入れる
-    for (int target = 0; target < playerCount; ++target)
+    for (int t = 0; t < playerCount; ++t)
     {
-        if (target == shooter || !players[target].alive) continue;
-
-        const FxVec3 ha = players[target].GetPositionAtTick(t0);
-        const FxVec3 hb = players[target].GetPositionAtTick(t0 + 1);
-        const float rx = ha.x.ToFloat() + (hb.x.ToFloat() - ha.x.ToFloat()) * frac;
-        const float ry = ha.y.ToFloat() + (hb.y.ToFloat() - ha.y.ToFloat()) * frac;
-        const float rz = ha.z.ToFloat() + (hb.z.ToFloat() - ha.z.ToFloat()) * frac;
-
-        // 巻き戻した位置で判定し、終わったら現在位置へ戻す
-        float sx = players[target].x, sy = players[target].y, sz = players[target].z;
-        players[target].x = rx;
-        players[target].y = ry;
-        players[target].z = rz;
-        players[target].UpdateColliders();
-
-        bool head = players[target].headAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
-        bool body = !head && players[target].bodyAabb.Intersects(ox, oy, oz, dx, dy, dz, BULLET_MAX_DIST);
-
-        // 位置を戻す
-        players[target].x = sx; players[target].y = sy; players[target].z = sz;
-        players[target].UpdateColliders();
-
-        if (!head && !body) continue;
-
-        // 遮蔽チェック：命中していても、間に障害物があれば無効にする。
-        // これが無いと壁越しに撃ち抜けてしまい、カバーが機能しない。
-        // 判定は巻き戻した位置で行っているので、遮蔽も同じ位置を基準に見る。
-        bool covered = false;
-        {
-            float tx = rx;
-            float ty = ry + Hitbox::COVER_AIM_HEIGHT;   // 胴の中心あたり
-            float tz = rz;
-            float vx = tx - ox, vy = ty - oy, vz = tz - oz;
-            float distToTarget = std::sqrt(vx * vx + vy * vy + vz * vz);
-            for (const AABB& o : mapObstacles)
-                if (o.Intersects(ox, oy, oz, dx, dy, dz, distToTarget)) { covered = true; break; }
-        }
-        if (covered) continue;
-
-        int dmg = head ? wd.headDamage : wd.bodyDamage;
-        players[target].hp -= dmg;
-        if (players[target].hp < 0) players[target].hp = 0;
-        // 診断用：クライアントの [Late] 行と tick で突き合わせる。申告のある射撃（人間）だけ出す
-        if (viewTick[shooter] != 0)
-            std::printf("[Hit] p%d tick=%u view=%.2f used=%.2f est=%.2f rtt=%u qw=%u pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) %s\n",
-                shooter, lastAppliedTick[shooter], declView, viewT, nowT - estBack,
-                peers[shooter]->roundTripTime, queueWait[shooter],
-                rx, ry, rz, ox, oy, oz, head ? "head" : "body");
-
-        HitResultPacket hit{};
-        hit.shooterID = (uint8_t)shooter;
-        hit.targetID = (uint8_t)target;
-        hit.damage = dmg; hit.isHeadshot = head; hit.remainingHP = players[target].hp;
-        // 撃った側の tick 番号。TickSim が WeaponStep の直後に lastAppliedTick へ入れている。
-        // クライアントは自分の命中予測とこの番号で突き合わせる
-        hit.fireTick = lastAppliedTick[shooter];
-        // GameState と同じ下りのキューに通す。NetSim と ATD の遅延が同じだけ掛かり、
-        // この tick の GameState より必ず先に届く
-        double hitNow = NowMs();
-        for (int p = 0; p < playerCount; ++p)
-            QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, hitNow);
-
-        if (players[target].hp == 0)
-        {
-            players[target].alive = false;
-            // ラウンドを終えるかどうかはルールが決める（ラウンド制なら最後に残ったチームの勝ち）
-            rules->OnKilled(*this);
-        }
-        return;   // 1発で当たるのは1人だけ
+        if (!targets[t].canBeHit) continue;
+        const FxVec3 ha = players[t].GetPositionAtTick(t0);
+        const FxVec3 hb = players[t].GetPositionAtTick(t0 + 1);
+        targets[t].x = ha.x.ToFloat() + (hb.x.ToFloat() - ha.x.ToFloat()) * frac;
+        targets[t].y = ha.y.ToFloat() + (hb.y.ToFloat() - ha.y.ToFloat()) * frac;
+        targets[t].z = ha.z.ToFloat() + (hb.z.ToFloat() - ha.z.ToFloat()) * frac;
     }
+
+    // いちばん手前の敵1人だけに当たる。壁があればそこで止まる
+    const ShotHit hit = JudgeShot(ray, targets, playerCount, mapObstacles);
+
+    // 診断用：クライアントの [Late] 行と tick で突き合わせる。申告のある射撃（人間）だけ出す
+    if (hit.target >= 0 && shot.viewTick != 0)
+    {
+        const ShotTarget& s = targets[hit.target];
+        std::printf("[Hit] p%d tick=%u view=%.2f used=%.2f est=%.2f rtt=%u qw=%u pos=(%.3f,%.3f,%.3f) eye=(%.3f,%.3f,%.3f) %s\n",
+            shooter, shot.fireTick, declView, viewT, nowT - estBack,
+            peers[shooter]->roundTripTime, shot.queueWait,
+            s.x, s.y, s.z, ray.ox, ray.oy, ray.oz, hit.head ? "head" : "body");
+    }
+    return hit;
+}
+
+void GameSession::ResolveShots(const PendingShot* shots, int count)
+{
+    // 1) 弾ごとに、当たる相手を探す。誰が生きているかは tick の始めのまま見る
+    LandedHit hits[MAX_SHOTS_PER_TICK];
+    int  fromShot[MAX_SHOTS_PER_TICK] = {};   // その当たりを出した弾
+    bool isHead[MAX_SHOTS_PER_TICK] = {};
+    int  n = 0;
+    for (int k = 0; k < count; ++k)
+    {
+        const ShotHit h = FindShotTarget(shots[k]);
+        if (h.target < 0) continue;
+        const WeaponDef& wd = GetWeaponDef(shots[k].weaponId);
+        hits[n].target = h.target;
+        hits[n].damage = h.head ? wd.headDamage : wd.bodyDamage;
+        fromShot[n] = k;
+        isHead[n] = h.head;
+        ++n;
+    }
+    if (n == 0) return;
+
+    // 2) まとめて HP を減らす。HP が 0 になった人は、全部の弾を受けてからまとめて倒す。
+    //    同じ tick に撃ち合った2人は、両方倒れる（相討ち）
+    const int downed = ApplyHits(hits, n, players, playerCount);
+
+    // 3) 当たりを全員へ知らせる。GameState と同じ下りのキューに通すので、NetSim と ATD の遅延が
+    //    同じだけ掛かり、この tick の GameState より必ず先に届く。ラウンド終了（4）よりも先に並ぶ
+    const double now = NowMs();
+    for (int j = 0; j < n; ++j)
+    {
+        const PendingShot& s = shots[fromShot[j]];
+        HitResultPacket hit{};
+        hit.shooterID = (uint8_t)s.shooter;
+        hit.targetID = (uint8_t)hits[j].target;
+        hit.damage = hits[j].damage; hit.isHeadshot = isHead[j]; hit.remainingHP = hits[j].remainingHp;
+        // 撃った側の tick 番号。クライアントは自分の命中予測とこの番号で突き合わせる
+        hit.fireTick = s.fireTick;
+        for (int p = 0; p < playerCount; ++p)
+            QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, now);
+    }
+
+    // 4) 誰かが倒れたら、ルールに1回だけ知らせる。ラウンドを終えるかどうかはルールが決める
+    //    （ラウンド制なら、生き残りが1チームならそのチームの勝ち、全員倒れたら引き分け）
+    if (downed > 0) rules->OnKilled(*this);
 }
 
 void GameSession::QueueToAll(const void* data, size_t size)
@@ -909,6 +903,10 @@ void GameSession::TickSim()
     DrainUplink(NowMs());
 
     serverSimTick++;
+
+    // この tick に撃たれた弾。全員を進めてから、まとめて判定する（step2b）
+    PendingShot shots[MAX_SHOTS_PER_TICK];
+    int shotCount = 0;
 
     for (int i = 0; i < playerCount; ++i)
     {
@@ -1053,14 +1051,35 @@ void GameSession::TickSim()
                 }
             }
 
-            SimStep(simState[i], in, simWorld);
-            FireEvent fire = WeaponStep(weapon[i], in, nextTick[i]);
+            if (players[i].alive)
+            {
+                SimStep(simState[i], in, simWorld);
+                FireEvent fire = WeaponStep(weapon[i], in, nextTick[i]);
+                if (fire.fired && shotCount < MAX_SHOTS_PER_TICK)
+                {
+                    // その場では判定しない。全員の移動と射撃がそろってから、まとめて判定する（step2b）
+                    PendingShot& s = shots[shotCount++];
+                    s.shooter = i;
+                    s.eye = simState[i].pos;
+                    s.eye.y += SimConst::EYE_HEIGHT;
+                    s.dir = fire.dir;
+                    s.weaponId = weapon[i].weaponId;
+                    s.fireTick = nextTick[i];
+                    s.viewTick = viewTick[i];
+                    s.queueWait = queueWait[i];
+                    firedFlag[i] = true;
+                }
+            }
+            else
+            {
+                // 倒れた人は入力を受け付けない（動かない・撃たない・リロードしない）。
+                // 物理（落下と減速）だけ進めるので、空中で倒れても床まで落ちて止まる（step2b）
+                SimStep(simState[i], SimInput{}, simWorld);
+            }
 
             lastAppliedTick[i] = nextTick[i];
             nextTick[i]++;
             tickBudget[i]--;                 // 進めた分だけクレジットを消費
-
-            if (fire.fired) { ResolveShot(i, fire); firedFlag[i] = true; }
         }
 
         players[i].x = simState[i].pos.x.ToFloat();
@@ -1068,6 +1087,10 @@ void GameSession::TickSim()
         players[i].z = simState[i].pos.z.ToFloat();
         players[i].UpdateColliders();
     }
+
+    // 全員の移動と射撃がそろった。この tick の弾をまとめて判定する（step2b）。
+    // 相手の位置は前の tick までの履歴から取るので、席を処理した順番には左右されない
+    ResolveShots(shots, shotCount);
 
     // 全プレイヤーの位置を今回の serverSimTick で履歴保存（発砲判定より後）
     for (int i = 0; i < playerCount; ++i)

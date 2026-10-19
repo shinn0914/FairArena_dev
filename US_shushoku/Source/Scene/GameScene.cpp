@@ -764,7 +764,7 @@ void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
     RemotePlayer* remote = world.GetRemotePlayer();
     if (!remote) return;
 
-    // サーバーの ResolveShot と同じ手順を、今この画面に見えている相手に対して行う。
+    // サーバーの FindShotTarget（判定は Fps/ShotJudge と同じ手順を、今この画面に見えている相手に対して行う。
     // サーバーはラグ補償で「撃った側が見ていた位置」へ巻き戻して判定するので、
     // 同じものを見ていることになる。
     // 原点は予測中の自分の目。向きは決定論シムの fire.dir で、サーバーが使う値と同じ

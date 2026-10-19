@@ -19,7 +19,6 @@
 #include <string>
 #include "GameSession.h"
 #include "Sim/DeterminismTest.h"
-#include "Rules/RulesTest.h"
 #include "Link/ServiceMessages.h"
 
   /// @brief クライアント向け ENet の既定ポート。--port で変える（7800〜7805 を使う）
@@ -230,7 +229,6 @@ int main(int argc, char** argv)
     uint16_t    mmPort = MATCHMAKER_LINK_PORT;
     bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
     int         mapArg = -1;                   ///< --map=N。--allow-dev が無ければ使わない
-    bool        rulesTest = false;             ///< --rules-test：ルールの自己試験だけをして終わる
 
     // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
@@ -279,14 +277,7 @@ int main(int argc, char** argv)
         {
             mapArg = std::atoi(a.c_str() + 6);
         }
-        else if (a == "--rules-test")
-        {
-            rulesTest = true;
-        }
     }
-
-    // ルールの自己試験だけをして終わる（サーバーは起動しない）。全部通れば 0
-    if (rulesTest) return (RunRulesTest() == 0) ? 0 : 1;
 
     // マップの固定は開発用。--allow-dev が無ければ効かない（本番で遮蔽の無いマップにならないように）
     if (mapArg >= 0)

@@ -56,6 +56,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Config", "Config", "{2D612C
 		.gitignore = .gitignore
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{24B47FF2-D116-4F0E-8AB6-F7ECC382BE32}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GameServerTests", "GameServerTests\GameServerTests.vcxproj", "{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -104,6 +108,14 @@ Global
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959}.Release|x64.Build.0 = Release|x64
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959}.Release|x86.ActiveCfg = Release|Win32
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959}.Release|x86.Build.0 = Release|Win32
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Debug|x64.ActiveCfg = Debug|x64
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Debug|x64.Build.0 = Debug|x64
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Debug|x86.ActiveCfg = Debug|Win32
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Debug|x86.Build.0 = Debug|Win32
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x64.ActiveCfg = Release|x64
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x64.Build.0 = Release|x64
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x86.ActiveCfg = Release|Win32
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x86.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -114,12 +126,14 @@ Global
 		{5E2C8B41-7A3D-4F19-9C6E-2B8D0F4A7C13} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{AB97BEB9-CB38-415E-9C60-C28918E5B5C8} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959} = {037518DE-851D-429A-822F-67BC07FF22EB}
+		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8} = {24B47FF2-D116-4F0E-8AB6-F7ECC382BE32}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {80B0EA54-1689-4D3A-B597-4C5A5A73E17B}
 	EndGlobalSection
 	GlobalSection(SharedMSBuildProjectFiles) = preSolution
 		Shared\Shared.vcxitems*{0282944f-acbe-4495-bdb6-ac22b5a548f9}*SharedItemsImports = 9
+		Shared\Shared.vcxitems*{0a45eb87-9f53-4b42-b144-5c58ee55f2c8}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{134ed20a-3e00-4c29-9c2c-6e2d22a38a60}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{5e2c8b41-7a3d-4f19-9c6e-2b8d0f4a7c13}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{a9dde2ad-6238-4d63-ad4a-cf6537be2df9}*SharedItemsImports = 4

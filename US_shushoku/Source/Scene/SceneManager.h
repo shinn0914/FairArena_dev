@@ -8,6 +8,7 @@
 #include"Scene/SceneType.h"
 #include"Network/NetworkManager.h"
 #include"App/AudioManager.h"
+#include"Net/GameMode.h"
 
 class Scene;
 class Graphics;
@@ -29,6 +30,8 @@ private:
 	std::string serverIp = "127.0.0.1"; ///< マッチメイキングサーバーIP
 
 	bool resumeNextGame = false;
+	/// @brief タイトルで選んだモード。アプリを起動している間だけ覚える（起動し直すと1対1、step3）
+	GameMode selectedMode = GameMode::Duel;
 public:
 
 	SceneManager();

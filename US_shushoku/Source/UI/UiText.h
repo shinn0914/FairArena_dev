@@ -9,13 +9,28 @@
  */
 #pragma once
 #include <string>
+#include "Net/GameMode.h"
 
 namespace UiText
 {
     // --- タイトル ---
-    constexpr const char* GAME_TITLE = "1VS1 ARENA";
-    constexpr const char* TITLE_RULE = "5ラウンド先取で勝利";   // サーバーの MAX_ROUNDS を変えたらここも直す
+    constexpr const char* GAME_TITLE = "FAIR ARENA";
     constexpr const char* TITLE_START = "クリックまたは Enter でスタート";
+    constexpr const char* MODE_HINT = "← → でモードを選ぶ";   // 選べるモードが2つ以上のときだけ出す
+    constexpr const char* MODE_SOON = "準備中";
+
+    /// @brief モードの名前（タイトルのカードと、マッチング中の表示）
+    inline const char* ModeName(GameMode m)
+    {
+        switch (m)
+        {
+        case GameMode::Team:       return "2対2";
+        case GameMode::FreeForAll: return "4人戦";
+        default:                   return "1対1";
+        }
+    }
+    /// @brief 勝ち方の一文。数はサーバーと同じ表（RuleOf）から渡すので、食い違わない
+    inline std::string RoundsToWin(int n) { return std::to_string(n) + "ラウンド先取"; }
 
     // --- 操作方法（タイトルとマッチング中のパネル）。キーの名前は刻印に合わせて英字 ---
     constexpr const char* CONTROLS = "操作方法";
@@ -39,6 +54,24 @@ namespace UiText
     constexpr const char* NO_OPPONENT = "対戦相手が見つかりませんでした";
     constexpr const char* SERVER_UNREACHABLE = "サーバーに接続できませんでした";
     constexpr const char* RETURNING_TO_TITLE = "タイトルに戻ります";
+
+    // --- マッチングを断られたとき（理由ごと） ---
+    constexpr const char* VER_CLIENT_OLD = "このゲームの ver が古いため、接続できません";
+    constexpr const char* VER_UPDATE = "最新の ver に更新してください";
+    constexpr const char* VER_SERVER_OLD = "サーバーの ver が古いため、接続できません";
+    constexpr const char* MAINTENANCE = "メンテナンス中です";
+    constexpr const char* MODE_CLOSED = "このモードは今は遊べません";
+    constexpr const char* NO_FREE_SERVER = "空いているサーバーがありません";
+    constexpr const char* TRY_LATER = "しばらくしてから、もう一度お試しください";
+    /// @brief ver の食い違いを数字で見せる。サーバーが受け付ける ver に幅があるときは「3〜4」、
+    ///        分からないとき（サーバーが古くて ver を送ってこない）は「?」
+    inline std::string VerInfo(int serverMin, int serverMax, int client)
+    {
+        std::string s = (serverMax == 0) ? "?"
+            : (serverMin == serverMax) ? std::to_string(serverMax)
+            : std::to_string(serverMin) + "〜" + std::to_string(serverMax);
+        return "サーバー ver " + s + " / このゲーム ver " + std::to_string(client);
+    }
 
     // --- 試合中 ---
     constexpr const char* WAITING_OPPONENT = "対戦相手を待っています...";

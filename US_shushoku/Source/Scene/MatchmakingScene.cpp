@@ -14,9 +14,11 @@
 MatchmakingScene::MatchmakingScene(
     Graphics& graphics,
     NetworkManager& net,
-    const std::string& serverIp)
+    const std::string& serverIp,
+    GameMode m)
     : network(net)
     , serverIp(serverIp)
+    , mode(m)
     , state(MatchmakingState::Idle)
 {
     matchClient.onMatchFound = [this](const MatchFoundPacket& pkt)
@@ -24,11 +26,14 @@ MatchmakingScene::MatchmakingScene(
             foundPacket = pkt;
             pendingDisconnect = true;
         };
-    // 版やモードが合わずに断られた。理由はログに出ている。
-    // 画面は「サーバーに接続できませんでした」で済ませる（専用の文言は足さない）
-    matchClient.onRejected = [this](uint8_t)
+    // 断られた（版・モード・空き・メンテナンス）。理由ごとに言葉を分けて出す（step3）。
+    // ENet の受信処理の中ではホストを壊せないので、ここでは覚えるだけにして Update で畳む
+    matchClient.onRejected = [this](uint8_t reason, uint16_t minVer, uint16_t maxVer)
         {
             pendingReject = true;
+            rejectReason = reason;
+            serverMinVer = minVer;
+            serverMaxVer = maxVer;
         };
 }
 
@@ -63,7 +68,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
             pendingDisconnect = false;
-            failNoOpponent = true;   // サーバーには繋がっていた。相手がいなかった
+            failReason = FailReason::NoOpponent;   // サーバーには繋がっていた。相手がいなかった
             state = MatchmakingState::Failed;
             Debug::Log("[MatchmakingScene] matching timed out");
             break;
@@ -77,9 +82,9 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             pendingDisconnect = false;
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
-            failNoOpponent = false;   // 「サーバーに接続できませんでした」を出す
+            failReason = FailFromReject();
             state = MatchmakingState::Failed;
-            Debug::Log("[MatchmakingScene] rejected by the lobby");
+            Debug::Log("[MatchmakingScene] rejected by the lobby (reason " + std::to_string(rejectReason) + ")");
             break;
         }
 
@@ -99,7 +104,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             {
                 matchClient.Disconnect();
                 network.DestroyMatchmakingHost();
-                failNoOpponent = false;   // 「サーバーに接続できませんでした」を出す
+                failReason = FailReason::Unreachable;   // 「サーバーに接続できませんでした」を出す
                 state = MatchmakingState::Failed;
                 Debug::Log("[MatchmakingScene] could not reach the lobby again");
                 break;
@@ -111,7 +116,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         if (lobbyLost)
         {
             lobbyLost = false;
-            matchClient.JoinQueue(GameMode::Duel);
+            matchClient.JoinQueue(mode);
             Debug::Log("[MatchmakingScene] back in the queue after "
                 + std::to_string((int)(lobbyLostElapsed * 1000.0f)) + "ms");
         }
@@ -159,6 +164,17 @@ void MatchmakingScene::Update(float dt, Graphics& g)
 
     case MatchmakingState::Failed:
         failTimer += dt;
+        // このゲームの ver が古いときは、自分ではタイトルへ戻らない。更新が要ることを
+        // 読んでもらうため、キーを押すまで出しておく（ほかの理由は数秒で戻る）
+        if (failReason == FailReason::ClientTooOld)
+        {
+            if (failGate.Update(dt, UiParts::ConfirmHeld()))
+            {
+                toTitle = true;
+                finished = true;
+            }
+            break;
+        }
         if (failTimer >= FAIL_SHOW)
         {
             toTitle = true;
@@ -184,11 +200,13 @@ void MatchmakingScene::Draw(Graphics& g)
         // 1秒ごとに点を1つ増やし、探している途中と固まった画面を見分けられるようにする。
         // 文字の幅がそろっていないフォントなので、空白で幅を合わせると左右に揺れる。
         // 点が3つのときの幅で左端を決めて固定する
+        // 頭に、選んだモードを付ける（「1対1：対戦相手を探しています...」）
         const float scale = 1.3f;
         int dots = (int)elapsed % 4;
-        std::string full = std::string(UiText::SEARCHING) + "...";
+        const std::string text = std::string(UiText::ModeName(mode)) + "：" + UiText::SEARCHING;
+        std::string full = text + "...";
         float left = (SCREEN_W - g.HudMeasure(full, scale).x) * 0.5f;
-        g.HudText(std::string(UiText::SEARCHING) + std::string(dots, '.'), left, 110.0f,
+        g.HudText(text + std::string(dots, '.'), left, 110.0f,
             Rgba(1.0f, 1.0f, 1.0f, 1.0f), scale);
         ControlsPanel(g, 230.0f);
         CenterText(g, UiText::SEARCH_CANCEL, 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
@@ -198,10 +216,47 @@ void MatchmakingScene::Draw(Graphics& g)
         CenterText(g, UiText::MATCH_FOUND, 300.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 1.6f);
         break;
     case MatchmakingState::Failed:
-        CenterText(g, failNoOpponent ? UiText::NO_OPPONENT : UiText::SERVER_UNREACHABLE,
-            280.0f, Rgba(1.0f, 0.5f, 0.3f, 1.0f), 1.3f);
-        CenterText(g, UiText::RETURNING_TO_TITLE, 350.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.8f);
+    {
+        const auto warn = Rgba(1.0f, 0.5f, 0.3f, 1.0f);
+        const auto white = Rgba(1.0f, 1.0f, 1.0f, 1.0f);
+        const auto gray = Rgba(0.6f, 0.65f, 0.75f, 1.0f);
+        const std::string ver = UiText::VerInfo(serverMinVer, serverMaxVer, PROTOCOL_VERSION);
+
+        if (failReason == FailReason::ClientTooOld)
+        {
+            // 更新が要る。読み終わるまでタイトルへ戻らないので、戻り方も出す
+            CenterText(g, UiText::VER_CLIENT_OLD, 220.0f, warn, 1.1f);
+            CenterText(g, UiText::VER_UPDATE, 300.0f, white, 0.9f);
+            CenterText(g, ver, 370.0f, gray, 0.8f);
+            CenterText(g, UiText::RESULT_CONFIRM, 520.0f, gray, 0.75f);
+            break;
+        }
+        if (failReason == FailReason::ServerTooOld)
+        {
+            CenterText(g, UiText::VER_SERVER_OLD, 220.0f, warn, 1.1f);
+            CenterText(g, UiText::TRY_LATER, 300.0f, white, 0.9f);
+            CenterText(g, ver, 370.0f, gray, 0.8f);
+            CenterText(g, UiText::RETURNING_TO_TITLE, 450.0f, gray, 0.8f);
+            break;
+        }
+
+        const char* msg =
+            failReason == FailReason::NoOpponent ? UiText::NO_OPPONENT :
+            failReason == FailReason::Maintenance ? UiText::MAINTENANCE :
+            failReason == FailReason::ModeClosed ? UiText::MODE_CLOSED :
+            failReason == FailReason::NoFreeServer ? UiText::NO_FREE_SERVER :
+            UiText::SERVER_UNREACHABLE;
+        CenterText(g, msg, 280.0f, warn, 1.3f);
+        float y = 350.0f;
+        // 待てば直るもの（メンテナンス・空きが無い）は、そう伝える
+        if (failReason == FailReason::Maintenance || failReason == FailReason::NoFreeServer)
+        {
+            CenterText(g, UiText::TRY_LATER, y, white, 0.8f);
+            y += 60.0f;
+        }
+        CenterText(g, UiText::RETURNING_TO_TITLE, y, gray, 0.8f);
         break;
+    }
     }
 
     g.EndHUD();
@@ -216,6 +271,22 @@ SceneType MatchmakingScene::GetNextScene() const
 {
     // 取りやめた・失敗した探索は、試合ではなくタイトルへ戻る
     return toTitle ? SceneType::Title : SceneType::Game;
+}
+
+MatchmakingScene::FailReason MatchmakingScene::FailFromReject() const
+{
+    switch (rejectReason)
+    {
+    case REJECT_VERSION:
+        // サーバーが受け付ける ver より、このゲームが古ければこちらの更新が要る。
+        // 新しい、または分からない（サーバーが古くて ver を送ってこない）ならサーバーが古い
+        return (serverMaxVer != 0 && PROTOCOL_VERSION < serverMinVer)
+            ? FailReason::ClientTooOld : FailReason::ServerTooOld;
+    case REJECT_MODE:        return FailReason::ModeClosed;
+    case REJECT_NO_SERVER:   return FailReason::NoFreeServer;
+    case REJECT_MAINTENANCE: return FailReason::Maintenance;
+    default:                 return FailReason::Unreachable;
+    }
 }
 
 void MatchmakingScene::StartMatching()
@@ -236,8 +307,7 @@ void MatchmakingScene::StartMatching()
         return;
     }
 
-    // モードを選ぶ画面は step3。それまでは1対1で並ぶ
-    matchClient.JoinQueue(GameMode::Duel);
+    matchClient.JoinQueue(mode);   // タイトルで選んだモード
     state = MatchmakingState::Searching;
     elapsed = 0.0f;
     Debug::Log("[MatchmakingScene] matching started");

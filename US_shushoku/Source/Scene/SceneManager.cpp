@@ -53,6 +53,10 @@ void SceneManager::Update(float dt, Graphics& g)
 
     if (currentScene->IsFinished())
     {
+        // Title → Matchmaking：選んだモードを覚えて、マッチングと次のタイトルへ渡す
+        if (auto title = dynamic_cast<TitleScene*>(currentScene.get()))
+            selectedMode = title->GetSelectedMode();
+
         // Game → Result：結果と得点を受け取ってから、接続を切る
         if (currentScene->GetNextScene() == SceneType::Result)
         {
@@ -78,11 +82,10 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
     switch (type)
     {
     case SceneType::Title:
-        currentScene = std::make_unique<TitleScene>(g);
+        currentScene = std::make_unique<TitleScene>(g, selectedMode);
         break;
-
     case SceneType::Matchmaking:
-        currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp);
+        currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);
         break;
     case SceneType::Game:
         currentScene = std::make_unique<GameScene>(g, *network, audio, serverIp, resumeNextGame);

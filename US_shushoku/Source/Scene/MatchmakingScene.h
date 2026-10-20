@@ -8,6 +8,8 @@
 #include "Scene/Scene.h"
 #include "Network/MatchmakingClient.h"
 #include "Network/NetworkManager.h"
+#include "Net/GameMode.h"
+#include "UI/UiParts.h"
 #include <string>
 #include <cstdint>
 
@@ -39,8 +41,9 @@ public:
      * @param graphics  描画
      * @param net       NetworkManager。ゲームサーバーに繋ぐのに使う
      * @param serverIp  マッチングサーバーとゲームサーバーの住所
+     * @param mode      並ぶモード（タイトルで選んだもの）
      */
-    MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp);
+    MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp, GameMode mode);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;
@@ -53,9 +56,24 @@ private:
     /// @brief マッチングサーバーに繋いで、列に並ぶ。
     void StartMatching();
 
+    /// @brief 失敗の理由。画面に出す言葉と、タイトルへ自分で戻るかを決める（step3）
+    enum class FailReason
+    {
+        Unreachable,    ///< サーバーに繋がらなかった
+        NoOpponent,     ///< 30秒探して誰もいなかった
+        ClientTooOld,   ///< このゲームの ver が古い。キーを押すまでタイトルへ戻らない
+        ServerTooOld,   ///< サーバーの ver が古い（デプロイの途中など）
+        Maintenance,    ///< メンテナンス中
+        ModeClosed,     ///< そのモードを遊べるサーバーが無い
+        NoFreeServer,   ///< 空いているサーバーが無い
+    };
+    /// @brief ロビーが返した理由（REJECT_*）と ver から、失敗の理由を決める
+    FailReason FailFromReject() const;
+
     NetworkManager& network;
     MatchmakingClient matchClient;
     std::string       serverIp;
+    GameMode          mode;   ///< 並ぶモード
     MatchmakingState  state;
     bool              finished = false;
 
@@ -66,7 +84,10 @@ private:
     float elapsed = 0.0f;     ///< 探している秒数
     float failTimer = 0.0f;   ///< 失敗の知らせを出している秒数
     bool  toTitle = false;    ///< 試合ではなくタイトルへ戻る
-    bool  failNoOpponent = false; ///< 失敗の理由。true＝30秒探して誰もいなかった、false＝サーバーに繋がらなかった
+    FailReason failReason = FailReason::Unreachable;   ///< 失敗の理由
+    uint8_t    rejectReason = 0;                      ///< ロビーが返した理由（REJECT_*）
+    uint16_t   serverMinVer = 0, serverMaxVer = 0;    ///< 断られたときの、サーバーが受け付ける ver（分からなければ 0）
+    UiParts::PressGate failGate;   ///< ver が古いときに、キーを押したらタイトルへ戻るため
     bool  lobbyLost = false;      ///< 探している途中でロビーとの接続が切れ、繋ぎ直している
     float lobbyLostElapsed = 0.0f; ///< 切れてからの秒数
 

@@ -8,6 +8,7 @@
 #include "App/GameSettings.h"
 #include "App/Input.h"
 #include"UI/UiText.h"
+#include "UI/UiParts.h"   // CursorToHud
 #include <Windows.h>
 #include <cstdio>
 
@@ -30,28 +31,6 @@ namespace
         DirectX::XMVECTORF32 c;
         c.f[0] = r * a; c.f[1] = g * a; c.f[2] = b * a; c.f[3] = a;
         return c;
-    }
-
-    /// @brief カーソル位置を HUD の 1280x720 座標へ直す。
-    ///        クライアントサイズが違っても表示と当たり判定がずれない。
-    bool CursorToHud(float& outX, float& outY)
-    {
-        HWND hwnd = Input::GetWindow();
-        if (!hwnd) return false;
-
-        POINT pt;
-        if (!GetCursorPos(&pt)) return false;
-        if (!ScreenToClient(hwnd, &pt)) return false;
-
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        float w = (float)(rc.right - rc.left);
-        float h = (float)(rc.bottom - rc.top);
-        if (w <= 0.0f || h <= 0.0f) return false;
-
-        outX = (float)pt.x * 1280.0f / w;
-        outY = (float)pt.y * 720.0f / h;
-        return true;
     }
 }
 
@@ -100,7 +79,7 @@ void OptionsOverlay::Update(AudioManager& audio)
     if (!open) { prevLButton = false; return; }
 
     float mx = 0.0f, my = 0.0f;
-    bool  hasCursor = CursorToHud(mx, my);
+    bool  hasCursor = UiParts::CursorToHud(mx, my);
     bool  lb = Input::KeyDown(VK_LBUTTON);
 
     // 押した瞬間だけ、どのスライダーを掴んだか決める

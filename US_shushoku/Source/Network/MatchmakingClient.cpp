@@ -183,7 +183,9 @@ void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)
 				+ "B）。サーバーが古い可能性があります"
 				: "[MatchmakingClient] MatchFound の版が違います（v" + std::to_string(pkt.version)
 				+ "）。サーバーが古い可能性があります");
-			if (onRejected) onRejected(REJECT_VERSION);
+			// 短ければサーバーは版を送ってこない古いもの（0 で「分からない」）
+			const uint16_t serverVer = (size < sizeof(pkt)) ? 0 : pkt.version;
+			if (onRejected) onRejected(REJECT_VERSION, serverVer, serverVer);
 			break;
 		}
 		Debug::Log("[MatchmakingClient] MatchFound 受信");
@@ -200,7 +202,7 @@ void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)
 				+ " サーバーの受け付ける版: v" + std::to_string(pkt.minVersion)
 				+ "〜v" + std::to_string(pkt.maxVersion)
 				+ " こちら: v" + std::to_string(PROTOCOL_VERSION));
-			if (onRejected) onRejected(pkt.reason);
+			if (onRejected) onRejected(pkt.reason, pkt.minVersion, pkt.maxVersion);
 		}
 		break;
 

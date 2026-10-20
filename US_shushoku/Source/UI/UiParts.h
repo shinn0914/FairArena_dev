@@ -60,6 +60,29 @@ namespace UiParts
         }
     }
 
+    /// @brief カーソル位置を HUD の 1280x720 座標へ直す。
+    ///        クライアントサイズが違っても表示と当たり判定がずれない。
+    ///        （オプションの画面にあったものを、タイトルのモード選びでも使うのでここへ移した）
+    inline bool CursorToHud(float& outX, float& outY)
+    {
+        HWND hwnd = Input::GetWindow();
+        if (!hwnd) return false;
+
+        POINT pt;
+        if (!GetCursorPos(&pt)) return false;
+        if (!ScreenToClient(hwnd, &pt)) return false;
+
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        float w = (float)(rc.right - rc.left);
+        float h = (float)(rc.bottom - rc.top);
+        if (w <= 0.0f || h <= 0.0f) return false;
+
+        outX = (float)pt.x * 1280.0f / w;
+        outY = (float)pt.y * 720.0f / h;
+        return true;
+    }
+
     /// @brief メニューの画面で決定に使うキーのどれかが押されているか。ただし、
     ///        ゲームの窓が前にあるときだけ。Input::KeyDown はほかの窓でのキーとクリックも
     ///        拾い、スライドも同じ PC で動いているので、そうしないとスライドへの

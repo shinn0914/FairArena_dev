@@ -35,8 +35,9 @@ public:
     std::function<void(const MatchFoundPacket& packet)> onMatchFound;
 
     /// @brief ロビーに断られた（版やモードが合わない）、または MatchFound の版が違った。
-    ///        理由は RejectedPacket::reason の値（REJECT_VERSION など）。この後は繋がない
-    std::function<void(uint8_t reason)> onRejected;
+    ///        理由は RejectedPacket::reason の値（REJECT_VERSION など）。この後は繋がない。
+    ///        minVer〜maxVer はサーバーが受け付ける版（分からなければ 0）。画面で ver を見せるのに使う
+    std::function<void(uint8_t reason, uint16_t minVer, uint16_t maxVer)> onRejected;
 
     /**
      * @brief マッチメイキングサーバーに接続する。

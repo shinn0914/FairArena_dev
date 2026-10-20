@@ -33,7 +33,7 @@ bool Window::Create(HINSTANCE hInstance)
     hwnd = CreateWindowEx(
         0,
         wc.lpszClassName,
-        L"DirectX11 FPS Framework",
+        L"FAIR ARENA",   // 作品名（タイトル画面と同じ）
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT,
         CW_USEDEFAULT,

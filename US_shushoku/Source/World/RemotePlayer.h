@@ -47,6 +47,9 @@ public:
     bool IsDead() const;
     int GetHP() const;
     void SetYaw(float radians) { yaw = radians; }
+    /// @brief 味方か（輪郭の光の色が、味方は青・敵は赤になる。step4）
+    void SetAlly(bool ally) { isAlly = ally; }
+    bool IsAlly() const { return isAlly; }
 
     /// @brief 直近フレームの水平移動速度。足音の再生判定に使う。
     float GetSpeed() const { return lastSpeed; }
@@ -80,6 +83,7 @@ private:
     int hp = 100;
     bool dead = false;
     float yaw = 0.0f;
+    bool  isAlly = false;   ///< 味方か
 
     float lastSpeed = 0.0f;
 

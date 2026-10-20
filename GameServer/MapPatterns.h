@@ -30,11 +30,6 @@ inline constexpr uint8_t PATTERN_OPEN = 0;
 /// @brief 通常の試合は、この番号から上のパターンから選ぶ。
 inline constexpr uint8_t PATTERN_FIRST_PLAYABLE = 1;
 
-/// @brief 出現地点。足元の (x, z) と、最初に向く方向（Angle16。0 が +Z、16384 が +X）。
-///        向きはまだ使っていない。クライアントへ送るのは step4（今のクライアントは、
-///        1対1 の出現地点 z=±15 を決め打ちしている。1対1 の値はそれと同じにしてある）
-struct SpawnPoint { int x, z; uint16_t yaw; };
-
 // モードごとの標準の出現地点（席の順）。チームは TeamOf（席 % チーム数）で決まる。
 // 敵どうしの目線が出た瞬間に遮られていることは、自己試験（MapTests）で確かめる
 /// @brief 1対1：中央の壁をはさんで向かい合う。席2と3は使わない

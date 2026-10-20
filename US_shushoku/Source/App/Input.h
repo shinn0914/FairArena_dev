@@ -35,6 +35,9 @@ public:
 	/// @brief 登録済みのウィンドウハンドル。カーソル座標の変換に使う。
 	static HWND GetWindow();
 
+	/// @brief 開発用：マウスを掴まないようにする（試験のクライアントを横で動かすとき。--no-capture）
+	static void DisableCapture();
+
 private:
 	/// @brief wantCapture と focused から実際の捕捉状態を決めて反映する。
 	static void Apply();
@@ -46,4 +49,5 @@ private:
 	static inline bool wantCapture = false;  ///< ゲーム側の要求
 	static inline bool focused = true;       ///< ウィンドウがアクティブか
 	static inline bool captured = false;     ///< 実際に掴んでいるか
+	static inline bool captureDisabled = false;  ///< 開発用。true なら何があっても掴まない
 };

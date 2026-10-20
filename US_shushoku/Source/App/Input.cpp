@@ -40,13 +40,19 @@ void Input::SetFocused(bool f)
 void Input::Apply()
 {
     // フォーカスが無い間は掴まない。Windowsキーや Alt+Tab で自動的に解放される
-    bool want = wantCapture && focused;
+    bool want = wantCapture && focused && !captureDisabled;
     if (want == captured) return;
     captured = want;
 
     ApplyCursorVisible(!captured);
     if (captured) RefreshClip();
     else          ClipCursor(nullptr);
+}
+
+void Input::DisableCapture()
+{
+    captureDisabled = true;
+    Apply();
 }
 
 void Input::RefreshClip()

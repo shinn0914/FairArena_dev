@@ -53,16 +53,13 @@ void World::Initialize(Graphics& graphics)
 
     // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
     player = std::make_unique<Player>();
-    remotePlayer = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
+    for (auto& r : remotePlayers) r = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
     player->SetPosition(0.0f, 10.0f, 0.0f);
 }
 
-void World::SetPlayerSpawn(int playerID)
+void World::SetPlayerSpawn(float x, float z)
 {
-    if (playerID == 0)
-        player->SetPosition(0.0f, -1.0f, -15.0f);
-    else
-        player->SetPosition(0.0f, -1.0f, 15.0f);
+    player->SetPosition(x, -1.0f, z);   // 床は y = -1
 }
 
 void World::SetObstacles(const MapDataPacket& p, Graphics& g)
@@ -75,7 +72,9 @@ void World::SetObstacles(const MapDataPacket& p, Graphics& g)
 void World::Update(float deltaTime, Camera& camera)
 {
     // プレイヤー移動は決定論シム(SimStep)が担当。ここでは動かさない。
-    remotePlayer->Update(deltaTime);
+    // 相手は、試合の席に割り当てた人だけ動かす
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+        if (RemotePlayer* r = GetRemotePlayer(s)) r->Update(deltaTime);
 
     // 死んだ弾の破棄は「次フレームの頭」で行う。当たったフレームのうちに消すと
     // その弾は一度も Draw に渡らず、壁際の曳光弾が丸ごと出なくなる
@@ -131,7 +130,13 @@ void World::Draw(Graphics& graphics, Camera& camera)
 
     for (auto& o : obstacles) o->Draw(graphics, camera);
 
-    remotePlayer->Draw(graphics, camera);
+    // 相手。倒れている人（HP 0）は描かない。2対2・4人戦では、ラウンドの途中で倒れた人が
+    // 残る（step4）。倒れた位置に立ったまま見えると、生きていると取り違えるため
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+    {
+        RemotePlayer* r = GetRemotePlayer(s);
+        if (r && r->GetHP() > 0) r->Draw(graphics, camera);
+    }
 
     // 曳光弾。弾の現在位置から後方へ線を伸ばすが、発射点より手前へは伸ばさない。
     // 打ち切らないと発射直後に尾がカメラの後ろへ突き抜けて視界を塞ぐ
@@ -173,7 +178,29 @@ std::vector<Bullet>& World::GetBullets()
     return bullets;
 }
 
-RemotePlayer* World::GetRemotePlayer()
+RemotePlayer* World::GetRemotePlayer(int slot)
 {
-    return remotePlayer.get();
+    if (slot < 0 || slot >= MAX_PLAYERS || remoteOfSlot[slot] < 0) return nullptr;
+    return remotePlayers[remoteOfSlot[slot]].get();
+}
+
+RemotePlayer* World::AnyRemotePlayer()
+{
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+        if (RemotePlayer* r = GetRemotePlayer(s)) return r;
+    return nullptr;
+}
+
+void World::AssignRemotePlayers(int mySlot, GameMode mode)
+{
+    // 自分以外の席に、順に相手を1人ずつ割り当てる。チームが同じなら味方
+    int next = 0;
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+    {
+        remoteOfSlot[s] = -1;
+        if (s == mySlot || s >= RuleOf(mode).players || next >= MAX_PLAYERS - 1) continue;
+        remoteOfSlot[s] = next;
+        remotePlayers[next]->SetAlly(TeamOf(mode, (uint8_t)s) == TeamOf(mode, (uint8_t)mySlot));
+        ++next;
+    }
 }

@@ -57,18 +57,6 @@ int GameSession::SlotOf(const ENetPeer* p) const
 
 void GameSession::Start()
 {
-
-    for (uint8_t i = 0; i < playerCount; i++)
-    {
-        GameStartPacket pkt{};
-        pkt.playerID = i;
-        pkt.mode = mode;
-        pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
-        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-        enet_peer_send(peers[i], 0, ep);
-        std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
-    }
-
     // このモードを遊べるマップから選ぶ（step2c）。パターン0(Open)は遮蔽が無く検証専用なので、
     // 通常の試合では選ばない。候補が無いときは Open にして、剰余のゼロ除算も塞いでおく
     uint8_t choices[256];
@@ -81,7 +69,20 @@ void GameSession::Start()
     if (forcedPattern >= 0 && MapSupports((uint8_t)forcedPattern, mode)) activePattern = (uint8_t)forcedPattern;
     ApplyMapPattern(activePattern);
     ResetRound();
+    // MapData を GameStart より先に送る。クライアントは GameStart を受け取ったときに、
+    // MapData に載った出現地点へ自分を置く（step4）。同じ信頼の通り道なので順番は保たれる
     BroadcastMapData();
+
+    for (uint8_t i = 0; i < playerCount; i++)
+    {
+        GameStartPacket pkt{};
+        pkt.playerID = i;
+        pkt.mode = mode;
+        pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
+        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(peers[i], 0, ep);
+        std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
+    }
 }
 
 void GameSession::Update(ENetHost* host)
@@ -707,6 +708,8 @@ void GameSession::BroadcastMapData()
     const auto& obs = GetMapPattern(activePattern);
     pkt.count = (uint8_t)(obs.size() < MAX_OBSTACLES ? obs.size() : MAX_OBSTACLES);
     for (int i = 0; i < pkt.count; ++i) pkt.obstacles[i] = obs[i];
+    // 全席の出現地点。クライアントは自分の出現地点と向き、相手を置き直す場所に使う（step4）
+    for (int i = 0; i < MAX_PLAYERS; ++i) pkt.spawns[i] = MapSpawn(activePattern, mode, i);
     for (int i = 0; i < playerCount; ++i) {
         // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
         if (!peers[i] || dropped[i]) continue;

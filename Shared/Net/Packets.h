@@ -7,7 +7,8 @@
 ///        通信の形を変えて EC2 に入れるときに 1 つ上げる。審査版（形の変わる前）を 1 とみなす。
 ///        版番号は、版を持つパケットの種類の直後（2〜3バイト目）に置く。
 ///        ほかの欄の並びが変わっても、版番号だけは同じ位置で読めるようにするため。
-static constexpr uint16_t PROTOCOL_VERSION = 2;
+///        3：MapData に全席の出現地点を足した（step4）
+static constexpr uint16_t PROTOCOL_VERSION = 3;
 
 #pragma pack(push,1)
 
@@ -190,11 +191,16 @@ struct NetSimPacket {
 	uint32_t upLossPct;      ///< クライアント→サーバー、捨てる割合（%）
 };
 
+/// @brief 出現地点。足元の (x, z) と、最初に向く方向（Angle16。0 が +Z、16384 が +X）。
+///        サーバーのマップの定義（MapPatterns.h）と MapData の両方で使う
+struct SpawnPoint { int16_t x, z; uint16_t yaw; };
+
 struct MapDataPacket {
 	PacketType type = PacketType::MapData;
 	uint8_t patternID;
 	uint8_t count;
 	MapObstacle obstacles[MAX_OBSTACLES];
+	SpawnPoint spawns[MAX_PLAYERS];	///< 席ごとの出現地点（このマップ × 試合のモード）。step4 で足した
 };
 
 struct MapSelectPacket {

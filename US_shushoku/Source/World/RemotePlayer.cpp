@@ -223,12 +223,17 @@ void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
     // モデルが読み込めていれば箱の代わりに Swat を描画
     if (model.IsLoaded())
     {
+        // 輪郭の光の色で、味方（青）と敵（赤）を見分ける（step4）
+        static constexpr XMFLOAT3 ALLY_RIM = { 0.3f, 0.6f, 1.0f };
+        static constexpr XMFLOAT3 ENEMY_RIM = { 1.0f, 0.35f, 0.3f };
+        const XMFLOAT3& rim = isAlly ? ALLY_RIM : ENEMY_RIM;
+
         // position は補間済み。Quaternius は原点=足元なので y はそのまま床に乗る。
         XMMATRIX world =
             XMMatrixScaling(1.0f, 1.0f, 1.0f) *
             XMMatrixRotationY(yaw + DirectX::XM_PI) *
             XMMatrixTranslation(position.x, position.y, position.z);
-        model.Draw(graphics, camera, world);
+        model.Draw(graphics, camera, world, 0.0f, rim);
 
         // --- 銃アタッチ ---
         // 銃身はモデルローカルの +X（バウンディングボックス X が 3.1 と最長）
@@ -244,7 +249,7 @@ void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
                 XMMatrixScaling(GUN_SCALE, GUN_SCALE, GUN_SCALE) *
                 XMMatrixRotationZ(GUN_ROT_Z);
             XMMATRIX gunWorld = fix * hand * world;
-            gunModel.Draw(graphics, camera, gunWorld);
+            gunModel.Draw(graphics, camera, gunWorld, 0.0f, rim);
 
             // 銃口の位置を保持しておき、マズルフラッシュをここに出す
             XMVECTOR mz = XMVector3Transform(

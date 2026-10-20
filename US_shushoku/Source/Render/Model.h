@@ -24,9 +24,13 @@ public:
     void Play(const std::string& clipName, bool loop = true, bool restart = false);
     /// @brief アニメ時刻を進めてボーン行列を再計算する。
     void Update(float dt);
+    /// @brief 輪郭の光（リムライト）の色の既定値。相手の色分けを入れる前からの水色
+    static constexpr DirectX::XMFLOAT3 DEFAULT_RIM = { 0.5f, 0.7f, 1.0f };
+
     /// @param fovOverrideDeg 0 以外ならその垂直FOVで投影する（ビューモデル用）
+    /// @param rimColor 輪郭の光の色。相手は味方と敵で色を変える（step4）
     void Draw(Graphics& graphics, Camera& camera, const DirectX::XMMATRIX& world,
-        float fovOverrideDeg = 0.0f);
+        float fovOverrideDeg = 0.0f, const DirectX::XMFLOAT3& rimColor = DEFAULT_RIM);
 
     bool IsLoaded()   const { return !meshes.empty(); }
     bool HasSkeleton() const { return boneCount > 0; }
@@ -72,6 +76,7 @@ private:
     static Microsoft::WRL::ComPtr<ID3D11PixelShader>  s_ps;
     static Microsoft::WRL::ComPtr<ID3D11InputLayout>  s_layout;
     static Microsoft::WRL::ComPtr<ID3D11Buffer>       s_boneCB;
+    static Microsoft::WRL::ComPtr<ID3D11Buffer>       s_paramCB;   ///< ModelPS の ModelParams（b3）
     static Microsoft::WRL::ComPtr<ID3D11VertexShader> s_shadowVS;
     static bool s_ready;
 };

@@ -70,5 +70,8 @@ public:
 
 	/// @brief 次に作る GameScene を復帰モードで開始する。
 	void SetResumeNextGame(bool v) { resumeNextGame = v; }
+
+	/// @brief 次のマッチングで使うモード。開発用の --quick で、タイトルを飛ばすときに使う
+	void SetSelectedMode(GameMode m) { selectedMode = m; }
 };
 

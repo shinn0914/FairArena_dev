@@ -110,9 +110,6 @@ private:
 
     /// @brief 自分のチーム
     uint8_t MyTeam() const { return TeamOf(mode, playerID); }
-    /// @brief 描画する相手の席。自分と別のチームの最初の席（1対1では相手）。
-    ///        4人を描き分けるのは step4。見つからなければ -1
-    int OpponentSlot(int playerCount) const;
     /// @brief 自分のチームの獲得ラウンド数
     int MyRounds() const { return teamRounds[MyTeam()]; }
     /// @brief 相手チームの獲得ラウンド数（複数あれば最大。1対1では相手）
@@ -131,6 +128,18 @@ private:
 
     MapDataPacket pendingMap{};   ///< 受信したマップ（Update で構築するため保持）
     bool          hasPendingMap = false;
+
+    /// @brief 席ごとの出現地点。サーバーが MapData で送る（step4。GameStart より先に届く）
+    SpawnPoint spawns[MAX_PLAYERS] = {};
+    bool       haveSpawns = false;   ///< MapData をまだ受け取っていなければ false
+    /// @brief 席の出現地点（受け取っていなければ、1対1 の決め打ちだった z=±15）
+    SpawnPoint SpawnOf(int slot) const;
+    /// @brief 自分を出現地点へ置き、その向きを向く。シムの状態も出現地点から始める
+    void PlaceAtSpawn();
+    /// @brief 相手を全員、出現地点へ置き直す（ラウンドの合間）
+    void SnapRemotesToSpawn();
+    /// @brief 生きている味方の頭の上に ▼ を描く（HUD。壁越しでも見える）
+    void DrawAllyMarkers(Graphics& g);
 
     SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
     SimWorld simWorld;     ///< シム用静的ワールド
@@ -197,7 +206,7 @@ private:
     void PredictHit(uint32_t fireTick, const FireEvent& fire);
 
     float footTimerOwn = 0.0f;    ///< 自分の足音インターバル
-    float footTimerRemote = 0.0f; ///< 相手の足音インターバル
+    float footTimerRemote[MAX_PLAYERS] = {}; ///< 相手の足音インターバル（席ごと）
     int      lastStepIndex = 0;   ///< 直前に鳴らした足音の番号(0..4)。連続を避けるため
     bool     prevShoot = false;   ///< 前フレームの射撃ボタン。弾切れ音を立ち上がりだけにする
     uint32_t prevReloadEnd = 0;   ///< 前フレームの reloadEndTick。リロード音を1回だけ鳴らす

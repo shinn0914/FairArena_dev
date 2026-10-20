@@ -35,6 +35,7 @@ bool Application::Initialize(HINSTANCE hInstance)
     // コマンドライン引数でサーバー IP を上書き可能（ローカルテスト用）
     std::string serverIp = SERVER_ADDRESS;
     std::string profile;
+    std::string quick;   // 開発用：タイトルを飛ばすモード（duel / team / ffa）。空なら飛ばさない
 #if DEV_TOOLS
     // デバッグ専用: 同じPCで2つ起動して対戦テストするとき、
     // session.txt の奪い合いを避けるために保存先を分ける。
@@ -43,6 +44,10 @@ bool Application::Initialize(HINSTANCE hInstance)
     {
         std::string a = __argv[i];
         if (a.rfind("--profile=", 0) == 0) { profile = a.substr(10); continue; }
+        // タイトルを飛ばして、そのモードのマッチングへ。タイトルでまだ選べないモードを試すため
+        if (a.rfind("--quick=", 0) == 0) { quick = a.substr(8); continue; }
+        // マウスを掴まない。試験のクライアントを、ほかの作業の横で動かすとき
+        if (a == "--no-capture") { Input::DisableCapture(); continue; }
         serverIp = a;
     }
 #else
@@ -66,6 +71,12 @@ bool Application::Initialize(HINSTANCE hInstance)
         network.SetSessionKey(resumeSid, resumeTok, resumeHost, resumePort);
         sceneManager.SetResumeNextGame(true);
         sceneManager.ChangeScene(SceneType::Game, graphics, network, serverIp);
+    }
+    else if (!quick.empty())
+    {
+        sceneManager.SetSelectedMode(quick == "team" ? GameMode::Team
+            : quick == "ffa" ? GameMode::FreeForAll : GameMode::Duel);
+        sceneManager.ChangeScene(SceneType::Matchmaking, graphics, network, serverIp);
     }
     else
     {

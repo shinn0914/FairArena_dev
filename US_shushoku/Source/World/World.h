@@ -50,25 +50,30 @@ public:
     /// @brief 弾のリストへの参照を返す。
     std::vector<Bullet>& GetBullets();
 
-    /// @brief RemotePlayer のポインタを返す。
-    RemotePlayer* GetRemotePlayer();
+    /// @brief 席 slot の相手。自分の席と、試合に無い席は nullptr
+    RemotePlayer* GetRemotePlayer(int slot);
+    /// @brief 相手のうち最初の1人（いなければ nullptr）。補間の遅れや受信の揺れは、全員が同じ
+    ///        GameState から作るので誰のものも同じ値になる。ラグ補償の申告とデバッグ表示に使う
+    RemotePlayer* AnyRemotePlayer();
+    /// @brief 試合の席に合わせて相手を割り当てる（自分以外の席）。味方かどうかも決める。
+    ///        GameStart と ResumeSession のときに呼ぶ（step4）
+    void AssignRemotePlayers(int mySlot, GameMode mode);
 
     /// @brief このフレームで弾が壁に着弾した位置。GameScene が着弾音に使う。
     const std::vector<DirectX::SimpleMath::Vector3>& GetImpacts() const { return impacts; }
 
-    /**
-     * @brief playerID に基づいてスポーン位置を設定する。
-     *        GameStart パケット受信後に呼ぶ。
-     * @param playerID 0 か 1
-     */
-    void SetPlayerSpawn(int playerID);
+    /// @brief 自分を出現地点（足元の x, z）へ置く。出現地点はサーバーが MapData で送る（step4）
+    void SetPlayerSpawn(float x, float z);
 
     void SetObstacles(const MapDataPacket& p, Graphics& g);
 
 private:
     std::vector<std::unique_ptr<Block>> blocks;
     std::unique_ptr<Player>             player;
-    std::unique_ptr<RemotePlayer>       remotePlayer;
+    /// @brief 相手。最大で自分以外の3人。モデルの読み込みに時間がかかるので最初に全部作り、
+    ///        試合が決まったら席へ割り当てる（step4）
+    std::unique_ptr<RemotePlayer>       remotePlayers[MAX_PLAYERS - 1];
+    int remoteOfSlot[MAX_PLAYERS] = { -1, -1, -1, -1 };   ///< 席 → remotePlayers の番号（-1 は無し）
     std::vector<Bullet>                 bullets;
     std::vector<std::unique_ptr<Obstacle>> obstacles;
     /// @brief 今フレームの着弾位置。毎フレーム作り直す。

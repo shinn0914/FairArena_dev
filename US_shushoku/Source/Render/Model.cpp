@@ -75,6 +75,7 @@ Microsoft::WRL::ComPtr<ID3D11VertexShader> Model::s_vs;
 Microsoft::WRL::ComPtr<ID3D11PixelShader>  Model::s_ps;
 Microsoft::WRL::ComPtr<ID3D11InputLayout>  Model::s_layout;
 Microsoft::WRL::ComPtr<ID3D11Buffer>       Model::s_boneCB;
+Microsoft::WRL::ComPtr<ID3D11Buffer>       Model::s_paramCB;
 Microsoft::WRL::ComPtr<ID3D11VertexShader> Model::s_shadowVS;
 bool Model::s_ready = false;
 
@@ -105,6 +106,10 @@ void Model::EnsureShaders(Graphics& g)
     bd.ByteWidth = sizeof(BoneCB);
     bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     dev->CreateBuffer(&bd, nullptr, s_boneCB.GetAddressOf());
+
+    // 輪郭の光の色（ModelPS の ModelParams）。定数バッファは 16 バイト単位
+    bd.ByteWidth = sizeof(DirectX::XMFLOAT4);
+    dev->CreateBuffer(&bd, nullptr, s_paramCB.GetAddressOf());
 
     s_ready = true;
 }
@@ -295,7 +300,8 @@ bool Model::GetNodeTransform(const std::string& name, XMMATRIX& out) const
     return true;
 }
 
-void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,float fovOverrideDeg)
+void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world, float fovOverrideDeg,
+    const DirectX::XMFLOAT3& rimColor)
 {
     if (!s_ready) return;
     auto ctx = g.GetContext();
@@ -334,6 +340,15 @@ void Model::Draw(Graphics& g, Camera& camera, const DirectX::XMMATRIX& world,flo
     ctx->UpdateSubresource(s_boneCB.Get(), 0, nullptr, &bcb, 0, 0);
     ID3D11Buffer* bbuf = s_boneCB.Get();
     ctx->VSSetConstantBuffers(1, 1, &bbuf);
+
+    // 輪郭の光の色（step4）。深度パスでは色を描かないので要らない
+    if (!g.IsShadowPass())
+    {
+        const DirectX::XMFLOAT4 param = { rimColor.x, rimColor.y, rimColor.z, 1.0f };
+        ctx->UpdateSubresource(s_paramCB.Get(), 0, nullptr, &param, 0, 0);
+        ID3D11Buffer* pbuf = s_paramCB.Get();
+        ctx->PSSetConstantBuffers(3, 1, &pbuf);
+    }
 
     for (auto& mesh : meshes)
     {

@@ -48,19 +48,43 @@ GameScene::~GameScene()
     Input::SetWantCapture(false);   // 結果画面ではカーソルを返す
 }
 
-int GameScene::OpponentSlot(int playerCount) const
-{
-    for (int s = 0; s < playerCount && s < MAX_PLAYERS; ++s)
-        if (TeamOf(mode, (uint8_t)s) != MyTeam()) return s;
-    return -1;
-}
-
 int GameScene::EnemyRounds() const
 {
     int best = 0;
     for (int t = 0; t < RuleOf(mode).teams; ++t)
         if (t != MyTeam() && teamRounds[t] > best) best = teamRounds[t];
     return best;
+}
+
+SpawnPoint GameScene::SpawnOf(int slot) const
+{
+    if (haveSpawns && slot >= 0 && slot < MAX_PLAYERS) return spawns[slot];
+    // MapData がまだ届いていない。前の決め打ち（1対1：席0 は z=-15 から +z、席1 は z=+15 から -z）
+    return (slot == 0) ? SpawnPoint{ 0, -15, 0 } : SpawnPoint{ 0, 15, 32768 };
+}
+
+void GameScene::PlaceAtSpawn()
+{
+    const SpawnPoint sp = SpawnOf(playerID);
+    world.SetPlayerSpawn(sp.x, sp.z);
+    // 出現地点の向きを向く。Angle16 もカメラも、0 が +Z、右回りに増えると +X
+    camera.SetLook(sp.yaw * (DirectX::XM_2PI / 65536.0f), 0.0f);
+    simState = SimState{};
+    simState.pos.x = Fixed::FromInt(sp.x);
+    simState.pos.y = Fixed::FromInt(-1);
+    simState.pos.z = Fixed::FromInt(sp.z);
+}
+
+void GameScene::SnapRemotesToSpawn()
+{
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+    {
+        RemotePlayer* r = world.GetRemotePlayer(s);
+        if (!r) continue;
+        const SpawnPoint sp = SpawnOf(s);
+        r->SnapTo({ (float)sp.x, -1.0f, (float)sp.z }, 100);
+        r->SetYaw(sp.yaw * (DirectX::XM_2PI / 65536.0f));
+    }
 }
 
 void GameScene::SetNetworkCallbacks()
@@ -74,15 +98,12 @@ void GameScene::SetNetworkCallbacks()
             // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             char b[64];
-            sprintf_s(b, "[GameScene] GameStart playerID=%u", id);
+            sprintf_s(b, "[GameScene] GameStart playerID=%u mode=%u", id, (unsigned)m);
             Debug::Log(b);
-            world.SetPlayerSpawn(playerID);
-            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
-            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
-            simState = SimState{};
-            simState.pos.x = FX_ZERO;
-            simState.pos.y = Fixed::FromInt(-1);
-            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
+            // 自分以外の席に相手を割り当て、全員を出現地点に置く（出現地点は先に届いた MapData から）
+            world.AssignRemotePlayers(playerID, mode);
+            PlaceAtSpawn();
+            SnapRemotesToSpawn();
             gameStartTime = static_cast<uint32_t>(GetTickCount64());
         };
 
@@ -93,42 +114,43 @@ void GameScene::SetNetworkCallbacks()
             if (inInterval) return;
 
             roundRemainTicks = p.roundRemainTicks;
-            
-            auto* remote = world.GetRemotePlayer();
-            if (!remote) return;
 
             // 自分の席が届いた人数の中に無ければ使わない（席や人数の食い違い）
             if (playerID >= p.playerCount) return;
-            // 描画する相手は1人（1対1）。4人を描き分けるのは step4
-            int opp = OpponentSlot(p.playerCount);
-            if (opp < 0) return;
-            const PlayerView& me = p.players[playerID];
-            const PlayerView& rv = p.players[opp];
+            world.GetPlayer()->SetHP(p.players[playerID].hp);
 
-            remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick);
-            world.GetPlayer()->SetHP(me.hp);
-            uint16_t ryawRaw = rv.yaw;
-            uint16_t rpitchRaw = rv.pitch;
-            remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
-            // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
-            uint8_t rFired = rv.fired;
-            if (rFired && !inInterval)
+            // 自分以外の全員（味方も敵も）。倒れている人も位置と HP は受け取る
+            // （描かないのは World::Draw。補間の遅れを全員で揃えておくため、毎回全員に渡す）
+            for (int s = 0; s < p.playerCount && s < MAX_PLAYERS; ++s)
             {
-                remote->OnFired();                 // 射撃モーション
-                auto rp = remote->GetPosition();
-                audio.Play3D("gunshot", { rp.x, rp.y + 1.5f, rp.z }, 1.0f);
+                RemotePlayer* remote = world.GetRemotePlayer(s);
+                if (!remote) continue;
+                const PlayerView& rv = p.players[s];
 
-                // Angle16 は uint16 だが pitch は負を取る。sin/cos は周期的なので
-                // 符号を戻さずそのまま換算しても向きは一致する。
-                // 式は WeaponSim.h の AimDir と同じ＝サーバーが実際に使ったレイと揃う
-                float ryaw = ryawRaw * (6.283185307179586f / 65536.0f);
-                float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
-                float cp = cosf(rpitch);
+                remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick);
+                uint16_t ryawRaw = rv.yaw;
+                uint16_t rpitchRaw = rv.pitch;
+                remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
+                // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
+                uint8_t rFired = rv.fired;
+                if (rFired && !inInterval)
+                {
+                    remote->OnFired();                 // 射撃モーション
+                    auto rp = remote->GetPosition();
+                    audio.Play3D("gunshot", { rp.x, rp.y + 1.5f, rp.z }, 1.0f);
 
-                world.GetBullets().emplace_back(
-                    DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
-                    DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
-                    BULLET_SPEED);
+                    // Angle16 は uint16 だが pitch は負を取る。sin/cos は周期的なので
+                    // 符号を戻さずそのまま換算しても向きは一致する。
+                    // 式は WeaponSim.h の AimDir と同じ＝サーバーが実際に使ったレイと揃う
+                    float ryaw = ryawRaw * (6.283185307179586f / 65536.0f);
+                    float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
+                    float cp = cosf(rpitch);
+
+                    world.GetBullets().emplace_back(
+                        DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
+                        DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
+                        BULLET_SPEED);
+                }
             }
             atdDelta = p.atdDeltaMs;
             atdInteracting = (p.atdInteracting != 0);
@@ -261,9 +283,9 @@ void GameScene::SetNetworkCallbacks()
                 world.GetPlayer()->SetHP(p.remainingHP);
                 damageTimer = 0.6f;
                 hpGhostDelay = 0.35f;
-                if (auto* r = world.GetRemotePlayer())
+                if (auto* r = world.GetRemotePlayer(p.shooterID))
                 {
-                    // 攻撃者は p.shooterID。描画している相手は1人なので、その位置を使う（step4 で撃った人の位置に）
+                    // 撃った人の位置。被弾の方向マーカーがそちらを指す
                     auto rp = r->GetPosition();
                     damageFrom = { rp.x, rp.y, rp.z };
                 }
@@ -364,13 +386,7 @@ void GameScene::SetNetworkCallbacks()
         {
             inInterval = true; // インターバル凍結開始
             for (int t = 0; t < MAX_TEAMS; ++t) teamRounds[t] = rounds[t];
-            world.SetPlayerSpawn(playerID);
-            // 相手へ正対させる。p0 は z=-15 から +z、p1 は z=+15 から -z を向く
-            camera.SetLook(playerID == 0 ? 0.0f : DirectX::XM_PI, 0.0f);
-            simState = SimState{};
-            simState.pos.x = FX_ZERO;
-            simState.pos.y = Fixed::FromInt(-1);
-            simState.pos.z = Fixed::FromInt(playerID == 0 ? -15 : 15);
+            PlaceAtSpawn();
             simState.onGround = true;   // スポーンは床の上。サーバーが返す状態と揃える
             WeaponInit(weaponSim, weaponSim.weaponId);
 
@@ -395,13 +411,8 @@ void GameScene::SetNetworkCallbacks()
             for (ShotEntry& e : shotLog)
                 if (e.state == SHOT_PENDING) e.state = SHOT_DONE;
 
-            // 相手のリスポーン位置を即時反映（出現地点をモードごとにするのは step2）
-            int remoteID = OpponentSlot(RuleOf(mode).players);
-            DirectX::SimpleMath::Vector3 remoteSpawn =
-                (remoteID == 0)
-                ? DirectX::SimpleMath::Vector3(0.0f, -1.0f, -15.0f)
-                : DirectX::SimpleMath::Vector3(0.0f, -1.0f, 15.0f);
-            if (remoteID >= 0) world.GetRemotePlayer()->SnapTo(remoteSpawn, 100);
+            // 相手の出現位置を即時反映（倒れていた人も HP 100 で立ち上がる）
+            SnapRemotesToSpawn();
             world.GetBullets().clear();   // インターバル中は Update が止まるので空中で固まる
             hpGhost = 100.0f; hpGhostDelay = 0.0f;
             damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
@@ -455,7 +466,9 @@ void GameScene::SetNetworkCallbacks()
     network.onMapData = [this](const MapDataPacket& p) 
         {
             pendingMap = p;
-            hasPendingMap = true; 
+            hasPendingMap = true;
+            for (int i = 0; i < MAX_PLAYERS; ++i) spawns[i] = p.spawns[i];
+            haveSpawns = true;
             simWorld.obstacles.clear();
             for (int i = 0; i < p.count; ++i)
             {
@@ -470,6 +483,8 @@ void GameScene::SetNetworkCallbacks()
         {
             playerID = id;
             mode = m;
+            // 起動し直して戻ったときは、まだ誰も割り当てていない。位置は次の GameState で入る
+            world.AssignRemotePlayers(playerID, mode);
             for (int t = 0; t < MAX_TEAMS; ++t) teamRounds[t] = rounds[t];
             reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
             resyncPending = true;
@@ -644,13 +659,16 @@ void GameScene::Update(float dt, Graphics& g)
         // そのまま送る。サーバーはこの tick へ巻き戻して判定するので、
         // 往復遅延やキュー待ちを推定して足し合わせる必要がない。
         // 入力ごとに持つのは、ロスで次のパケットから復元された入力にも正しい値を付けるため
+        // 相手が何人いても値は同じ（全員を同じ GameState から補間している）ので、誰か1人のものを使う。
+        // 試合の席が決まる前は相手がいない。0 は申告なし
+        RemotePlayer* anyRemote = world.AnyRemotePlayer();
         histView[2] = histView[1]; histView[1] = histView[0];
-        histView[0] = (uint32_t)(world.GetRemotePlayer()->GetViewTick() * VIEW_TICK_ONE + 0.5);
+        histView[0] = anyRemote ? (uint32_t)(anyRemote->GetViewTick() * VIEW_TICK_ONE + 0.5) : 0;
 
         // 補間の遅れ（tick）。サーバーが「申告 − 推定」を比べるのと、
         // 申告が無いときの推定に使う。補間バッファに1フレーム分を足す。
         // 入力を取る時点で画面に出ているのは1つ前のフレームで補間した相手のため
-        double viewDelayMs = world.GetRemotePlayer()->GetBufferMs() + dt * 1000.0;
+        double viewDelayMs = (anyRemote ? anyRemote->GetBufferMs() : 50.0) + dt * 1000.0;
         uint16_t bufTicks = (uint16_t)(viewDelayMs / (1000.0 / 60.0) + 0.5);
 
         if (gameStarted)
@@ -714,20 +732,22 @@ void GameScene::Update(float dt, Graphics& g)
         }
         else footTimerOwn = 0.0f;
 
-        // 相手：3D定位（対戦の索敵情報になる）
-        if (auto* r = world.GetRemotePlayer())
+        // 相手：3D定位（対戦の索敵情報になる）。味方の足音も鳴らす
+        for (int s = 0; s < MAX_PLAYERS; ++s)
         {
-            if (r->GetSpeed() > 2.0f)
+            RemotePlayer* r = world.GetRemotePlayer(s);
+            if (!r) continue;
+            if (r->GetHP() > 0 && r->GetSpeed() > 2.0f)
             {
-                footTimerRemote -= dt;
-                if (footTimerRemote <= 0.0f)
+                footTimerRemote[s] -= dt;
+                if (footTimerRemote[s] <= 0.0f)
                 {
-                    footTimerRemote = 0.34f;
+                    footTimerRemote[s] = 0.34f;
                     auto rp = r->GetPosition();
                     audio.Play3D(stepName(), { rp.x, rp.y, rp.z }, 0.9f);
                 }
             }
-            else footTimerRemote = 0.0f;
+            else footTimerRemote[s] = 0.0f;
         }
         // 弾がステージに当たった位置で着弾音。自分・相手どちらの弾でも鳴る
         for (const auto& ip : world.GetImpacts())
@@ -761,9 +781,6 @@ void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
     e.state = SHOT_PENDING;
     hitPred.shots++;
 
-    RemotePlayer* remote = world.GetRemotePlayer();
-    if (!remote) return;
-
     // サーバーの FindShotTarget（判定は Fps/ShotJudge と同じ手順を、今この画面に見えている相手に対して行う。
     // サーバーはラグ補償で「撃った側が見ていた位置」へ巻き戻して判定するので、
     // 同じものを見ていることになる。
@@ -778,31 +795,50 @@ void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
     const float dy = fire.dir.y.ToFloat();
     const float dz = fire.dir.z.ToFloat();
 
-    const Vector3 tp = remote->GetPosition();
-
-    // 診断用：使った位置と、この入力で申告した tick を残す（histView[0] がこの入力の分）
+    // 診断用：この入力で申告した tick と目の位置を残す（histView[0] がこの入力の分）
     e.view = histView[0];
-    e.tx = tp.x; e.ty = tp.y; e.tz = tp.z;
     e.ex = ox; e.ey = oy; e.ez = oz;
 
-    // 診断用：縮めない箱（サーバーと同じ大きさ）でも判定する。予測が外れでサーバーが
-    // 当たりだった時に、縁・遮蔽・箱の外のどれが理由だったかを分けるため
-    const bool fullHit =
-        Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::HeadBox(tp.x, tp.y, tp.z))
-        || Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::BodyBox(tp.x, tp.y, tp.z));
-    if (!fullHit) { e.why = 3; return; }
-
-    // 遮蔽。相手の胴の中心までの間に障害物があれば無効（サーバーと同じ基準）
-    const float vx = tp.x - ox;
-    const float vy = tp.y + Hitbox::COVER_AIM_HEIGHT - oy;
-    const float vz = tp.z - oz;
-    const float distToTarget = sqrtf(vx * vx + vy * vy + vz * vz);
-    for (const FxAABB& o : simWorld.obstacles)
+    // 敵を1人ずつ、縮めない箱（サーバーと同じ大きさ）と遮蔽で調べ、いちばん手前の1人を選ぶ。
+    // 味方と倒れている人は、サーバーと同じくすり抜ける。
+    // 予測が外れでサーバーが当たりだった時に、縁・遮蔽・箱の外のどれが理由だったかも分ける
+    Vector3 tp{ 0.0f, 0.0f, 0.0f };   // 選んだ敵の位置（診断にも残す）
+    bool    found = false;
+    float   bestDist = 0.0f;
+    bool    covered = false;          // 箱には当たったが、遮蔽で消えた敵がいた
+    for (int s = 0; s < MAX_PLAYERS; ++s)
     {
-        const Hitbox::Box ob = { o.min.x.ToFloat(), o.min.y.ToFloat(), o.min.z.ToFloat(),
-                                 o.max.x.ToFloat(), o.max.y.ToFloat(), o.max.z.ToFloat() };
-        if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, distToTarget, ob)) { e.why = 2; return; }
+        RemotePlayer* r = world.GetRemotePlayer(s);
+        if (!r || r->IsAlly() || r->GetHP() <= 0) continue;
+        const Vector3 p = r->GetPosition();
+
+        float d = Hitbox::RayHitDist(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::HeadBox(p.x, p.y, p.z));
+        if (d < 0.0f)
+            d = Hitbox::RayHitDist(ox, oy, oz, dx, dy, dz, Hitbox::SHOT_MAX_DIST, Hitbox::BodyBox(p.x, p.y, p.z));
+        if (d < 0.0f) continue;
+
+        // 遮蔽。相手の胴の中心までの間に障害物があれば無効（サーバーと同じ基準）
+        const float vx = p.x - ox;
+        const float vy = p.y + Hitbox::COVER_AIM_HEIGHT - oy;
+        const float vz = p.z - oz;
+        const float distToTarget = sqrtf(vx * vx + vy * vy + vz * vz);
+        bool blocked = false;
+        for (const FxAABB& o : simWorld.obstacles)
+        {
+            const Hitbox::Box ob = { o.min.x.ToFloat(), o.min.y.ToFloat(), o.min.z.ToFloat(),
+                                     o.max.x.ToFloat(), o.max.y.ToFloat(), o.max.z.ToFloat() };
+            if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, distToTarget, ob)) { blocked = true; break; }
+        }
+        if (blocked)
+        {
+            if (!found) { covered = true; tp = p; }
+            continue;
+        }
+
+        if (!found || d < bestDist) { found = true; bestDist = d; tp = p; }
     }
+    e.tx = tp.x; e.ty = tp.y; e.tz = tp.z;
+    if (!found) { e.why = covered ? 2 : 3; return; }
 
     // 箱は各面を PREDICT_SHRINK だけ内側に寄せる。縁をかすめる弾はサーバーの確定に任せ、
     // 「当たったと出たのにダメージが入らない」を減らす。頭を先に見るのもサーバーと同じ
@@ -846,8 +882,10 @@ void GameScene::Draw(Graphics& g)
     }
     world.Draw(g, camera);
     // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
-    if (auto* r = world.GetRemotePlayer(); r && r->GetMuzzleTimer() > 0.0f)
+    for (int s = 0; s < MAX_PLAYERS; ++s)
     {
+        RemotePlayer* r = world.GetRemotePlayer(s);
+        if (!r || r->GetMuzzleTimer() <= 0.0f) continue;
         auto m = r->GetMuzzlePosition();
         Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.5f,
             { 1.0f, 0.85f, 0.45f, 1.0f }, r->GetMuzzleRoll());
@@ -875,8 +913,8 @@ void GameScene::Draw(Graphics& g)
                 { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
         }
     }
-    // ネットコード デバッグ表示
-    if (auto* remote = world.GetRemotePlayer())
+    // ネットコード デバッグ表示（揺れ・補間・ロスは、相手の誰で見ても同じ値）
+    if (auto* remote = world.AnyRemotePlayer())
     {
 #if DEV_TOOLS
         ImGui::Begin("NetDebug");
@@ -963,6 +1001,7 @@ void GameScene::Draw(Graphics& g)
 
         g.BeginHUD();
 
+        DrawAllyMarkers(g);   // ほかの表示より下に敷く
         g.HudCrosshair();
         const float cx = 640.0f, cy = 360.0f;
 
@@ -1111,7 +1150,7 @@ void GameScene::Draw(Graphics& g)
             sprintf_s(b, "spd %.1f / %d", spd, 10);
             g.HudText(b, 20, 620, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
             DirectX::SimpleMath::Vector3 rp{ 0, 0, 0 };
-            if (auto* r = world.GetRemotePlayer()) rp = r->GetPosition();
+            if (auto* r = world.AnyRemotePlayer()) rp = r->GetPosition();
             sprintf_s(b, "auth=%u remote=(%.1f,%.1f)", lastAuthTick, rp.x, rp.z);
             g.HudText(b, 20, 680, RGBA(0.5f, 0.5f, 0.5f, 1.0f), 0.9f);
         }
@@ -1168,6 +1207,34 @@ void GameScene::Draw(Graphics& g)
             Collision::SetAABB(bullet.Getposition(), 0.2f, 0.2f, 0.2f));
     }
 
+}
+
+void GameScene::DrawAllyMarkers(Graphics& g)
+{
+    using namespace DirectX;
+    const XMMATRIX viewProj = camera.GetViewMatrix() * camera.GetProjectionMatrix(g.GetAspectRatio());
+    const XMVECTORF32 color = { { { 0.35f, 0.7f, 1.0f, 1.0f } } };   // 味方の輪郭の光と同じ青
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+    {
+        RemotePlayer* r = world.GetRemotePlayer(s);
+        if (!r || !r->IsAlly() || r->GetHP() <= 0) continue;
+
+        // 頭の少し上を画面の座標へ。カメラの後ろ（w が小さい）は描かない
+        const Vector3 p = r->GetPosition();
+        const XMVECTOR clip = XMVector4Transform(
+            XMVectorSet(p.x, p.y + Hitbox::HEAD_TOP + 0.45f, p.z, 1.0f), viewProj);
+        const float w = XMVectorGetW(clip);
+        if (w < 0.1f) continue;
+        const float sx = (XMVectorGetX(clip) / w * 0.5f + 0.5f) * 1280.0f;
+        const float sy = (0.5f - XMVectorGetY(clip) / w * 0.5f) * 720.0f;
+
+        // ▼ は、細い横棒を下へ行くほど短くして積んで描く（フォントに ▼ が無いため）
+        for (int i = 0; i < 6; ++i)
+        {
+            const float bw = 14.0f * (6 - i) / 6.0f;
+            g.HudRect(sx - bw * 0.5f, sy - 12.0f + i * 2.0f, bw, 2.0f, color);
+        }
+    }
 }
 
 bool GameScene::IsFinished() const

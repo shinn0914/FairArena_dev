@@ -125,6 +125,11 @@ void Camera::SetLook(float yawRadians, float pitchRadians)
 {
     yaw = yawRadians;
     pitch = pitchRadians;
+    // 向きを今すぐ反映する。Update の後に呼ぶ観戦では、こうしないと同じフレームの
+    // GetForward（聞き手の向き・銃口の位置）が古い向きのままになる（step4b）
+    forward.x = cosf(pitch) * sinf(yaw);
+    forward.y = sinf(pitch);
+    forward.z = cosf(pitch) * cosf(yaw);
 }
 
 DirectX::XMMATRIX Camera::GetProjectionMatrix(float aspect) const

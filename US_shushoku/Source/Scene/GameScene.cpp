@@ -87,6 +87,79 @@ void GameScene::SnapRemotesToSpawn()
     }
 }
 
+void GameScene::OnSelfDown(uint32_t authTick)
+{
+    selfDown = true;
+    downTick = authTick;
+    downTimer = 0.0f;
+    if (authTick == 0 || authTick >= simTick || simTick - authTick >= (uint32_t)(HIST - 1)) return;
+
+    // authTick より後は、もう倒れた扱いで処理されている。その間の予測を同じやり方
+    // （空の入力で物理だけ、武器は回さない）でやり直す。authTick の時点の予測が
+    // ずれていても、この後の照らし合わせが直す
+    FxVec3 before = simState.pos;
+    simState = histState[authTick & (HIST - 1)];
+    weaponSim = histWeapon[authTick & (HIST - 1)];
+    for (uint32_t t = authTick + 1; t <= simTick; ++t)
+    {
+        histInput[t & (HIST - 1)] = SimInput{};
+        SimStep(simState, SimInput{}, simWorld);
+        histState[t & (HIST - 1)] = simState;
+        histWeapon[t & (HIST - 1)] = weaponSim;
+        // 倒れた後に撃った弾は、サーバーでは撃たれていない。幽霊ヒットに数えない
+        ShotEntry& e = shotLog[t % SHOT_LOG];
+        if (e.tick == t && e.state == SHOT_PENDING) e.state = SHOT_DONE;
+    }
+
+    // 飛んだぶんは見た目のオフセットへ逃がす（照らし合わせと同じ）
+    reconcileError.x += before.x.ToFloat() - simState.pos.x.ToFloat();
+    reconcileError.y += before.y.ToFloat() - simState.pos.y.ToFloat();
+    reconcileError.z += before.z.ToFloat() - simState.pos.z.ToFloat();
+    if (reconcileError.Length() > RECONCILE_SNAP) reconcileError = { 0.0f, 0.0f, 0.0f };
+}
+
+void GameScene::ClearDown()
+{
+    selfDown = false;
+    downTick = 0;
+    downTimer = 0.0f;
+    killedBy = -1;
+    spectateSlot = -1;
+    prevLeft = prevRight = false;
+    world.HideRemote(-1);
+}
+
+bool GameScene::CanSpectate(int slot)
+{
+    RemotePlayer* r = world.GetRemotePlayer(slot);
+    if (!r || r->GetHP() <= 0) return false;
+    // 4人戦は全員が敵なので、生きている全員を見られる。チーム戦は味方だけ（1対1 は誰もいない）
+    return mode == GameMode::FreeForAll || r->IsAlly();
+}
+
+void GameScene::PickSpectate(int dir)
+{
+    // 今の人の次（前）の席から順に探す。1周して今の人に戻ったら、その人のまま
+    const int start = (spectateSlot >= 0) ? spectateSlot : (dir > 0 ? MAX_PLAYERS - 1 : 0);
+    for (int i = 1; i <= MAX_PLAYERS; ++i)
+    {
+        const int s = ((start + dir * i) % MAX_PLAYERS + MAX_PLAYERS) % MAX_PLAYERS;
+        if (CanSpectate(s)) { spectateSlot = s; return; }
+    }
+    spectateSlot = -1;
+}
+
+RemotePlayer* GameScene::SpectateTarget()
+{
+    return (selfDown && spectateSlot >= 0) ? world.GetRemotePlayer(spectateSlot) : nullptr;
+}
+
+int GameScene::ShownHp()
+{
+    if (RemotePlayer* t = SpectateTarget()) return t->GetHP();
+    return world.GetPlayer()->GetHP();
+}
+
 void GameScene::SetNetworkCallbacks()
 {
     // ゲーム開始通知: playerID を受け取りスポーン位置を設定する
@@ -104,6 +177,7 @@ void GameScene::SetNetworkCallbacks()
             world.AssignRemotePlayers(playerID, mode);
             PlaceAtSpawn();
             SnapRemotesToSpawn();
+            ClearDown();
             gameStartTime = static_cast<uint32_t>(GetTickCount64());
         };
 
@@ -118,6 +192,11 @@ void GameScene::SetNetworkCallbacks()
             // 自分の席が届いた人数の中に無ければ使わない（席や人数の食い違い）
             if (playerID >= p.playerCount) return;
             world.GetPlayer()->SetHP(p.players[playerID].hp);
+            // 自分が倒れた（2対2・4人戦ではラウンドの途中でも試合が続く）。サーバーは、
+            // この authTick より後の自分の入力を倒れた扱いで処理している。復帰の直後は
+            // 予測の履歴が無いのでやり直さない
+            if (p.players[playerID].hp == 0 && !selfDown)
+                OnSelfDown(resyncPending ? 0 : p.authTick);
 
             // 自分以外の全員（味方も敵も）。倒れている人も位置と HP は受け取る
             // （描かないのは World::Draw。補間の遅れを全員で揃えておくため、毎回全員に渡す）
@@ -127,10 +206,11 @@ void GameScene::SetNetworkCallbacks()
                 if (!remote) continue;
                 const PlayerView& rv = p.players[s];
 
-                remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick);
+                // 向きも位置と一緒に渡し、位置と同じ時刻に補間する（step4b）
+                remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick,
+                    rv.yaw, (int16_t)rv.pitch);
                 uint16_t ryawRaw = rv.yaw;
                 uint16_t rpitchRaw = rv.pitch;
-                remote->SetYaw(ryawRaw * (6.283185307179586f / 65536.0f));  // Angle16 → ラジアン
                 // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
                 uint8_t rFired = rv.fired;
                 if (rFired && !inInterval)
@@ -146,10 +226,20 @@ void GameScene::SetNetworkCallbacks()
                     float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
                     float cp = cosf(rpitch);
 
+                    // 観戦している人の弾は、自分が撃ったときと同じく画面の銃から出す。
+                    // 銃を跳ねさせ、銃口も光らせる
+                    const bool watched = (s == spectateSlot && selfDown);
+                    if (watched)
+                    {
+                        recoilTimer = RECOIL_TIME;
+                        muzzleTimer = MUZZLE_TIME;
+                        muzzleRoll = (float)(rand() % 628) * 0.01f;
+                    }
                     world.GetBullets().emplace_back(
-                        DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
+                        watched ? MuzzleWorldPos() : DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
                         DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
-                        BULLET_SPEED);
+                        BULLET_SPEED,
+                        watched);       // 観戦している人の弾は、自分の弾と同じく太く描く
                 }
             }
             atdDelta = p.atdDeltaMs;
@@ -258,7 +348,9 @@ void GameScene::SetNetworkCallbacks()
                         for (uint32_t t = p.authTick + 1; t <= simTick; ++t)
                         {
                             SimStep(simState, histInput[t & (HIST - 1)], simWorld);
-                            WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
+                            // 倒れた後の tick は、サーバーと同じく武器を回さない（step4b）
+                            if (!selfDown || t <= downTick)
+                                WeaponStep(weaponSim, histInput[t & (HIST - 1)], t); // FireEventは破棄（弾は予測時に生成済み）
                             histState[t & (HIST - 1)] = simState;
                             histWeapon[t & (HIST - 1)] = weaponSim;
                         }
@@ -281,6 +373,7 @@ void GameScene::SetNetworkCallbacks()
             {
                 // 自分が被弾：HP更新＋赤ビネット＋方向マーカー＋ゴーストバー
                 world.GetPlayer()->SetHP(p.remainingHP);
+                if (p.remainingHP == 0) killedBy = p.shooterID;   // 倒れた後に「P3 に倒された」と出す
                 damageTimer = 0.6f;
                 hpGhostDelay = 0.35f;
                 if (auto* r = world.GetRemotePlayer(p.shooterID))
@@ -389,6 +482,7 @@ void GameScene::SetNetworkCallbacks()
             PlaceAtSpawn();
             simState.onGround = true;   // スポーンは床の上。サーバーが返す状態と揃える
             WeaponInit(weaponSim, weaponSim.weaponId);
+            ClearDown();   // 倒れていた人も、次のラウンドは生き返る。観戦もやめる
 
             // 予測履歴を「リセット直後の状態・入力なし」で埋める。
             // tick 番号はラウンドを跨いでも進み続けるが状態はリセットされるため、
@@ -609,7 +703,8 @@ void GameScene::Update(float dt, Graphics& g)
         // オプションを開いている間は操作を受け付けない。
         // ただし tick は進めて入力(buttons=0)は送り続ける。
         // 送信を止めるとサーバー側の予測と入力レート制限が崩れるため。
-        if (!options.IsOpen() && !peerDropped)
+        // 倒れている間も受け付けない（クリックは観戦の切り替えに使う）
+        if (!options.IsOpen() && !peerDropped && !selfDown)
         {
             if (Input::KeyDown('W'))      in.buttons |= BTN_FWD;
             if (Input::KeyDown('S'))      in.buttons |= BTN_BACK;
@@ -628,10 +723,13 @@ void GameScene::Update(float dt, Graphics& g)
         in.yaw = (Angle16)(int32_t)llround(yawRad * (65536.0 / 6.283185307179586));
         in.pitch = (Angle16)(int32_t)llround(pitchRad * (65536.0 / 6.283185307179586));
 
+        // 倒れている間はサーバーと同じく、空の入力（向きも 0）で物理だけ進め、武器は回さない。
+        // 送る入力は向きを残す（ボタンは上で 0 のまま）
+        const SimInput simIn = selfDown ? SimInput{} : in;
         // 移動シム
-        SimStep(simState, in, simWorld);
+        SimStep(simState, simIn, simWorld);
         // 武器シム（発砲イベントを受け取る）
-        FireEvent fire = WeaponStep(weaponSim, in, simTick + 1);
+        FireEvent fire = selfDown ? FireEvent{} : WeaponStep(weaponSim, in, simTick + 1);
 
         // 撃とうとしたが弾が無い（押しっぱなしで鳴り続けないよう立ち上がりのみ）
         bool shootNow = (in.buttons & BTN_SHOOT) != 0;
@@ -646,7 +744,7 @@ void GameScene::Update(float dt, Graphics& g)
         simTick++;
 
         // リコンシリエーション履歴
-        histInput[simTick & (HIST - 1)] = in;
+        histInput[simTick & (HIST - 1)] = simIn;
         histState[simTick & (HIST - 1)] = simState;
         histWeapon[simTick & (HIST - 1)] = weaponSim;
 
@@ -707,7 +805,33 @@ void GameScene::Update(float dt, Graphics& g)
     auto p = world.GetPlayerPosition();
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
-    // 聞き手＝自分。カメラの位置と向きを毎フレーム反映する
+
+    // 倒れた後：しばらくは倒れた場所の視点のまま（見回せる）。そのあと味方
+    // （4人戦は生きている全員）の目の位置から観戦する。見ていた人が倒れたら次の人へ
+    if (selfDown && !inInterval)
+    {
+        downTimer += dt;
+        const bool left = !options.IsOpen() && Input::KeyDown(VK_LBUTTON);
+        const bool right = !options.IsOpen() && Input::KeyDown(VK_RBUTTON);
+        if (downTimer >= DEATH_CAM_TIME)
+        {
+            if (spectateSlot < 0 || !CanSpectate(spectateSlot)) PickSpectate(+1);
+            else if (left && !prevLeft) PickSpectate(+1);     // 左クリックで次の人
+            else if (right && !prevRight) PickSpectate(-1);   // 右クリックで前の人
+        }
+        // 押しっぱなしで倒れたときに、観戦が始まった瞬間に切り替わらないよう、ずっと見ておく
+        prevLeft = left;
+        prevRight = right;
+
+        world.HideRemote(spectateSlot);   // 観戦している人の体は描かない（カメラが体の中に入る）
+        if (RemotePlayer* t = SpectateTarget())
+        {
+            auto tp = t->GetPosition();
+            camera.SetPosition({ tp.x, tp.y + 1.5f, tp.z });
+            camera.SetLook(t->GetYaw(), t->GetPitch());
+        }
+    }
+    // 聞き手＝カメラ（観戦中は観戦している人）。カメラの位置と向きを毎フレーム反映する
     auto lp = camera.GetPosition();
     auto lf = camera.GetForward();
     audio.SetListener({ lp.x, lp.y, lp.z }, { lf.x, lf.y, lf.z });
@@ -762,7 +886,7 @@ void GameScene::Update(float dt, Graphics& g)
     if (muzzleTimer > 0.0f) muzzleTimer -= dt;
 
     // HPゴーストバー：少し待ってから毎秒60HP分で追いつく
-    float hpNow = (float)world.GetPlayer()->GetHP();
+    float hpNow = (float)ShownHp();   // 観戦中は観戦している人の HP
     if (hpGhost > hpNow)
     {
         if (hpGhostDelay > 0.0f) hpGhostDelay -= dt;
@@ -885,13 +1009,16 @@ void GameScene::Draw(Graphics& g)
     for (int s = 0; s < MAX_PLAYERS; ++s)
     {
         RemotePlayer* r = world.GetRemotePlayer(s);
-        if (!r || r->GetMuzzleTimer() <= 0.0f) continue;
+        // 観戦している人の分は、画面の銃の銃口に出す（下のビューモデルのところ）
+        if (!r || r->GetMuzzleTimer() <= 0.0f || (selfDown && s == spectateSlot)) continue;
         auto m = r->GetMuzzlePosition();
         Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.5f,
             { 1.0f, 0.85f, 0.45f, 1.0f }, r->GetMuzzleRoll());
     }
-    // 一人称ビューモデル（カメラ固定・常に最前面）
-    if (viewModel.IsLoaded())
+    // 一人称ビューモデル（カメラ固定・常に最前面）。倒れた場所の視点の間は出さない。
+    // 観戦中は観戦している人の銃として出す
+    const bool showGun = !selfDown || SpectateTarget() != nullptr;
+    if (viewModel.IsLoaded() && showGun)
     {
         using namespace DirectX;
         // 反動：撃った瞬間に最大、RECOIL_TIME かけて元へ戻る
@@ -992,7 +1119,7 @@ void GameScene::Draw(Graphics& g)
                 DirectX::XMVECTORF32 c; c.f[0] = r * a; c.f[1] = g * a; c.f[2] = b * a; c.f[3] = a; return c;
             };
 
-        int hp = world.GetPlayer()->GetHP();
+        int hp = ShownHp();   // 観戦中は観戦している人の HP
         if (hp < 0) hp = 0; else if (hp > 100) hp = 100;
         float hpRatio = hp / 100.0f;
 
@@ -1002,7 +1129,7 @@ void GameScene::Draw(Graphics& g)
         g.BeginHUD();
 
         DrawAllyMarkers(g);   // ほかの表示より下に敷く
-        g.HudCrosshair();
+        if (showGun) g.HudCrosshair();   // 倒れた場所の視点の間は、照準も出さない
         const float cx = 640.0f, cy = 360.0f;
 
         // ① ヒットマーカー：クロスヘアを囲む4本の斜線
@@ -1066,13 +1193,16 @@ void GameScene::Draw(Graphics& g)
         g.HudRect(bx, by, bw * (hpGhost / 100.0f), bh, RGBA(1.0f, 1.0f, 1.0f, 0.55f));
         g.HudRect(bx, by, bw * hpRatio, bh, RGBA(1.0f - hpRatio, hpRatio, 0.15f, 1.0f));
 
-        // 弾数（右下・右寄せ）
-        std::string ammo = std::to_string(weaponSim.ammo) + " / " + std::to_string(weaponSim.reserve);
-        DirectX::XMFLOAT2 asz = g.HudMeasure(ammo, 1.0f);
-        g.HudText(ammo, 1240 - asz.x, 654, RGBA(1, 1, 1, 1), 1.0f);
+        // 弾数（右下・右寄せ）。倒れた後は出さない（観戦している人の弾数はサーバーが送っていない）
+        if (!selfDown)
+        {
+            std::string ammo = std::to_string(weaponSim.ammo) + " / " + std::to_string(weaponSim.reserve);
+            DirectX::XMFLOAT2 asz = g.HudMeasure(ammo, 1.0f);
+            g.HudText(ammo, 1240 - asz.x, 654, RGBA(1, 1, 1, 1), 1.0f);
+        }
 
         // リロード進捗（弾数の上）
-        if (weaponSim.reloadEndTick != 0)
+        if (weaponSim.reloadEndTick != 0 && !selfDown)
         {
             uint32_t total = GetWeaponDef(weaponSim.weaponId).reloadTicks;
             uint32_t remain = (weaponSim.reloadEndTick > simTick) ? (weaponSim.reloadEndTick - simTick) : 0;
@@ -1122,6 +1252,27 @@ void GameScene::Draw(Graphics& g)
             }
             DirectX::XMFLOAT2 tsz = g.HudMeasure(t, 1.0f);
             g.HudText(t, 640 - tsz.x * 0.5f, 66, tc, 1.0f);
+        }
+
+        // 倒れた後：倒れた場所の視点の間は倒した人、観戦中は誰を見ているか（step4b）
+        if (selfDown && !inInterval)
+        {
+            if (RemotePlayer* t = SpectateTarget())
+            {
+                // 名前の色は輪郭の光と同じ（味方は青、4人戦で見ている敵は赤）
+                std::string s = std::string(UiText::SPECTATING) + "  " + UiText::PlayerName(spectateSlot);
+                DirectX::XMFLOAT2 ssz2 = g.HudMeasure(s, 0.9f);
+                g.HudText(s, 640 - ssz2.x * 0.5f, 590,
+                    t->IsAlly() ? RGBA(0.45f, 0.75f, 1.0f, 1.0f) : RGBA(1.0f, 0.45f, 0.4f, 1.0f), 0.9f);
+                DirectX::XMFLOAT2 hsz = g.HudMeasure(UiText::SPECTATE_HINT, 0.55f);
+                g.HudText(UiText::SPECTATE_HINT, 640 - hsz.x * 0.5f, 646, RGBA(0.8f, 0.8f, 0.8f, 0.9f), 0.55f);
+            }
+            else
+            {
+                std::string k = (killedBy >= 0) ? UiText::KilledBy(killedBy) : std::string(UiText::KILLED);
+                DirectX::XMFLOAT2 ksz = g.HudMeasure(k, 1.0f);
+                g.HudText(k, 640 - ksz.x * 0.5f, cy + 100.0f, RGBA(1.0f, 0.35f, 0.3f, 1.0f), 1.0f);
+            }
         }
 
         options.Draw(g);

@@ -131,11 +131,12 @@ void World::Draw(Graphics& graphics, Camera& camera)
     for (auto& o : obstacles) o->Draw(graphics, camera);
 
     // 相手。倒れている人（HP 0）は描かない。2対2・4人戦では、ラウンドの途中で倒れた人が
-    // 残る（step4）。倒れた位置に立ったまま見えると、生きていると取り違えるため
+    // 残る（step4）。倒れた位置に立ったまま見えると、生きていると取り違えるため。
+    // 観戦している人も描かない（step4b）
     for (int s = 0; s < MAX_PLAYERS; ++s)
     {
         RemotePlayer* r = GetRemotePlayer(s);
-        if (r && r->GetHP() > 0) r->Draw(graphics, camera);
+        if (r && r->GetHP() > 0 && s != hiddenSlot) r->Draw(graphics, camera);
     }
 
     // 曳光弾。弾の現在位置から後方へ線を伸ばすが、発射点より手前へは伸ばさない。

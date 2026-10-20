@@ -80,11 +80,16 @@ void RemotePlayer::Update(float deltaTime)
         double renderTime = NowMs() - bufferDelayMs;
         const Snapshot& oldest = snapshots.front();
         const Snapshot& newest = snapshots.back();
+        // 向き（Angle16 の raw）。位置と同じ分岐で、同じ時刻のものにする（step4b）
+        float yawRaw = newest.yaw;
+        float pitchRaw = newest.pitch;
 
         if (renderTime <= oldest.recvTimeMs)
         {
             interpTarget = oldest.pos;
             viewTick = (double)oldest.tick;
+            yawRaw = oldest.yaw;
+            pitchRaw = oldest.pitch;
         }
         else if (renderTime >= newest.recvTimeMs)
         {
@@ -107,10 +112,15 @@ void RemotePlayer::Update(float deltaTime)
                     // 巻き戻すので、画面と判定が同じ位置を見る。
                     // 順番が入れ替わって届くと s1 の方が古いことがあるので、差は double で取る
                     viewTick = (double)s0.tick + ((double)s1.tick - (double)s0.tick) * t;
+                    // 向きも同じ割合で。yaw は一周するので、差を int16 で取って近い回り方で補間する
+                    yawRaw = s0.yaw + (int16_t)(uint16_t)(s1.yaw - s0.yaw) * t;
+                    pitchRaw = s0.pitch + (s1.pitch - s0.pitch) * t;
                     break;
                 }
             }
         }
+        yaw = yawRaw * (DirectX::XM_2PI / 65536.0f);
+        pitch = pitchRaw * (DirectX::XM_2PI / 65536.0f);
     }
 
     //  ここから閾値スムージング（分離可：この段落を消せば hold のみ）
@@ -161,7 +171,8 @@ void RemotePlayer::Update(float deltaTime)
     model.Update(deltaTime);   // アニメ時刻を進める
 }
 
-void RemotePlayer::SetNetworkState(const Vector3& pos, int hp, uint32_t seq, uint32_t serverTick)
+void RemotePlayer::SetNetworkState(const Vector3& pos, int hp, uint32_t seq, uint32_t serverTick,
+    uint16_t yaw16, int16_t pitch16)
 {
     this->hp = hp;
 
@@ -191,7 +202,7 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp, uint32_t seq, uin
     lastRecvMs = now;
 
     // スナップショットを追加（古いものは間引く）
-    snapshots.push_back({ pos, now, serverTick });
+    snapshots.push_back({ pos, now, serverTick, yaw16, pitch16 });
     while (snapshots.size() > 32)
         snapshots.pop_front();
 }

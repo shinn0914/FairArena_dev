@@ -58,6 +58,8 @@ public:
     /// @brief 試合の席に合わせて相手を割り当てる（自分以外の席）。味方かどうかも決める。
     ///        GameStart と ResumeSession のときに呼ぶ（step4）
     void AssignRemotePlayers(int mySlot, GameMode mode);
+    /// @brief 席 slot の相手を描かない（観戦中は、カメラがその人の体の中に入るため）。-1 で全員を描く
+    void HideRemote(int slot) { hiddenSlot = slot; }
 
     /// @brief このフレームで弾が壁に着弾した位置。GameScene が着弾音に使う。
     const std::vector<DirectX::SimpleMath::Vector3>& GetImpacts() const { return impacts; }
@@ -74,6 +76,7 @@ private:
     ///        試合が決まったら席へ割り当てる（step4）
     std::unique_ptr<RemotePlayer>       remotePlayers[MAX_PLAYERS - 1];
     int remoteOfSlot[MAX_PLAYERS] = { -1, -1, -1, -1 };   ///< 席 → remotePlayers の番号（-1 は無し）
+    int hiddenSlot = -1;                                  ///< 描かない相手の席（観戦中の人。-1 は無し）
     std::vector<Bullet>                 bullets;
     std::vector<std::unique_ptr<Obstacle>> obstacles;
     /// @brief 今フレームの着弾位置。毎フレーム作り直す。

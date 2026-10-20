@@ -141,6 +141,31 @@ private:
     /// @brief 生きている味方の頭の上に ▼ を描く（HUD。壁越しでも見える）
     void DrawAllyMarkers(Graphics& g);
 
+    // --- 倒れた後（step4b）。2対2・4人戦では、ラウンドの途中で倒れても試合が続く ---
+    bool     selfDown = false;    ///< このラウンドで自分が倒れている（GameState の自分の HP が 0）
+    /// @brief 倒れたと分かった GameState の authTick。サーバーは、これより後の自分の入力を
+    ///        倒れた扱い（空の入力で物理だけ、武器は回さない）で処理している
+    uint32_t downTick = 0;
+    float    downTimer = 0.0f;    ///< 倒れてからの時間(s)
+    int      killedBy = -1;       ///< 自分を倒した人の席（分からなければ -1）
+    int      spectateSlot = -1;   ///< 観戦している人の席（-1 は観戦していない）
+    bool     prevLeft = false;    ///< 前フレームの左クリック。観戦の切り替えを押した瞬間だけにする
+    bool     prevRight = false;   ///< 前フレームの右クリック
+    static constexpr float DEATH_CAM_TIME = 2.0f;   ///< 倒れた場所の視点のままでいる時間(s)。過ぎたら観戦へ
+    /// @brief 自分が倒れたと分かったとき。authTick より後の予測を、サーバーと同じやり方でやり直す。
+    ///        authTick が 0 ならやり直さない（復帰の直後。権威の状態をそのまま使う）
+    void OnSelfDown(uint32_t authTick);
+    /// @brief 倒れた後の状態を消す（試合とラウンドの始め）
+    void ClearDown();
+    /// @brief 観戦できる人か。チーム戦は生きている味方、4人戦は生きている全員
+    bool CanSpectate(int slot);
+    /// @brief 観戦する人を選び直す。dir が +1 なら次の席、-1 なら前の席から探す。誰もいなければ -1
+    void PickSpectate(int dir);
+    /// @brief 観戦している人（いなければ nullptr）
+    RemotePlayer* SpectateTarget();
+    /// @brief HP バーに出す HP。観戦中は観戦している人の HP
+    int ShownHp();
+
     SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
     SimWorld simWorld;     ///< シム用静的ワールド
     float    simAccum = 0; ///< 固定tick累積器

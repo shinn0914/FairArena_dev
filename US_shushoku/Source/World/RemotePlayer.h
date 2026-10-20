@@ -21,10 +21,12 @@ public:
     void Update(float deltaTime) override;
     void Draw(Graphics& graphics, Camera& camera) override;
 
-    // ネットワーク受信した位置・HP をここに書き込む
+    // ネットワーク受信した位置・HP・向きをここに書き込む。
+    // 向き（Angle16 の raw）も位置と同じく補間する。観戦の視点が、位置と同じ時刻の向きになる（step4b）
     void SetNetworkState(
         const DirectX::SimpleMath::Vector3& pos,
-        int hp, uint32_t seq, uint32_t serverTick);
+        int hp, uint32_t seq, uint32_t serverTick,
+        uint16_t yaw16, int16_t pitch16);
 
     /// @brief 補間せず即座に配置する（リスポーン用。バッファをクリアしてスナップ）。
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
@@ -47,6 +49,9 @@ public:
     bool IsDead() const;
     int GetHP() const;
     void SetYaw(float radians) { yaw = radians; }
+    /// @brief 補間した向き（ラジアン）。観戦のカメラに使う
+    float GetYaw() const { return yaw; }
+    float GetPitch() const { return pitch; }
     /// @brief 味方か（輪郭の光の色が、味方は青・敵は赤になる。step4）
     void SetAlly(bool ally) { isAlly = ally; }
     bool IsAlly() const { return isAlly; }
@@ -83,6 +88,7 @@ private:
     int hp = 100;
     bool dead = false;
     float yaw = 0.0f;
+    float pitch = 0.0f;     ///< 上下の向き（ラジアン、上が正）
     bool  isAlly = false;   ///< 味方か
 
     float lastSpeed = 0.0f;
@@ -102,6 +108,8 @@ private:
         DirectX::SimpleMath::Vector3 pos;
         double recvTimeMs;
         uint32_t tick;      ///< この位置が属するサーバー tick
+        uint16_t yaw;       ///< 向き（Angle16 の raw）
+        int16_t  pitch;     ///< 上下の向き（Angle16 の raw、上が正）
     };
     std::deque<Snapshot> snapshots;   ///< 補間バッファ
     double viewTick = 0.0;            ///< 画面に出しているサーバー tick（小数あり）。0 は無し

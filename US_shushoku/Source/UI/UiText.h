@@ -80,6 +80,12 @@ namespace UiText
     constexpr const char* ELIMINATED = "ELIMINATED";
     inline std::string NextRound(int sec) { return "NEXT " + std::to_string(sec); }
     inline std::string DrawNextRound(int sec) { return "DRAW - NEXT " + std::to_string(sec); }
+    /// @brief 人の呼び方。名前の仕組みがまだ無いので、席の番号（1〜4）で呼ぶ
+    inline std::string PlayerName(int slot) { return "P" + std::to_string(slot + 1); }
+    inline std::string KilledBy(int slot) { return PlayerName(slot) + " に倒された"; }
+    constexpr const char* KILLED = "倒された";   // 倒した人が分からないとき
+    constexpr const char* SPECTATING = "観戦中";
+    constexpr const char* SPECTATE_HINT = "左クリックで次の人 / 右クリックで前の人";
 
     // --- オプション ---
     constexpr const char* OPTIONS = "オプション";

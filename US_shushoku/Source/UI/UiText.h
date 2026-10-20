@@ -49,7 +49,12 @@ namespace UiText
 
     // --- マッチング ---
     constexpr const char* SEARCHING = "対戦相手を探しています";   // 後ろに . を0〜3個付けて動かす
+    /// @brief 頭に選んだモードを付けた形（「1対1：対戦相手を探しています」）。
+    ///        「：」をここに書かないとフォントに入らず「?」で描かれる
+    inline std::string SearchingFor(GameMode m) { return std::string(ModeName(m)) + "：" + SEARCHING; }
     constexpr const char* SEARCH_CANCEL = "ESC でキャンセル";
+    /// @brief 2対2・4人戦のマッチング中に出す。人数がそろうまで始まらないことを伝える
+    inline std::string PlayersNeeded(int n) { return std::to_string(n) + "人そろうと始まります"; }
     constexpr const char* MATCH_FOUND = "対戦相手が見つかりました";
     constexpr const char* NO_OPPONENT = "対戦相手が見つかりませんでした";
     constexpr const char* SERVER_UNREACHABLE = "サーバーに接続できませんでした";
@@ -86,6 +91,8 @@ namespace UiText
     constexpr const char* KILLED = "倒された";   // 倒した人が分からないとき
     constexpr const char* SPECTATING = "観戦中";
     constexpr const char* SPECTATE_HINT = "左クリックで次の人 / 右クリックで前の人";
+    constexpr const char* YOU = "あなた";        // キルログ・4人戦の得点・順位表での自分の呼び方
+    constexpr const char* HEADSHOT = "HS";       // キルログのヘッドショットの印
 
     // --- オプション ---
     constexpr const char* OPTIONS = "オプション";
@@ -100,6 +107,8 @@ namespace UiText
     constexpr const char* RESULT_DRAW = "DRAW";
     constexpr const char* RESULT_CONNECTION_LOST = "接続が切れました";
     constexpr const char* RESULT_CANCELLED = "試合中止";
+    /// @brief 4人戦の順位表の順位（同点は同じ順位）
+    inline std::string Rank(int n) { return std::to_string(n) + "位"; }
     inline std::string BackToTitleIn(int sec) { return std::to_string(sec) + " 秒後にタイトルへ戻ります"; }
     constexpr const char* RESULT_CONFIRM = "クリックまたは Enter でタイトルへ";
 }

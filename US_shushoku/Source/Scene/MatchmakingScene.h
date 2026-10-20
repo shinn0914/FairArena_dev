@@ -94,6 +94,8 @@ private:
     /// @brief 誰も見つからない探索を諦めるまでの秒数。デモのボットがいつも並んでいるので、
     ///        実際にこれが効くのはサーバーが落ちているときだけ。
     static constexpr float SEARCH_TIMEOUT = 30.0f;
+    /// @brief 4人そろう必要があるモード（2対2・4人戦）で諦めるまでの秒数。そろうまで時間がかかる（step4c）
+    static constexpr float SEARCH_TIMEOUT_FOUR = 90.0f;
     /// @brief 失敗の知らせを出しておく秒数。その後タイトルへ戻る。
     static constexpr float FAIL_SHOW = 3.0f;
     /// @brief ロビーが切れてから繋ぎ直しを試す長さ。ロビーの再起動は1〜2秒で済む

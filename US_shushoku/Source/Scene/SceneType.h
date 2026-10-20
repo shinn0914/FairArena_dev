@@ -5,6 +5,7 @@
 
 #pragma once
 #include<cstdint>
+#include "Net/GameMode.h"
 
  /**
   * @enum SceneType
@@ -41,4 +42,8 @@ struct MatchSummary
     ResultType type = ResultType::Clear;
     uint8_t    myRounds = 0;    ///< このプレイヤーが取ったラウンド数
     uint8_t    oppRounds = 0;   ///< 相手が取ったラウンド数
+    // 4人戦の順位表に使う（step4c）
+    GameMode   mode = GameMode::Duel;          ///< 試合のモード
+    uint8_t    mySlot = 0;                     ///< 自分の席
+    uint8_t    teamRounds[MAX_TEAMS] = {};     ///< チームごとの獲得ラウンド数（4人戦は1人1チーム）
 };

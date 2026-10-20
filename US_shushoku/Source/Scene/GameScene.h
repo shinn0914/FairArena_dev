@@ -166,6 +166,29 @@ private:
     /// @brief HP バーに出す HP。観戦中は観戦している人の HP
     int ShownHp();
 
+    // --- キルログ（右上）と上部の得点（step4c）---
+    struct KillEntry
+    {
+        int   killer = -1;     ///< 倒した人の席
+        int   victim = -1;     ///< 倒された人の席
+        bool  head = false;    ///< ヘッドショットか
+        float age = 0.0f;      ///< 出してからの時間(s)
+    };
+    static constexpr int   KILL_FEED_MAX = 5;      ///< 一度に出す行数
+    static constexpr float KILL_FEED_TIME = 5.0f;  ///< 1行を出しておく時間(s)
+    KillEntry killFeed[KILL_FEED_MAX];   ///< [0] が最新（いちばん上に出す）
+    int       killFeedCount = 0;
+    /// @brief キルログに1行足す。いちばん古い行は押し出される
+    void AddKill(int killer, int victim, bool head);
+    /// @brief キルログを描く（右上）
+    void DrawKillFeed(Graphics& g);
+    /// @brief 上部の得点。2対2 は生存マーカー付き、4人戦は4人分の得点を並べる
+    void DrawScore(Graphics& g);
+    /// @brief 画面に出す呼び方。自分は「あなた」、ほかは P1〜P4
+    std::string NameOf(int slot) const;
+    /// @brief その席の人が生きているか（自分は倒れていないか）
+    bool IsAliveSlot(int slot);
+
     SimState simState;     ///< 決定論的移動シムの状態（ローカル予測）
     SimWorld simWorld;     ///< シム用静的ワールド
     float    simAccum = 0; ///< 固定tick累積器

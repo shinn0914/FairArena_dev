@@ -7,9 +7,9 @@ namespace
 {
     constexpr int MODE_COUNT = 3;
 
-    /// @brief 人が選べるモード。2対2 と4人戦は、相手を4人描けるようになる step4 で開ける。
+    /// @brief 人が選べるモード。2対2 と4人戦は step4c で開けた。
     ///        クライアントで開けるモードはここ1か所で決める（サーバー側は GameServer の SUPPORTED_MODES）
-    constexpr bool MODE_OPEN[MODE_COUNT] = { true, false, false };
+    constexpr bool MODE_OPEN[MODE_COUNT] = { true, true, true };
 
     // モードのカードの配置（HUD の 1280x720 座標）
     constexpr float CARD_W = 220.0f;

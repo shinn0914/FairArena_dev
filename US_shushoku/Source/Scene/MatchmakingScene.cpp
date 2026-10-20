@@ -63,7 +63,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         }
         // 誰も来なかった。デモのボットがいつも並んでいるので、これはサーバーが
         // 落ちているということ。いつまでも探さずに、そう知らせる。
-        if (elapsed >= SEARCH_TIMEOUT)
+        if (elapsed >= (RuleOf(mode).players > 2 ? SEARCH_TIMEOUT_FOUR : SEARCH_TIMEOUT))
         {
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
@@ -203,12 +203,15 @@ void MatchmakingScene::Draw(Graphics& g)
         // 頭に、選んだモードを付ける（「1対1：対戦相手を探しています...」）
         const float scale = 1.3f;
         int dots = (int)elapsed % 4;
-        const std::string text = std::string(UiText::ModeName(mode)) + "：" + UiText::SEARCHING;
+        const std::string text = UiText::SearchingFor(mode);
         std::string full = text + "...";
         float left = (SCREEN_W - g.HudMeasure(full, scale).x) * 0.5f;
         g.HudText(text + std::string(dots, '.'), left, 110.0f,
             Rgba(1.0f, 1.0f, 1.0f, 1.0f), scale);
         ControlsPanel(g, 230.0f);
+        // 2対2・4人戦は、人数がそろうまで始まらないことを伝える（step4c）
+        if (RuleOf(mode).players > 2)
+            CenterText(g, UiText::PlayersNeeded(RuleOf(mode).players), 520.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.65f);
         CenterText(g, UiText::SEARCH_CANCEL, 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
         break;
     }

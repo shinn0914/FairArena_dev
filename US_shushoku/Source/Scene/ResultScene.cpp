@@ -2,6 +2,7 @@
 #include "App/Input.h"
 #include "App/Debug.h"
 #include"UI/UiText.h"
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -48,6 +49,35 @@ namespace
         default:                     return Rgba(0.8f, 0.82f, 0.88f, 1.0f);
         }
     }
+
+    /// 4人戦の順位表（step4c）。取ったラウンドの多い順に並べ、同点は同じ順位にする。自分の行は金
+    void DrawRanking(Graphics& g, const MatchSummary& s)
+    {
+        using namespace UiParts;
+        const int n = RuleOf(s.mode).players;
+        auto rounds = [&](int slot) { return (int)s.teamRounds[TeamOf(s.mode, (uint8_t)slot)]; };
+        int order[MAX_PLAYERS] = { 0, 1, 2, 3 };
+        std::stable_sort(order, order + n, [&](int a, int b) { return rounds(a) > rounds(b); });
+
+        for (int i = 0; i < n; ++i)
+        {
+            const int slot = order[i];
+            const int r = rounds(slot);
+            int rank = 1;   // 自分より多く取った人の数 + 1。同点なら同じ順位になる
+            for (int k = 0; k < n; ++k)
+                if (rounds(k) > r) ++rank;
+
+            const bool me = (slot == s.mySlot);
+            const float y = 330.0f + i * 44.0f;   // 見出し（y=200、大きさ 2.4）の下から
+            // 自分の行の帯。乗算済みアルファなので、色（0.88, 0.69, 0.19）にも 0.35 を掛けてある
+            if (me) g.HudRect(440.0f, y + 4.0f, 400.0f, 42.0f, Rgba(0.31f, 0.24f, 0.07f, 0.35f));
+            const auto c = me ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
+            g.HudText(UiText::Rank(rank), 470.0f, y, c, 0.8f);
+            g.HudText(me ? std::string(UiText::YOU) : UiText::PlayerName(slot), 580.0f, y, c, 0.8f);
+            const std::string num = std::to_string(r);
+            g.HudText(num, 810.0f - g.HudMeasure(num, 0.8f).x, y, c, 0.8f);
+        }
+    }
 }
 
 ResultScene::ResultScene(Graphics& graphics, const MatchSummary& result)
@@ -77,9 +107,16 @@ void ResultScene::Draw(Graphics& g)
     // 試合が始まらなかったときはスコアが無いので出さない
     if (summary.type != ResultType::Cancelled)
     {
-        std::string score = std::to_string(summary.myRounds) + " - "
-            + std::to_string(summary.oppRounds);
-        CenterText(g, score, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.6f);
+        if (summary.mode == GameMode::FreeForAll)
+        {
+            DrawRanking(g, summary);   // 4人戦は「自分 - 相手」では表せないので順位表
+        }
+        else
+        {
+            std::string score = std::to_string(summary.myRounds) + " - "
+                + std::to_string(summary.oppRounds);
+            CenterText(g, score, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.6f);
+        }
     }
     // 成績（G3）はこの間（y=400〜520）に入れる
 

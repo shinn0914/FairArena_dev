@@ -18,6 +18,17 @@
 
 using namespace DirectX::SimpleMath;
 
+namespace
+{
+    /// @brief HUD の色。SpriteBatch は乗算済みアルファで混ぜるので、r、g、b にも a を掛けておく
+    ///        （Draw の中の RGBA と同じ。キルログ・上部の得点を Draw の外の関数で描くため、step4c）
+    DirectX::XMVECTORF32 HudColor(float r, float g, float b, float a)
+    {
+        DirectX::XMVECTORF32 c = { { { r * a, g * a, b * a, a } } };
+        return c;
+    }
+}
+
 GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef,
     const std::string& ip,bool resume)
     : network(net), audio(audioRef), serverIp(ip)
@@ -369,6 +380,9 @@ void GameScene::SetNetworkCallbacks()
     // 命中結果: 被弾が自分ならHP反映（GameState でも更新されるが即時反映用）
     network.onHitResult = [this](const HitResultPacket& p)
         {
+            // 誰かが倒れた。サーバーは当たりを全員へ送っているので、自分と関係ないキルも届く（step4c）
+            if (p.remainingHP == 0) AddKill(p.shooterID, p.targetID, p.isHeadshot);
+
             if (p.targetID == playerID)
             {
                 // 自分が被弾：HP更新＋赤ビネット＋方向マーカー＋ゴーストバー
@@ -881,6 +895,9 @@ void GameScene::Update(float dt, Graphics& g)
     // --- 命中フィードバックのタイマー減衰 ---
     if (hitMarkTimer > 0.0f) hitMarkTimer -= dt;
     if (killTimer > 0.0f) killTimer -= dt;
+    // キルログ：出しておく時間を過ぎた行を消す。古い行ほど後ろにあるので、後ろから数を減らす
+    for (int i = 0; i < killFeedCount; ++i) killFeed[i].age += dt;
+    while (killFeedCount > 0 && killFeed[killFeedCount - 1].age >= KILL_FEED_TIME) --killFeedCount;
     if (damageTimer > 0.0f) damageTimer -= dt;
     if (recoilTimer > 0.0f) recoilTimer -= dt;
     if (muzzleTimer > 0.0f) muzzleTimer -= dt;
@@ -1123,9 +1140,6 @@ void GameScene::Draw(Graphics& g)
         if (hp < 0) hp = 0; else if (hp > 100) hp = 100;
         float hpRatio = hp / 100.0f;
 
-        int myRounds = MyRounds();
-        int enemyRounds = EnemyRounds();
-
         g.BeginHUD();
 
         DrawAllyMarkers(g);   // ほかの表示より下に敷く
@@ -1212,10 +1226,9 @@ void GameScene::Draw(Graphics& g)
             g.HudRect(rx, ry, rw * prog, rh, RGBA(1.0f, 0.8f, 0.1f, 1.0f));
         }
 
-        // ラウンドスコア（上中央）: 自分 - 相手
-        std::string score = std::to_string(myRounds) + " - " + std::to_string(enemyRounds);
-        DirectX::XMFLOAT2 ssz = g.HudMeasure(score, 1.2f);
-        g.HudText(score, 640 - ssz.x * 0.5f, 10, RGBA(1, 1, 1, 1), 1.2f);
+        // ラウンドスコア（上中央）とキルログ（右上）（step4c）
+        DrawScore(g);
+        DrawKillFeed(g);
 
         // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
         // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。
@@ -1360,6 +1373,124 @@ void GameScene::Draw(Graphics& g)
 
 }
 
+std::string GameScene::NameOf(int slot) const
+{
+    return (slot == playerID) ? std::string(UiText::YOU) : UiText::PlayerName(slot);
+}
+
+bool GameScene::IsAliveSlot(int slot)
+{
+    if (slot == playerID) return !selfDown && world.GetPlayer()->GetHP() > 0;
+    RemotePlayer* r = world.GetRemotePlayer(slot);
+    return r && r->GetHP() > 0;
+}
+
+void GameScene::AddKill(int killer, int victim, bool head)
+{
+    if (killer < 0 || killer >= MAX_PLAYERS || victim < 0 || victim >= MAX_PLAYERS) return;
+    // いちばん古い行を押し出して、先頭（いちばん上）に入れる
+    if (killFeedCount < KILL_FEED_MAX) ++killFeedCount;
+    for (int i = killFeedCount - 1; i > 0; --i) killFeed[i] = killFeed[i - 1];
+    killFeed[0] = { killer, victim, head, 0.0f };
+}
+
+void GameScene::DrawKillFeed(Graphics& g)
+{
+    const float w = 280.0f, h = 30.0f, right = 1260.0f, scale = 0.5f;
+    for (int i = 0; i < killFeedCount; ++i)
+    {
+        const KillEntry& k = killFeed[i];
+        // 最後の 0.5 秒で薄くして消す
+        const float a = (k.age > KILL_FEED_TIME - 0.5f) ? (KILL_FEED_TIME - k.age) / 0.5f : 1.0f;
+        const float x = right - w;
+        const float y = 16.0f + i * (h + 6.0f);
+
+        // 行全体を倒した側の色で塗る（自分と味方は青、敵は赤）。自分が絡む行は金の枠で囲む
+        const bool allyKill = (TeamOf(mode, (uint8_t)k.killer) == MyTeam());
+        if (k.killer == playerID || k.victim == playerID)
+            g.HudRect(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, HudColor(0.94f, 0.75f, 0.25f, a));
+        g.HudRect(x, y, w, h, allyKill ? HudColor(0.18f, 0.5f, 0.84f, a) : HudColor(0.84f, 0.27f, 0.23f, a));
+
+        // 倒した人は左、倒された人は右。自分（「あなた」）の名前は金の文字
+        const auto white = HudColor(1.0f, 1.0f, 1.0f, a);
+        const auto gold = HudColor(1.0f, 0.88f, 0.54f, a);
+        const std::string killer = NameOf(k.killer);
+        const std::string victim = NameOf(k.victim);
+        g.HudText(killer, x + 12.0f, y + 1.0f, k.killer == playerID ? gold : white, scale);
+        g.HudText(victim, x + w - 12.0f - g.HudMeasure(victim, scale).x, y + 1.0f,
+            k.victim == playerID ? gold : white, scale);
+
+        // 真ん中に銃の形（機関部と銃身・銃口・握り）。ヘッドショットはその右に印
+        const float gx = x + w * 0.5f - 24.0f, gy = y + 11.0f;
+        g.HudRect(gx, gy, 30.0f, 6.0f, white);
+        g.HudRect(gx + 30.0f, gy + 1.0f, 10.0f, 3.0f, white);
+        g.HudRect(gx + 5.0f, gy + 6.0f, 6.0f, 7.0f, white);
+        if (k.head) g.HudText(UiText::HEADSHOT, gx + 46.0f, y + 1.0f, HudColor(1.0f, 0.84f, 0.66f, a), scale);
+    }
+}
+
+void GameScene::DrawScore(Graphics& g)
+{
+    const int players = RuleOf(mode).players;
+
+    if (mode == GameMode::FreeForAll)
+    {
+        // 4人戦：4人の得点を並べる。自分は金、倒れた人は暗く
+        const float w = 80.0f, h = 44.0f, gap = 8.0f;
+        const float x0 = 640.0f - (players * w + (players - 1) * gap) * 0.5f;
+        for (int s = 0; s < players; ++s)
+        {
+            const float x = x0 + s * (w + gap);
+            const bool me = (s == playerID);
+            const bool alive = IsAliveSlot(s);
+            g.HudRect(x, 8.0f, w, h, me ? HudColor(0.88f, 0.69f, 0.19f, alive ? 0.9f : 0.35f)
+                : HudColor(0.0f, 0.0f, 0.0f, alive ? 0.45f : 0.2f));
+            const auto tc = me ? HudColor(0.16f, 0.12f, 0.0f, 1.0f)
+                : alive ? HudColor(1.0f, 1.0f, 1.0f, 1.0f) : HudColor(0.4f, 0.42f, 0.48f, 1.0f);
+            const std::string name = NameOf(s);
+            const std::string num = std::to_string(teamRounds[TeamOf(mode, (uint8_t)s)]);
+            g.HudText(name, x + (w - g.HudMeasure(name, 0.42f).x) * 0.5f, 8.0f, tc, 0.42f);
+            g.HudText(num, x + (w - g.HudMeasure(num, 0.62f).x) * 0.5f, 20.0f, tc, 0.62f);
+        }
+        return;
+    }
+
+    // 得点「自分 - 相手」。2対2 は数字を味方の青・敵の赤にし、両側に生存マーカーを出す。1対1 は今のまま
+    const bool team = (mode == GameMode::Team);
+    const float scale = 1.2f;
+    const std::string mine = std::to_string(MyRounds());
+    const std::string mid = " - ";
+    const std::string theirs = std::to_string(EnemyRounds());
+    const float total = g.HudMeasure(mine + mid + theirs, scale).x;
+    const float left = 640.0f - total * 0.5f;
+    const auto white = HudColor(1.0f, 1.0f, 1.0f, 1.0f);
+    if (!team)
+    {
+        g.HudText(mine + mid + theirs, left, 10.0f, white, scale);
+        return;
+    }
+    // 3つに分けて色を変える。測ると末尾の空白は幅に入らないので、「-」は「自分の数 -」の右端に、
+    // 相手の数は全体の右端にそろえる
+    g.HudText(mine, left, 10.0f, HudColor(0.35f, 0.66f, 1.0f, 1.0f), scale);
+    g.HudText("-", left + g.HudMeasure(mine + " -", scale).x - g.HudMeasure("-", scale).x, 10.0f, white, scale);
+    g.HudText(theirs, left + total - g.HudMeasure(theirs, scale).x, 10.0f, HudColor(1.0f, 0.42f, 0.37f, 1.0f), scale);
+
+    // 生存マーカー：味方は得点の左、敵は右に□を並べる。倒れると暗く、自分の□には金の下線
+    const float size = 22.0f, gap = 6.0f, y = 36.0f;
+    float ax = left - 18.0f - size;   // 味方は得点の側から左へ
+    float ex = left + total + 18.0f;  // 敵は得点の側から右へ
+    for (int s = 0; s < players; ++s)
+    {
+        const bool ally = (TeamOf(mode, (uint8_t)s) == MyTeam());
+        const float a = IsAliveSlot(s) ? 1.0f : 0.25f;
+        float x;
+        if (ally) { x = ax; ax -= size + gap; }
+        else { x = ex; ex += size + gap; }
+        g.HudRect(x, y, size, size, ally ? HudColor(0.18f, 0.5f, 0.84f, a) : HudColor(0.84f, 0.27f, 0.23f, a));
+        if (s == playerID) g.HudRect(x, y + size + 3.0f, size, 3.0f, HudColor(0.94f, 0.75f, 0.25f, 1.0f));
+    }
+}
+
 void GameScene::DrawAllyMarkers(Graphics& g)
 {
     using namespace DirectX;
@@ -1410,5 +1541,9 @@ MatchSummary GameScene::GetMatchSummary() const
     // スコアは自分から見た向きに直す。teamRounds はサーバーのチーム番号の順
     s.myRounds = (uint8_t)MyRounds();
     s.oppRounds = (uint8_t)EnemyRounds();
+    // 4人戦の順位表に使う（step4c）
+    s.mode = mode;
+    s.mySlot = playerID;
+    for (int t = 0; t < MAX_TEAMS; ++t) s.teamRounds[t] = teamRounds[t];
     return s;
 }

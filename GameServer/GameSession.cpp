@@ -203,13 +203,8 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         simUpLatencyMs[t] = pkt.enabled ? (float)pkt.upLatencyMs : 0.0f;
         simUpJitterMs[t] = pkt.enabled ? (float)pkt.upJitterMs : 0.0f;
         simUpLossPct[t] = pkt.enabled ? (float)pkt.upLossPct : 0.0f;
-        // 対象の1人だけを劣化させる（非対称を作るため、ほかの全員はクリア）
-        for (int o = 0; o < playerCount; ++o)
-        {
-            if (o == t) continue;
-            simDownLatencyMs[o] = simDownJitterMs[o] = simDownLossPct[o] = 0.0f;
-            simUpLatencyMs[o] = simUpJitterMs[o] = simUpLossPct[o] = 0.0f;
-        }
+        // ほかの人の設定は消さない。4人それぞれ違う回線を作れるようにするため（step6。
+        // 2人用のころは、非対称を作るためにほかの人を消していた）
         return;
     }
 
@@ -522,14 +517,11 @@ void GameSession::BroadcastGameState(ENetHost* host)
 {
     double now = NowMs();
 
-    // --- 全員に同じ部分：全員の見た目・ATD の表示・ラウンドの残り ---
+    // --- 全員に同じ部分：全員の見た目・ラウンドの残り ---
     GameStatePacket shared{};
     // この位置が何 tick 目のものか。履歴（SaveHistoryTick）と同じ番号なので、
     // クライアントが「見ていた tick」を申告すれば、同じ位置へ巻き戻せる
     shared.serverTick = serverSimTick;
-    shared.atdDeltaMs = (uint32_t)atdDeltaMs;
-    shared.atdInteracting = interacting ? 1 : 0;
-    shared.atdFasterID = (uint8_t)fasterID;
     shared.roundRemainTicks = rules->RoundRemainTicks();
     shared.playerCount = (uint8_t)playerCount;
     for (int p = 0; p < playerCount; ++p)
@@ -552,8 +544,15 @@ void GameSession::BroadcastGameState(ENetHost* host)
 
         GameStatePacket pkt = shared;
 
-        // --- 受け取る人ごとの部分：連番と、本人の権威を持つ状態 ---
+        // --- 受け取る人ごとの部分：連番、ATD の表示、本人の権威を持つ状態 ---
         pkt.seq = ++gameStateSeq[i];
+        // ATD は1人ずつ違う（step6）。欄の名前は2人用のころのまま：
+        // atdDeltaMs＝その人への遅延、atdInteracting＝誰かと交戦中、atdFasterID＝合わせている相手の席（255 は無し）
+        pkt.atdDeltaMs = (uint32_t)atdDelayMs[i];
+        pkt.atdInteracting = 0;
+        for (int j = 0; j < playerCount; ++j)
+            if (j != i && Engaged(i, j)) pkt.atdInteracting = 1;
+        pkt.atdFasterID = (atdMatchTo[i] >= 0) ? (uint8_t)atdMatchTo[i] : (uint8_t)255;
         pkt.authTick = lastAppliedTick[i];
         pkt.auth.px = simState[i].pos.x.raw;
         pkt.auth.py = simState[i].pos.y.raw;
@@ -586,10 +585,10 @@ void GameSession::QueueDown(int i, const void* data, size_t size, uint32_t flags
     dp.size = (uint16_t)size;
     dp.flags = flags;
 
-    // 遅延 = ATD（速い側だけ）+ 模擬の下りの遅延 + 模擬の下りの揺れ。
+    // 遅延 = その人への ATD + 模擬の下りの遅延 + 模擬の下りの揺れ。
     // 先入れ先出しで送るので、ここで引いた値が前のパケットより短くても追い越さない
     double jit = (simDownJitterMs[i] > 0.0f) ? (rand() % ((int)simDownJitterMs[i] + 1)) : 0.0;
-    dp.sendAtMs = nowMs + (i == fasterID ? atdDeltaMs : 0.0) + simDownLatencyMs[i] + jit;
+    dp.sendAtMs = nowMs + atdDelayMs[i] + simDownLatencyMs[i] + jit;
     delayQueue[i].push_back(dp);
 }
 
@@ -615,55 +614,100 @@ void GameSession::UpdateAdaptiveTimeDelay()
 {
     const double tickMs = 1000.0 / 60.0;
 
-    // ATD は2人用の作り（速い側を1人決めて、その配信を遅らせる）。
-    // 3人以上では速い側が1人に決まらないので、step6 で作り直すまで掛けない
-    if (playerCount != 2)
+    // --- 交戦：敵どうしの2人1組ごとに、残り時間を数える（step6）---
+    // 見えている間は ENGAGE_HOLD_MS に保ち、見えなくなったら減らしていく。
+    // 弾が当たったときは HoldEngageOnHit がもっと長く延ばしている
+    for (int a = 0; a < playerCount; ++a)
     {
-        atdDeltaMs = 0.0;
-        interacting = false;
-        return;
+        for (int b = a + 1; b < playerCount; ++b)
+        {
+            double& t = engageMs[a][b];
+            // 味方どうし、倒れている人、落ちている人とは交戦しない
+            const bool canFight = team[a] != team[b] && players[a].alive && players[b].alive
+                && !dropped[a] && !dropped[b];
+            if (!canFight) t = 0.0;
+            else if (Sees(a, b)) { if (t < ENGAGE_HOLD_MS) t = ENGAGE_HOLD_MS; }
+            else { t -= tickMs; if (t < 0.0) t = 0.0; }
+            engageMs[b][a] = t;
+        }
     }
 
-    // 速い側（RTT小）を判定
-    fasterID = (DownLatencyMs(0) <= DownLatencyMs(1)) ? 0 : 1;
-
-
-    float dx = players[0].x - players[1].x;
-    float dz = players[0].z - players[1].z;
-    float dist = std::sqrt(dx * dx + dz * dz);
-    bool interact = (dist <= ENGAGE_RANGE) && !RayBlocked(0, 1);  // 距離＋視線
-    if (interact)
+    // --- 1人ずつ：交戦している敵のうち、自分より遅い人との差の最大だけ遅らせる ---
+    const double rampStep = tickMs * (ATD_MAX_MS / ATD_RAMP_MS);
+    for (int i = 0; i < playerCount; ++i)
     {
-        interacting = true;
-        interactTimerMs = ATD_HYSTERESIS_MS;
-    }
-    else if (interacting)
-    {
-        interactTimerMs -= tickMs;
-        if (interactTimerMs <= 0.0) interacting = false;
-    }
-    // Δ目標：交戦中は片道latency差、非交戦は0
-    double targetDelta = 0.0;
-    if (interacting)
-    {
-        targetDelta = DownLatencyMs(1 - fasterID) - DownLatencyMs(fasterID); // down-link差
-        if (targetDelta > ATD_MAX_MS) targetDelta = ATD_MAX_MS;
-        if (targetDelta < 0.0) targetDelta = 0.0;
-    }
+        double target = 0.0;
+        atdMatchTo[i] = -1;
+        if (atdEnabled)
+        {
+            for (int j = 0; j < playerCount; ++j)
+            {
+                if (j == i || !Engaged(i, j)) continue;
+                const double d = DownLatencyMs(j) - DownLatencyMs(i);   // 下りの片道の差
+                if (d > target) { target = d; atdMatchTo[i] = j; }
+            }
+            if (target > ATD_MAX_MS) target = ATD_MAX_MS;
+        }
 
-    // ramp（急変防止）
-    double rampStep = tickMs * (ATD_MAX_MS / ATD_RAMP_MS);
-    double diff = targetDelta - atdDeltaMs;
-    if (diff > rampStep) diff = rampStep;
-    if (diff < -rampStep) diff = -rampStep;
-    atdDeltaMs += diff;
-    if (atdDeltaMs < 0.0) atdDeltaMs = 0.0;
+        // 急に変えると画面が止まって見えるので、少しずつ近づける
+        double diff = target - atdDelayMs[i];
+        if (diff > rampStep) diff = rampStep;
+        if (diff < -rampStep) diff = -rampStep;
+        atdDelayMs[i] += diff;
+        if (atdDelayMs[i] < 0.0) atdDelayMs[i] = 0.0;
+    }
+}
+
+bool GameSession::Sees(int a, int b) const
+{
+    // 目の高さで見る。胸の高さだと、上端が胸より高く目より低い障害物
+    // （Ledge の台2など）で「撃ち合えるのに交戦と判定されない」場所ができる。
+    // ATD が入らなければ速い側の有利がそのまま残るので、
+    // 判定は「見えているか」に寄せて、入りそこねるより入りすぎる側に倒す
+    const float eye = SimConst::EYE_HEIGHT.ToFloat();
+
+    // 今の位置と、2人とも今の速さのまま先読みした位置の2通りで調べる。
+    // 壁の角から出る直前に交戦に入れておけば、出た時点で遅延が掛かりきっている
+    for (int k = 0; k < 2; ++k)
+    {
+        const float s = (k == 0) ? 0.0f : ENGAGE_LOOKAHEAD_S;
+        const float ax = players[a].x + simState[a].vel.x.ToFloat() * s;
+        const float ay = players[a].y + simState[a].vel.y.ToFloat() * s;
+        const float az = players[a].z + simState[a].vel.z.ToFloat() * s;
+        const float bx = players[b].x + simState[b].vel.x.ToFloat() * s;
+        const float by = players[b].y + simState[b].vel.y.ToFloat() * s;
+        const float bz = players[b].z + simState[b].vel.z.ToFloat() * s;
+
+        // どちらかが相手を視野に入れていること。正面からの撃ち合いは必ず入り、
+        // 背後から撃つ側（撃つ側だけが見ている）も入る
+        if (!InView(a, ax, az, bx, bz) && !InView(b, bx, bz, ax, az)) continue;
+        if (!RayBlocked(ax, ay + eye, az, bx, by + eye, bz)) return true;
+    }
+    return false;
+}
+
+bool GameSession::InView(int from, float fx, float fz, float tx, float tz) const
+{
+    // 向きは最後に使った入力の yaw（Angle16。0 が +Z、16384 が +X）。上下の向きは見ない
+    const float yaw = (uint16_t)lastInput[from].yaw * (6.2831853f / 65536.0f);
+    const float lx = std::sin(yaw), lz = std::cos(yaw);
+    const float dx = tx - fx, dz = tz - fz;
+    const float d = std::sqrt(dx * dx + dz * dz);
+    if (d < 1e-3f) return true;   // 重なっている
+    return (lx * dx + lz * dz) / d >= std::cos(ENGAGE_FOV_HALF_DEG * (3.14159265f / 180.0f));
+}
+
+void GameSession::HoldEngageOnHit(int shooter, int target)
+{
+    if (shooter == target) return;
+    if (engageMs[shooter][target] < ENGAGE_HIT_HOLD_MS)
+        engageMs[shooter][target] = engageMs[target][shooter] = ENGAGE_HIT_HOLD_MS;
 }
 
 /// @brief ATD 適用「前」の下り片道遅延。ATD 自身の制御入力なので、
-///        ここに atdDeltaMs を足してはいけない（自己参照で発振する）。
-///        上りの模擬遅延も足さない。ATD は下りの遅延差で動く設計で、
-///        作り直しは 2vs2 の時に回している。
+///        ここに atdDelayMs を足してはいけない（自己参照で発振する）。
+///        上りの模擬遅延も足さない。ATD は下りの遅延差で動く設計
+///        （step6 で4人向けに作り直したときも、下りの差だけで合わせることにした）。
 ///        クライアントが実際に受けている総遅延が要るときは RewindRttMs を使う。
 double GameSession::DownLatencyMs(int i) const
 {
@@ -674,11 +718,10 @@ double GameSession::RewindRttMs(int i) const
     // 往復 = 実測 RTT + 模擬の下り + 模擬の上り。どれも1回ずつ数える。
     // ENet の RTT はライブラリ内部の ping で測るので、アプリ側で遅らせた分は含まない。
     // 模擬の上りは解放した時点を到着として扱うので、queueWait にも入らない。
-    // ATD は「速い側」の配信を遅らせて体感差を均す。その遅延ぶんだけ
+    // ATD は回線の速い人への配信を遅らせて体感差を均す。その遅延ぶんだけ
     // クライアントが見ている絵も過去になるので、巻き戻しに含める。
     return (double)peers[i]->roundTripTime
-        + simDownLatencyMs[i] + simUpLatencyMs[i]
-        + ((i == fasterID) ? atdDeltaMs : 0.0);
+        + simDownLatencyMs[i] + simUpLatencyMs[i] + atdDelayMs[i];
 }
 
 void GameSession::ApplyMapPattern(uint8_t id)
@@ -718,16 +761,8 @@ void GameSession::BroadcastMapData()
     }
 }
 
-bool GameSession::RayBlocked(int a, int b) const
+bool GameSession::RayBlocked(float ox, float oy, float oz, float ex, float ey, float ez) const
 {
-    // 目の高さで見る。胸の高さだと、上端が胸より高く目より低い障害物
-    // （Ledge の台2など）で「撃ち合えるのに交戦と判定されない」場所ができる。
-    // ATD が入らなければ速い側の有利がそのまま残るので、
-    // 判定は「見えているか」に寄せて、入りそこねるより入りすぎる側に倒す
-    const float eye = SimConst::EYE_HEIGHT.ToFloat();
-    float ox = players[a].x, oy = players[a].y + eye, oz = players[a].z;
-    float ex = players[b].x, ey = players[b].y + eye, ez = players[b].z;
-
     float dx = ex - ox, dy = ey - oy, dz = ez - oz;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (dist < 1e-3f) return false;
@@ -865,6 +900,8 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
         hit.fireTick = s.fireTick;
         for (int p = 0; p < playerCount; ++p)
             QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, now);
+        // 当たった2人は、しばらく交戦のまま（ATD を出入りで揺らさない、step6）
+        HoldEngageOnHit(s.shooter, hits[j].target);
     }
 
     // 4) 誰かが倒れたら、ルールに1回だけ知らせる。ラウンドを終えるかどうかはルールが決める
@@ -1196,8 +1233,13 @@ void GameSession::ResetRound()
         starveRun[i] = 0;            // 番号を組み直すので連続カウントも畳む
     }
 
-    atdDeltaMs = 0.0;
-    interacting = false;
+    // ATD と交戦はラウンドごとに始め直す
+    for (int i = 0; i < MAX_PLAYERS; ++i)
+    {
+        atdDelayMs[i] = 0.0;
+        atdMatchTo[i] = -1;
+        for (int j = 0; j < MAX_PLAYERS; ++j) engageMs[i][j] = 0.0;
+    }
     for (int i = 0; i < playerCount; ++i)
         inDelayQueue[i].clear(); // 前のラウンドの tick 番号なので持ち越さない
 }

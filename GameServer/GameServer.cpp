@@ -70,6 +70,7 @@ static constexpr double DRAIN_LINGER_MS = 3000.0;
 int GameSession::graceTicksSetting = 2700;   ///< 45秒
 bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
 int GameSession::forcedPattern = -1;         ///< --map=N（--allow-dev のときだけ）
+bool GameSession::atdEnabled = true;         ///< --atd=off で止める（--allow-dev のときだけ、step6）
 
 static double NowMs()
 {
@@ -244,6 +245,7 @@ int main(int argc, char** argv)
     uint16_t    mmPort = MATCHMAKER_LINK_PORT;
     bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
     int         mapArg = -1;                   ///< --map=N。--allow-dev が無ければ使わない
+    bool        atdOff = false;                ///< --atd=off。--allow-dev が無ければ使わない（step6）
 
     // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
@@ -291,6 +293,22 @@ int main(int argc, char** argv)
         else if (a.rfind("--map=", 0) == 0)
         {
             mapArg = std::atoi(a.c_str() + 6);
+        }
+        else if (a == "--atd=off")
+        {
+            atdOff = true;
+        }
+    }
+
+    // ATD を止めるのは開発用（あり・なしを比べる計測のため）。本番で止まらないよう --allow-dev が要る
+    if (atdOff)
+    {
+        if (!GameSession::allowDevPackets)
+            std::cout << "[GameServer] --atd=off は --allow-dev と一緒のときだけ効きます（無視しました）\n";
+        else
+        {
+            GameSession::atdEnabled = false;
+            std::cout << "[GameServer] ATD off (dev)\n";
         }
     }
 

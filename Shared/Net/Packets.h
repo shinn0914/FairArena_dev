@@ -109,9 +109,10 @@ struct GameStatePacket
 	uint32_t seq;   ///< 送信連番（クライアントでロス検知）
 	uint32_t serverTick;   ///< このパケットの位置が属する、サーバーのシムの tick
 	uint16_t roundRemainTicks; ///< ラウンドの残り時間（tick）。ms だと 65秒を超えたところで u16 があふれる
-	uint32_t atdDeltaMs;    ///< 適応時間遅延(ms) ※デバッグ表示
-	uint8_t  atdInteracting; ///< 交戦中フラグ ※デバッグ表示
-	uint8_t  atdFasterID;    ///< 速い側の席 ※デバッグ表示
+	// ATD の3つは受け取る人ごとの値（step6）。名前は2人用のころのまま
+	uint32_t atdDeltaMs;    ///< 受け取る人への適応時間遅延(ms) ※デバッグ表示
+	uint8_t  atdInteracting; ///< 受け取る人が誰かと交戦中か ※デバッグ表示
+	uint8_t  atdFasterID;    ///< 遅延を合わせている相手の席（255 は無し） ※デバッグ表示
 	uint32_t  authTick;   ///< auth が対応する tick（受け取る本人の分だけ）
 	AuthState auth;       ///< 受け取るプレイヤー本人の、権威を持つ状態
 	uint8_t  playerCount; ///< 後ろの players に入っている人数
@@ -181,7 +182,7 @@ struct RoundStartPacket {
 ///        遅延を二重に数えることはない。
 struct NetSimPacket {
 	PacketType type = PacketType::NetSim;
-	uint8_t  targetID;       ///< 悪くするプレイヤー（席）。ほかの全員は元に戻す
+	uint8_t  targetID;       ///< 悪くするプレイヤー（席）。ほかの人の設定はそのまま（step6）
 	uint8_t  enabled;        ///< 0 は無効
 	uint32_t downLatencyMs;  ///< サーバー→クライアント、足す遅延
 	uint32_t downJitterMs;   ///< サーバー→クライアント、パケットごとに 0〜jitter を足す

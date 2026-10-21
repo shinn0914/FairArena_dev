@@ -102,6 +102,10 @@ public:
     ///        ボットの試験で遮蔽の無いマップ（0）に固定し、撃ち合いを必ず起こすため
     static int forcedPattern;
 
+    /// @brief ATD を掛けるか。開発用の --atd=off（--allow-dev のときだけ）で止め、
+    ///        あり・なしを同じ条件で比べる（step6 の計測用）
+    static bool atdEnabled;
+
     /// @brief その tick の入力がキューに無く、前の入力を使い回した tick 数。
     ///        回線でどれだけ入力が失われているかを直接表す。
     ///        クライアントからは、1回ごとに位置の補正（リコンシリエーション）として見える。
@@ -189,11 +193,22 @@ private:
 
     bool firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか
 
-    // Adaptive Time Delay（案A：速い側へ送る GameState を遅延）
-    double atdDeltaMs = 0.0;        ///< 現在のΔ(ms、速い側に付与)
-    bool   interacting = false;     ///< 交戦中フラグ（ヒステリシス反映）
-    double interactTimerMs = 0.0;   ///< 交戦解除の猶予タイマー(ms)
-    int    fasterID = 0;            ///< 速い側(RTT小)のID
+    // Adaptive Time Delay：交戦中の敵より回線が速い人へ送るもの（GameState など）を遅らせる。
+    // step6 で4人向けに作り直した。交戦は敵どうしの2人1組ごとに判定し、
+    // 1人ずつ「自分より遅い交戦相手との差」の最大だけ遅らせる
+    double atdDelayMs[MAX_PLAYERS] = {};   ///< 今の遅延(ms)。目標へ少しずつ近づける
+    int    atdMatchTo[MAX_PLAYERS] = { -1, -1, -1, -1 };   ///< 遅延を合わせている相手の席（-1 は無し）
+    /// @brief 2人の交戦が続く残り時間(ms)。[a][b] と [b][a] は同じ値。0 なら交戦していない
+    double engageMs[MAX_PLAYERS][MAX_PLAYERS] = {};
+    /// @brief a と b が交戦しているか（残り時間が残っている）
+    bool Engaged(int a, int b) const { return engageMs[a][b] > 0.0; }
+    /// @brief a と b が「見えている」か：どちらかが相手を視野に入れていて、目の高さの視線が通っている。
+    ///        今の位置と、2人とも今の速さで ENGAGE_LOOKAHEAD_S 進んだ位置の、どちらかで見えれば true
+    bool Sees(int a, int b) const;
+    /// @brief from の向き（yaw）から見て、to が視野（左右 ENGAGE_FOV_HALF_DEG 度）に入っているか
+    bool InView(int from, float fx, float fz, float tx, float tz) const;
+    /// @brief 弾が当たった。2人の交戦を ENGAGE_HIT_HOLD_MS は続ける（出入りの多い撃ち合いで遅延を揺らさない）
+    void HoldEngageOnHit(int shooter, int target);
 
     /// @brief 1人のプレイヤーへ下りで送る途中のパケット。sendAtMs まで持っておく。
     ///        試合中に送るものはすべて順番どおりにここを通るので、NetSim と ATD は
@@ -214,10 +229,13 @@ private:
     ///        ラウンドの合間も含めて、毎 tick 呼ぶ。
     void FlushDown(double nowMs, bool everything = false);
 
-    static constexpr double ATD_MAX_MS = 100.0;        ///< Δ上限
+    static constexpr double ATD_MAX_MS = 50.0;       ///< Δ上限。人が気づきにくい範囲に収める（step6。0.1秒で上限まで＝その間の相手は半分の速さ）
     static constexpr double ATD_RAMP_MS = 100.0;       ///< ramp所要時間
-    static constexpr double ATD_HYSTERESIS_MS = 200.0; ///< 交戦解除の猶予(ms)
-    static constexpr float  ENGAGE_RANGE = 100.0f;     ///< 交戦とみなす距離
+    // 交戦の基準（step6 で決めた）。距離では区切らない（弾は距離で弱くならず、どこからでも撃ち合える）
+    static constexpr float  ENGAGE_FOV_HALF_DEG = 50.0f;  ///< 視野の半分の角度（16:9 の画面の左右の端くらい）
+    static constexpr float  ENGAGE_LOOKAHEAD_S = 0.15f;   ///< 見える少し前から入るための先読み(s)。全力で 1.5m
+    static constexpr double ENGAGE_HOLD_MS = 1000.0;      ///< 見えなくなってから交戦を続ける時間(ms)
+    static constexpr double ENGAGE_HIT_HOLD_MS = 3000.0;  ///< 2人の間で弾が当たってから交戦を続ける時間(ms)
 
 
     // NetSim（デバッグ用）：指定したプレイヤーの回線を、上りと下りで別々に悪くする。
@@ -302,14 +320,15 @@ private:
     ///        ATD 自身の入力なので、ATD も上りも含めない（ATD は下りの遅延の差で動く設計）。
     double DownLatencyMs(int i) const;
     /// @brief 撃った人が見ていたものが、どれだけ遅れているか(ms)：実測の RTT + 模擬の
-    ///        下りと上りの遅延。速い側には ATD も足す。ラグ補償に使う。
+    ///        下りと上りの遅延 + その人への ATD の遅延。ラグ補償に使う。
     double RewindRttMs(int i) const;
 
     uint8_t activePattern = 0;
     std::vector<AABB> mapObstacles;   ///< LoS用（AABBはServerPlayer.hのもの）
     void ApplyMapPattern(uint8_t id);
     void BroadcastMapData();
-    bool RayBlocked(int a, int b) const;  ///< a→b の視線が障害物で遮られるか
+    /// @brief (ox,oy,oz) から (ex,ey,ez) への線が障害物で遮られるか（交戦の判定に使う）
+    bool RayBlocked(float ox, float oy, float oz, float ex, float ey, float ez) const;
 
     /// @brief 1 tick の中で撃たれた1発。判定は全員の移動と射撃がそろってから、まとめて行う（step2b）。
     ///        1 tick に入力を2つ進めることがあるので、撃ったときの値は人ごとの変数ではなく、ここに控える

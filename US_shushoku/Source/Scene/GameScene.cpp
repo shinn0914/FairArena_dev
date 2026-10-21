@@ -1068,9 +1068,11 @@ void GameScene::Draw(Graphics& g)
         ImGui::Text("Loop       : %d ticks", (int)(simTick - lastAuthTick));
         ImGui::Text("Jitter     : %.1f ms", remote->GetJitterMs());
         ImGui::Text("Interp buf : %.1f ms", remote->GetBufferMs());
+        // ATD は1人ずつ（step6）：自分への遅延、誰かと交戦中か、遅延を合わせている相手
         ImGui::Text("ATD delta  : %u ms", atdDelta);
         ImGui::Text("Interacting: %s", atdInteracting ? "ON" : "OFF");
-        ImGui::Text("Faster     : P%u", atdFasterID);
+        if (atdFasterID < MAX_PLAYERS) ImGui::Text("ATD match  : P%u", atdFasterID + 1);
+        else                           ImGui::Text("ATD match  : -");
         ImGui::Text("Loss       : %.1f %%", remote->GetLossPct());
         ImGui::Text("Bandwidth  : %.1f KB/s", network.GetBandwidthKBps());
         ImGui::Text("Recv rate  : %.0f pkt/s", network.GetPktPerSec());
@@ -1090,8 +1092,14 @@ void GameScene::Draw(Graphics& g)
         ImGui::Begin("NetSim (server)");
         bool changed = false;
         changed |= ImGui::Checkbox("Enabled", &simEnabled);
-        changed |= ImGui::RadioButton("P0", &simTarget, 0); ImGui::SameLine();
-        changed |= ImGui::RadioButton("P1", &simTarget, 1);
+        // 劣化させる人。名前は画面と同じ P1〜P4（席の番号＋1）。サーバーはほかの人の設定を
+        // 消さないので、1人ずつ選んで値を入れれば、4人それぞれ違う回線にできる（step6）
+        for (int s = 0; s < RuleOf(mode).players; ++s)
+        {
+            char label[8]; sprintf_s(label, "P%d", s + 1);
+            if (s > 0) ImGui::SameLine();
+            changed |= ImGui::RadioButton(label, &simTarget, s);
+        }
         // 下り（サーバー→クライアント）と上り（クライアント→サーバー）は別の値。
         // 1つの値を両方へ掛けると往復で2倍になるので、方向ごとに持たせる
         ImGui::Separator();

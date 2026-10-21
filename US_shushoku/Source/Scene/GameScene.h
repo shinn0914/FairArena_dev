@@ -119,9 +119,9 @@ private:
     bool     roundWasDraw = false;   ///< 前のラウンドが引き分けで終わった（時間切れで HP が並んだ）
     uint32_t gameStartTime = 0;  ///< ゲーム開始時刻（ms、タイムスタンプ基準）
     uint32_t atdDelta = 0;           ///< サーバー申告のΔ(ms) ※デバッグ
-    bool     atdInteracting = false; ///< 交戦中 ※デバッグ
-    uint8_t  atdFasterID = 0;        ///< 速い側の席 ※デバッグ
-    int   simTarget = 0;      ///< 劣化対象 P0/P1
+    bool     atdInteracting = false; ///< 誰かと交戦中 ※デバッグ
+    uint8_t  atdFasterID = 255;      ///< 自分への遅延を合わせている相手の席（255 は無し） ※デバッグ
+    int   simTarget = 0;      ///< 劣化させる人の席（0〜3）
     bool  simEnabled = false;
     float simDownLatency = 0, simDownJitter = 0, simDownLoss = 0; ///< NetSim のスライダー、サーバー→クライアント
     float simUpLatency = 0, simUpJitter = 0, simUpLoss = 0;       ///< NetSim のスライダー、クライアント→サーバー

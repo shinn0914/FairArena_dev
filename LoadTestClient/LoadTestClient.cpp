@@ -17,8 +17,11 @@
  *   --game-mode=duel|team|ffa  並ぶモード（既定 duel）。2対2と4人戦はサーバーが開けている間だけ
  *   --fight             全員がデモの相手と同じ動き（いちばん近い敵を狙って撃つ）。ルールの試験用。
  *                       --mode=game を兼ねる。遮蔽の無いマップ（GameServer --allow-dev --map=0）と組む
+ *   --demo              展示の相手役。試合が終わると並び直し、いつまでも続ける。人数は既定で1。
+ *                       2対2・4人戦には --game-mode と --count=3 を付けて、人が1人入れば始まるようにする（step4d）
  */
 #include <enet/enet.h>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -33,6 +36,7 @@
 #include "Net/MatchPackets.h"
 #include "Net/Packets.h"
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
+#include "Sim/Hitbox.h"    // 壁越しかどうかの判定（サーバーの遮蔽と同じ箱とレイ）
 
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr double   TICK_MS = 1000.0 / 60.0;
@@ -43,6 +47,9 @@ static constexpr double   BOT_AIM_ERROR = 0.10;   ///< 狙いのばらつき（�
 static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< 横移動の向きを変えるまでの tick 数
 static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< 次に撃つまでの tick 数
 static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待つ時間
+/// 壁の向こうの敵へ回り込むとき、同じ向きへ横に動き続ける tick 数。抜けられなければ向きを変える
+/// （外壁の角などで、片側へは回れないことがある）
+static constexpr uint32_t BOT_DETOUR_TICKS = 150;
 
 using clk = std::chrono::steady_clock;
 static clk::time_point g_t0;
@@ -80,8 +87,8 @@ struct Bot
     ENetAddress gameAddr{};   ///< MatchFound で受け取ったゲームサーバーの住所
     uint8_t  slot = 0;          ///< 自分の席。GameStart で確定する
     GameMode matchMode = GameMode::Duel;   ///< 入った試合のモード。GameStart で確定する（チーム分けに使う）
-    float    myX = 0, myZ = 0;
-    float    oppX = 0, oppZ = 0;     ///< 狙う相手（生きている敵のうち、いちばん近い人）
+    float    myX = 0, myY = 0, myZ = 0;
+    float    oppX = 0, oppY = 0, oppZ = 0;   ///< 狙う相手（生きている敵のうち、いちばん近い人）
     bool     hasTarget = false;      ///< 狙える敵がいる（敵が全員倒れているなら false）
     int      myAmmo = 30;       ///< auth から読む自分の残弾
     bool     haveState = false;
@@ -89,7 +96,24 @@ struct Bot
     uint32_t strafeTimer = 0;
     int      strafeDir = 1;
     double   requeueAtMs = 0.0; ///< demo: 並び直す時刻。0 は予定なし
+    std::vector<Hitbox::Box> walls;   ///< MapData で受け取った障害物（step4d）
+    uint32_t blockedTicks = 0;        ///< 敵が壁の向こうにいる間の tick 数（回り込みの向きを変えるのに使う）
 };
+
+/// @brief ボットの目から狙う敵の胴の中心まで、壁に遮られていないか（step4d）。
+///        サーバーの遮蔽の判定と同じ箱・同じ高さを使う。壁越しに撃っても当たらないので、
+///        遮られている間は撃たずに回り込む
+static bool LineOfSight(const Bot& b)
+{
+    const float ox = b.myX, oy = b.myY + SimConst::EYE_HEIGHT.ToFloat(), oz = b.myZ;
+    float dx = b.oppX - ox, dy = b.oppY + Hitbox::COVER_AIM_HEIGHT - oy, dz = b.oppZ - oz;
+    const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (dist < 1e-3f) return true;
+    dx /= dist; dy /= dist; dz /= dist;
+    for (const Hitbox::Box& w : b.walls)
+        if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, dist, w)) return false;
+    return true;
+}
 
 /// @brief 昇順ソート済み配列からパーセンタイルを取る。
 static double Pct(const std::vector<double>& v, double p)
@@ -108,6 +132,7 @@ int main(int argc, char** argv)
 #endif
     std::string host = "127.0.0.1";
     int    count = 10;
+    bool   countSet = false;   ///< --count を指定したか（--demo の人数の既定を決めるのに使う）
     Mode   mode = Mode::Match;
     bool strafe = false;    ///< ラグ補償の計測用。左右へ全力往復し射撃しない
     bool demo = false;      ///< 展示の相手役：いつまでも並び続けるボット1体
@@ -124,7 +149,7 @@ int main(int argc, char** argv)
         else if (a == "--strafe")                strafe = true;
         else if (a == "--demo")                  demo = true;
         else if (a == "--fight")                 fight = true;
-        else if (a.rfind("--count=", 0) == 0)    count = atoi(a.c_str() + 8);
+        else if (a.rfind("--count=", 0) == 0)  { count = atoi(a.c_str() + 8); countSet = true; }
         else if (a.rfind("--mode=", 0) == 0)     mode = (a.substr(7) == "game") ? Mode::Game : Mode::Match;
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
@@ -136,9 +161,9 @@ int main(int argc, char** argv)
         }
     }
 
-    // 展示の相手役は止まらないボット1体なので、ほかの指定は
-    // コマンドラインに任せず、ここで決め打ちにする。
-    if (demo) { mode = Mode::Game; count = 1; duration = 1e9; }
+    // 展示の相手役は止まらないボットなので、対戦まで進み、終わりの時間は決め打ちにする。
+    // 人数は既定で1（1対1 の相手）。2対2・4人戦には --count=3 を付ける（step4d）
+    if (demo) { mode = Mode::Game; duration = 1e9; if (!countSet) count = 1; }
     if (fight) mode = Mode::Game;
 
     if (enet_initialize() != 0) { printf("enet_initialize failed\n"); return 1; }
@@ -328,7 +353,7 @@ int main(int argc, char** argv)
                         if (gs.playerCount <= MAX_PLAYERS && n == GameStateWireSize(gs.playerCount)
                             && b->slot < gs.playerCount)
                         {
-                            b->myX = gs.players[b->slot].x; b->myZ = gs.players[b->slot].z;
+                            b->myX = gs.players[b->slot].x; b->myY = gs.players[b->slot].y; b->myZ = gs.players[b->slot].z;
 
                             // 狙うのは、生きている敵のうちいちばん近い人。自分と味方（同じチーム）は狙わない
                             const uint8_t myTeam = TeamOf(b->matchMode, b->slot);
@@ -342,13 +367,31 @@ int main(int argc, char** argv)
                                 if (d2 < best)
                                 {
                                     best = d2;
-                                    b->oppX = gs.players[i].x; b->oppZ = gs.players[i].z;
+                                    b->oppX = gs.players[i].x; b->oppY = gs.players[i].y; b->oppZ = gs.players[i].z;
                                     b->hasTarget = true;
                                 }
                             }
                             b->myAmmo = gs.auth.wAmmo;   // auth は自分の武器の状態
                             b->haveState = true;
                             ++b->gsRecv;
+                        }
+                    }
+                    else if (pt == PacketType::MapData
+                        && ev.packet->dataLength >= offsetof(MapDataPacket, obstacles))
+                    {
+                        // 障害物の箱を覚える。壁越しの敵を撃たずに回り込むため（step4d）。
+                        // 中心と半分の大きさは固定小数（Fixed の raw）で届く
+                        MapDataPacket md{};
+                        const size_t n = ev.packet->dataLength;
+                        std::memcpy(&md, ev.packet->data, n < sizeof(md) ? n : sizeof(md));
+                        b->walls.clear();
+                        for (int i = 0; i < md.count && i < MAX_OBSTACLES; ++i)
+                        {
+                            const MapObstacle& o = md.obstacles[i];
+                            b->walls.push_back({
+                                Fixed::FromRaw(o.cx - o.hx).ToFloat(), Fixed::FromRaw(o.cy - o.hy).ToFloat(),
+                                Fixed::FromRaw(o.cz - o.hz).ToFloat(), Fixed::FromRaw(o.cx + o.hx).ToFloat(),
+                                Fixed::FromRaw(o.cy + o.hy).ToFloat(), Fixed::FromRaw(o.cz + o.hz).ToFloat() });
                         }
                     }
                     else if (pt == PacketType::GameEnd)
@@ -365,10 +408,10 @@ int main(int argc, char** argv)
         }
 
         // --- デモ：試合が終わったら並び直す。次の来場者のために、
-        //     いつも相手が待っているようにする ---
-        if (demo && bots[0].state == St::Failed)
+        //     いつも相手が待っているようにする。2対2・4人戦の3体も1体ずつ並び直す（step4d）---
+        for (auto& b : bots)
         {
-            Bot& b = bots[0];
+            if (!demo || b.state != St::Failed) continue;
             if (b.gamePeer) { enet_peer_disconnect_now(b.gamePeer, 0); b.gamePeer = nullptr; }
             if (b.mmPeer) { enet_peer_disconnect_now(b.mmPeer, 0);   b.mmPeer = nullptr; }
 
@@ -384,6 +427,7 @@ int main(int argc, char** argv)
                 b.matchMode = GameMode::Duel; b.hasTarget = false;
                 b.myAmmo = 30; b.haveState = false;
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
+                b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
                 b.sessionID = 0; b.token = 0;
                 for (int k = 0; k < 3; ++k)
                 {
@@ -450,9 +494,20 @@ int main(int argc, char** argv)
                             else if (dist < 6.0f) buttons |= BTN_BACK;
 
                             // 横に動き続ける。止まっていたらただの的。
-                            if (++b.strafeTimer >= BOT_STRAFE_TICKS)
+                            // 敵が壁の向こうなら、同じ向きへ動き続けて回り込む。敵の方を向いたまま
+                            // 横へ動くので、壁の端を回って視線が通る所へ出る（step4d）
+                            const bool clear = LineOfSight(b);
+                            if (clear)
                             {
-                                b.strafeTimer = 0; b.strafeDir = -b.strafeDir;
+                                b.blockedTicks = 0;
+                                if (++b.strafeTimer >= BOT_STRAFE_TICKS)
+                                {
+                                    b.strafeTimer = 0; b.strafeDir = -b.strafeDir;
+                                }
+                            }
+                            else if (++b.blockedTicks % BOT_DETOUR_TICKS == 0)
+                            {
+                                b.strafeDir = -b.strafeDir;   // しばらく抜けられない。反対へ回る
                             }
                             buttons |= (b.strafeDir > 0) ? BTN_RIGHT : BTN_LEFT;
 
@@ -463,7 +518,7 @@ int main(int argc, char** argv)
                                 buttons |= BTN_RELOAD;
                             }
                             else if (b.fireCooldown > 0) --b.fireCooldown;
-                            else if (dist < 25.0f)
+                            else if (dist < 25.0f && clear)   // 壁越しには撃たない（当たらない）
                             {
                                 buttons |= BTN_SHOOT; b.fireCooldown = BOT_FIRE_TICKS;
                             }

@@ -20,7 +20,10 @@ taskkill /f /im LobbyServer.exe >nul 2>&1
 taskkill /f /im LoadTestClient.exe >nul 2>&1
 if exist "%BIN%\session_a.txt" del "%BIN%\session_a.txt"
 
-start "Bot"     /d "%BIN%" LoadTestClient.exe --host=%HOST% --demo
+rem One demo bot for 1v1, three each for 2v2 and free-for-all (windows minimized)
+start "Bot 1v1" /min /d "%BIN%" LoadTestClient.exe --host=%HOST% --demo
+start "Bot 2v2" /min /d "%BIN%" LoadTestClient.exe --host=%HOST% --demo --game-mode=team --count=3
+start "Bot FFA" /min /d "%BIN%" LoadTestClient.exe --host=%HOST% --demo --game-mode=ffa --count=3
 start "ClientA" /d "%BIN%" US_shushoku.exe %HOST% --profile=a
 
 endlocal

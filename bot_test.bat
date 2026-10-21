@@ -1,5 +1,7 @@
 @echo off
-rem Bot check: the matchmaker, two game servers, the lobby, one bot, one client.
+rem Bot check: the matchmaker, two game servers, the lobby, demo bots, one client.
+rem Demo bots: one waits for 1v1, three for 2v2 and three for free-for-all,
+rem so a single player can start any mode. Their windows start minimized.
 rem Debug build so the Sim Debug overlay is available while tuning the bot.
 
 setlocal
@@ -24,7 +26,9 @@ start "Lobby"          /d "%BIN%" LobbyServer.exe
 
 timeout /t 2 /nobreak >nul
 
-start "Bot"     /d "%BIN%" LoadTestClient.exe --host=127.0.0.1 --demo
+start "Bot 1v1" /min /d "%BIN%" LoadTestClient.exe --host=127.0.0.1 --demo
+start "Bot 2v2" /min /d "%BIN%" LoadTestClient.exe --host=127.0.0.1 --demo --game-mode=team --count=3
+start "Bot FFA" /min /d "%BIN%" LoadTestClient.exe --host=127.0.0.1 --demo --game-mode=ffa --count=3
 start "ClientA" /d "%BIN%" US_shushoku.exe 127.0.0.1 --profile=a
 
 endlocal

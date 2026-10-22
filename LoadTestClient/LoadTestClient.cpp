@@ -19,6 +19,8 @@
  *                       --mode=game を兼ねる。遮蔽の無いマップ（GameServer --allow-dev --map=0）と組む
  *   --demo              展示の相手役。試合が終わると並び直し、いつまでも続ける。人数は既定で1。
  *                       2対2・4人戦には --game-mode と --count=3 を付けて、人が1人入れば始まるようにする（step4d）
+ *   --netsim-down=MS    試合が始まるたびに、自分の下りを MS だけ遅らせてもらう（ATD の計測用。
+ *                       GameServer の --allow-dev が要る、step6）
  */
 #include <enet/enet.h>
 #include <cstddef>
@@ -141,6 +143,7 @@ int main(int argc, char** argv)
     double duration = 30.0;
     double joinDelayMs = 0.0;   ///< 試験専用：MatchFound の後、この時間だけ待ってからゲームサーバーに入る
     GameMode gameMode = GameMode::Duel;   ///< 並ぶモード
+    uint32_t netsimDownMs = 0;   ///< 自分の下りを遅らせる(ms)。ATD の計測用（サーバーに --allow-dev が要る、step6）
 
     for (int i = 1; i < argc; ++i)
     {
@@ -154,6 +157,7 @@ int main(int argc, char** argv)
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
         else if (a.rfind("--join-delay-ms=", 0) == 0) joinDelayMs = atof(a.c_str() + 16);
+        else if (a.rfind("--netsim-down=", 0) == 0)   netsimDownMs = (uint32_t)atoi(a.c_str() + 14);
         else if (a.rfind("--game-mode=", 0) == 0)
         {
             std::string m = a.substr(12);
@@ -342,6 +346,16 @@ int main(int argc, char** argv)
                         // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
                         printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
                         fflush(stdout);
+                        // ATD の計測用：自分の下りを遅らせてもらう。ほかの人の設定は消えない（step6）
+                        if (netsimDownMs > 0)
+                        {
+                            NetSimPacket ns{};
+                            ns.targetID = gp.playerID;
+                            ns.enabled = 1;
+                            ns.downLatencyMs = netsimDownMs;
+                            enet_peer_send(b->gamePeer, 0,
+                                enet_packet_create(&ns, sizeof(ns), ENET_PACKET_FLAG_RELIABLE));
+                        }
                     }
                     else if (pt == PacketType::GameState
                         && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE)

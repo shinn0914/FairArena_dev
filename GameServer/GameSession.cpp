@@ -656,6 +656,65 @@ void GameSession::UpdateAdaptiveTimeDelay()
         atdDelayMs[i] += diff;
         if (atdDelayMs[i] < 0.0) atdDelayMs[i] = 0.0;
     }
+
+    CountAtdStats();   // 計測（step6b）
+}
+
+void GameSession::CountAtdStats()
+{
+    ++statTicks;
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (dropped[i] || !peers[i]) continue;
+        statDownSum[i] += DownLatencyMs(i);
+        bool engaged = false;
+        for (int j = 0; j < playerCount; ++j)
+            if (j != i && Engaged(i, j)) engaged = true;
+        if (engaged)
+        {
+            ++statEngagedTicks[i];
+            statDelaySum[i] += atdDelayMs[i];
+        }
+    }
+    // 交戦中の2人ごとに、ATD の前と後の遅延の差を数える。後の方が小さいほど、条件がそろっている
+    for (int a = 0; a < playerCount; ++a)
+    {
+        for (int b = a + 1; b < playerCount; ++b)
+        {
+            if (!Engaged(a, b)) continue;
+            const double da = DownLatencyMs(a), db = DownLatencyMs(b);
+            ++statPairTicks[a][b];
+            statRawDiffSum[a][b] += std::fabs(da - db);
+            statEffDiffSum[a][b] += std::fabs((da + atdDelayMs[a]) - (db + atdDelayMs[b]));
+        }
+    }
+}
+
+void GameSession::PrintAtdStats() const
+{
+    // 1行目：ATD が掛かっていたか。2行目から：1人ずつ、2人1組ずつ。
+    // 計測の台本（ボットの回線を変えて何試合も流す）が、この行を集めて足し合わせる
+    std::cout << "[ATDSTAT] atd=" << (atdEnabled ? "on" : "off") << " mode=" << (int)mode
+        << " ticks=" << statTicks << "\n";
+    for (int i = 0; i < playerCount; ++i)
+    {
+        const double down = statTicks ? statDownSum[i] / statTicks : 0.0;
+        const double delay = statEngagedTicks[i] ? statDelaySum[i] / statEngagedTicks[i] : 0.0;
+        std::cout << "[ATDSTAT] p" << i << " down=" << (int)std::round(down)
+            << " engagedTicks=" << statEngagedTicks[i] << " atdAvg=" << (int)std::round(delay)
+            << " kills=" << statKills[i] << " deaths=" << statDeaths[i] << "\n";
+    }
+    for (int a = 0; a < playerCount; ++a)
+    {
+        for (int b = a + 1; b < playerCount; ++b)
+        {
+            const uint32_t n = statPairTicks[a][b];
+            if (n == 0) continue;
+            std::cout << "[ATDSTAT] pair p" << a << "-p" << b << " ticks=" << n
+                << " rawDiff=" << std::round(statRawDiffSum[a][b] / n * 10.0) / 10.0
+                << " effDiff=" << std::round(statEffDiffSum[a][b] / n * 10.0) / 10.0 << "\n";
+        }
+    }
 }
 
 bool GameSession::Sees(int a, int b) const
@@ -902,6 +961,8 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
             QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, now);
         // 当たった2人は、しばらく交戦のまま（ATD を出入りで揺らさない、step6）
         HoldEngageOnHit(s.shooter, hits[j].target);
+        // 計測（step6b）：倒した・倒されたを数える。HP が 0 になった当たりがキル
+        if (hits[j].remainingHp == 0) { ++statKills[s.shooter]; ++statDeaths[hits[j].target]; }
     }
 
     // 4) 誰かが倒れたら、ルールに1回だけ知らせる。ラウンドを終えるかどうかはルールが決める
@@ -977,6 +1038,7 @@ void GameSession::FinishMatch(const GameEndPacket& gp)
             << " vsEstimate(avg/abs)=" << std::round(v.sumDiff / vn * 100.0) / 100.0
             << "/" << std::round(v.sumAbs / vn * 100.0) / 100.0 << "tick\n";
     }
+    PrintAtdStats();   // ATD の計測（step6b）
 
     // 試合終了は直接送り、直後に接続を切る。キューに残した分（最後のヒット結果と
     // ラウンド終了）は二度と送れなくなるので、遅延を待たずにここで全部出す

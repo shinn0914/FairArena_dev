@@ -210,6 +210,21 @@ private:
     /// @brief 弾が当たった。2人の交戦を ENGAGE_HIT_HOLD_MS は続ける（出入りの多い撃ち合いで遅延を揺らさない）
     void HoldEngageOnHit(int shooter, int target);
 
+    // --- ATD の計測（step6b）。毎 tick 数えて、試合の終わりに [ATDSTAT] としてログへ出す ---
+    uint32_t statTicks = 0;                                ///< 数えた tick 数
+    double   statDownSum[MAX_PLAYERS] = {};                ///< 下りの片道の遅延（ATD の前）の合計(ms)
+    uint32_t statEngagedTicks[MAX_PLAYERS] = {};           ///< 誰かと交戦していた tick 数
+    double   statDelaySum[MAX_PLAYERS] = {};               ///< 交戦中の ATD の遅延の合計(ms)
+    uint32_t statPairTicks[MAX_PLAYERS][MAX_PLAYERS] = {}; ///< 2人が交戦していた tick 数（[a][b] は a<b だけ使う）
+    double   statRawDiffSum[MAX_PLAYERS][MAX_PLAYERS] = {};  ///< 交戦中の、ATD の前の下りの遅延の差の合計(ms)
+    double   statEffDiffSum[MAX_PLAYERS][MAX_PLAYERS] = {};  ///< 交戦中の、ATD の後の実効の遅延の差の合計(ms)
+    int      statKills[MAX_PLAYERS] = {};                  ///< 倒した数
+    int      statDeaths[MAX_PLAYERS] = {};                 ///< 倒された数
+    /// @brief この tick の分を数える（UpdateAdaptiveTimeDelay の最後で呼ぶ）
+    void CountAtdStats();
+    /// @brief 試合全体の集計をログへ出す（FinishMatch で呼ぶ）
+    void PrintAtdStats() const;
+
     /// @brief 1人のプレイヤーへ下りで送る途中のパケット。sendAtMs まで持っておく。
     ///        試合中に送るものはすべて順番どおりにここを通るので、NetSim と ATD は
     ///        ヒット結果とラウンド終了を GameState とまったく同じだけ遅らせる。

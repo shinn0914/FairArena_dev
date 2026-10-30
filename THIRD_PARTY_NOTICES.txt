@@ -37,7 +37,7 @@ SOFTWARE.]
 
 
 ----------------------------------------
-ENet 1.3.18
+ENet（master の 5a9c537、2026-06-23）
 https://github.com/lsalzman/enet
 MIT License
 ----------------------------------------
@@ -52,7 +52,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ----------------------------------------
-Open Asset Import Library (assimp)
+Open Asset Import Library (assimp) 6.0.5（上流の修正 3347c45 を当てたもの）
 https://github.com/assimp/assimp
 BSD 3-Clause License
 ----------------------------------------
@@ -135,6 +135,19 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]
+
+assimp は静的ライブラリにしているので、次の部品も assimp と一緒にゲームに入る。
+ライセンスの全文は US_shushoku/thirdparty/assimp/licenses/ にある（tools/build_thirdparty.ps1 が置く）。
+  - zlib 1.3.2（zlib License）: zlib.txt
+  - minizip / unzip（zlib License）: minizip.txt
+  - pugixml 1.15（MIT License）: pugixml.txt
+  - RapidJSON（MIT License）: rapidjson.txt
+  - Open3DGC（MIT License）: open3dgc.txt
+  - OpenDDL-Parser（MIT License）: openddlparser.txt
+  - Poly2Tri（BSD 3-Clause License）: poly2tri.txt
+  - Clipper（Boost Software License 1.0）: clipper.txt
+  - UTF8-CPP（Boost Software License 1.0）: utf8cpp.txt
+  - stb_image（MIT License または Public Domain）: stb_image.txt
 
 
 ----------------------------------------

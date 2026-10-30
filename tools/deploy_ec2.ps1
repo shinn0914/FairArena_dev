@@ -90,6 +90,11 @@ try {
     if ($Force) { $remoteArgs += ' --force' }
     if ($Restart) { $remoteArgs += ' --restart' }
     Run 'ssh' @('-i', $Key, $remote, ('sed -i ''s/\r$//'' ~/deploy/*.sh && bash ~/deploy/remote_deploy.sh ' + $remoteArgs))
+
+    # Amazon Linux の新しい版（脆弱性の修正を含む）が出ているかを出すだけ。上げるのは手で行う
+    # （sudo dnf upgrade --releasever=latest。何も出なければ今の版が最新）
+    "== Amazon Linux release check"
+    Run 'ssh' @('-i', $Key, $remote, 'dnf check-release-update 2>&1 | head -12')
     "== done. New game servers should print [DetTest] hash=618BD479 and register with the matchmaker."
 }
 finally {

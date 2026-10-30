@@ -44,6 +44,8 @@ bool Application::Initialize(HINSTANCE hInstance)
     {
         std::string a = __argv[i];
         if (a.rfind("--profile=", 0) == 0) { profile = a.substr(10); continue; }
+        // 回線の数字を1秒ごとに CSV に書く（中継と UDP の比べっこ用。H）
+        if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
         // タイトルを飛ばして、そのモードのマッチングへ。タイトルでまだ選べないモードを試すため
         if (a.rfind("--quick=", 0) == 0) { quick = a.substr(8); continue; }
         // マウスを掴まない。試験のクライアントを、ほかの作業の横で動かすとき
@@ -51,8 +53,13 @@ bool Application::Initialize(HINSTANCE hInstance)
         serverIp = a;
     }
 #else
-    if (__argc >= 2)
-        serverIp = __argv[1];
+    for (int i = 1; i < __argc; ++i)
+    {
+        std::string a = __argv[i];
+        // 製品でも使う：回線を変えて測るときは Release で動かす（H）
+        if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
+        serverIp = a;
+}
 #endif
 
     Debug::Log("接続先サーバー: " + serverIp);
@@ -60,7 +67,7 @@ bool Application::Initialize(HINSTANCE hInstance)
     SessionStore::SetProfile(profile);
 
     uint64_t    resumeSid = 0;
-    uint64_t    resumeTok = 0;
+    uint8_t     resumeTok[SESSION_TOKEN_BYTES] = {};
     std::string resumeHost;
     uint16_t    resumePort = 0;
     if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, 60))

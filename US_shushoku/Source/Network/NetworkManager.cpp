@@ -5,6 +5,7 @@
 #include "Network/NetworkManager.h"
 #include "App/Debug.h"
 #include <cstring>
+#include <cmath>
 #include<chrono>
 
 static double NowMs()
@@ -56,11 +57,11 @@ bool NetworkManager::ConnectToGameServer()
     return true;
 }
 
-void NetworkManager::SetSessionKey(uint64_t sessionID, uint64_t token,
+void NetworkManager::SetSessionKey(uint64_t sessionID, const uint8_t* token,
     const std::string& host_, uint16_t port_)
 {
     joinSessionID = sessionID;
-    joinToken = token;
+    std::memcpy(joinToken, token, SESSION_TOKEN_BYTES);
     gameHost = host_;
     gamePort = port_;
 }
@@ -102,10 +103,11 @@ void NetworkManager::Update()
             connected = true;
             // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
             enet_peer_timeout(event.peer, 32, 8000, 20000);
+            ResetNetStats();
             // 接続したら即座に名乗る。これが無いとサーバーはスロットを決められない
             JoinSessionPacket jp{};
             jp.sessionID = joinSessionID;
-            jp.token = joinToken;
+            std::memcpy(jp.token, joinToken, SESSION_TOKEN_BYTES);
             SendRaw(&jp, sizeof(jp), true);   // 信頼パケットで送る
             Debug::Log("[NetworkManager] GameServer に接続しました");
             if (onPeerConnected) onPeerConnected();
@@ -123,6 +125,7 @@ void NetworkManager::Update()
         {
             connected = false;
             peer = nullptr;
+            ResetNetStats();
             Debug::Log("[NetworkManager] GameServer から切断されました");
             if (onPeerDisconnected) onPeerDisconnected();
             break;
@@ -138,12 +141,101 @@ void NetworkManager::Update()
         bandwidthKBps = bwBytesAccum / 1024.0;
         pktPerSec = pktAccum;
         bwBytesAccum = 0; pktAccum = 0; bwWindowStartMs = now;
+
+        // --netlog：試合中だけ1秒に1行
+        if (netLog.is_open() && statValid)
+        {
+            const NetStats s = GetNetStats();
+            netLog << (now - netLogStartMs) / 1000.0 << "," << s.rttMs << "," << s.jitterMs << ","
+                << s.downLossPct << "," << (int)s.upLossPct << "," << s.atdDelayMs << ","
+                << pktPerSec << "," << bandwidthKBps << "\n";
+            netLog.flush();   // 途中で落ちても、そこまでの記録は残す
+        }
     }
 }
 
 uint32_t NetworkManager::GetRTT() const
 {
     return peer ? peer->roundTripTime : 0;
+}
+NetworkManager::NetStats NetworkManager::GetNetStats() const
+{
+    NetStats s;
+    s.rttMs = GetRTT();
+    s.jitterMs = statJitterMs;
+    s.downLossPct = statLossPct;
+    s.upLossPct = statUpLossPct;
+    s.atdDelayMs = statAtdMs;
+    s.valid = statValid;
+    return s;
+}
+
+void NetworkManager::SetNetLog(const std::string& path)
+{
+    netLog.open(path, std::ios::out | std::ios::trunc);
+    if (!netLog)
+    {
+        Debug::Log("[NetworkManager] netlog を開けません: " + path);
+        return;
+    }
+    netLogStartMs = NowMs();
+    netLog << "time_s,rtt_ms,jitter_ms,down_loss_pct,up_loss_pct,atd_ms,pkt_per_s,kb_per_s\n";
+    Debug::Log("[NetworkManager] netlog: " + path);
+}
+
+void NetworkManager::ResetNetStats()
+{
+    statValid = false;
+    statJitterMs = 0.0;
+    statRecv = 0;
+    statLost = 0;
+    statLossPct = 0.0;
+    statUpLossPct = 0;
+    statAtdMs = 0;
+}
+
+void NetworkManager::UpdateNetStats(const GameStatePacket& p)
+{
+    const double now = NowMs();
+
+    // 揺れ（RFC 3550 の 6.4.1 と同じ形）。送った tick の間隔と、届いた時刻の間隔のずれをならす。
+    // ATD が遅延をゆっくり変えても、パケットごとのずれは小さいのでほとんど数えない。
+    // 順番が入れ替わって古い tick が後から届いたものは数えない（GameState は順番を保証しない送り方）
+    const bool newer = !statValid || p.serverTick > statLastTick;
+    if (statValid && newer)
+    {
+        const double gap = now - statLastRecvMs;
+        if (gap <= JITTER_GAP_MS)
+        {
+            const double d = gap - (double)(p.serverTick - statLastTick) * (1000.0 / 60.0);
+            statJitterMs += (std::fabs(d) - statJitterMs) / 16.0;
+        }
+    }
+    if (newer)
+    {
+        statLastTick = p.serverTick;
+        statLastRecvMs = now;
+    }
+
+    // 下りのロス：受け手ごとの連番の抜けを、直近 LOSS_WINDOW 個ぶん数える。
+    // 遅れて届いた古い連番は数えない（抜けとして数えた後なので、少し多めに出ることがある）
+    if (!statValid) statRecv++;
+    else if (p.seq > statLastSeq)
+    {
+        statLost += (int)(p.seq - statLastSeq - 1);
+        statRecv++;
+    }
+    if (!statValid || p.seq > statLastSeq) statLastSeq = p.seq;
+    if (statRecv + statLost >= LOSS_WINDOW)
+    {
+        statLossPct = 100.0 * statLost / (statRecv + statLost);
+        statRecv = 0;
+        statLost = 0;
+    }
+
+    statUpLossPct = p.upLossPct;
+    statAtdMs = p.atdDeltaMs;
+    statValid = true;
 }
 
 void NetworkManager::SendNetSim(uint8_t targetID, bool enabled,
@@ -188,12 +280,15 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     case PacketType::GameState:
         // 人数分だけ届く。人数が上限以下で、長さがぴったりのときだけ使う
         // （構造体は最大人数分の大きさなので、短い分は 0 のまま）
-        if (size >= GAME_STATE_HEADER_SIZE && onGameState)
+        if (size >= GAME_STATE_HEADER_SIZE)
         {
             GameStatePacket p{};
             std::memcpy(&p, data, size < sizeof(p) ? size : sizeof(p));
             if (p.playerCount <= MAX_PLAYERS && size == GameStateWireSize(p.playerCount))
-                onGameState(p);
+            {
+                UpdateNetStats(p);
+                if (onGameState) onGameState(p);
+            }
         }
         break;
 

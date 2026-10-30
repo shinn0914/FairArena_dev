@@ -14,6 +14,7 @@
 #include"Network/SessionStore.h"
 #include"Sim/Hitbox.h"
 #include"UI/UiText.h"
+#include"App/GameSettings.h"
 #include<cmath>
 
 using namespace DirectX::SimpleMath;
@@ -693,6 +694,7 @@ void GameScene::Update(float dt, Graphics& g)
 
     options.Update(audio);
     network.Update();
+    netHud.Update(dt, network.GetNetStats());
 
     // マップ受信済みならここで障害物を構築（Graphics が要るため Update で）
     if (hasPendingMap)
@@ -1234,9 +1236,10 @@ void GameScene::Draw(Graphics& g)
             g.HudRect(rx, ry, rw * prog, rh, RGBA(1.0f, 0.8f, 0.1f, 1.0f));
         }
 
-        // ラウンドスコア（上中央）とキルログ（右上）（step4c）
+        // ラウンドスコア（上中央）とキルログ（右上）（step4c）、回線の状態（左上、H）
         DrawScore(g);
         DrawKillFeed(g);
+        netHud.Draw(g, GameSettings::Get().showNetStats);
 
         // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
         // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。

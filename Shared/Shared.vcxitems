@@ -21,6 +21,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\DeterminismTest.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Fixed.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\FixedMath.h" />

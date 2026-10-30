@@ -6,6 +6,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include "Net/SessionToken.h"
 
 class SessionStore
 {
@@ -14,7 +15,9 @@ public:
     static void SetProfile(const std::string& profile);
 
     /// @brief マッチ成立時に呼ぶ。復帰に必要な鍵と、繋ぐゲームサーバーの住所と、時刻を書き出す。
-    static void Save(uint64_t sessionID, uint64_t token, const std::string& gameHost, uint16_t gamePort);
+    ///        鍵（SESSION_TOKEN_BYTES バイト）は16進で書く
+    static void Save(uint64_t sessionID, const uint8_t* token, const std::string& gameHost, uint16_t gamePort);
+
 
     /// @brief 試合が決着したら呼ぶ。記録を消す。
     static void Clear();
@@ -25,7 +28,8 @@ public:
     static void Touch();
 
     /// @brief 有効な記録があれば true。古すぎるものは無効として消す。
+    /// @param token SESSION_TOKEN_BYTES バイトの置き場所
     /// @param maxAgeSec これより古い記録は復帰に使わない
-    static bool Load(uint64_t& sessionID, uint64_t& token, std::string& gameHost,
+    static bool Load(uint64_t& sessionID, uint8_t* token, std::string& gameHost,
         uint16_t& gamePort, int maxAgeSec);
 };

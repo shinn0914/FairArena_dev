@@ -292,7 +292,7 @@ int main(int argc, char** argv)
 
                     MatchFoundPacket mf{};
                     mf.sessionID = m.sessionID;
-                    mf.token = m.token;
+                    std::memcpy(mf.sessionToken, m.token, SESSION_TOKEN_BYTES);   // oldToken は 0 のまま（版3まで）
                     mf.slot = m.slot;
                     mf.gameHost = m.gameHost;   // 0 = ロビーと同じ住所
                     mf.gamePort = m.gamePort;

@@ -13,6 +13,7 @@
 #include <enet/enet.h>
 #include <functional>
 #include<string>
+#include <fstream>
 #include "Net/Packets.h"
 
  /**
@@ -33,7 +34,8 @@ public:
 
     /// @brief JoinSession で名乗る鍵と、繋ぐゲームサーバーの住所。
     ///        ConnectToGameServer より前に設定する（住所は MatchFound か session.txt から）。
-    void SetSessionKey(uint64_t sessionID, uint64_t token,
+    /// @param token SESSION_TOKEN_BYTES バイトの鍵
+    void SetSessionKey(uint64_t sessionID, const uint8_t* token,
         const std::string& gameHost, uint16_t gamePort);
 
     /// @brief 接続を切断し ENetHost を解放する。
@@ -120,7 +122,20 @@ public:
     std::function<void(const MapDataPacket&)> onMapData;
     void SendMapSelect(uint8_t patternID);
 
-    
+    /// @brief 回線の状態の表示に使う数字（H）。試合の状態が届くたびに更新する
+    struct NetStats
+    {
+        uint32_t rttMs = 0;          ///< ENet の往復時間
+        double   jitterMs = 0.0;     ///< 試合の状態の届き方の揺れ（RFC 3550 の式）
+        double   downLossPct = 0.0;  ///< 下りのロス（直近の連番の抜け）
+        uint8_t  upLossPct = 0;      ///< 上りのロス（サーバーが数えて送ってくる）
+        uint32_t atdDelayMs = 0;     ///< ATD が自分に足している遅延
+        bool     valid = false;      ///< この接続で試合の状態をまだ受け取っていなければ false
+    };
+    NetStats GetNetStats() const;
+
+    /// @brief 回線の数字を1秒ごとに CSV へ書く（起動の引数 --netlog。中継と UDP の比べっこ用）
+    void SetNetLog(const std::string& path);
 
 
 private:
@@ -138,6 +153,11 @@ private:
      * @param size パケットサイズ
      */
     void DispatchPacket(const uint8_t* data, size_t size);
+    /// @brief 届いた試合の状態から、揺れと下りのロスを更新する
+    void UpdateNetStats(const GameStatePacket& p);
+    /// @brief 接続し直したら測り直す（連番も tick も続きではなくなる）
+    void ResetNetStats();
+
 
     ENetHost* host = nullptr; ///< ゲームサーバーとの通信用ホスト
     ENetHost* matchHost = nullptr; ///< マッチメイキング用一時ホスト
@@ -145,11 +165,31 @@ private:
     bool      connected = false;   ///< 接続中フラグ
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
-    uint64_t    joinToken = 0;       ///< 同スロットの鍵
+    uint8_t     joinToken[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵
     std::string gameHost;            ///< 繋ぐゲームサーバーの住所（繋ぎ直しもここへ）
     uint16_t    gamePort = 0;        ///< 同じくポート
 
     double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
     double bandwidthKBps = 0; double pktPerSec = 0;
+
+    // --- 回線の状態（H） ---
+    bool     statValid = false;
+    double   statLastRecvMs = 0.0;   ///< 揺れの基準：前に数えた試合の状態が届いた時刻
+    uint32_t statLastTick = 0;       ///< 同じく、その serverTick
+    double   statJitterMs = 0.0;
+    uint32_t statLastSeq = 0;
+    int      statRecv = 0;           ///< 窓の中で届いた数
+    int      statLost = 0;           ///< 窓の中で抜けた数
+    double   statLossPct = 0.0;
+    uint8_t  statUpLossPct = 0;
+    uint32_t statAtdMs = 0;
+    /// @brief 届く間隔がこれより空いたら、揺れとして数えずに基準を取り直す。
+    ///        ラウンドの合間と切断の猶予の間は、サーバーが試合の状態を送らず tick も進めないので、
+    ///        明けた後の1つ目を揺れに数えると数秒分の揺れになってしまう
+    static constexpr double JITTER_GAP_MS = 250.0;
+    static constexpr int    LOSS_WINDOW = 60;   ///< 下りのロスを数える連番の数（約1秒）
+
+    std::ofstream netLog;            ///< --netlog の書き出し先
+    double        netLogStartMs = 0.0;
 };
 

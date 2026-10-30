@@ -2,13 +2,15 @@
 #include<cstdint>
 #include<cstddef>
 #include"Net/GameMode.h"
+#include"Net/SessionToken.h"
 
 /// @brief クライアント向けの通信の版。ロビー（マッチング）とゲームサーバーの両方で使う。
 ///        通信の形を変えて EC2 に入れるときに 1 つ上げる。審査版（形の変わる前）を 1 とみなす。
 ///        版番号は、版を持つパケットの種類の直後（2〜3バイト目）に置く。
 ///        ほかの欄の並びが変わっても、版番号だけは同じ位置で読めるようにするため。
 ///        3：MapData に全席の出現地点を足した（step4）
-static constexpr uint16_t PROTOCOL_VERSION = 3;
+///        4：GameState に上りのロス、セッショントークンを 256bit に（H）
+static constexpr uint16_t PROTOCOL_VERSION = 4;
 
 #pragma pack(push,1)
 
@@ -113,6 +115,7 @@ struct GameStatePacket
 	uint32_t atdDeltaMs;    ///< 受け取る人への適応時間遅延(ms) ※デバッグ表示
 	uint8_t  atdInteracting; ///< 受け取る人が誰かと交戦中か ※デバッグ表示
 	uint8_t  atdFasterID;    ///< 遅延を合わせている相手の席（255 は無し） ※デバッグ表示
+	uint8_t  upLossPct;      ///< 受け取る人の上りのロス(%)。直近1秒で、入力が届かず推測で埋めた tick の割合（H）
 	uint32_t  authTick;   ///< auth が対応する tick（受け取る本人の分だけ）
 	AuthState auth;       ///< 受け取るプレイヤー本人の、権威を持つ状態
 	uint8_t  playerCount; ///< 後ろの players に入っている人数
@@ -126,8 +129,8 @@ constexpr size_t GameStateWireSize(int n) { return GAME_STATE_HEADER_SIZE + size
 
 // 数字は学習資料とプロトコル定義書に載せている。変わったら資料も直す
 static_assert(sizeof(PlayerView) == 18, "PlayerView layout changed");
-static_assert(GameStateWireSize(2) == 106, "GameState for a duel changed size");
-static_assert(GameStateWireSize(MAX_PLAYERS) == 142, "GameState for four changed size");
+static_assert(GameStateWireSize(2) == 107, "GameState for a duel changed size");
+static_assert(GameStateWireSize(MAX_PLAYERS) == 143, "GameState for four changed size");
 
 struct HitResultPacket
 {
@@ -219,7 +222,7 @@ struct JoinSessionPacket
 	PacketType type = PacketType::JoinSession;
 	uint16_t   version = PROTOCOL_VERSION;   ///< 違えばサーバーは CANCEL_VERSION で断る
 	uint64_t   sessionID;   ///< 64bit。マッチングを再起動しても前の試合と重ならない
-	uint64_t   token;
+	uint8_t    token[SESSION_TOKEN_BYTES];   ///< 席の鍵（256bit、版4から）
 };
 
 /**

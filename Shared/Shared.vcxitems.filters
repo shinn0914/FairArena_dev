@@ -54,5 +54,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\StopSignal.h">
       <Filter>Link</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

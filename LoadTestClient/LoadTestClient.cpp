@@ -85,7 +85,7 @@ struct Bot
     uint16_t  histPitch[3]{};
     uint32_t  rng = 1;        ///< 入力生成用の xorshift 状態
     uint64_t sessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
-    uint64_t token = 0;       ///< 同スロットの鍵
+    uint8_t  token[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵
     ENetAddress gameAddr{};   ///< MatchFound で受け取ったゲームサーバーの住所
     uint8_t  slot = 0;          ///< 自分の席。GameStart で確定する
     GameMode matchMode = GameMode::Duel;   ///< 入った試合のモード。GameStart で確定する（チーム分けに使う）
@@ -255,7 +255,7 @@ int main(int argc, char** argv)
                         b->tMatch = NowMs();
                         b->state = St::Matched;
                         b->sessionID = mf.sessionID;
-                        b->token = mf.token;
+                        std::memcpy(b->token, mf.sessionToken, SESSION_TOKEN_BYTES);
                         // 0 ならロビーと同じ住所
                         b->gameAddr.host = mf.gameHost ? mf.gameHost : mmAddr.host;
                         b->gameAddr.port = mf.gamePort;
@@ -325,7 +325,7 @@ int main(int argc, char** argv)
                 // 接続したら即座に名乗る。これが無いとスロットが埋まらない
                 JoinSessionPacket jp{};
                 jp.sessionID = b->sessionID;
-                jp.token = b->token;
+                std::memcpy(jp.token, b->token, SESSION_TOKEN_BYTES);
                 enet_peer_send(b->gamePeer, 0,
                     enet_packet_create(&jp, sizeof(jp), ENET_PACKET_FLAG_RELIABLE));
             }
@@ -442,7 +442,7 @@ int main(int argc, char** argv)
                 b.myAmmo = 30; b.haveState = false;
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
                 b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
-                b.sessionID = 0; b.token = 0;
+                b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
                 for (int k = 0; k < 3; ++k)
                 {
                     b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;

@@ -24,19 +24,41 @@
 #include <algorithm>   // std::remove_if を使う
 #include <chrono>      // 計測用
 #include <cstdio>      // printf と fflush を使う
+#include <cstdlib>     // std::abort
 #include <random>
 #include <memory>
 #include <string>
 #include <filesystem>
 #include "Net/MatchPackets.h"     // REJECT_*（TicketFailed の理由）
 #include "Link/ServiceMessages.h"
+#ifdef _WIN32
+#include <bcrypt.h>               // BCryptGenRandom（windows.h は TcpLink.h が読んでいる）
+#pragma comment(lib, "bcrypt.lib")
+#else
+#include <sys/random.h>           // getrandom
+#include <cerrno>
+#endif
 
- /// @brief セッション用トークンを作る。決定論シムの NetRand は
- ///        シードから予測できるので使わない（スロット乗っ取りを防ぐ）。
-static uint64_t MakeToken()
+ /// @brief セッション用トークン（席の鍵、256bit）を作る。OS の暗号用の乱数で埋める。
+ ///        mt19937 などの擬似乱数は、出た値から続きを予測できるので使わない（席の乗っ取りを防ぐ）。
+ ///        乱数が取れなければ止める。予測できる鍵で試合を始めるよりよい
+static void MakeToken(uint8_t(&out)[SESSION_TOKEN_BYTES])
 {
-    static std::mt19937_64 rng(std::random_device{}());
-    return rng();
+#ifdef _WIN32
+    if (BCryptGenRandom(nullptr, out, (ULONG)sizeof(out), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) return;   // 0 は成功
+#else
+    size_t got = 0;
+    while (got < sizeof(out))
+    {
+        ssize_t n = getrandom(out + got, sizeof(out) - got, 0);
+        if (n > 0) { got += (size_t)n; continue; }
+        if (n < 0 && errno == EINTR) continue;
+        break;
+    }
+    if (got == sizeof(out)) return;
+#endif
+    std::cerr << "[MatchmakingServer] 暗号用の乱数が取れません。止めます\n";
+    std::abort();
 }
 
 /// @brief 置き場所が見つからないまま、これだけ待ったら断る。ゲームサーバーが落ちてから
@@ -291,7 +313,7 @@ struct Placement
     GameMode  mode = GameMode::Duel;
     int       seats = 0;
     TicketKey tickets[MAX_PLAYERS];        ///< 席ごとの並び券
-    uint64_t  tokens[MAX_PLAYERS] = {};
+    uint8_t   tokens[MAX_PLAYERS][SESSION_TOKEN_BYTES] = {};   ///< 席ごとの鍵
     uint16_t  serverId = 0;                ///< 予約を送って返事待ちのゲームサーバー（0 = 送っていない）
     double    sentMs = 0.0;
     double    firstMs = 0.0;               ///< 組み合わせができた時刻（ここから 10 秒で断る）
@@ -526,7 +548,7 @@ int main()
                 SvcMatched m{};
                 m.ticketId = k.id;
                 m.sessionID = pl->sessionID;
-                m.token = pl->tokens[s];
+                std::memcpy(m.token, pl->tokens[s], SESSION_TOKEN_BYTES);
                 m.slot = (uint8_t)s;
                 m.gameHost = g.publicHost;   // 0 = ロビーと同じ住所
                 m.gamePort = g.gamePort;
@@ -729,7 +751,7 @@ int main()
                 for (int s = 0; s < g.seats; ++s)
                 {
                     p.tickets[s] = g.keys[s];
-                    p.tokens[s] = MakeToken();
+                    MakeToken(p.tokens[s]);
                 }
                 placements.push_back(p);
             }
@@ -769,7 +791,7 @@ int main()
                 SvcReserve r{};
                 r.sessionID = p.sessionID;
                 r.mode = p.mode;
-                for (int s = 0; s < p.seats; ++s) r.tokens[s] = p.tokens[s];
+                for (int s = 0; s < p.seats; ++s) std::memcpy(r.tokens[s], p.tokens[s], SESSION_TOKEN_BYTES);
                 g->link->SendMsg((uint8_t)SvcType::Reserve, r, now);
                 p.serverId = g->gs.id;
                 p.sentMs = now;

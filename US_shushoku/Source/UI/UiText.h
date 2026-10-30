@@ -100,6 +100,16 @@ namespace UiText
     constexpr const char* OPT_SENSITIVITY = "マウス感度";
     constexpr const char* OPT_VOLUME = "音量";
     constexpr const char* OPT_FOV = "視野角";
+    constexpr const char* OPT_NET_STATS = "回線の数字を常に出す";
+
+    // --- 回線の状態（H）。普段は悪いものだけ左上に出す ---
+    constexpr const char* NET_PING = "ping";
+    constexpr const char* NET_JITTER = "揺れ";
+    constexpr const char* NET_DOWN_LOSS = "下りのロス";
+    constexpr const char* NET_UP_LOSS = "上りのロス";
+    constexpr const char* NET_FAIR_DELAY = "公平のための遅延";
+    inline std::string NetMs(const char* label, int ms) { return std::string(label) + " " + std::to_string(ms) + "ms"; }
+    inline std::string NetPct(const char* label, int pct) { return std::string(label) + " " + std::to_string(pct) + "%"; }
 
     // --- 結果 ---
     constexpr const char* RESULT_VICTORY = "VICTORY";

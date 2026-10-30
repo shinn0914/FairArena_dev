@@ -37,10 +37,11 @@ struct MatchFoundPacket
     MatchPacketType type = MatchPacketType::MatchFound;
     uint16_t version = PROTOCOL_VERSION;   ///< 違えばクライアントは繋がずに止める（サーバーの入れ忘れ）
     uint64_t sessionID;   ///< 参加するセッション（64bit）
-    uint64_t token;       ///< このプレイヤーのスロットを証明する鍵
+    uint64_t oldToken;    ///< 版3までの席の鍵（64bit）。版4からは使わず 0（並びを変えないために残す）
     uint8_t  slot;        ///< 席番号
     uint32_t gameHost;    ///< ゲームサーバーの IPv4（ENetAddress::host と同じ並び）。0 ならロビーと同じ住所
     uint16_t gamePort;    ///< ゲームサーバーのポート
+    uint8_t  sessionToken[SESSION_TOKEN_BYTES];   ///< このプレイヤーの席を証明する鍵（256bit、版4から）
 };
 
 /// @brief RejectedPacket::reason

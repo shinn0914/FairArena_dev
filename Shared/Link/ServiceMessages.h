@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <cstdint>
 #include "Net/GameMode.h"
+#include "Net/SessionToken.h"
 
 /**
  * @file ServiceMessages.h
@@ -15,7 +16,8 @@
 
  /// @brief サーバー同士の連絡の版。形を変えて EC2 に入れるときに 1 つ上げる。
  ///        クライアント向けの PROTOCOL_VERSION とは別に数える
-static constexpr uint16_t INTERNAL_VERSION = 1;
+ ///        2：Reserve と Matched の席の鍵を 256bit に（H）
+static constexpr uint16_t INTERNAL_VERSION = 2;
 
 /// @brief マッチメイカーの待ち受けポート。127.0.0.1 だけで待ち受ける（外からは届かない）
 static constexpr uint16_t MATCHMAKER_LINK_PORT = 7790;
@@ -112,7 +114,7 @@ struct SvcReserve
 {
     uint64_t sessionID;
     GameMode mode;
-    uint64_t tokens[MAX_PLAYERS];   ///< 席ごとの鍵。モードの人数分だけ使う
+    uint8_t  tokens[MAX_PLAYERS][SESSION_TOKEN_BYTES];   ///< 席ごとの鍵。モードの人数分だけ使う
 };
 
 struct SvcReserveResult
@@ -150,7 +152,7 @@ struct SvcMatched
 {
     uint32_t ticketId;
     uint64_t sessionID;
-    uint64_t token;          ///< この人の席の鍵
+    uint8_t  token[SESSION_TOKEN_BYTES];   ///< この人の席の鍵
     uint8_t  slot;
     uint32_t gameHost;       ///< MatchFoundPacket と同じ（0 = ロビーと同じ住所）
     uint16_t gamePort;

@@ -533,19 +533,23 @@ void GameSession::BroadcastGameState(ENetHost* host)
         v.hp = (uint8_t)(players[p].hp > 0 ? players[p].hp : 0);
         v.fired = firedFlag[p] ? 1 : 0;
     }
-    // 送るのは人数分だけ。1対1は 106B、4人は 142B
+    // 送るのは人数分だけ。1対1は 107B、4人は 143B
     const size_t wireSize = GameStateWireSize(playerCount);
 
     for (int i = 0; i < playerCount; ++i)
     {
+        // 連番は捨てる前に進める。捨てた分が連番の抜けになり、クライアントの下りのロスに出る（H）
+        const uint32_t seq = ++gameStateSeq[i];
+
         // Packet loss simulation (NetSim, down). GameState だけが対象。
         // ヒット結果などの信頼パケットは実際の回線でも再送されるので落とさない
         if (simDownLossPct[i] > 0.0f && (rand() % 100) < (int)simDownLossPct[i]) continue;
 
         GameStatePacket pkt = shared;
 
-        // --- 受け取る人ごとの部分：連番、ATD の表示、本人の権威を持つ状態 ---
-        pkt.seq = ++gameStateSeq[i];
+        // --- 受け取る人ごとの部分：連番、ATD の表示、上りのロス、本人の権威を持つ状態 ---
+        pkt.seq = seq;
+        pkt.upLossPct = upLossPct[i];
         // ATD は1人ずつ違う（step6）。欄の名前は2人用のころのまま：
         // atdDeltaMs＝その人への遅延、atdInteracting＝誰かと交戦中、atdFasterID＝合わせている相手の席（255 は無し）
         pkt.atdDeltaMs = (uint32_t)atdDelayMs[i];
@@ -1266,6 +1270,20 @@ void GameSession::TickSim()
     // 全プレイヤーの位置を今回の serverSimTick で履歴保存（発砲判定より後）
     for (int i = 0; i < playerCount; ++i)
         players[i].SaveHistoryTick(serverSimTick, simState[i].pos);
+
+    // 上りのロス（H）。1秒ごとに、推測で埋めた tick の数を割合にする。
+    // 入力は前の2 tick 分も重ねて送るので、パケットが1つ落ちただけでは増えない
+    if (++upLossWindowTicks >= UP_LOSS_WINDOW_TICKS)
+    {
+        for (int i = 0; i < playerCount; ++i)
+        {
+            uint32_t guessed = starveCount[i] - upLossStarveBase[i];
+            uint32_t pct = guessed * 100 / (uint32_t)upLossWindowTicks;
+            upLossPct[i] = (uint8_t)(pct > 100 ? 100 : pct);
+            upLossStarveBase[i] = starveCount[i];
+        }
+        upLossWindowTicks = 0;
+    }
 }
 
 void GameSession::ResetRound()

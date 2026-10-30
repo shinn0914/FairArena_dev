@@ -268,6 +268,12 @@ private:
     std::deque<DelayedInput> inDelayQueue[MAX_PLAYERS];
 
     uint32_t starveCount[MAX_PLAYERS] = {};
+    /// @brief 上りのロス(%)。直近1秒（UP_LOSS_WINDOW_TICKS）で starveCount が増えた割合。
+    ///        GameState に載せてクライアントの回線の表示に使う（H）
+    uint8_t  upLossPct[MAX_PLAYERS] = {};
+    uint32_t upLossStarveBase[MAX_PLAYERS] = {};   ///< 窓の始めの starveCount
+    int      upLossWindowTicks = 0;                ///< 窓の中で進んだ tick
+    static constexpr int UP_LOSS_WINDOW_TICKS = 60;
     uint32_t lastRecvTick[MAX_PLAYERS] = {};  ///< 各席から届いた最新の tick 番号
     uint32_t starveRun[MAX_PLAYERS] = {};   ///< 席ごとの、入力が無かった tick の連続回数
     /// @brief ここまで長く入力が無いのは、パケットがいくつか失われたのではなく、

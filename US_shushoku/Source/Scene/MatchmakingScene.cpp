@@ -140,11 +140,11 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             }
 
             // ゲームサーバーが確かめる鍵と、それを使う先を渡す
-            network.SetSessionKey(foundPacket.sessionID, foundPacket.token,
+            network.SetSessionKey(foundPacket.sessionID, foundPacket.sessionToken,
                 gameHost, foundPacket.gamePort);
 
             // 落ちても次の起動で戻れるように、鍵を取っておく
-            SessionStore::Save(foundPacket.sessionID, foundPacket.token,
+            SessionStore::Save(foundPacket.sessionID, foundPacket.sessionToken,
                 gameHost, foundPacket.gamePort);
 
             if (!network.ConnectToGameServer())

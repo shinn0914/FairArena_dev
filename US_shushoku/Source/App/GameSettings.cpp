@@ -43,6 +43,7 @@ void GameSettings::Load()
         if (key == "sensitivity")  mouseSensitivity = value;
         else if (key == "volume")  masterVolume = value;
         else if (key == "fov") fovDegrees = value;
+        else if (key == "netstats") showNetStats = (value != 0.0f);
     }
     Debug::Log("[Settings] settings.txt を読み込みました");
 }
@@ -54,4 +55,5 @@ void GameSettings::Save() const
     fs << "sensitivity " << mouseSensitivity << "\n";
     fs << "volume " << masterVolume << "\n";
     fs << "fov " << fovDegrees << "\n";
+    fs << "netstats " << (showNetStats ? 1 : 0) << "\n";
 }

@@ -16,14 +16,17 @@ namespace
 {
     // HUD は 1280x720 基準。パネルとスライダーの配置(px)
     // 日本語のフォントは字が縦に大きく、行の下寄りに描かれる（倍率1.0で字の下端が y+54）。
-    // ラベル・バー・数値・「ESC で閉じる」が重ならないよう、間隔を 110→130 に広げてパネルを伸ばした
-    constexpr float PANEL_X = 340.0f, PANEL_Y = 100.0f;
-    constexpr float PANEL_W = 600.0f, PANEL_H = 560.0f;
+    // ラベル・バー・数値・「ESC で閉じる」が重ならないよう、間隔を 110→130 に広げてパネルを伸ばした。
+    // 「回線の数字を常に出す」の行を足すので、パネルを上へ 40px、下へ 40px 広げた（H）
+    constexpr float PANEL_X = 340.0f, PANEL_Y = 60.0f;
+    constexpr float PANEL_W = 600.0f, PANEL_H = 640.0f;
     constexpr float BAR_X = 380.0f, BAR_W = 520.0f, BAR_H = 14.0f;
-    constexpr float BAR_Y[3] = { 260.0f, 390.0f, 520.0f };   ///< 130px 間隔
+    constexpr float BAR_Y[3] = { 220.0f, 350.0f, 480.0f };   ///< 130px 間隔
     constexpr int   SLIDER_COUNT = 3;
     constexpr float KNOB_W = 14.0f, KNOB_H = 30.0f;
     constexpr float GRAB_PAD = 16.0f;   ///< 掴み判定を上下左右に広げる余裕(px)
+    constexpr float TOGGLE_Y = 570.0f;  ///< 「回線の数字を常に出す」の四角の上端（視野角の数値の下）
+    constexpr float TOGGLE_BOX = 30.0f; ///< 四角の大きさ。押せるのは四角から文字の右端まで（BAR_W の幅）
 
     /// @brief SpriteBatch 既定は乗算済みアルファ。rgb に a を掛けて渡す。
     DirectX::XMVECTORF32 RGBA(float r, float g, float b, float a)
@@ -85,6 +88,13 @@ void OptionsOverlay::Update(AudioManager& audio)
     // 押した瞬間だけ、どのスライダーを掴んだか決める
     if (hasCursor && lb && !prevLButton)
     {
+        // 「回線の数字を常に出す」は押すたびに切り替える（H）
+        if (mx >= BAR_X - GRAB_PAD && mx <= BAR_X + BAR_W + GRAB_PAD &&
+            my >= TOGGLE_Y - GRAB_PAD && my <= TOGGLE_Y + TOGGLE_BOX + GRAB_PAD)
+        {
+            auto& s = GameSettings::Get();
+            s.showNetStats = !s.showNetStats;
+        }
         for (int i = 0; i < SLIDER_COUNT; ++i)
         {
             if (mx >= BAR_X - GRAB_PAD && mx <= BAR_X + BAR_W + GRAB_PAD &&
@@ -148,4 +158,11 @@ void OptionsOverlay::Draw(Graphics& g)
         else             sprintf_s(buf, "%d", (int)(t * 100.0f + 0.5f));
         g.HudText(buf, BAR_X, BAR_Y[i] + 18, RGBA(1, 1, 1, 1), 0.9f);
     }
+
+    // 「回線の数字を常に出す」：四角は入っているとき青く塗る。文字は四角の右（下端をそろえる）
+    g.HudRect(BAR_X, TOGGLE_Y, TOGGLE_BOX, TOGGLE_BOX, RGBA(0.20f, 0.22f, 0.26f, 1.0f));
+    if (s.showNetStats)
+        g.HudRect(BAR_X + 6, TOGGLE_Y + 6, TOGGLE_BOX - 12, TOGGLE_BOX - 12, RGBA(0.25f, 0.70f, 1.00f, 1.0f));
+    g.HudText(UiText::OPT_NET_STATS, BAR_X + TOGGLE_BOX + 16, TOGGLE_Y - 16,
+        RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
 }

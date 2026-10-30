@@ -45,7 +45,7 @@ struct PendingSession
 {
     uint64_t  sessionID = 0;                  ///< 64bit。マッチングを再起動しても前の試合と重ならない
     GameMode  mode = GameMode::Duel;          ///< 席の数はモードで決まる
-    uint64_t  token[MAX_PLAYERS] = {};        ///< 各スロットの鍵
+    uint8_t   token[MAX_PLAYERS][SESSION_TOKEN_BYTES] = {};   ///< 各スロットの鍵
     ENetPeer* peer[MAX_PLAYERS] = {};         ///< 埋まったピア
     GameSession* session = nullptr;           ///< 全席がそろったら生成
     double    createdMs = 0.0;                ///< 期限切れ判定用
@@ -103,7 +103,7 @@ static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity
         PendingSession ps{};
         ps.sessionID = r.sessionID;
         ps.mode = r.mode;
-        for (int s = 0; s < RuleOf(r.mode).players; ++s) ps.token[s] = r.tokens[s];
+        for (int s = 0; s < RuleOf(r.mode).players; ++s) std::memcpy(ps.token[s], r.tokens[s], SESSION_TOKEN_BYTES);
         ps.createdMs = now;
         g_pending.push_back(ps);
         res.accepted = 1;
@@ -166,7 +166,7 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
         const int seats = RuleOf(ps.mode).players;
         for (int s = 0; s < seats; ++s)
         {
-            if (ps.token[s] != jp.token) continue;
+            if (!SessionTokenEquals(ps.token[s], jp.token)) continue;
 
             // 同じピアからの再送。二重処理を避ける
             if (ps.peer[s] == peer) return;

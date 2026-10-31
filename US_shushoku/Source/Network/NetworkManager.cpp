@@ -135,20 +135,23 @@ void NetworkManager::Update()
         }
     }
     double now = NowMs();
+    frameAccum++;   // GameScene が毎フレーム1回呼ぶので、1秒に呼ばれた回数が Client FPS になる
     if (bwWindowStartMs == 0) bwWindowStartMs = now;
     if (now - bwWindowStartMs >= 1000.0)
     {
         bandwidthKBps = bwBytesAccum / 1024.0;
         pktPerSec = pktAccum;
-        bwBytesAccum = 0; pktAccum = 0; bwWindowStartMs = now;
+        clientFps = frameAccum * 1000.0 / (now - bwWindowStartMs);
+        bwBytesAccum = 0; pktAccum = 0; frameAccum = 0; bwWindowStartMs = now;
 
         // --netlog：試合中だけ1秒に1行
         if (netLog.is_open() && statValid)
         {
             const NetStats s = GetNetStats();
-            netLog << (now - netLogStartMs) / 1000.0 << "," << s.rttMs << "," << s.jitterMs << ","
-                << s.downLossPct << "," << (int)s.upLossPct << "," << s.atdDelayMs << ","
-                << pktPerSec << "," << bandwidthKBps << "\n";
+            netLog << (now - netLogStartMs) / 1000.0 << "," << s.rttMs << "," << s.rttJitterMs << ","
+                << s.arrivalJitterMs << "," << s.PacketLossPct() << "," << s.inLossPct << ","
+                << s.outLossPct << "," << s.clientFps << "," << s.serverTickRate << ","
+                << s.atdDelayMs << "," << pktPerSec << "," << bandwidthKBps << "\n";
             netLog.flush();   // 途中で落ちても、そこまでの記録は残す
         }
     }
@@ -162,10 +165,14 @@ NetworkManager::NetStats NetworkManager::GetNetStats() const
 {
     NetStats s;
     s.rttMs = GetRTT();
-    s.jitterMs = statJitterMs;
-    s.downLossPct = statLossPct;
-    s.upLossPct = statUpLossPct;
+    s.rttJitterMs = peer ? peer->roundTripTimeVariance : 0;
+    s.arrivalJitterMs = statJitterMs;
+    s.inLossPct = statLossPct;
+    s.outLossPct = statOutLossPct;
+    s.clientFps = clientFps;
+    s.serverTickRate = statTickRate;
     s.atdDelayMs = statAtdMs;
+    s.stateAgeMs = statValid ? NowMs() - statLastStateMs : 0.0;
     s.valid = statValid;
     return s;
 }
@@ -179,7 +186,8 @@ void NetworkManager::SetNetLog(const std::string& path)
         return;
     }
     netLogStartMs = NowMs();
-    netLog << "time_s,rtt_ms,jitter_ms,down_loss_pct,up_loss_pct,atd_ms,pkt_per_s,kb_per_s\n";
+    netLog << "time_s,rtt_ms,rtt_jitter_ms,arrival_jitter_ms,loss_pct,loss_in_pct,loss_out_pct,"
+        "client_fps,server_tick_rate,fairness_delay_ms,pkt_per_s,kb_per_s\n";
     Debug::Log("[NetworkManager] netlog: " + path);
 }
 
@@ -190,8 +198,11 @@ void NetworkManager::ResetNetStats()
     statRecv = 0;
     statLost = 0;
     statLossPct = 0.0;
-    statUpLossPct = 0;
+    statOutLossPct = 0;
     statAtdMs = 0;
+    statTickSum = 0;
+    statTickTimeMs = 0.0;
+    statTickRate = 0.0;
 }
 
 void NetworkManager::UpdateNetStats(const GameStatePacket& p)
@@ -209,6 +220,17 @@ void NetworkManager::UpdateNetStats(const GameStatePacket& p)
         {
             const double d = gap - (double)(p.serverTick - statLastTick) * (1000.0 / 60.0);
             statJitterMs += (std::fabs(d) - statJitterMs) / 16.0;
+
+            // Server Tick Rate：続けて届いている間だけ、進んだ tick と時間を足していく。
+            // 合間と猶予の間はサーバーが tick を進めないので、その時間は数えない
+            statTickSum += p.serverTick - statLastTick;
+            statTickTimeMs += gap;
+            if (statTickTimeMs >= 1000.0)
+            {
+                statTickRate = statTickSum * 1000.0 / statTickTimeMs;
+                statTickSum = 0;
+                statTickTimeMs = 0.0;
+            }
         }
     }
     if (newer)
@@ -233,8 +255,9 @@ void NetworkManager::UpdateNetStats(const GameStatePacket& p)
         statLost = 0;
     }
 
-    statUpLossPct = p.upLossPct;
+    statOutLossPct = p.outLossPct;
     statAtdMs = p.atdDeltaMs;
+    statLastStateMs = now;
     statValid = true;
 }
 

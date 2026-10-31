@@ -100,16 +100,35 @@ namespace UiText
     constexpr const char* OPT_SENSITIVITY = "マウス感度";
     constexpr const char* OPT_VOLUME = "音量";
     constexpr const char* OPT_FOV = "視野角";
-    constexpr const char* OPT_NET_STATS = "回線の数字を常に出す";
+    constexpr const char* OPT_STATS = "画面に出す数字";   // 右の列の見出し（H2）
+    /// @brief 数字の出し方。VALORANT の Hide / Show Text Only / Show Graph Only / Show Both と同じ4つ（H2）
+    inline const char* StatModeName(int mode)
+    {
+        switch (mode)
+        {
+        case 1:  return "文字";
+        case 2:  return "グラフ";
+        case 3:  return "両方";
+        default: return "出さない";
+        }
+    }
 
-    // --- 回線の状態（H）。普段は悪いものだけ左上に出す ---
-    constexpr const char* NET_PING = "ping";
-    constexpr const char* NET_JITTER = "揺れ";
-    constexpr const char* NET_DOWN_LOSS = "下りのロス";
-    constexpr const char* NET_UP_LOSS = "上りのロス";
-    constexpr const char* NET_FAIR_DELAY = "公平のための遅延";
-    inline std::string NetMs(const char* label, int ms) { return std::string(label) + " " + std::to_string(ms) + "ms"; }
-    inline std::string NetPct(const char* label, int pct) { return std::string(label) + " " + std::to_string(pct) + "%"; }
+    // --- 回線とフレームの数字・警告（H2）。名前は VALORANT に合わせて英語で出す ---
+    /// @brief 数字の名前。並びは GameSettings::Stat と同じ
+    inline const char* StatName(int stat)
+    {
+        static const char* const names[] =
+        {
+            "Network RTT", "Network RTT Jitter", "Packet Loss", "Incoming Packet Loss",
+            "Outgoing Packet Loss", "Client FPS", "Server Tick Rate", "Fairness Delay",
+        };
+        return (stat >= 0 && stat < (int)(sizeof(names) / sizeof(names[0]))) ? names[stat] : "";
+    }
+    /// @brief 警告（VALORANT の Instability Indicators と同じ4つ）
+    constexpr const char* WARN_HIGH_PING = "High Average Ping";
+    constexpr const char* WARN_NETWORK_PROBLEM = "Network Problem";
+    constexpr const char* WARN_LOW_CLIENT_FPS = "Low Client FPS";
+    constexpr const char* WARN_LOW_SERVER_FPS = "Low Server FPS";
 
     // --- 結果 ---
     constexpr const char* RESULT_VICTORY = "VICTORY";

@@ -17,16 +17,21 @@ namespace
     // HUD は 1280x720 基準。パネルとスライダーの配置(px)
     // 日本語のフォントは字が縦に大きく、行の下寄りに描かれる（倍率1.0で字の下端が y+54）。
     // ラベル・バー・数値・「ESC で閉じる」が重ならないよう、間隔を 110→130 に広げてパネルを伸ばした。
-    // 「回線の数字を常に出す」の行を足すので、パネルを上へ 40px、下へ 40px 広げた（H）
-    constexpr float PANEL_X = 340.0f, PANEL_Y = 60.0f;
-    constexpr float PANEL_W = 600.0f, PANEL_H = 640.0f;
-    constexpr float BAR_X = 380.0f, BAR_W = 520.0f, BAR_H = 14.0f;
-    constexpr float BAR_Y[3] = { 220.0f, 350.0f, 480.0f };   ///< 130px 間隔
+    // 画面に出す数字の8行を右の列に置くので、パネルを横に広げ、スライダーは左の列にした（H2）
+    constexpr float PANEL_X = 60.0f, PANEL_Y = 60.0f;
+    constexpr float PANEL_W = 1160.0f, PANEL_H = 600.0f;
+    constexpr float BAR_X = 100.0f, BAR_W = 460.0f, BAR_H = 14.0f;
+    constexpr float BAR_Y[3] = { 260.0f, 390.0f, 520.0f };   ///< 130px 間隔
     constexpr int   SLIDER_COUNT = 3;
     constexpr float KNOB_W = 14.0f, KNOB_H = 30.0f;
     constexpr float GRAB_PAD = 16.0f;   ///< 掴み判定を上下左右に広げる余裕(px)
-    constexpr float TOGGLE_Y = 570.0f;  ///< 「回線の数字を常に出す」の四角の上端（視野角の数値の下）
-    constexpr float TOGGLE_BOX = 30.0f; ///< 四角の大きさ。押せるのは四角から文字の右端まで（BAR_W の幅）
+
+    // 右の列：数字の名前（VALORANT と同じ英語）と、押すたびに出し方が変わるボタン
+    constexpr float STAT_X = 640.0f;          ///< 名前の左端
+    constexpr float STAT_HEADER_Y = 150.0f;   ///< 見出しの y（字の下端が 1行目のボタンの少し上に来る）
+    constexpr float STAT_ROW_Y = 210.0f;      ///< 1行目のボタンの上端
+    constexpr float STAT_ROW_STEP = 46.0f;
+    constexpr float MODE_X = 980.0f, MODE_W = 200.0f, MODE_H = 36.0f;   ///< ボタン
 
     /// @brief SpriteBatch 既定は乗算済みアルファ。rgb に a を掛けて渡す。
     DirectX::XMVECTORF32 RGBA(float r, float g, float b, float a)
@@ -85,15 +90,18 @@ void OptionsOverlay::Update(AudioManager& audio)
     bool  hasCursor = UiParts::CursorToHud(mx, my);
     bool  lb = Input::KeyDown(VK_LBUTTON);
 
-    // 押した瞬間だけ、どのスライダーを掴んだか決める
+    // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
-        // 「回線の数字を常に出す」は押すたびに切り替える（H）
-        if (mx >= BAR_X - GRAB_PAD && mx <= BAR_X + BAR_W + GRAB_PAD &&
-            my >= TOGGLE_Y - GRAB_PAD && my <= TOGGLE_Y + TOGGLE_BOX + GRAB_PAD)
+        // 数字の出し方は押すたびに 出さない → 文字 → グラフ → 両方 → 出さない と変わる（H2）
+        for (int k = 0; k < GameSettings::STAT_COUNT; ++k)
         {
-            auto& s = GameSettings::Get();
-            s.showNetStats = !s.showNetStats;
+            const float rowY = STAT_ROW_Y + STAT_ROW_STEP * k;
+            if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= rowY && my <= rowY + MODE_H)
+            {
+                auto& s = GameSettings::Get();
+                s.statMode[k] = (unsigned char)((s.statMode[k] + 1) % GameSettings::MODE_COUNT);
+            }
         }
         for (int i = 0; i < SLIDER_COUNT; ++i)
         {
@@ -159,10 +167,18 @@ void OptionsOverlay::Draw(Graphics& g)
         g.HudText(buf, BAR_X, BAR_Y[i] + 18, RGBA(1, 1, 1, 1), 0.9f);
     }
 
-    // 「回線の数字を常に出す」：四角は入っているとき青く塗る。文字は四角の右（下端をそろえる）
-    g.HudRect(BAR_X, TOGGLE_Y, TOGGLE_BOX, TOGGLE_BOX, RGBA(0.20f, 0.22f, 0.26f, 1.0f));
-    if (s.showNetStats)
-        g.HudRect(BAR_X + 6, TOGGLE_Y + 6, TOGGLE_BOX - 12, TOGGLE_BOX - 12, RGBA(0.25f, 0.70f, 1.00f, 1.0f));
-    g.HudText(UiText::OPT_NET_STATS, BAR_X + TOGGLE_BOX + 16, TOGGLE_Y - 16,
-        RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
+    // 右の列：画面に出す数字（H2）。名前は画面に出るのと同じ英語、出し方は日本語
+    g.HudText(UiText::OPT_STATS, STAT_X, STAT_HEADER_Y, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
+    for (int k = 0; k < GameSettings::STAT_COUNT; ++k)
+    {
+        const float rowY = STAT_ROW_Y + STAT_ROW_STEP * k;
+        g.HudText(UiText::StatName(k), STAT_X, rowY - 2, RGBA(0.85f, 0.9f, 0.95f, 1.0f), 0.6f);
+
+        const bool shown = s.statMode[k] != GameSettings::MODE_HIDE;
+        g.HudRect(MODE_X, rowY, MODE_W, MODE_H, shown ? RGBA(0.16f, 0.42f, 0.66f, 1.0f)
+            : RGBA(0.20f, 0.22f, 0.26f, 1.0f));
+        const char* mode = UiText::StatModeName(s.statMode[k]);
+        const float w = g.HudMeasure(mode, 0.6f).x;
+        g.HudText(mode, MODE_X + (MODE_W - w) * 0.5f, rowY - 2, RGBA(1, 1, 1, 1), 0.6f);
+    }
 }

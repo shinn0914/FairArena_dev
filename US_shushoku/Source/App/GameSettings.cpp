@@ -23,6 +23,13 @@ namespace
         if (slash != std::wstring::npos) path.resize(slash + 1);
         return path + L"settings.txt";
     }
+
+    /// @brief 数字の出し方を settings.txt に書くときのキー。並びは GameSettings::Stat と同じ（H2）
+    const char* const STAT_KEYS[GameSettings::STAT_COUNT] =
+    {
+        "stat_rtt", "stat_rtt_jitter", "stat_loss", "stat_loss_in", "stat_loss_out",
+        "stat_client_fps", "stat_server_tick", "stat_fairness_delay",
+    };
 }
 
 GameSettings& GameSettings::Get()
@@ -43,7 +50,12 @@ void GameSettings::Load()
         if (key == "sensitivity")  mouseSensitivity = value;
         else if (key == "volume")  masterVolume = value;
         else if (key == "fov") fovDegrees = value;
-        else if (key == "netstats") showNetStats = (value != 0.0f);
+        else
+        {
+            for (int i = 0; i < STAT_COUNT; ++i)
+                if (key == STAT_KEYS[i] && value >= 0.0f && value < MODE_COUNT)
+                    statMode[i] = (unsigned char)value;
+        }
     }
     Debug::Log("[Settings] settings.txt を読み込みました");
 }
@@ -55,5 +67,6 @@ void GameSettings::Save() const
     fs << "sensitivity " << mouseSensitivity << "\n";
     fs << "volume " << masterVolume << "\n";
     fs << "fov " << fovDegrees << "\n";
-    fs << "netstats " << (showNetStats ? 1 : 0) << "\n";
+    for (int i = 0; i < STAT_COUNT; ++i)
+        fs << STAT_KEYS[i] << " " << (int)statMode[i] << "\n";
 }

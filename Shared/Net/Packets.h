@@ -9,7 +9,8 @@
 ///        版番号は、版を持つパケットの種類の直後（2〜3バイト目）に置く。
 ///        ほかの欄の並びが変わっても、版番号だけは同じ位置で読めるようにするため。
 ///        3：MapData に全席の出現地点を足した（step4）
-///        4：GameState に上りのロス、セッショントークンを 256bit に（H）
+///        4：GameState に上りのロス、セッショントークンを 256bit に（H。H2 で上りのロスを
+///           パケットのロスに変えたが、並びと大きさは同じなので版は上げていない）
 static constexpr uint16_t PROTOCOL_VERSION = 4;
 
 #pragma pack(push,1)
@@ -115,7 +116,7 @@ struct GameStatePacket
 	uint32_t atdDeltaMs;    ///< 受け取る人への適応時間遅延(ms) ※デバッグ表示
 	uint8_t  atdInteracting; ///< 受け取る人が誰かと交戦中か ※デバッグ表示
 	uint8_t  atdFasterID;    ///< 遅延を合わせている相手の席（255 は無し） ※デバッグ表示
-	uint8_t  upLossPct;      ///< 受け取る人の上りのロス(%)。直近1秒で、入力が届かず推測で埋めた tick の割合（H）
+	uint8_t  outLossPct;     ///< 受け取る人の上りのパケットのロス(%)。直近約60個の入力のパケットの抜け（VALORANT の Outgoing Packet Loss、H2）
 	uint32_t  authTick;   ///< auth が対応する tick（受け取る本人の分だけ）
 	AuthState auth;       ///< 受け取るプレイヤー本人の、権威を持つ状態
 	uint8_t  playerCount; ///< 後ろの players に入っている人数

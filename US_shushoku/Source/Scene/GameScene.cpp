@@ -694,7 +694,8 @@ void GameScene::Update(float dt, Graphics& g)
 
     options.Update(audio);
     network.Update();
-    netHud.Update(dt, network.GetNetStats());
+    // 試合の状態が届くはずの間（ラウンド中で、相手の切断で止まっていない）だけ「届かない」を数える
+    netHud.Update(dt, network.GetNetStats(), gameStarted && !finished && !inInterval && !peerDropped);
 
     // マップ受信済みならここで障害物を構築（Graphics が要るため Update で）
     if (hasPendingMap)
@@ -1239,7 +1240,7 @@ void GameScene::Draw(Graphics& g)
         // ラウンドスコア（上中央）とキルログ（右上）（step4c）、回線の状態（左上、H）
         DrawScore(g);
         DrawKillFeed(g);
-        netHud.Draw(g, GameSettings::Get().showNetStats);
+        netHud.Draw(g, GameSettings::Get().statMode);
 
         // ラウンドタイマー（スコアの直下）。インターバル中は次ラウンドまでの秒数。
         // roundRemainTicks==0 は「まだ GameState を受けていない」なので何も描かない。

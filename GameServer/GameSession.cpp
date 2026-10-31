@@ -268,6 +268,7 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
     bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
         ? MAX_INTERP_TICKS : pkt.bufferTicks;
     if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
+    CountOutgoingLoss(senderID, pkt.tick);
 
     // パケットの中身が丸ごと（いちばん新しい tick まで）推測で進めた後なら、
     // サーバーが入力の流れより先に出ている。連続したら TickSim が組み直す
@@ -301,6 +302,36 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
             continue;
         }
         inputQueue[senderID].emplace(t, QueuedInput{ in, serverSimTick, pkt.viewTick[k] });
+    }
+}
+
+void GameSession::CountOutgoingLoss(int i, uint32_t tick)
+{
+    // 届いた tick の飛びが、途中で抜けたパケットの数（入力は重ねて送るので、中身は次で補われている）。
+    // ここは上りの NetSim を通った後なので、模擬のロスも抜けとして数えられる
+    uint32_t& last = outLastTick[i];
+    if (last != 0 && tick > last && tick - last <= OUT_LOSS_RESET_TICKS)
+    {
+        outLost[i] += (int)(tick - last - 1);
+        outRecv[i]++;
+        last = tick;
+    }
+    else if (last != 0 && tick <= last && last - tick <= OUT_LOSS_RESET_TICKS)
+    {
+        return;   // 遅れて届いた古いもの。抜けとして数えた後なので、数え直さない
+    }
+    else
+    {
+        // 初めて、または大きく飛んだ・戻った（ラウンドの開始・クライアントの起動し直し）。
+        // 抜けとは数えず、ここから数え直す
+        outRecv[i]++;
+        last = tick;
+    }
+    if (outRecv[i] + outLost[i] >= OUT_LOSS_WINDOW)
+    {
+        outLossPct[i] = (uint8_t)(outLost[i] * 100 / (outRecv[i] + outLost[i]));
+        outRecv[i] = 0;
+        outLost[i] = 0;
     }
 }
 
@@ -547,9 +578,9 @@ void GameSession::BroadcastGameState(ENetHost* host)
 
         GameStatePacket pkt = shared;
 
-        // --- 受け取る人ごとの部分：連番、ATD の表示、上りのロス、本人の権威を持つ状態 ---
+        // --- 受け取る人ごとの部分：連番、ATD の表示、上りのパケットのロス、本人の権威を持つ状態 ---
         pkt.seq = seq;
-        pkt.upLossPct = upLossPct[i];
+        pkt.outLossPct = outLossPct[i];
         // ATD は1人ずつ違う（step6）。欄の名前は2人用のころのまま：
         // atdDeltaMs＝その人への遅延、atdInteracting＝誰かと交戦中、atdFasterID＝合わせている相手の席（255 は無し）
         pkt.atdDeltaMs = (uint32_t)atdDelayMs[i];
@@ -1270,20 +1301,6 @@ void GameSession::TickSim()
     // 全プレイヤーの位置を今回の serverSimTick で履歴保存（発砲判定より後）
     for (int i = 0; i < playerCount; ++i)
         players[i].SaveHistoryTick(serverSimTick, simState[i].pos);
-
-    // 上りのロス（H）。1秒ごとに、推測で埋めた tick の数を割合にする。
-    // 入力は前の2 tick 分も重ねて送るので、パケットが1つ落ちただけでは増えない
-    if (++upLossWindowTicks >= UP_LOSS_WINDOW_TICKS)
-    {
-        for (int i = 0; i < playerCount; ++i)
-        {
-            uint32_t guessed = starveCount[i] - upLossStarveBase[i];
-            uint32_t pct = guessed * 100 / (uint32_t)upLossWindowTicks;
-            upLossPct[i] = (uint8_t)(pct > 100 ? 100 : pct);
-            upLossStarveBase[i] = starveCount[i];
-        }
-        upLossWindowTicks = 0;
-    }
 }
 
 void GameSession::ResetRound()
@@ -1311,6 +1328,7 @@ void GameSession::ResetRound()
         WeaponInit(weapon[i], weapon[i].weaponId);
         tickBudget[i] = BURST_MAX;   // ラウンド開始時は貯金満タン
         starveRun[i] = 0;            // 番号を組み直すので連続カウントも畳む
+        outLastTick[i] = 0;          // 合間の直前に届いて捨てた入力を、上りのロスと数えないよう数え直す（H2）
     }
 
     // ATD と交戦はラウンドごとに始め直す

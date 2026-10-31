@@ -23,7 +23,17 @@ public:
     float mouseSensitivity = 0.002f;  ///< マウス1カウントあたりのラジアン
     float masterVolume = 1.0f;        ///< 0.0〜1.0
     float fovDegrees = 70.0f;   ///< 垂直FOV。16:9 で水平約103°
-    bool  showNetStats = false; ///< 回線の数字を常に出す（切ると、悪いものだけ警告で出す。H）
+
+    /// @brief 画面に出せる数字。VALORANT の Settings > Video > Stats と同じ項目に、
+    ///        このゲームの ATD（Fairness Delay）を足した（H2）。名前は UiText::StatName
+    enum Stat
+    {
+        STAT_NETWORK_RTT, STAT_RTT_JITTER, STAT_PACKET_LOSS, STAT_INCOMING_LOSS, STAT_OUTGOING_LOSS,
+        STAT_CLIENT_FPS, STAT_SERVER_TICK_RATE, STAT_FAIRNESS_DELAY, STAT_COUNT
+    };
+    /// @brief 出し方。VALORANT と同じ4つ（名前は UiText::StatModeName）
+    enum StatMode : unsigned char { MODE_HIDE, MODE_TEXT, MODE_GRAPH, MODE_BOTH, MODE_COUNT };
+    unsigned char statMode[STAT_COUNT] = {};   ///< 項目ごとの出し方。最初は全部出さない
 
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;

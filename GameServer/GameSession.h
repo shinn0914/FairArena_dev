@@ -268,12 +268,15 @@ private:
     std::deque<DelayedInput> inDelayQueue[MAX_PLAYERS];
 
     uint32_t starveCount[MAX_PLAYERS] = {};
-    /// @brief 上りのロス(%)。直近1秒（UP_LOSS_WINDOW_TICKS）で starveCount が増えた割合。
-    ///        GameState に載せてクライアントの回線の表示に使う（H）
-    uint8_t  upLossPct[MAX_PLAYERS] = {};
-    uint32_t upLossStarveBase[MAX_PLAYERS] = {};   ///< 窓の始めの starveCount
-    int      upLossWindowTicks = 0;                ///< 窓の中で進んだ tick
-    static constexpr int UP_LOSS_WINDOW_TICKS = 60;
+    /// @brief 上りのパケットのロス(%)。VALORANT の Outgoing Packet Loss と同じ意味（H2）。
+    ///        クライアントは1 tick に1つ入力を送るので、届いた tick の飛びを抜けたパケットとして数える。
+    ///        GameState に載せてクライアントの回線の表示に使う
+    uint8_t  outLossPct[MAX_PLAYERS] = {};
+    uint32_t outLastTick[MAX_PLAYERS] = {};   ///< 数えた中でいちばん新しい tick（0 は数え直し）
+    int      outRecv[MAX_PLAYERS] = {};       ///< 窓の中で届いた数
+    int      outLost[MAX_PLAYERS] = {};       ///< 窓の中で抜けた数
+    static constexpr int      OUT_LOSS_WINDOW = 60;       ///< 約1秒ぶんのパケットで割合を出す
+    static constexpr uint32_t OUT_LOSS_RESET_TICKS = 60;  ///< これより大きく飛んだ・戻ったら数え直す（ラウンドの開始・復帰）
     uint32_t lastRecvTick[MAX_PLAYERS] = {};  ///< 各席から届いた最新の tick 番号
     uint32_t starveRun[MAX_PLAYERS] = {};   ///< 席ごとの、入力が無かった tick の連続回数
     /// @brief ここまで長く入力が無いのは、パケットがいくつか失われたのではなく、
@@ -452,6 +455,8 @@ private:
     ///        補間の遅れ、重ねて送られる3つの tick。直接届いた分と上りの NetSim の分で
     ///        共通にして、どちらも同じように数える。
     void ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt);
+    /// @brief 届いた入力のパケットの tick から、上りのパケットのロスを数える（H2）
+    void CountOutgoingLoss(int i, uint32_t tick);
     /// @brief 上りで遅らせている入力のうち、解放の時刻が来たものをすべて渡す。
     void DrainUplink(double nowMs);
     /// @brief シムの状態と入力のキューを、ラウンドの出現地点に戻す。

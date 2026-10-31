@@ -62,7 +62,7 @@ private:
     NetworkManager& network;
     Model viewModel;   ///< 自分視点の銃（一人称ビューモデル）
     OptionsOverlay options;   ///< ESC で開く設定画面
-    NetStatusHud netHud;      ///< 左上の回線の状態（H）
+    NetStatusHud netHud;      ///< 左の回線とフレームの状態（警告と数字。H、H2）
 
     std::string serverIp;        ///< ロビーの住所（繋ぎ直し先のゲームサーバーは NetworkManager が覚えている）
     bool  reconnecting = false;  ///< 切断後、復帰を試みている

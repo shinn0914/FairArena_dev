@@ -122,15 +122,23 @@ public:
     std::function<void(const MapDataPacket&)> onMapData;
     void SendMapSelect(uint8_t patternID);
 
-    /// @brief 回線の状態の表示に使う数字（H）。試合の状態が届くたびに更新する
+    /// @brief 回線とフレームの数字。項目は VALORANT の Settings > Video > Stats と同じ（H2）。
+    ///        試合の状態が届くたびと、毎フレームの Update で更新する
     struct NetStats
     {
-        uint32_t rttMs = 0;          ///< ENet の往復時間
-        double   jitterMs = 0.0;     ///< 試合の状態の届き方の揺れ（RFC 3550 の式）
-        double   downLossPct = 0.0;  ///< 下りのロス（直近の連番の抜け）
-        uint8_t  upLossPct = 0;      ///< 上りのロス（サーバーが数えて送ってくる）
-        uint32_t atdDelayMs = 0;     ///< ATD が自分に足している遅延
-        bool     valid = false;      ///< この接続で試合の状態をまだ受け取っていなければ false
+        uint32_t rttMs = 0;              ///< Network RTT：ENet の往復時間
+        double   rttJitterMs = 0.0;      ///< Network RTT Jitter：ENet が測る往復時間のばらつき
+        double   arrivalJitterMs = 0.0;  ///< 試合の状態の届き方の揺れ（RFC 3550 の式）。--netlog だけに出す
+        double   inLossPct = 0.0;        ///< Incoming Packet Loss：直近の連番の抜け
+        double   outLossPct = 0.0;       ///< Outgoing Packet Loss：サーバーが数えて送ってくる
+        double   clientFps = 0.0;        ///< Client FPS：1秒に Update が呼ばれた回数（毎フレーム1回呼ばれる）
+        double   serverTickRate = 0.0;   ///< Server Tick Rate：届いた試合の状態の serverTick が1秒に進んだ数
+        uint32_t atdDelayMs = 0;         ///< Fairness Delay：ATD が自分に足している遅延
+        double   stateAgeMs = 0.0;       ///< 最後に試合の状態が届いてからの時間
+        bool     valid = false;          ///< この接続で試合の状態をまだ受け取っていなければ false
+
+        /// @brief Packet Loss：行きと帰りの平均
+        double PacketLossPct() const { return (inLossPct + outLossPct) * 0.5; }
     };
     NetStats GetNetStats() const;
 
@@ -153,7 +161,7 @@ private:
      * @param size パケットサイズ
      */
     void DispatchPacket(const uint8_t* data, size_t size);
-    /// @brief 届いた試合の状態から、揺れと下りのロスを更新する
+    /// @brief 届いた試合の状態から、揺れ・下りのロス・Server Tick Rate を更新する
     void UpdateNetStats(const GameStatePacket& p);
     /// @brief 接続し直したら測り直す（連番も tick も続きではなくなる）
     void ResetNetStats();
@@ -171,18 +179,24 @@ private:
 
     double bwBytesAccum = 0; int pktAccum = 0; double bwWindowStartMs = 0;
     double bandwidthKBps = 0; double pktPerSec = 0;
+    int    frameAccum = 0;           ///< 1秒の窓の中で Update が呼ばれた回数
+    double clientFps = 0.0;
 
-    // --- 回線の状態（H） ---
+    // --- 回線の状態（H、H2） ---
     bool     statValid = false;
     double   statLastRecvMs = 0.0;   ///< 揺れの基準：前に数えた試合の状態が届いた時刻
     uint32_t statLastTick = 0;       ///< 同じく、その serverTick
+    double   statLastStateMs = 0.0;  ///< 最後に試合の状態が届いた時刻（古い tick のものも含む）
     double   statJitterMs = 0.0;
     uint32_t statLastSeq = 0;
     int      statRecv = 0;           ///< 窓の中で届いた数
     int      statLost = 0;           ///< 窓の中で抜けた数
     double   statLossPct = 0.0;
-    uint8_t  statUpLossPct = 0;
+    uint8_t  statOutLossPct = 0;
     uint32_t statAtdMs = 0;
+    uint32_t statTickSum = 0;        ///< Server Tick Rate の窓：続けて届いた間に進んだ tick
+    double   statTickTimeMs = 0.0;   ///< 同じく、その間の時間
+    double   statTickRate = 0.0;
     /// @brief 届く間隔がこれより空いたら、揺れとして数えずに基準を取り直す。
     ///        ラウンドの合間と切断の猶予の間は、サーバーが試合の状態を送らず tick も進めないので、
     ///        明けた後の1つ目を揺れに数えると数秒分の揺れになってしまう

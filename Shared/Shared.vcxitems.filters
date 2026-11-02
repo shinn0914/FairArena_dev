@@ -27,6 +27,15 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureChannel.h">
+      <Filter>Net</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureEnet.h">
+      <Filter>Net</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SignKeys.h">
+      <Filter>Net</Filter>
+    </ClInclude>
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\DeterminismTest.h">
       <Filter>Sim</Filter>
     </ClInclude>

@@ -7,8 +7,22 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory);$(MSBuildThisFileDirectory)..\US_shushoku\thirdparty\libsodium\include</AdditionalIncludeDirectories>
     </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(MSBuildThisFileDirectory)..\US_shushoku\thirdparty\libsodium\lib</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- 試合の通信の暗号化（Net\SecureChannel.h）が使う libsodium。Shared を読むプロジェクト全部でリンクする -->
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <Link>
+      <AdditionalDependencies>libsodiumd.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'!='Debug'">
+    <Link>
+      <AdditionalDependencies>libsodium.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ProjectCapability Include="SourceItemsFromImports" />
@@ -21,7 +35,10 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureChannel.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureEnet.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\SignKeys.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\DeterminismTest.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Fixed.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\FixedMath.h" />

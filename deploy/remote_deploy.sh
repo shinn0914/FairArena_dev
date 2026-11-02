@@ -1,6 +1,6 @@
 #!/bin/bash
 # EC2 側のデプロイ。tools/deploy_ec2.ps1 がソースと deploy/ を送ってから呼ぶ。
-#   bash ~/deploy/remote_deploy.sh <All|Game|Match|Lobby> [--force] [--restart]
+#   bash ~/deploy/remote_deploy.sh <All|Game|Match|Lobby|Relay> [--force] [--restart]
 #
 # ・全部のビルドが通ってから入れ替える。1つでも失敗したらここで止まり、古いものが動き続ける
 # ・ゲームサーバーを入れるときは、自己試験（GameServerTests）もビルドして走らせる。通らなければ同じく止まる
@@ -16,7 +16,7 @@ set -euo pipefail
 SET_A=(7800 7801)
 SET_B=(7802 7803)
 
-TARGET=${1:?対象（All / Game / Match / Lobby）を指定してください}
+TARGET=${1:?対象（All / Game / Match / Lobby / Relay）を指定してください}
 FORCE=0; RESTART=0
 for a in "${@:2}"; do
     case "$a" in
@@ -25,12 +25,13 @@ for a in "${@:2}"; do
         *) echo "知らない指定です: $a"; exit 1 ;;
     esac
 done
-GAME=0; MATCH=0; LOBBY=0
+GAME=0; MATCH=0; LOBBY=0; RELAY=0
 case "$TARGET" in
-    All)   GAME=1; MATCH=1; LOBBY=1 ;;
+    All)   GAME=1; MATCH=1; LOBBY=1; RELAY=1 ;;
     Game)  GAME=1 ;;
     Match) MATCH=1 ;;
     Lobby) LOBBY=1 ;;
+    Relay) RELAY=1 ;;
     *) echo "知らない対象です: $TARGET"; exit 1 ;;
 esac
 
@@ -103,9 +104,9 @@ echo '== ビルド'
 if ((GAME)); then
     cd ~/GameServer
     g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet -lsodium
-    # 自己試験（ルール・弾の当たり判定・マップ・暗号化）。通らなければここで止まる。まだ何も入れ替えていない
+    # 自己試験（ルール・弾の当たり判定・マップ・暗号化・接続診断）。通らなければここで止まる。まだ何も入れ替えていない
     cd ~/GameServerTests
-    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp \
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp DiagTests.cpp \
         ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests -lsodium
     if ! ./GameServerTests; then
         echo '  自己試験が通りませんでした。何も入れ替えていません'
@@ -119,6 +120,20 @@ fi
 if ((LOBBY)); then
     cd ~/LobbyServer
     g++ -std=c++17 -O2 -I../Shared LobbyServer.cpp -o LobbyServer.new -lenet -lsodium
+fi
+if ((RELAY)); then
+    # libjuice（STUN の受け口）。リポジトリにある上流のソースを、上流の CMake と同じ指定で静的ライブラリにする
+    # （C11 の GNU 拡張・Release・Nettle を使わない・静的）。版は tools/build_libjuice.ps1 で固定している
+    cd ~/US_shushoku/thirdparty/libjuice
+    rm -rf build && mkdir build
+    for f in src/*.c; do
+        gcc -std=gnu11 -O2 -pthread -DRELEASE=1 -DUSE_NETTLE=0 -DJUICE_STATIC -DJUICE_EXPORTS -Iinclude/juice \
+            -c "$f" -o "build/$(basename "${f%.c}").o"
+    done
+    ar rcs build/libjuice.a build/*.o
+    cd ~/RelayServer
+    g++ -std=c++17 -O2 -I../Shared -I../US_shushoku/thirdparty/libjuice/include RelayServer.cpp \
+        ../US_shushoku/thirdparty/libjuice/build/libjuice.a -o RelayServer.new -pthread
 fi
 
 # ゲームサーバーを入れ替えるのは、中身が変わったときと、どの組も動いていないときだけ
@@ -154,10 +169,11 @@ if [ -f /etc/systemd/system/gameserver.service ]; then
 fi
 sudo systemctl daemon-reload
 sudo systemctl enable --quiet matchmakingserver lobbyserver
+if ((RELAY)); then sudo systemctl enable --quiet relayserver; fi
 
 echo '== 入れ替え'
 START=$(date '+%Y-%m-%d %H:%M:%S')
-MM_SWAP=0; LB_SWAP=0
+MM_SWAP=0; LB_SWAP=0; RL_SWAP=0
 # 前の版は .prev に残す（手で戻すとき用）
 swap() { if [ -f "$1" ]; then cp -f "$1" "$1.prev"; fi; mv -f "$1.new" "$1"; }
 if ((GS_SWAP)); then swap ~/GameServer/GameServer
@@ -172,11 +188,29 @@ if ((LOBBY)); then
         swap ~/LobbyServer/LobbyServer; LB_SWAP=1
     else rm -f ~/LobbyServer/LobbyServer.new; echo '  ロビー: 変更なし（起こし直さない）'; fi
 fi
+if ((RELAY)); then
+    if changed ~/RelayServer/RelayServer || ! systemctl is-active --quiet relayserver; then
+        swap ~/RelayServer/RelayServer; RL_SWAP=1
+    else rm -f ~/RelayServer/RelayServer.new; echo '  通り道の係: 変更なし（起こし直さない）'; fi
+fi
 
 # マッチメイカーとロビーは止めてもすぐ戻る（券はロビーが出し直し、並んでいた人は繋ぎ直して並び直す）。
 # マッチメイカーを先に起こし直す
 if ((MM_SWAP)); then sudo systemctl restart matchmakingserver; echo '  マッチメイカーを起こし直しました'; fi
 if ((LB_SWAP)); then sudo systemctl restart lobbyserver;       echo '  ロビーを起こし直しました'; fi
+# 通り道の係（STUN の受け口）は試合に関わらないので、いつ起こし直してもよい。起動時の自己確認が通ったかを見る
+if ((RL_SWAP)); then
+    sudo systemctl restart relayserver
+    ok=0
+    for _ in $(seq 1 20); do
+        log=$(sudo journalctl -u relayserver --since "$START" --no-pager -o cat || true)
+        if grep -q '自己確認 OK' <<< "$log"; then ok=1; break; fi
+        sleep 0.5
+    done
+    if ((ok)); then echo '  通り道の係を起こし直しました（STUN の自己確認 OK）'
+    else echo '  通り道の係の自己確認が通りませんでした:'; tail -n 5 <<< "$log" | sed 's/^/    /'; fi
+    echo '  外から STUN を使うには、セキュリティグループで UDP 3478・3479 を開けておくこと'
+fi
 
 if ((GS_SWAP)); then
     NEW_UNITS=$(units_of "${NEW[@]}")
@@ -221,6 +255,7 @@ SHOW=()
 if ((MM_SWAP)); then SHOW+=(matchmakingserver); fi
 if ((GS_SWAP)); then for p in "${NEW[@]}"; do SHOW+=("gameserver@$p"); done; fi
 if ((LB_SWAP)); then SHOW+=(lobbyserver); fi
+if ((RL_SWAP)); then SHOW+=(relayserver); fi
 for u in "${SHOW[@]}"; do
     echo "-- $u"
     sudo journalctl -u "$u" --since "$START" --no-pager -o cat | grep -v 'STAT\]' | head -n 8

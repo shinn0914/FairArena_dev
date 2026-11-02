@@ -1,6 +1,6 @@
 ﻿/**
  * @file main.cpp
- * @brief ゲームサーバーの自己試験。試合のルール・弾の当たり判定・マップ・通信の暗号化を、ENet もシムも
+ * @brief ゲームサーバーの自己試験。試合のルール・弾の当たり判定・マップ・通信の暗号化・接続診断を、ENet もシムも
  *        動かさずに確かめる。全部通れば 0、1つでも通らなければ 1 で終わる。
  *
  *        実際のゲーム開発に合わせて、試験はサーバー本体に入れず、別の実行ファイルにしてある。
@@ -19,6 +19,7 @@ void RunRulesTests(Test::Result& r);
 void RunShotJudgeTests(Test::Result& r);
 void RunMapTests(Test::Result& r);
 void RunSecureTests(Test::Result& r);
+void RunDiagTests(Test::Result& r);
 
 int main()
 {
@@ -35,6 +36,7 @@ int main()
     RunShotJudgeTests(r);
     RunMapTests(r);
     RunSecureTests(r);
+    RunDiagTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

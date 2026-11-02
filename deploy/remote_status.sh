@@ -15,6 +15,7 @@ show() {
 }
 show matchmakingserver
 show lobbyserver
+show relayserver
 # ゲームサーバーは、systemd が知っているもの（動いている・止めた・自動起動に入っている）を全部出す
 for u in $( (systemctl list-units 'gameserver@*' --all --no-legend --plain; \
              systemctl list-unit-files 'gameserver@*' --no-legend) | awk '{print $1}' | grep -v '@\.service' | sort -u); do
@@ -22,7 +23,7 @@ for u in $( (systemctl list-units 'gameserver@*' --all --no-legend --plain; \
 done
 
 echo '== 待ち受け（7777 と 7780 は出なければよい）'
-sudo ss -H -ulpn | grep -E ':(7777|7778|78[0-9]{2})\s'
+sudo ss -H -ulpn | grep -E ':(7777|7778|78[0-9]{2}|3478|3479)\s'
 sudo ss -H -tlpn | grep -E ':(7780|7790)\s'
 
 echo '== マッチメイカーの集計（最新）'

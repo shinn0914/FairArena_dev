@@ -20,6 +20,7 @@
     </ClCompile>
     <ClCompile Include="MapTests.cpp" />
     <ClCompile Include="SecureTests.cpp" />
+    <ClCompile Include="DiagTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

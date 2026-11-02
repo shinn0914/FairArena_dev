@@ -60,6 +60,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{24B47FF2
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GameServerTests", "GameServerTests\GameServerTests.vcxproj", "{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RelayServer", "RelayServer\RelayServer.vcxproj", "{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -116,6 +118,14 @@ Global
 		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x64.Build.0 = Release|x64
 		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x86.ActiveCfg = Release|Win32
 		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8}.Release|x86.Build.0 = Release|Win32
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Debug|x64.ActiveCfg = Debug|x64
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Debug|x64.Build.0 = Debug|x64
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Debug|x86.ActiveCfg = Debug|Win32
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Debug|x86.Build.0 = Debug|Win32
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x64.ActiveCfg = Release|x64
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x64.Build.0 = Release|x64
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x86.ActiveCfg = Release|Win32
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x86.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -127,6 +137,7 @@ Global
 		{AB97BEB9-CB38-415E-9C60-C28918E5B5C8} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959} = {037518DE-851D-429A-822F-67BC07FF22EB}
 		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8} = {24B47FF2-D116-4F0E-8AB6-F7ECC382BE32}
+		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {80B0EA54-1689-4D3A-B597-4C5A5A73E17B}
@@ -138,6 +149,7 @@ Global
 		Shared\Shared.vcxitems*{5e2c8b41-7a3d-4f19-9c6e-2b8d0f4a7c13}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{a9dde2ad-6238-4d63-ad4a-cf6537be2df9}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{ab97beb9-cb38-415e-9c60-c28918e5b5c8}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{c4bcf2fd-adec-4891-ace6-94e10cd753ed}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{d725ae82-2241-43a6-b254-9ee2f1eff959}*SharedItemsImports = 4
 	EndGlobalSection
 EndGlobal

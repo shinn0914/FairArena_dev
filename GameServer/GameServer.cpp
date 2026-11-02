@@ -5,7 +5,8 @@
   *        同じマシンでポートを変えて複数起動できる（--port）。
   *        停止の合図（SIGTERM・Ctrl+C）を受けたら新しい予約を断り、今の試合が全部終わってから終了する。
   *        クライアントとは、つないだらまず握手し、その後は全部を暗号化してやり取りする（S、Net/SecureChannel.h）。
- */
+  *        接続診断の問い合わせ（N1）には、ENet より先に、見えた送り元の住所を返す（Net/DiagEnet.h）。
+  */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
 #ifdef _WIN32
@@ -24,6 +25,7 @@
 #include "GameSession.h"
 #include "Sim/DeterminismTest.h"
 #include "Link/ServiceMessages.h"
+#include "Net/DiagEnet.h"
 #include "Net/SecureEnet.h"
 #include "Net/SignKeys.h"
 
@@ -401,6 +403,7 @@ int main(int argc, char** argv)
         enet_deinitialize();
         return 1;
     }
+    server->intercept = DiagEnet::GameIntercept;   // 接続診断の問い合わせに、ENet より先に答える（N1）
 #ifdef _WIN32
     // Windows では、落ちたクライアントへ送った UDP の「ポートが閉じている」という返事が、
     // 次の受信のエラー（WSAECONNRESET）として返ってくる。ENet はそれを「もう届いていない」と

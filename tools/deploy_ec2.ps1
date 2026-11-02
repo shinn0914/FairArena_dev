@@ -5,7 +5,7 @@
   自己試験（GameServerTests）もビルドして走らせ、通らなければ何も入れ替えない。
 
     .\tools\deploy_ec2.ps1                  # 全部
-    .\tools\deploy_ec2.ps1 -Target Game     # ゲームサーバーだけ（Match / Lobby も指定できる）
+    .\tools\deploy_ec2.ps1 -Target Game     # ゲームサーバーだけ（Match / Lobby / Relay も指定できる）
     .\tools\deploy_ec2.ps1 -Force           # 下の説明を参照
     .\tools\deploy_ec2.ps1 -Restart         # 変わっていないものも入れ替える
     .\tools\deploy_ec2.ps1 -DryRun          # コマンドを出すだけで、何も触らない
@@ -16,20 +16,22 @@
   （最長15分）。起動する組が前のデプロイの試合をまだ終えていなければ、スクリプトは
   そこで止まる。-Force を付けると、その試合を切って進める。
   ロビーとマッチメイカーは1〜2秒で起動し直り、列に並んでいた人は自分で
-  繋ぎ直して並び直す。
+  繋ぎ直して並び直す。通り道の係（STUN の受け口）は試合に関わらないので、そのまま起動し直す。
 
   EC2 では:
     lobbyserver                       UDP 7778   （クライアントが最初に来る所）
     matchmakingserver                 TCP 7790   （127.0.0.1 だけ）
     gameserver@7800, @7801 か @7802, @7803
+    relayserver                       UDP 3478・3479（STUN。接続診断で使う）
   どちらの組が今の組か、何がまだ止まりかけかは .\tools\ec2_status.ps1 で見られる。
 
   EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
   は -I../Shared で通る:
-    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer  ~/deploy
+    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer
+    ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/deploy
 #>
 param(
-    [ValidateSet('All', 'Game', 'Match', 'Lobby')][string]$Target = 'All',
+    [ValidateSet('All', 'Game', 'Match', 'Lobby', 'Relay')][string]$Target = 'All',
     [switch]$Force,
     [switch]$Restart,
     [string]$HostName = '35.75.139.198',
@@ -58,9 +60,10 @@ try {
     $game = $Target -in 'All', 'Game'
     $match = $Target -in 'All', 'Match'
     $lobby = $Target -in 'All', 'Lobby'
+    $relay = $Target -in 'All', 'Relay'
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/deploy')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/deploy')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -81,6 +84,14 @@ try {
     }
     if ($match) { Run 'scp' @('-i', $Key, 'MatchMakingServer/MatchMakingServer.cpp', "${remote}:~/MatchMakingServer/") }
     if ($lobby) { Run 'scp' @('-i', $Key, 'LobbyServer/LobbyServer.cpp', "${remote}:~/LobbyServer/") }
+    if ($relay) {
+        Run 'scp' @('-i', $Key, 'RelayServer/RelayServer.cpp', "${remote}:~/RelayServer/")
+        # STUN の受け口の部品（libjuice）。EC2 で同じソースを gcc でビルドする
+        $juice = 'US_shushoku/thirdparty/libjuice'
+        Run 'scp' @('-i', $Key, "$juice/include/juice/juice.h", "${remote}:~/$juice/include/juice/")
+        $juiceSrc = @(Get-ChildItem -LiteralPath "$juice\src" -File | Where-Object { $_.Extension -in '.c', '.h' } | ForEach-Object { "$juice/src/$($_.Name)" })
+        Run 'scp' (@('-i', $Key) + $juiceSrc + @("${remote}:~/$juice/src/"))
+    }
     $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh' } | ForEach-Object { "deploy/$($_.Name)" })
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))
 

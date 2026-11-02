@@ -76,6 +76,19 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.]
 
 
 ----------------------------------------
+libjuice 1.7.4（リリースのコミット b89c792、2026-09-26。RelayServer の STUN の受け口だけが使う）
+https://github.com/paullouisageneau/libjuice
+Mozilla Public License 2.0
+----------------------------------------
+
+[Copyright (c) 2020-2022 Paul-Louis Ageneau
+
+ソース（書き換えていない）は US_shushoku/thirdparty/libjuice/src と include にあり、
+ライセンスの全文は US_shushoku/thirdparty/libjuice/LICENSE.txt にある。
+https://mozilla.org/MPL/2.0/ でも読める。]
+
+
+----------------------------------------
 Open Asset Import Library (assimp) 6.0.5（上流の修正 3347c45 を当てたもの）
 https://github.com/assimp/assimp
 BSD 3-Clause License

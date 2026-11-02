@@ -15,6 +15,7 @@
  *        ・停止の合図を受けたら、繋いでいる全員に「再起動します」を付けて切ってから終わる。
  *          クライアントは繋ぎ直して並び直す
  *        ・何も届かない間は眠る（最長 50ms）。届いたらすぐ起きる
+ *        ・接続診断の問い合わせ（N1）には、ENet より先に、見えた送り元の住所を返す（Net/DiagEnet.h）
  */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
@@ -31,6 +32,7 @@
 #include <string>
 #include "Net/MatchPackets.h"
 #include "Net/MatchPacketType.h"
+#include "Net/DiagEnet.h"
 #include "Net/SecureEnet.h"
 #include "Net/SignKeys.h"
 #include "Link/ServiceMessages.h"
@@ -172,6 +174,7 @@ int main(int argc, char** argv)
         enet_deinitialize();
         return 1;
     }
+    host->intercept = DiagEnet::LobbyIntercept;   // 接続診断の問い合わせに、ENet より先に答える（N1）
 
     // 名札。起動するたびに変わる。マッチメイカーは券を「名札＋券番号」で見分ける
     uint64_t instanceId = std::mt19937_64(std::random_device{}())();

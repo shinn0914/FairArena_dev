@@ -83,14 +83,30 @@ rm -f ~/GameServer/*.vcxproj* ~/MatchMakingServer/*.vcxproj*
 # ファイルに書いていた頃のログ用の設定。今のログは journald に出ている
 sudo rm -f /etc/logrotate.d/gameserver
 
+if ((GAME || LOBBY)); then
+    echo '== 暗号化（S）の準備'
+    # libsodium（握手と暗号化）。無ければビルドが通らないので、先に分かるようにする
+    if ! rpm -q libsodium-devel > /dev/null 2>&1; then
+        echo '  libsodium-devel が入っていません。sudo dnf install -y libsodium-devel を実行してから、もう一度実行してください。何も入れ替えていません'
+        exit 1
+    fi
+    # 本番の署名の鍵。無いと開発用の鍵で起動し、どのクライアントもつなげなくなる
+    if [ ! -s ~/keys/server_sign.der ]; then
+        echo '  本番の署名の鍵（~/keys/server_sign.der）がありません。何も入れ替えていません'
+        echo '  作り方: umask 077; mkdir -p ~/keys; openssl genpkey -algorithm ed25519 -outform DER -out ~/keys/server_sign.der'
+        exit 1
+    fi
+    echo "  $(rpm -q libsodium-devel)  署名の公開鍵: $(openssl pkey -inform DER -in ~/keys/server_sign.der -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n' | cut -c1-16)…"
+fi
+
 echo '== ビルド'
 if ((GAME)); then
     cd ~/GameServer
-    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet
-    # 自己試験（ルールと弾の当たり判定）。通らなければここで止まる。まだ何も入れ替えていない
+    g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet -lsodium
+    # 自己試験（ルール・弾の当たり判定・マップ・暗号化）。通らなければここで止まる。まだ何も入れ替えていない
     cd ~/GameServerTests
-    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp \
-        ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp \
+        ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests -lsodium
     if ! ./GameServerTests; then
         echo '  自己試験が通りませんでした。何も入れ替えていません'
         exit 1
@@ -102,7 +118,7 @@ if ((MATCH)); then
 fi
 if ((LOBBY)); then
     cd ~/LobbyServer
-    g++ -std=c++17 -O2 -I../Shared LobbyServer.cpp -o LobbyServer.new -lenet
+    g++ -std=c++17 -O2 -I../Shared LobbyServer.cpp -o LobbyServer.new -lenet -lsodium
 fi
 
 # ゲームサーバーを入れ替えるのは、中身が変わったときと、どの組も動いていないときだけ

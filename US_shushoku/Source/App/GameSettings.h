@@ -25,11 +25,12 @@ public:
     float fovDegrees = 70.0f;   ///< 垂直FOV。16:9 で水平約103°
 
     /// @brief 画面に出せる数字。VALORANT の Settings > Video > Stats と同じ項目に、
-    ///        このゲームの ATD（Fairness Delay）を足した（H2）。名前は UiText::StatName
+    ///        このゲームの ATD（Fairness Delay）と暗号化の状態（Encryption、S）を足した（H2）。
+    ///        名前は UiText::StatName。Encryption は文字だけ（グラフにする値が無い）
     enum Stat
     {
         STAT_NETWORK_RTT, STAT_RTT_JITTER, STAT_PACKET_LOSS, STAT_INCOMING_LOSS, STAT_OUTGOING_LOSS,
-        STAT_CLIENT_FPS, STAT_SERVER_TICK_RATE, STAT_FAIRNESS_DELAY, STAT_COUNT
+        STAT_CLIENT_FPS, STAT_SERVER_TICK_RATE, STAT_FAIRNESS_DELAY, STAT_ENCRYPTION, STAT_COUNT
     };
     /// @brief 出し方。VALORANT と同じ4つ（名前は UiText::StatModeName）
     enum StatMode : unsigned char { MODE_HIDE, MODE_TEXT, MODE_GRAPH, MODE_BOTH, MODE_COUNT };

@@ -11,8 +11,17 @@
 
 namespace
 {
-    bool HasText(int mode) { return mode == GameSettings::MODE_TEXT || mode == GameSettings::MODE_BOTH; }
-    bool HasGraph(int mode) { return mode == GameSettings::MODE_GRAPH || mode == GameSettings::MODE_BOTH; }
+    // Encryption は文字だけ（出していればいつも文字、グラフは描かない）
+    bool HasText(int stat, int mode)
+    {
+        if (stat == GameSettings::STAT_ENCRYPTION) return mode != GameSettings::MODE_HIDE;
+        return mode == GameSettings::MODE_TEXT || mode == GameSettings::MODE_BOTH;
+    }
+    bool HasGraph(int stat, int mode)
+    {
+        if (stat == GameSettings::STAT_ENCRYPTION) return false;
+        return mode == GameSettings::MODE_GRAPH || mode == GameSettings::MODE_BOTH;
+    }
 }
 
 void NetStatusHud::Update(float dt, const NetworkManager::NetStats& s, bool live)
@@ -71,6 +80,7 @@ double NetStatusHud::StatValue(int stat) const
     case GameSettings::STAT_OUTGOING_LOSS:    return stats.outLossPct;
     case GameSettings::STAT_CLIENT_FPS:       return stats.clientFps;
     case GameSettings::STAT_SERVER_TICK_RATE: return stats.serverTickRate;
+    case GameSettings::STAT_ENCRYPTION:       return stats.encrypted ? 1.0 : 0.0;
     default:                                  return stats.atdDelayMs;
     }
 }
@@ -89,6 +99,8 @@ int NetStatusHud::StatLevel(int stat, double v)
         return (v <= 0.0) ? 0 : (v < CLIENT_FPS_CRIT) ? 2 : (v < CLIENT_FPS_WARN) ? 1 : 0;
     case GameSettings::STAT_SERVER_TICK_RATE:
         return (v <= 0.0) ? 0 : (v < SERVER_TICK_CRIT) ? 2 : (v < SERVER_TICK_WARN) ? 1 : 0;
+    case GameSettings::STAT_ENCRYPTION:   // 暗号化していなければ赤い字（警告の札は出さない）
+        return (v <= 0.0) ? 2 : 0;
     default:   // Network RTT Jitter と Fairness Delay は警告にしない（VALORANT にも警告は無い）
         return 0;
     }
@@ -115,6 +127,8 @@ double NetStatusHud::WidestValue(int stat)
     case GameSettings::STAT_INCOMING_LOSS:
     case GameSettings::STAT_OUTGOING_LOSS:
         return 100.0;
+    case GameSettings::STAT_ENCRYPTION:   // 方式の名前のほうが長い
+        return 1.0;
     default:   // ms と FPS・tick は3桁まで
         return 999.0;
     }
@@ -134,6 +148,9 @@ void NetStatusHud::FormatStat(int stat, double v, char* buf, size_t size)
     case GameSettings::STAT_INCOMING_LOSS:
     case GameSettings::STAT_OUTGOING_LOSS:
         sprintf_s(buf, size, "%s: %.1f%%", name, v);
+        break;
+    case GameSettings::STAT_ENCRYPTION:
+        sprintf_s(buf, size, "%s: %s", name, (v > 0.0) ? "ChaCha20-Poly1305" : "Off");
         break;
     default:   // Client FPS・Server Tick Rate
         sprintf_s(buf, size, "%s: %d", name, (int)(v + 0.5));
@@ -172,14 +189,14 @@ void NetStatusHud::Draw(Graphics& g, const unsigned char* modes) const
     {
         if (modes[k] == GameSettings::MODE_HIDE) continue;
         ++rows;
-        if (HasText(modes[k]))
+        if (HasText(k, modes[k]))
         {
             char buf[64];
             FormatStat(k, WidestValue(k), buf, sizeof(buf));
             const float w = g.HudMeasure(buf, STAT_SCALE).x;
             if (w > textW) textW = w;
         }
-        if (HasGraph(modes[k])) anyGraph = true;
+        if (HasGraph(k, modes[k])) anyGraph = true;
     }
 
     float y = TOP;
@@ -197,7 +214,7 @@ void NetStatusHud::Draw(Graphics& g, const unsigned char* modes) const
             const int mode = modes[k];
             if (mode == GameSettings::MODE_HIDE) continue;
             const double v = StatValue(k);
-            if (HasText(mode))
+            if (HasText(k, mode))
             {
                 char buf[64];
                 FormatStat(k, v, buf, sizeof(buf));
@@ -208,7 +225,7 @@ void NetStatusHud::Draw(Graphics& g, const unsigned char* modes) const
                 // 字は行の下寄りに描かれるので、少し上へずらして行の真ん中に見せる
                 g.HudText(buf, x, y - 3.0f, color, STAT_SCALE);
             }
-            if (HasGraph(mode)) DrawGraph(g, k, x + graphX, y + (STAT_ROW_H - GRAPH_H) * 0.5f);
+            if (HasGraph(k, mode)) DrawGraph(g, k, x + graphX, y + (STAT_ROW_H - GRAPH_H) * 0.5f);
             y += STAT_ROW_H;
         }
         y += STAT_PAD + 6.0f;   // 警告との間

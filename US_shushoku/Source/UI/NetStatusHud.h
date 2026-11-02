@@ -1,8 +1,8 @@
 ﻿/**
  * @file NetStatusHud.h
  * @brief 回線とフレームの状態の表示（H。H2 で VALORANT に合わせた）。
- *        ・数字：VALORANT の Settings > Video > Stats と同じ項目に Fairness Delay を足した8つ。
- *          項目ごとに 出さない／文字／グラフ／両方 を選べる（GameSettings::statMode）
+ *        ・数字：VALORANT の Settings > Video > Stats と同じ項目に Fairness Delay と Encryption（S）を足した9つ。
+ *          項目ごとに 出さない／文字／グラフ／両方 を選べる（GameSettings::statMode。Encryption は文字だけ）
  *        ・警告：VALORANT の Instability Indicators と同じ4つ（High Average Ping・Network Problem・
  *          Low Client FPS・Low Server FPS）。警告（黄）と深刻（赤）の2段階
  *        右上はキルの表示が使っているので、どちらも左上に置く。キルの表示と同じ高さから

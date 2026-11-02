@@ -4,7 +4,8 @@
   *        起動したらマッチメイカーへ TCP の常時接続で名乗り出て、予約を受けて試合を動かす。
   *        同じマシンでポートを変えて複数起動できる（--port）。
   *        停止の合図（SIGTERM・Ctrl+C）を受けたら新しい予約を断り、今の試合が全部終わってから終了する。
-  */
+  *        クライアントとは、つないだらまず握手し、その後は全部を暗号化してやり取りする（S、Net/SecureChannel.h）。
+ */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
 #ifdef _WIN32
@@ -23,6 +24,8 @@
 #include "GameSession.h"
 #include "Sim/DeterminismTest.h"
 #include "Link/ServiceMessages.h"
+#include "Net/SecureEnet.h"
+#include "Net/SignKeys.h"
 
   /// @brief クライアント向け ENet の既定ポート。--port で変える（7800〜7805 を使う）
     static constexpr uint16_t DEFAULT_GAME_PORT = 7800;
@@ -148,8 +151,41 @@ static void CancelPeer(ENetPeer* peer, uint8_t reason)
 {
     MatchCancelledPacket cp{};
     cp.reason = reason;
-    enet_peer_send(peer, 0, enet_packet_create(&cp, sizeof(cp), ENET_PACKET_FLAG_RELIABLE));
+    // 握手の前（版違いの古いクライアント）は暗号化せずに送る
+    SecureChannel* ch = (SecureChannel*)peer->data;
+    if (ch && ch->IsSecure()) SecureSend(peer, *ch, &cp, sizeof(cp), ENET_PACKET_FLAG_RELIABLE);
+    else SendPlain(peer, &cp, sizeof(cp));
     enet_peer_disconnect_later(peer, 0);
+}
+
+/**
+ * @brief 握手の前のクライアントから届いたパケット。握手1なら署名した握手2を返す。
+ *        版4までのクライアントは暗号化を知らずに JoinSession を送ってくるので、版違いとして断る
+ */
+static void HandleHello(ENetPeer* peer, SecureChannel& ch, const SignKeyPair& signKey, const uint8_t* d, size_t n)
+{
+    if (n >= 1 && d[0] == (uint8_t)SecurePacketType::ClientHello)
+    {
+        ServerHelloPacket sh{};
+        const SecureChannel::HelloResult r = ch.AcceptClient(d, n, signKey, sh);
+        if (r == SecureChannel::HelloResult::Ok)
+        {
+            SendPlain(peer, &sh, sizeof(sh));
+            return;
+        }
+        uint16_t ver = 0;
+        if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+        std::cout << "[GameServer] 握手を断りました 版=" << ver << " (" << n << "B)\n";
+        CancelPeer(peer, CANCEL_VERSION);
+    }
+    else if (n >= 1 && (PacketType)d[0] == PacketType::JoinSession)
+    {
+        uint16_t ver = 0;
+        if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+        std::cout << "[GameServer] 暗号化の無い JoinSession を断りました 版=" << ver << " (" << n << "B)\n";
+        CancelPeer(peer, CANCEL_VERSION);
+    }
+    // ほかは握手の前には受け付けない（捨てる）
 }
 
 /**
@@ -246,6 +282,7 @@ int main(int argc, char** argv)
     bool        bindLoopback = false;          ///< ローカル試験用：127.0.0.1 だけで待ち受ける
     int         mapArg = -1;                   ///< --map=N。--allow-dev が無ければ使わない
     bool        atdOff = false;                ///< --atd=off。--allow-dev が無ければ使わない（step6）
+    std::string signKeyPath;                   ///< --sign-key。無ければ ~/keys/server_sign.der か開発用の鍵
 
     // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
@@ -298,6 +335,19 @@ int main(int argc, char** argv)
         {
             atdOff = true;
         }
+        else if (a.rfind("--sign-key=", 0) == 0)
+        {
+            signKeyPath = a.substr(11);
+        }
+    }
+
+    // 握手で署名する鍵。読めなければ起動しない（クライアントが誰もつなげなくなるので、黙って続けない）
+    SignKeyPair signKey;
+    std::string keyMessage;
+    if (!ChooseServerSignKey(signKeyPath, signKey, keyMessage))
+    {
+        std::cerr << "[GameServer] 署名の鍵: " << keyMessage << "\n";
+        return 1;
     }
 
     // ATD を止めるのは開発用（あり・なしを比べる計測のため）。本番で止まらないよう --allow-dev が要る
@@ -371,6 +421,12 @@ int main(int argc, char** argv)
         << " GameState 2人=" << GameStateWireSize(2) << "B "
         << MAX_PLAYERS << "人=" << GameStateWireSize(MAX_PLAYERS) << "B\n";
     std::cout << "[GameServer] マッチメイカー: " << mmHost << ":" << mmPort << "\n";
+    std::cout << "[GameServer] 署名の鍵: " << keyMessage << " 公開鍵=" << SignKeyFingerprint(signKey.publicKey) << "…\n";
+
+    // 接続ごとの暗号化の状態。ENet のピアの並びと同じ番号で持ち、peer->data から指す
+    // （GameSession も送るときに peer->data を使う）
+    std::vector<SecureChannel> channels(server->peerCount);
+    SecureDropStats dropped;
 
     // マッチメイカーへの常時接続。切れても試合は続け、間隔を広げて繋ぎ直す
     TcpLink::Connector mm;
@@ -406,11 +462,31 @@ int main(int argc, char** argv)
             {
                 std::cout << "[GameServer] クライアント接続\n";
                 enet_peer_timeout(event.peer, 32, 8000, 20000);
-                // ここではまだ何もしない。JoinSession を受け取ってから
-                // トークンでスロットを決める（先着順ペアリングは廃止）
+                // 握手を待つ。席は握手の後の JoinSession を受け取ってから
+                // トークンで決める（先着順ペアリングは廃止）
+                SecureChannel& ch = channels[event.peer - server->peers];
+                ch.Reset();
+                event.peer->data = &ch;
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
+                // 握手の前は握手（と古いクライアントを断ること）だけ。握手の後は包んだパケットだけを受け、
+                // ほどけないもの（書き換え・送り直し）は捨てる
+                SecureChannel* ch = (SecureChannel*)event.peer->data;
+                if (!ch || !ch->IsSecure())
+                {
+                    if (ch) HandleHello(event.peer, *ch, signKey, event.packet->data, event.packet->dataLength);
+                    enet_packet_destroy(event.packet);
+                    continue;
+                }
+                const SecureChannel::OpenResult opened = SecureOpen(*ch, event.packet);
+                if (opened != SecureChannel::OpenResult::Ok)
+                {
+                    dropped.Count(opened);
+                    enet_packet_destroy(event.packet);
+                    continue;
+                }
+
                 // まだセッションに属していないピアからの JoinSession を先に処理する
                 PacketType pt{};
                 if (event.packet->dataLength >= sizeof(PacketType))
@@ -473,6 +549,9 @@ int main(int argc, char** argv)
                 for (auto& ps : g_pending)
                     for (int s = 0; s < MAX_PLAYERS; ++s)
                         if (ps.peer[s] == event.peer) ps.peer[s] = nullptr;
+
+                if (SecureChannel* ch = (SecureChannel*)event.peer->data) ch->Reset();   // 鍵を消す
+                event.peer->data = nullptr;
             }
         }
 
@@ -682,6 +761,13 @@ int main(int argc, char** argv)
                 recvPk / sec, recvB / sec / 1024.0,
                 sentPk / sec, sentB / sec / 1024.0,
                 starve0, starve1, sv0, sv1, hold0, hold1, debt0, debt1, q0, q1, lag0, lag1);
+            // ほどけずに捨てたパケット（書き換え・送り直し）。あった秒だけ出す
+            if (dropped.Any())
+            {
+                printf("[GameServer] 捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u\n",
+                    dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                dropped = SecureDropStats{};
+            }
             fflush(stdout);   // nohup 経由でも即ログに出す
 
             // 同じ値を毎秒マッチメイカーへ（空き状況と、生きている知らせを兼ねる）

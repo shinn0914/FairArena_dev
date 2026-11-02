@@ -28,7 +28,7 @@ namespace
     const char* const STAT_KEYS[GameSettings::STAT_COUNT] =
     {
         "stat_rtt", "stat_rtt_jitter", "stat_loss", "stat_loss_in", "stat_loss_out",
-        "stat_client_fps", "stat_server_tick", "stat_fairness_delay",
+        "stat_client_fps", "stat_server_tick", "stat_fairness_delay", "stat_encryption",
     };
 }
 

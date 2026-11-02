@@ -3,6 +3,7 @@
  * @brief NetworkManager の実装。ゲームサーバーへの接続・送受信を管理する。
  */
 #include "Network/NetworkManager.h"
+#include "Net/SignKeys.h"
 #include "App/Debug.h"
 #include <cstring>
 #include <cmath>
@@ -45,6 +46,8 @@ bool NetworkManager::ConnectToGameServer()
     ENetAddress address{};
     enet_address_set_host(&address, gameHost.c_str());
     address.port = gamePort;
+    serverAddress = address;
+    channel.Reset();
 
     peer = enet_host_connect(host, &address, 1, 0);
     if (!peer)
@@ -86,6 +89,7 @@ void NetworkManager::Disconnect()
         host = nullptr;
     }
     connected = false;
+    channel.Reset();
 }
 
 void NetworkManager::Update()
@@ -104,20 +108,21 @@ void NetworkManager::Update()
             // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
             enet_peer_timeout(event.peer, 32, 8000, 20000);
             ResetNetStats();
-            // 接続したら即座に名乗る。これが無いとサーバーはスロットを決められない
-            JoinSessionPacket jp{};
-            jp.sessionID = joinSessionID;
-            std::memcpy(jp.token, joinToken, SESSION_TOKEN_BYTES);
-            SendRaw(&jp, sizeof(jp), true);   // 信頼パケットで送る
+            // 接続したらすぐ握手する。名乗る（JoinSession）のは握手が済んでから
+            ClientHelloPacket hello{};
+            if (channel.BeginClient(hello)) SendPlain(peer, &hello, sizeof(hello));
             Debug::Log("[NetworkManager] GameServer に接続しました");
-            if (onPeerConnected) onPeerConnected();
             break;
         }
         case ENET_EVENT_TYPE_RECEIVE:
         {
-            bwBytesAccum += event.packet->dataLength;
+            bwBytesAccum += event.packet->dataLength;   // 回線に流れた大きさ（包んだまま）で数える
             pktAccum++;
-            DispatchPacket(event.packet->data, event.packet->dataLength);
+            if (!channel.IsSecure())
+                HandleHello(event.packet->data, event.packet->dataLength);
+            else if (SecureOpen(channel, event.packet) == SecureChannel::OpenResult::Ok)
+                DispatchPacket(event.packet->data, event.packet->dataLength);
+            // ほどけないもの（書き換え・送り直し）は捨てる
             enet_packet_destroy(event.packet);
             break;
         }
@@ -125,6 +130,7 @@ void NetworkManager::Update()
         {
             connected = false;
             peer = nullptr;
+            channel.Reset();
             ResetNetStats();
             Debug::Log("[NetworkManager] GameServer から切断されました");
             if (onPeerDisconnected) onPeerDisconnected();
@@ -173,6 +179,7 @@ NetworkManager::NetStats NetworkManager::GetNetStats() const
     s.serverTickRate = statTickRate;
     s.atdDelayMs = statAtdMs;
     s.stateAgeMs = statValid ? NowMs() - statLastStateMs : 0.0;
+    s.encrypted = channel.IsSecure();
     s.valid = statValid;
     return s;
 }
@@ -273,14 +280,47 @@ void NetworkManager::SendNetSim(uint8_t targetID, bool enabled,
     SendRaw(&p, sizeof(p), true);
 }
 
-
-
 void NetworkManager::SendRaw(const void* data, size_t size, bool reliable)
 {
+    // 握手が済むまでは送らない（SecureSend が断る）
     if (!peer || !connected) return;
-    uint32_t flags = reliable ? ENET_PACKET_FLAG_RELIABLE : 0;
-    ENetPacket* packet = enet_packet_create(data, size, flags);
-    enet_peer_send(peer, 0, packet);
+    SecureSend(peer, channel, data, size, reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
+}
+
+void NetworkManager::HandleHello(const uint8_t* data, size_t size)
+{
+    if (size >= 1 && data[0] == (uint8_t)SecurePacketType::ServerHello)
+    {
+        // 本番の鍵と、127.0.0.1 のゲームサーバーなら開発用の鍵を信じる
+        uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
+        const size_t count = CollectTrustedSignKeys(IsLoopbackHost(serverAddress.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+        const SecureChannel::HelloResult r = channel.FinishClient(data, size, trusted, count);
+        if (r == SecureChannel::HelloResult::Ok)
+        {
+            // 握手が済んだので名乗る。これが無いとサーバーはスロットを決められない
+            JoinSessionPacket jp{};
+            jp.sessionID = joinSessionID;
+            std::memcpy(jp.token, joinToken, SESSION_TOKEN_BYTES);
+            SendRaw(&jp, sizeof(jp), true);   // 信頼パケットで送る
+            Debug::Log("[NetworkManager] GameServer と握手しました（暗号化）");
+            if (onPeerConnected) onPeerConnected();
+            return;
+        }
+        if (r == SecureChannel::HelloResult::BadVersion)
+        {
+            Debug::Log("[NetworkManager] GameServer の版が違います");
+            if (onMatchCancelled) onMatchCancelled(CANCEL_VERSION);
+        }
+        else
+        {
+            // 偽のゲームサーバー、または通り道で握手を差し替えられた
+            Debug::Log("[NetworkManager] GameServer の署名を確かめられませんでした。つなぎません");
+        }
+        enet_peer_disconnect(peer, 0);
+        return;
+    }
+    // 版違い（新しいゲームサーバーが古いクライアントを断る）だけは暗号化されずに届く
+    if (size >= 1 && (PacketType)data[0] == PacketType::MatchCancelled) DispatchPacket(data, size);
 }
 
 void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)

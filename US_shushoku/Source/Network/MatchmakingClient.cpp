@@ -3,8 +3,10 @@
  * @brief MatchmakingClient の実装。
  */
 #include "Network/MatchmakingClient.h"
+#include "Net/SignKeys.h"
 #include"App/Debug.h"
 #include<cstring>
+#include<chrono>
 
 bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 {
@@ -24,15 +26,8 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 		Debug::Log("[MatchmakingClient] サーバーへの接続要求に失敗しました");
 		return false;
 	}
-	// 接続確立を最大 3 秒待つ
-	ENetEvent event{};
-	if (enet_host_service(host, &event, 3000) > 0
-		&& event.type == ENET_EVENT_TYPE_CONNECT)
-	{
-		connected = true;
-		Debug::Log("[MatchmakingClient] サーバーに接続しました");
-		return true;
-	}
+	// 接続と握手を合わせて最大 3 秒待つ
+	if (WaitForHandshake(3000)) return true;
 	Debug::Log("[MatchmakingClient] サーバーへの接続がタイムアウトしました");
 	enet_peer_reset(peer);
 	peer = nullptr;
@@ -46,9 +41,7 @@ void MatchmakingClient::JoinQueue(GameMode mode)
 	JoinQueuePacket pkt{};   // 版番号は初期値（PROTOCOL_VERSION）
 	pkt.mode = mode;
 
-	ENetPacket* enetPkt = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-
-	enet_peer_send(peer, 0, enetPkt);
+	SecureSend(peer, channel, &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
 	Debug::Log("[MatchmakingClient] JoinQueue 送信 版: " + std::to_string(PROTOCOL_VERSION)
 		+ " モード: " + std::to_string((int)mode));
 }
@@ -63,15 +56,26 @@ void MatchmakingClient::Update()
 		switch (event.type)
 		{
 		case ENET_EVENT_TYPE_RECEIVE:
-			DispatchPacket(reinterpret_cast<const uint8_t*>(event.packet->data),
-				event.packet->dataLength);
+			if (!channel.IsSecure())
+			{
+				// Reconnect() の握手。済んだら繋がった扱いにする
+				if (HandleHello(event.packet->data, event.packet->dataLength))
+				{
+					connecting = false;
+					connected = true;
+					Debug::Log("[MatchmakingClient] ロビーに繋ぎ直しました");
+				}
+			}
+			else if (SecureOpen(channel, event.packet) == SecureChannel::OpenResult::Ok)
+			{
+				DispatchPacket(event.packet->data, event.packet->dataLength);
+			}
+			// ほどけないもの（書き換え・送り直し）は捨てる
 			enet_packet_destroy(event.packet);
 			break;
 		case ENET_EVENT_TYPE_CONNECT:
-			// Reconnect() の接続が繋がった
-			connecting = false;
-			connected = true;
-			Debug::Log("[MatchmakingClient] ロビーに繋ぎ直しました");
+			// Reconnect() の接続が繋がった。握手が済むまでは繋ぎ直しの途中
+			SendHello();
 			break;
 
 		case ENET_EVENT_TYPE_DISCONNECT:
@@ -82,6 +86,7 @@ void MatchmakingClient::Update()
 			connected = false;
 			connecting = false;
 			peer = nullptr;
+			channel.Reset();
 			break;
 
 		default:
@@ -106,6 +111,7 @@ void MatchmakingClient::Disconnect()
 	host = nullptr;
 	connected = false;
 	connecting = false;
+	channel.Reset();
 }
 
 bool MatchmakingClient::IsConnected() const
@@ -129,14 +135,8 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 		return false;
 	}
 
-	ENetEvent event{};
-	if (enet_host_service(host, &event, 3000) > 0
-		&& event.type == ENET_EVENT_TYPE_CONNECT)
-	{
-		connected = true;
-		Debug::Log("[MatchmakingClient] サーバーに接続しました");
-		return true;
-	}
+	// 接続と握手を合わせて最大 3 秒待つ
+	if (WaitForHandshake(3000)) return true;
 
 	Debug::Log("[MatchmakingClient] サーバーへの接続がタイムアウトしました");
 	enet_peer_reset(peer);
@@ -160,6 +160,80 @@ bool MatchmakingClient::Reconnect()
 	connected = false;
 	Debug::Log("[MatchmakingClient] ロビーへ繋ぎ直しています");
 	return true;
+}
+
+void MatchmakingClient::SendHello()
+{
+	ClientHelloPacket hello{};
+	if (channel.BeginClient(hello)) SendPlain(peer, &hello, sizeof(hello));
+}
+
+bool MatchmakingClient::HandleHello(const uint8_t* data, size_t size)
+{
+	if (size >= 1 && data[0] == (uint8_t)SecurePacketType::ServerHello)
+	{
+		// 本番の鍵と、127.0.0.1 のロビーなら開発用の鍵を信じる
+		uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
+		const size_t count = CollectTrustedSignKeys(IsLoopbackHost(address.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+		const SecureChannel::HelloResult r = channel.FinishClient(data, size, trusted, count);
+		if (r == SecureChannel::HelloResult::Ok) return true;
+		if (r == SecureChannel::HelloResult::BadVersion)
+		{
+			uint16_t serverVer = 0;
+			std::memcpy(&serverVer, data + 1, sizeof(serverVer));
+			Debug::Log("[MatchmakingClient] ロビーの版が違います（v" + std::to_string(serverVer) + "）");
+			helloRejected = true;
+			if (onRejected) onRejected(REJECT_VERSION, serverVer, serverVer);
+		}
+		else
+		{
+			// 偽のロビー、または通り道で握手を差し替えられた
+			Debug::Log("[MatchmakingClient] ロビーの署名を確かめられませんでした。つなぎません");
+		}
+		enet_peer_disconnect(peer, 0);
+		return false;
+	}
+	// 版違い（新しいロビーが古いクライアントを断る）だけは暗号化されずに届く
+	if (size >= 1 && (MatchPacketType)data[0] == MatchPacketType::Rejected)
+	{
+		helloRejected = true;
+		DispatchPacket(data, size);
+	}
+	return false;
+}
+
+bool MatchmakingClient::WaitForHandshake(uint32_t timeoutMs)
+{
+	using namespace std::chrono;
+	const auto until = steady_clock::now() + milliseconds(timeoutMs);
+	helloRejected = false;
+	bool done = false;
+	ENetEvent event{};
+	while (!done && !helloRejected)
+	{
+		const auto left = duration_cast<milliseconds>(until - steady_clock::now()).count();
+		if (left <= 0 || enet_host_service(host, &event, (enet_uint32)left) <= 0) break;
+		if (event.type == ENET_EVENT_TYPE_CONNECT)
+		{
+			SendHello();
+		}
+		else if (event.type == ENET_EVENT_TYPE_RECEIVE)
+		{
+			done = HandleHello(event.packet->data, event.packet->dataLength);
+			enet_packet_destroy(event.packet);
+		}
+		else if (event.type == ENET_EVENT_TYPE_DISCONNECT)
+		{
+			break;
+		}
+	}
+	if (done)
+	{
+		connected = true;
+		Debug::Log("[MatchmakingClient] サーバーに接続しました（暗号化）");
+	}
+	// 断られたときは true を返し、呼んだ側は onRejected の理由で畳む（JoinQueue は送られない）
+	return done || helloRejected;
 }
 
 void MatchmakingClient::DispatchPacket(const uint8_t* data, size_t size)

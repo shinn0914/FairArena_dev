@@ -37,6 +37,8 @@
 
 #include "Net/MatchPackets.h"
 #include "Net/Packets.h"
+#include "Net/SecureEnet.h"   // ロビーとゲームサーバーとの暗号化（S）
+#include "Net/SignKeys.h"
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 #include "Sim/Hitbox.h"    // 壁越しかどうかの判定（サーバーの遮蔽と同じ箱とレイ）
 
@@ -100,7 +102,29 @@ struct Bot
     double   requeueAtMs = 0.0; ///< demo: 並び直す時刻。0 は予定なし
     std::vector<Hitbox::Box> walls;   ///< MapData で受け取った障害物（step4d）
     uint32_t blockedTicks = 0;        ///< 敵が壁の向こうにいる間の tick 数（回り込みの向きを変えるのに使う）
+    SecureChannel mmChannel;          ///< ロビーとの暗号化（接続ごとに握手し直す）
+    SecureChannel gameChannel;        ///< ゲームサーバーとの暗号化
 };
+
+/// @brief 握手2の署名を確かめる。信じるのは本番の鍵と、127.0.0.1 のサーバーなら開発用の鍵
+static bool FinishHello(SecureChannel& ch, const ENetAddress& addr, const ENetPacket* p, const char* who)
+{
+    uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
+    const size_t count = CollectTrustedSignKeys(IsLoopbackHost(addr.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+    const SecureChannel::HelloResult r = ch.FinishClient(p->data, p->dataLength, trusted, count);
+    if (r == SecureChannel::HelloResult::Ok) return true;
+    printf("[DEMO] %s の握手に失敗しました（%s）\n", who,
+        r == SecureChannel::HelloResult::BadVersion ? "版違い" : "署名を確かめられない");
+    fflush(stdout);
+    return false;
+}
+
+/// @brief 使い捨ての鍵を作り、握手1を送る（接続したらすぐ）
+static void SendHello(ENetPeer* peer, SecureChannel& ch)
+{
+    ClientHelloPacket hello{};
+    if (ch.BeginClient(hello)) SendPlain(peer, &hello, sizeof(hello));
+}
 
 /// @brief ボットの目から狙う敵の胴の中心まで、壁に遮られていないか（step4d）。
 ///        サーバーの遮蔽の判定と同じ箱・同じ高さを使う。壁越しに撃っても当たらないので、
@@ -225,20 +249,37 @@ int main(int argc, char** argv)
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
             if (ev.type == ENET_EVENT_TYPE_CONNECT && b)
             {
-                JoinQueuePacket pkt{};   // 版は初期値のまま
-                pkt.mode = gameMode;
-                enet_peer_send(b->mmPeer, 0,
-                    enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
-                b->state = St::Queued;
-                b->tJoin = NowMs();
+                SendHello(b->mmPeer, b->mmChannel);   // 並ぶのは握手が済んでから
+            }
+            else if (ev.type == ENET_EVENT_TYPE_RECEIVE && b && !b->mmChannel.IsSecure()
+                && ev.packet->dataLength >= 1 && ev.packet->data[0] == (uint8_t)SecurePacketType::ServerHello)
+            {
+                if (FinishHello(b->mmChannel, mmAddr, ev.packet, "ロビー"))
+                {
+                    JoinQueuePacket pkt{};   // 版は初期値のまま
+                    pkt.mode = gameMode;
+                    SecureSend(b->mmPeer, b->mmChannel, &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+                    b->state = St::Queued;
+                    b->tJoin = NowMs();
+                }
+                else b->state = St::Failed;
+                enet_packet_destroy(ev.packet);
             }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
+                // 握手の後は包んだパケットだけ。握手の前に読むのは、版違いの Rejected（暗号化されていない）だけ
+                bool readable = (b != nullptr);
+                if (b && b->mmChannel.IsSecure())
+                    readable = SecureOpen(b->mmChannel, ev.packet) == SecureChannel::OpenResult::Ok;
+                else if (b)
+                    readable = ev.packet->dataLength >= 1 && (MatchPacketType)ev.packet->data[0] == MatchPacketType::Rejected;
+
                 const size_t n = ev.packet->dataLength;
                 MatchPacketType t{};
                 if (n >= 1) std::memcpy(&t, ev.packet->data, sizeof(t));
 
-                if (b && t == MatchPacketType::MatchFound && b->state == St::Queued)
+                if (!readable) { /* 捨てる */ }
+                else if (b && t == MatchPacketType::MatchFound && b->state == St::Queued)
                 {
                     // 入口のパケットは後ろに足すだけなので、知っている長さ以上なら読む
                     MatchFoundPacket mf{};
@@ -321,17 +362,30 @@ int main(int argc, char** argv)
             {
                 b->state = St::InGame;
                 b->tInGame = NowMs();
-
-                // 接続したら即座に名乗る。これが無いとスロットが埋まらない
-                JoinSessionPacket jp{};
-                jp.sessionID = b->sessionID;
-                std::memcpy(jp.token, b->token, SESSION_TOKEN_BYTES);
-                enet_peer_send(b->gamePeer, 0,
-                    enet_packet_create(&jp, sizeof(jp), ENET_PACKET_FLAG_RELIABLE));
+                SendHello(b->gamePeer, b->gameChannel);   // 名乗るのは握手が済んでから
+            }
+            else if (ev.type == ENET_EVENT_TYPE_RECEIVE && b && !b->gameChannel.IsSecure())
+            {
+                // 握手の前に受けるのは握手2だけ（版違いの MatchCancelled は読まずに、切断で畳む）
+                if (ev.packet->dataLength >= 1 && ev.packet->data[0] == (uint8_t)SecurePacketType::ServerHello)
+                {
+                    if (FinishHello(b->gameChannel, b->gameAddr, ev.packet, "ゲームサーバー"))
+                    {
+                        // 名乗る。これが無いとスロットが埋まらない
+                        JoinSessionPacket jp{};
+                        jp.sessionID = b->sessionID;
+                        std::memcpy(jp.token, b->token, SESSION_TOKEN_BYTES);
+                        SecureSend(b->gamePeer, b->gameChannel, &jp, sizeof(jp), ENET_PACKET_FLAG_RELIABLE);
+                    }
+                    else b->state = St::Failed;
+                }
+                enet_packet_destroy(ev.packet);
             }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE)
             {
-                if (b && ev.packet->dataLength >= sizeof(PacketType))
+                // ほどけないもの（書き換え・送り直し）は読まずに捨てる
+                if (b && SecureOpen(b->gameChannel, ev.packet) == SecureChannel::OpenResult::Ok
+                    && ev.packet->dataLength >= sizeof(PacketType))
                 {
                     PacketType pt{};
                     std::memcpy(&pt, ev.packet->data, sizeof(pt));
@@ -353,8 +407,7 @@ int main(int argc, char** argv)
                             ns.targetID = gp.playerID;
                             ns.enabled = 1;
                             ns.downLatencyMs = netsimDownMs;
-                            enet_peer_send(b->gamePeer, 0,
-                                enet_packet_create(&ns, sizeof(ns), ENET_PACKET_FLAG_RELIABLE));
+                            SecureSend(b->gamePeer, b->gameChannel, &ns, sizeof(ns), ENET_PACKET_FLAG_RELIABLE);
                         }
                     }
                     else if (pt == PacketType::GameState
@@ -561,8 +614,7 @@ int main(int argc, char** argv)
                         p.yaw[k] = b.histYaw[k];
                         p.pitch[k] = b.histPitch[k];
                     }
-                    enet_peer_send(b.gamePeer, 0,
-                        enet_packet_create(&p, sizeof(p), ENET_PACKET_FLAG_UNSEQUENCED));
+                    SecureSend(b.gamePeer, b.gameChannel, &p, sizeof(p), ENET_PACKET_FLAG_UNSEQUENCED);   // 握手の前は送られない
                 }
             }
         }

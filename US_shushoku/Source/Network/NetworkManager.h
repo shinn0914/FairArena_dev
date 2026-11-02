@@ -15,6 +15,7 @@
 #include<string>
 #include <fstream>
 #include "Net/Packets.h"
+#include "Net/SecureEnet.h"
 
  /**
   * @class NetworkManager
@@ -135,6 +136,7 @@ public:
         double   serverTickRate = 0.0;   ///< Server Tick Rate：届いた試合の状態の serverTick が1秒に進んだ数
         uint32_t atdDelayMs = 0;         ///< Fairness Delay：ATD が自分に足している遅延
         double   stateAgeMs = 0.0;       ///< 最後に試合の状態が届いてからの時間
+        bool     encrypted = false;      ///< Encryption：ゲームサーバーとの握手が済み、暗号化して通信している（S）
         bool     valid = false;          ///< この接続で試合の状態をまだ受け取っていなければ false
 
         /// @brief Packet Loss：行きと帰りの平均
@@ -161,6 +163,9 @@ private:
      * @param size パケットサイズ
      */
     void DispatchPacket(const uint8_t* data, size_t size);
+    /// @brief 握手の前に届いたパケット。握手2なら署名を確かめて鍵を作り、JoinSession を送る。
+    ///        ほかに受けるのは、版違いを伝える MatchCancelled（暗号化されていない）だけ
+    void HandleHello(const uint8_t* data, size_t size);
     /// @brief 届いた試合の状態から、揺れ・下りのロス・Server Tick Rate を更新する
     void UpdateNetStats(const GameStatePacket& p);
     /// @brief 接続し直したら測り直す（連番も tick も続きではなくなる）
@@ -171,6 +176,8 @@ private:
     ENetHost* matchHost = nullptr; ///< マッチメイキング用一時ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
+    SecureChannel channel;         ///< ゲームサーバーとの暗号化（S）。接続ごとに握手し直す
+    ENetAddress   serverAddress{}; ///< つないだ先（開発用の鍵を信じてよいかを決める）
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
     uint8_t     joinToken[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵

@@ -11,7 +11,8 @@
 ///        3：MapData に全席の出現地点を足した（step4）
 ///        4：GameState に上りのロス、セッショントークンを 256bit に（H。H2 で上りのロスを
 ///           パケットのロスに変えたが、並びと大きさは同じなので版は上げていない）
-static constexpr uint16_t PROTOCOL_VERSION = 4;
+///        5：ロビーとゲームサーバーとの通信を暗号化（S。握手のあとは全部 Net/SecureChannel.h で包む）
+static constexpr uint16_t PROTOCOL_VERSION = 5;
 
 #pragma pack(push,1)
 

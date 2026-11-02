@@ -17,7 +17,7 @@ namespace
     // HUD は 1280x720 基準。パネルとスライダーの配置(px)
     // 日本語のフォントは字が縦に大きく、行の下寄りに描かれる（倍率1.0で字の下端が y+54）。
     // ラベル・バー・数値・「ESC で閉じる」が重ならないよう、間隔を 110→130 に広げてパネルを伸ばした。
-    // 画面に出す数字の8行を右の列に置くので、パネルを横に広げ、スライダーは左の列にした（H2）
+    // 画面に出す数字の9行を右の列に置くので、パネルを横に広げ、スライダーは左の列にした（H2。S で Encryption を足した）
     constexpr float PANEL_X = 60.0f, PANEL_Y = 60.0f;
     constexpr float PANEL_W = 1160.0f, PANEL_H = 600.0f;
     constexpr float BAR_X = 100.0f, BAR_W = 460.0f, BAR_H = 14.0f;
@@ -93,14 +93,16 @@ void OptionsOverlay::Update(AudioManager& audio)
     // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
-        // 数字の出し方は押すたびに 出さない → 文字 → グラフ → 両方 → 出さない と変わる（H2）
+        // 数字の出し方は押すたびに 出さない → 文字 → グラフ → 両方 → 出さない と変わる（H2）。
+        // Encryption はグラフにする値が無いので、出さない ↔ 文字 だけ（S）
         for (int k = 0; k < GameSettings::STAT_COUNT; ++k)
         {
             const float rowY = STAT_ROW_Y + STAT_ROW_STEP * k;
             if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= rowY && my <= rowY + MODE_H)
             {
                 auto& s = GameSettings::Get();
-                s.statMode[k] = (unsigned char)((s.statMode[k] + 1) % GameSettings::MODE_COUNT);
+                const int modes = (k == GameSettings::STAT_ENCRYPTION) ? 2 : GameSettings::MODE_COUNT;
+                s.statMode[k] = (unsigned char)((s.statMode[k] + 1) % modes);
             }
         }
         for (int i = 0; i < SLIDER_COUNT; ++i)

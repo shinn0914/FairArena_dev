@@ -1,8 +1,8 @@
 ﻿/**
  * @file UiText.h
  * @brief 画面に出す文字列をまとめた場所。日本語はここにしか書かない。
- *
- * ここを変えたら tools/make_hud_font.ps1 を実行して hud.spritefont を作り直すこと。
+ *        ・数字：VALORANT の Settings > Video > Stats と同じ項目に Fairness Delay と Encryption（S）を足した9つ。
+ *          項目ごとに 出さない／文字／グラフ／両方 を選べる（GameSettings::statMode。Encryption は文字だけ）
  * フォントに無い文字は '?' で描かれ、Debug Console に [Font] missing glyph と出る。
  * ソースは /utf-8 でビルドしているので、日本語も普通の "..." のまま UTF-8 になる。
  * ログ（Debug::Log）には使わない。ログは後から検索しやすいよう英語のまま。
@@ -120,7 +120,7 @@ namespace UiText
         static const char* const names[] =
         {
             "Network RTT", "Network RTT Jitter", "Packet Loss", "Incoming Packet Loss",
-            "Outgoing Packet Loss", "Client FPS", "Server Tick Rate", "Fairness Delay",
+            "Outgoing Packet Loss", "Client FPS", "Server Tick Rate", "Fairness Delay", "Encryption",
         };
         return (stat >= 0 && stat < (int)(sizeof(names) / sizeof(names[0]))) ? names[stat] : "";
     }

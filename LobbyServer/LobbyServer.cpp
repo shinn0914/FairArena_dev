@@ -4,6 +4,8 @@
  *        クライアントが最初に繋ぐ所（UDP 7778）。並ぶ人の版とモードを確かめて並び券を出し、
  *        組み合わせはマッチメイカー（TCP 127.0.0.1:7790）に任せる。試合の中身には関わらない。
  *
+ *        ・つないできたら、まず握手する（S）。握手の後は全部を暗号化してやり取りする（Net/SecureChannel.h）。
+ *          暗号化を知らない古いクライアント（版4まで）には、版違いを暗号化せずに伝えて切る
  *        ・JoinQueue を受けたら、版とモードを確かめて並び券（Ticket）をマッチメイカーへ送る
  *        ・並んでいた人が切断したら、券を取り消す（CancelTicket）
  *        ・Matched が来たら MatchFound（ゲームサーバーの住所と席の鍵）を、
@@ -29,6 +31,8 @@
 #include <string>
 #include "Net/MatchPackets.h"
 #include "Net/MatchPacketType.h"
+#include "Net/SecureEnet.h"
+#include "Net/SignKeys.h"
 #include "Link/ServiceMessages.h"
 
  /// @brief クライアント向け ENet の待ち受けポート
@@ -63,15 +67,48 @@ struct LobbyClient
     double    noMatchmakerMs = 0.0;  ///< 並んでから、マッチメイカーにつながっていなかった時間の合計
 };
 
-/// @brief 並ぶのを断る。理由と、受け付ける版の範囲を伝えてから切る
+/// @brief 並ぶのを断る。理由と、受け付ける版の範囲を伝えてから切る。
+///        握手の前（版違いの古いクライアント）は暗号化せずに送る
 static void Reject(ENetPeer* peer, uint8_t reason)
 {
     RejectedPacket rj{};
     rj.reason = reason;
     rj.minVersion = MIN_CLIENT_VERSION;
     rj.maxVersion = PROTOCOL_VERSION;
-    enet_peer_send(peer, 0, enet_packet_create(&rj, sizeof(rj), ENET_PACKET_FLAG_RELIABLE));
+    SecureChannel* ch = (SecureChannel*)peer->data;
+    if (ch && ch->IsSecure()) SecureSend(peer, *ch, &rj, sizeof(rj), ENET_PACKET_FLAG_RELIABLE);
+    else SendPlain(peer, &rj, sizeof(rj));
     enet_peer_disconnect_later(peer, 0);
+}
+
+/**
+ * @brief 握手の前のクライアントから届いたパケット。握手1なら署名した握手2を返す。
+ *        版4までのクライアントは暗号化を知らずに JoinQueue を送ってくるので、版違いとして断る
+ */
+static void HandleHello(ENetPeer* peer, SecureChannel& ch, const SignKeyPair& signKey, const uint8_t* d, size_t n)
+{
+    if (n >= 1 && d[0] == (uint8_t)SecurePacketType::ClientHello)
+    {
+        ServerHelloPacket sh{};
+        const SecureChannel::HelloResult r = ch.AcceptClient(d, n, signKey, sh);
+        if (r == SecureChannel::HelloResult::Ok)
+        {
+            SendPlain(peer, &sh, sizeof(sh));
+            return;
+        }
+        uint16_t ver = 0;
+        if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+        std::cout << "[Lobby] 握手を断りました 版=" << ver << " (" << n << "B)\n";
+        Reject(peer, REJECT_VERSION);
+    }
+    else if (n >= 1 && (MatchPacketType)d[0] == MatchPacketType::JoinQueue)
+    {
+        uint16_t ver = 0;
+        if (n >= 1 + sizeof(uint16_t)) std::memcpy(&ver, d + 1, sizeof(ver));
+        std::cout << "[Lobby] 暗号化の無い JoinQueue を断りました 版=" << ver << " (" << n << "B)\n";
+        Reject(peer, REJECT_VERSION);
+    }
+    // ほかは握手の前には受け付けない（捨てる）
 }
 
 int main(int argc, char** argv)
@@ -86,12 +123,17 @@ int main(int argc, char** argv)
     bool        bindLoopback = false;         ///< ローカル試験用：127.0.0.1 だけで待ち受ける
     std::string mmHost = "127.0.0.1";          ///< マッチメイカーの住所
     uint16_t    mmPort = MATCHMAKER_LINK_PORT;
+    std::string signKeyPath;                   ///< --sign-key。無ければ ~/keys/server_sign.der か開発用の鍵
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
         if (a == "--bind-loopback")
         {
             bindLoopback = true;
+        }
+        else if (a.rfind("--sign-key=", 0) == 0)
+        {
+            signKeyPath = a.substr(11);
         }
         else if (a.rfind("--mm=", 0) == 0)
         {
@@ -101,6 +143,15 @@ int main(int argc, char** argv)
             mmHost = v.substr(0, colon);
             if (colon != std::string::npos) mmPort = (uint16_t)std::atoi(v.c_str() + colon + 1);
         }
+    }
+
+    // 握手で署名する鍵。読めなければ起動しない（クライアントが誰もつなげなくなるので、黙って続けない）
+    SignKeyPair signKey;
+    std::string keyMessage;
+    if (!ChooseServerSignKey(signKeyPath, signKey, keyMessage))
+    {
+        std::cerr << "[Lobby] 署名の鍵: " << keyMessage << "\n";
+        return 1;
     }
 
     if (enet_initialize() != 0)
@@ -132,6 +183,11 @@ int main(int argc, char** argv)
     std::cout << "[Lobby] protocol v" << MIN_CLIENT_VERSION << "〜v" << PROTOCOL_VERSION
         << " を受け付ける\n";
     std::cout << "[Lobby] マッチメイカー: " << mmHost << ":" << mmPort << " 名札=" << idText << "\n";
+    std::cout << "[Lobby] 署名の鍵: " << keyMessage << " 公開鍵=" << SignKeyFingerprint(signKey.publicKey) << "…\n";
+
+    // 接続ごとの暗号化の状態。ENet のピアの並びと同じ番号で持ち、peer->data から指す
+    std::vector<SecureChannel> channels(host->peerCount);
+    SecureDropStats dropped;
 
     // マッチメイカーへの常時接続。切れたら間隔を広げて繋ぎ直す
     TcpLink::Connector mm;
@@ -183,9 +239,30 @@ int main(int argc, char** argv)
                 LobbyClient c;
                 c.peer = event.peer;
                 clients.push_back(c);
+                SecureChannel& ch = channels[event.peer - host->peers];
+                ch.Reset();
+                event.peer->data = &ch;
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
+                // 握手の前は握手（と古いクライアントを断ること）だけ。握手の後は包んだパケットだけを受け、
+                // ほどけないもの（書き換え・送り直し）は捨てる
+                SecureChannel* ch = (SecureChannel*)event.peer->data;
+                if (!ch || !ch->IsSecure())
+                {
+                    if (ch) HandleHello(event.peer, *ch, signKey, event.packet->data, event.packet->dataLength);
+                    sentToClients = true;
+                    enet_packet_destroy(event.packet);
+                    continue;
+                }
+                const SecureChannel::OpenResult opened = SecureOpen(*ch, event.packet);
+                if (opened != SecureChannel::OpenResult::Ok)
+                {
+                    dropped.Count(opened);
+                    enet_packet_destroy(event.packet);
+                    continue;
+                }
+
                 const uint8_t* d = event.packet->data;
                 const size_t   n = event.packet->dataLength;
                 if (n >= 1 && (MatchPacketType)d[0] == MatchPacketType::JoinQueue)
@@ -244,6 +321,8 @@ int main(int argc, char** argv)
                 }
                 clients.erase(std::remove_if(clients.begin(), clients.end(),
                     [&](const LobbyClient& x) { return x.peer == event.peer; }), clients.end());
+                if (SecureChannel* ch = (SecureChannel*)event.peer->data) ch->Reset();   // 鍵を消す
+                event.peer->data = nullptr;
             }
         }
 
@@ -296,8 +375,8 @@ int main(int argc, char** argv)
                     mf.slot = m.slot;
                     mf.gameHost = m.gameHost;   // 0 = ロビーと同じ住所
                     mf.gamePort = m.gamePort;
-                    enet_peer_send(c->peer, 0,
-                        enet_packet_create(&mf, sizeof(mf), ENET_PACKET_FLAG_RELIABLE));
+                    // 席の鍵が入っているので、必ず包んで送る（並べるのは握手の済んだ人だけ）
+                    SecureSend(c->peer, *(SecureChannel*)c->peer->data, &mf, sizeof(mf), ENET_PACKET_FLAG_RELIABLE);
                     sentToClients = true;
                     ++statMatched;
                     std::cout << "[Lobby] MatchFound 送信 券=#" << m.ticketId << " sessionID=" << m.sessionID
@@ -369,6 +448,13 @@ int main(int argc, char** argv)
             printf("[LOBBYSTAT] clients=%zu tickets=%d mm=%d matched/s=%.1f rejected/s=%.1f loopHz=%.1f\n",
                 clients.size(), tickets, mm.Link().IsOpen() ? 1 : 0,
                 statMatched / sec, statRejected / sec, statLoops / sec);
+            // ほどけずに捨てたパケット（書き換え・送り直し）。あった秒だけ出す
+            if (dropped.Any())
+            {
+                printf("[Lobby] 捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u\n",
+                    dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                dropped = SecureDropStats{};
+            }
             fflush(stdout);
 
             statLast = clk::now();

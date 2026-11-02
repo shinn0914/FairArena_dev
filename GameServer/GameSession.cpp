@@ -5,6 +5,7 @@
 #include "GameSession.h"
 #include "Net/Packets.h"
 #include"Sim/Fixed.h"
+#include "Net/SecureEnet.h"
 #include <enet/enet.h>
 #include <cstring>
 #include <iostream>
@@ -23,6 +24,12 @@ static constexpr int HEAD_DAMAGE = 30;
 // 下りの遅延キューは GameStatePacket の大きさの枠に入れて運ぶ
 static_assert(sizeof(HitResultPacket) <= sizeof(GameStatePacket), "HitResultPacket must fit DelayedPacket");
 static_assert(sizeof(RoundEndPacket) <= sizeof(GameStatePacket), "RoundEndPacket must fit DelayedPacket");
+
+/// @brief 包んで送る（S、通信の版5）。接続ごとの暗号化の状態は、GameServer が peer->data に付けている
+static void SendTo(ENetPeer* peer, const void* data, size_t size, uint32_t flags)
+{
+    if (SecureChannel* ch = (SecureChannel*)peer->data) SecureSend(peer, *ch, data, size, flags);
+}
 
 /// @brief サーバーの単調時計の現在時刻(ms)。ラグ補償の基準時刻。
 static double NowMs()
@@ -79,8 +86,7 @@ void GameSession::Start()
         pkt.playerID = i;
         pkt.mode = mode;
         pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
-        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-        enet_peer_send(peers[i], 0, ep);
+        SendTo(peers[i], &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
 }
@@ -141,9 +147,7 @@ void GameSession::Update(ENetHost* host)
                 for (int i = 0; i < playerCount; ++i)
                 {
                     if (dropped[i]) continue;
-                    ENetPacket* ep = enet_packet_create(
-                        &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
-                    enet_peer_send(peers[i], 0, ep);
+                    SendTo(peers[i], &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
                 }
             }
             continue;
@@ -520,8 +524,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     rp.mode = mode;
     rules->FillResume(rp);
     rp.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
-    enet_peer_send(newPeer, 0,
-        enet_packet_create(&rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE));
+    SendTo(newPeer, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
 
     // 止めていたのが解けたら、ほかの全員へ再開を知らせる。
     // まだ止めるなら、切断中の表示を出したままにする
@@ -533,8 +536,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
         for (int i = 0; i < playerCount; ++i)
         {
             if (i == slot || dropped[i]) continue;
-            enet_peer_send(peers[i], 0,
-                enet_packet_create(&sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE));
+            SendTo(peers[i], &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
         }
     }
 
@@ -637,9 +639,9 @@ void GameSession::FlushDown(double nowMs, bool everything)
 
         while (!dq.empty() && (everything || dq.front().sendAtMs <= nowMs))
         {
+            // 包むのは送る直前。番号が実際に送る順になる
             const DelayedPacket& dp = dq.front();
-            ENetPacket* ep = enet_packet_create(dp.data, dp.size, dp.flags);
-            enet_peer_send(peers[i], 0, ep);
+            SendTo(peers[i], dp.data, dp.size, dp.flags);
             dq.pop_front();
         }
     }
@@ -850,8 +852,7 @@ void GameSession::BroadcastMapData()
     for (int i = 0; i < playerCount; ++i) {
         // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
         if (!peers[i] || dropped[i]) continue;
-        ENetPacket* ep = enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
-        enet_peer_send(peers[i], 0, ep);
+        SendTo(peers[i], &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
     }
 }
 
@@ -1019,7 +1020,7 @@ void GameSession::SendToAll(const void* data, size_t size)
         // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
         // （止めずに続けるモードでは、切断中の席があるまま試合が進む）
         if (!peers[i] || dropped[i]) continue;
-        enet_peer_send(peers[i], 0, enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE));
+        SendTo(peers[i], data, size, ENET_PACKET_FLAG_RELIABLE);
     }
 }
 
@@ -1028,7 +1029,7 @@ void GameSession::SendToPresent(const void* data, size_t size)
     for (int i = 0; i < playerCount; ++i)
     {
         if (dropped[i] || !peers[i]) continue;
-        enet_peer_send(peers[i], 0, enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE));
+        SendTo(peers[i], data, size, ENET_PACKET_FLAG_RELIABLE);
     }
 }
 

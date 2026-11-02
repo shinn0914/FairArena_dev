@@ -14,6 +14,7 @@
 #include <functional>
 #include <string>
 #include "Net/MatchPackets.h"
+#include "Net/SecureEnet.h"
 
  /**
   * @class MatchmakingClient
@@ -64,7 +65,7 @@ public:
 
     /**
      * @brief サーバーに接続中かどうかを返す。
-     * @return 接続中の場合 true
+     * @return 接続して握手まで済んでいれば true
      */
     bool IsConnected() const;
 
@@ -89,11 +90,23 @@ private:
      */
     void DispatchPacket(const uint8_t* data, size_t size);
 
+    /// @brief 使い捨ての鍵を作り、握手1を送る（ENet がつながったらすぐ）
+    void SendHello();
+    /// @brief 握手の前に届いたパケット。握手2なら署名を確かめて鍵を作る。
+    ///        ほかに受けるのは、版違いを伝える Rejected（暗号化されていない）だけ
+    /// @return 握手が済んだら true
+    bool HandleHello(const uint8_t* data, size_t size);
+    /// @brief Connect の中で、ENet の接続と握手を合わせて timeoutMs まで待つ
+    /// @return 握手が済んだか、ロビーに断られた（理由は onRejected で伝えた）なら true
+    bool WaitForHandshake(uint32_t timeoutMs);
+
     ENetHost* host = nullptr; ///< ENet ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
-    bool connected = false;   ///< 接続状態フラグ
-    bool connecting = false;  ///< Reconnect() の接続を待っている
+    bool connected = false;   ///< 握手まで済んだ（ENet の接続だけでは false のまま）
+    bool connecting = false;  ///< Reconnect() の接続か握手を待っている
     ENetAddress address{};    ///< 繋いだ先（Reconnect で使う）
+    SecureChannel channel;    ///< ロビーとの暗号化（S）。接続ごとに握手し直す
+    bool helloRejected = false;   ///< 握手の途中で版違いを伝えられた
 
 };
 

@@ -1,0 +1,11 @@
+# Let's Encrypt の IP 証明書を取り直す（certbot-renew.timer から1日2回）。
+# 取り直すかは Certbot が決める（Let's Encrypt の ARI に従い、ふつうは残りが 1/3 ほどになったとき）。
+# 取り直したら、証明書を取ったときに付けた --deploy-hook で nginx を読み直す。
+[Unit]
+Description=Renew the Let's Encrypt IP certificate (certbot)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/certbot/bin/certbot renew --quiet

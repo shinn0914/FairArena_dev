@@ -1,0 +1,13 @@
+# 証明書は 160 時間（6日あまり）しかもたない。1日2回見に行けば、取り直しの時期（残り2日ほど）から
+# 切れるまでに何度も試せる。時刻は1時間の幅で散らす（Let's Encrypt に同じ時刻の要求が集まらないように）。
+# EC2 が止まっていて逃した回は、起動したときに1回走る（Persistent）。
+[Unit]
+Description=Renew the Let's Encrypt IP certificate twice a day
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

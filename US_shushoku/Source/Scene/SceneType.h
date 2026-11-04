@@ -16,7 +16,8 @@ enum class SceneType
     Title,
     Matchmaking, ///< マッチメイキング画面（新規追加）
     Game,
-    Result
+    Result,
+    Diagnostics  ///< 接続診断（N1）。タイトルのボタンか、サーバーにつながらなかったときに開く
 };
 
 /**

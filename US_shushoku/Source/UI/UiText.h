@@ -78,6 +78,57 @@ namespace UiText
         return "サーバー ver " + s + " / このゲーム ver " + std::to_string(client);
     }
 
+    // --- 接続診断（N1）。タイトルの右下のボタンと、サーバーにつながらなかったときに出す ---
+    constexpr const char* DIAG_TITLE = "接続診断";   // 画面の見出しとタイトルのボタン
+    constexpr const char* DIAG_AUTO = "サーバーにつながらなかったので、回線を調べました";
+    constexpr const char* DIAG_STARTING = "回線を調べます";   // マッチングの画面で、つながらなかったときに出す
+    constexpr const char* DIAG_LOBBY = "ロビー（UDP 7778）";
+    constexpr const char* DIAG_GAME = "ゲームサーバー（UDP 7800〜7803）";
+    constexpr const char* DIAG_STUN_A = "STUN（UDP 3478）";
+    constexpr const char* DIAG_STUN_B = "STUN（UDP 3479）";
+    constexpr const char* DIAG_STUN_LATER = "数秒あとの STUN（UDP 3478）";
+    constexpr const char* DIAG_LOCAL = "手元の住所";
+    constexpr const char* DIAG_PROXY = "プロキシの設定";
+    constexpr const char* DIAG_RUNNING = "調べています";   // 後ろに . を0〜3個付けて動かす
+    constexpr const char* DIAG_NO_REPLY = "届きません";
+    constexpr const char* DIAG_SKIPPED = "－";
+    /// @brief 届いた項目の値（「届きました 45ms（1回目）」）
+    inline std::string DiagReached(int rttMs, int attempt)
+    {
+        return "届きました " + std::to_string(rttMs) + "ms（" + std::to_string(attempt) + "回目）";
+    }
+    /// @brief ゲームサーバーの行。答えたポートを頭に付ける（「7801 から届きました 45ms（1回目）」）
+    inline std::string DiagReachedFrom(int port, int rttMs, int attempt)
+    {
+        return std::to_string(port) + " から" + DiagReached(rttMs, attempt);
+    }
+    constexpr const char* DIAG_PROXY_NONE = "なし";
+    constexpr const char* DIAG_PROXY_MANUAL = "あり（手で設定）：";
+    constexpr const char* DIAG_PROXY_AUTO = "あり（自動）：";
+    constexpr const char* DIAG_PROXY_UNKNOWN = "読めませんでした";
+    // 結果
+    constexpr const char* DIAG_OK = "UDP で遊べます";
+    constexpr const char* DIAG_NG = "つながりません";
+    constexpr const char* DIAG_CAUSE_GAME = "ゲームサーバーの UDP（7800〜7803）だけが届きません";
+    constexpr const char* DIAG_CAUSE_LOBBY = "ロビーの UDP（7778）だけが届きません";
+    constexpr const char* DIAG_CAUSE_PORTS = "ゲームの UDP だけが届きません（STUN は届きました）";
+    constexpr const char* DIAG_CAUSE_NONE = "どこからも返事が来ません。回線で UDP が塞がれているか、サーバーが止まっています";
+    constexpr const char* DIAG_CAUSE_NAME = "サーバーの住所を引けませんでした";
+    constexpr const char* DIAG_CAUSE_PROXY = "プロキシを通す回線では、UDP が通らないことがあります";
+    inline std::string DiagVersionMismatch(int server, int client)
+    {
+        return "サーバーの ver " + std::to_string(server) + " と、このゲームの ver " + std::to_string(client) + " が違います";
+    }
+    // NAT について、観測から言えること（種類は断定しない）
+    constexpr const char* DIAG_NAT_NONE = "NAT なし（外から見た住所が手元と同じです）";
+    constexpr const char* DIAG_NAT_BEHIND = "NAT の内側です。サーバー型なので、NAT の種類によらず遊べます";
+    constexpr const char* DIAG_NAT_PORT_KEPT = "手元のポートが、そのまま外でも使われました";
+    constexpr const char* DIAG_NAT_BY_DEST = "宛先によって、外向きのポートが変わりました";
+    constexpr const char* DIAG_NAT_SAME_DEST = "宛先のポートが変わっても、外向きのポートは同じでした";
+    constexpr const char* DIAG_NAT_SAME_DEST_NOTE = "（宛先の IP が変わったときの振る舞いは、この調べ方では分かりません）";
+    constexpr const char* DIAG_NAT_OVER_TIME = "数秒あけたら、外向きのポートが変わりました";
+    constexpr const char* DIAG_NOTE = "この結果はこの瞬間のもので、回線によって変わることがあります";
+
     // --- 試合中 ---
     constexpr const char* WAITING_OPPONENT = "対戦相手を待っています...";
     constexpr const char* RECONNECTING = "再接続しています...";

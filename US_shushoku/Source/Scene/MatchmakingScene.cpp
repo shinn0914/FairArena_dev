@@ -177,7 +177,9 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         }
         if (failTimer >= FAIL_SHOW)
         {
-            toTitle = true;
+            // サーバーに届かなかったときは、タイトルへ戻る代わりに回線を調べる（N1）
+            if (failReason == FailReason::Unreachable) toDiag = true;
+            else toTitle = true;
             finished = true;
         }
         break;
@@ -257,7 +259,8 @@ void MatchmakingScene::Draw(Graphics& g)
             CenterText(g, UiText::TRY_LATER, y, white, 0.8f);
             y += 60.0f;
         }
-        CenterText(g, UiText::RETURNING_TO_TITLE, y, gray, 0.8f);
+        CenterText(g, failReason == FailReason::Unreachable ? UiText::DIAG_STARTING : UiText::RETURNING_TO_TITLE,
+            y, gray, 0.8f);
         break;
     }
     }
@@ -272,7 +275,8 @@ bool MatchmakingScene::IsFinished() const
 
 SceneType MatchmakingScene::GetNextScene() const
 {
-    // 取りやめた・失敗した探索は、試合ではなくタイトルへ戻る
+    // 取りやめた・失敗した探索は、試合ではなくタイトルへ戻る。サーバーに届かなかったときは接続診断へ
+    if (toDiag) return SceneType::Diagnostics;
     return toTitle ? SceneType::Title : SceneType::Game;
 }
 

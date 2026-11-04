@@ -49,7 +49,7 @@ public:
     void Draw(Graphics& g) override;
     bool IsFinished() const override;
 
-    /// @brief 決まったら GameScene、取りやめや失敗の後はタイトル。
+    /// @brief 決まったら GameScene、取りやめや失敗の後はタイトル。サーバーに届かなかったときは接続診断
     SceneType GetNextScene() const override;
 
 private:
@@ -84,6 +84,7 @@ private:
     float elapsed = 0.0f;     ///< 探している秒数
     float failTimer = 0.0f;   ///< 失敗の知らせを出している秒数
     bool  toTitle = false;    ///< 試合ではなくタイトルへ戻る
+    bool  toDiag = false;     ///< サーバーに届かなかったので、接続診断へ（N1）
     FailReason failReason = FailReason::Unreachable;   ///< 失敗の理由
     uint8_t    rejectReason = 0;                      ///< ロビーが返した理由（REJECT_*）
     uint16_t   serverMinVer = 0, serverMaxVer = 0;    ///< 断られたときの、サーバーが受け付ける ver（分からなければ 0）

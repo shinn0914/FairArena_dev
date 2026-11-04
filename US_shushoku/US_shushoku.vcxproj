@@ -173,7 +173,9 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
   <ItemGroup>
     <ClCompile Include="Source\App\Application.cpp" />
     <ClCompile Include="Source\App\AudioManager.cpp" />
+    <ClCompile Include="Source\Network\ConnectionDiag.cpp" />
     <ClCompile Include="Source\Render\Billboard.cpp" />
+    <ClCompile Include="Source\Scene\DiagScene.cpp" />
     <ClCompile Include="Source\UI\NetStatusHud.cpp" />
     <ClCompile Include="Source\World\Block.cpp" />
     <ClCompile Include="Source\World\Bullet.cpp" />
@@ -221,7 +223,9 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h" />
     <ClInclude Include="Source\App\AudioManager.h" />
+    <ClInclude Include="Source\Network\ConnectionDiag.h" />
     <ClInclude Include="Source\Render\Billboard.h" />
+    <ClInclude Include="Source\Scene\DiagScene.h" />
     <ClInclude Include="Source\UI\NetStatusHud.h" />
     <ClInclude Include="Source\World\Block.h" />
     <ClInclude Include="Source\World\Bullet.h" />

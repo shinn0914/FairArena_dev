@@ -11,6 +11,7 @@
 #include "Net/Packets.h"
 #include "App/Debug.h"
 #include "Scene/MatchmakingScene.h"
+#include "Scene/DiagScene.h"
 #include"App/GameSettings.h"
 
 SceneManager::SceneManager() = default;
@@ -57,6 +58,9 @@ void SceneManager::Update(float dt, Graphics& g)
         if (auto title = dynamic_cast<TitleScene*>(currentScene.get()))
             selectedMode = title->GetSelectedMode();
 
+        // マッチングから接続診断へ行くのは、サーバーにつながらなかったとき（自動で調べる）
+        diagAutomatic = (dynamic_cast<MatchmakingScene*>(currentScene.get()) != nullptr);
+
         // Game → Result：結果と得点を受け取ってから、接続を切る
         if (currentScene->GetNextScene() == SceneType::Result)
         {
@@ -93,6 +97,9 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         break;
     case SceneType::Result:
         currentScene = std::make_unique<ResultScene>(g, summary);
+        break;
+    case SceneType::Diagnostics:
+        currentScene = std::make_unique<DiagScene>(g, serverIp, diagAutomatic);
         break;
     }
 }

@@ -35,6 +35,20 @@ namespace
         return -1;
     }
 
+    // 接続診断のボタン（右下。開始の案内とは重ならない）
+    constexpr float DIAG_X = 1060.0f;
+    constexpr float DIAG_Y = 662.0f;
+    constexpr float DIAG_W = 190.0f;
+    constexpr float DIAG_H = 40.0f;
+
+    /// @brief カーソルが接続診断のボタンに乗っているか
+    bool HoveredDiag()
+    {
+        float mx = 0.0f, my = 0.0f;
+        if (!UiParts::CursorToHud(mx, my)) return false;
+        return mx >= DIAG_X && mx <= DIAG_X + DIAG_W && my >= DIAG_Y && my <= DIAG_Y + DIAG_H;
+    }
+
     /// @brief 選べるモードの数。2つ以上のときだけ「← → でモードを選ぶ」を出す
     int OpenModeCount()
     {
@@ -88,7 +102,13 @@ void TitleScene::Update(float dt, Graphics& g)
     if (pressed)
     {
         const bool clickedClosed = Input::KeyDown(VK_LBUTTON) && hover >= 0 && !MODE_OPEN[hover];
-        if (!clickedClosed) finished = true;
+        // 右下のボタンをクリックしたときは、マッチングではなく接続診断へ（N1）
+        if (Input::KeyDown(VK_LBUTTON) && front && HoveredDiag())
+        {
+            toDiag = true;
+            finished = true;
+        }
+        else if (!clickedClosed) finished = true;
     }
 }
 
@@ -132,10 +152,17 @@ void TitleScene::Draw(Graphics& g)
     CenterText(g, UiText::TITLE_START, 640.0f,
         Rgba(1.0f * a, 0.85f * a, 0.4f * a, a), 0.9f);
 
+    // 接続診断のボタン。カーソルが乗ったら明るくする
+    const bool hot = (GetForegroundWindow() == Input::GetWindow()) && HoveredDiag();
+    g.HudRect(DIAG_X, DIAG_Y, DIAG_W, DIAG_H, Rgba(0.0f, 0.0f, 0.0f, hot ? 0.8f : 0.45f));
+    const float labelW = g.HudMeasure(UiText::DIAG_TITLE, 0.6f).x;
+    g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
+        hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), 0.6f);
+
     g.EndHUD();
 }
 
 SceneType TitleScene::GetNextScene() const
 {
-    return SceneType::Matchmaking;
+    return toDiag ? SceneType::Diagnostics : SceneType::Matchmaking;
 }

@@ -32,6 +32,8 @@ private:
 	bool resumeNextGame = false;
 	/// @brief タイトルで選んだモード。アプリを起動している間だけ覚える（起動し直すと1対1、step3）
 	GameMode selectedMode = GameMode::Duel;
+	/// @brief 次の接続診断を、つながらなかったので自動で開く（タイトルのボタンからなら false）
+	bool diagAutomatic = false;
 public:
 
 	SceneManager();

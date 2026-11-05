@@ -20,6 +20,7 @@ void RunShotJudgeTests(Test::Result& r);
 void RunMapTests(Test::Result& r);
 void RunSecureTests(Test::Result& r);
 void RunDiagTests(Test::Result& r);
+void RunRelayTests(Test::Result& r);
 
 int main()
 {
@@ -37,6 +38,7 @@ int main()
     RunMapTests(r);
     RunSecureTests(r);
     RunDiagTests(r);
+    RunRelayTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

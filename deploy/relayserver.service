@@ -1,7 +1,8 @@
-# 通り道の係（N1 では STUN の受け口だけ）。UDP 3478・3479。試合には関わらない。
-# 外から使うには、セキュリティグループで UDP 3478・3479 を開けておく（開いていなくても起動はする）
+# 通り道の係。STUN の受け口（UDP 3478・3479）と、443番の中継（TCP 127.0.0.1:7810。外からは nginx の /relay を通る）。
+# 外から STUN を使うには、セキュリティグループで UDP 3478・3479 を開けておく（開いていなくても起動はする）
+# 起こし直すと、中継で遊んでいるプレイヤーは切れる（クライアントが中継をつなぎ直し、A2 の再接続で戻る）
 [Unit]
-Description=RelayServer (STUN UDP 3478, 3479)
+Description=RelayServer (STUN UDP 3478, 3479 and WebSocket relay on 127.0.0.1:7810)
 After=network.target
 # 何度落ちても起こし直す（既定は10秒に5回落ちたら諦める）
 StartLimitIntervalSec=0

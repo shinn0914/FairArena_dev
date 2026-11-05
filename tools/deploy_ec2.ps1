@@ -16,19 +16,21 @@
   （最長15分）。起動する組が前のデプロイの試合をまだ終えていなければ、スクリプトは
   そこで止まる。-Force を付けると、その試合を切って進める。
   ロビーとマッチメイカーは1〜2秒で起動し直り、列に並んでいた人は自分で
-  繋ぎ直して並び直す。通り道の係（STUN の受け口）は試合に関わらないので、そのまま起動し直す。
+  繋ぎ直して並び直す。通り道の係（STUN の受け口と 443番の中継）は、中身が変わったときだけ
+  起動し直す。中継で遊んでいるプレイヤーは切れるが、A2 の再接続で戻る。
 
   EC2 では:
     lobbyserver                       UDP 7778   （クライアントが最初に来る所）
     matchmakingserver                 TCP 7790   （127.0.0.1 だけ）
     gameserver@7800, @7801 か @7802, @7803
     relayserver                       UDP 3478・3479（STUN。接続診断で使う）
+                                      TCP 7810（127.0.0.1 だけ。443番の中継。外からは nginx の /relay）    
   どちらの組が今の組か、何がまだ止まりかけかは .\tools\ec2_status.ps1 で見られる。
 
   EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
   は -I../Shared で通る:
     ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer
-    ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/deploy
+    ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/US_shushoku/thirdparty/httplib  ~/deploy
 #>
 param(
     [ValidateSet('All', 'Game', 'Match', 'Lobby', 'Relay')][string]$Target = 'All',
@@ -63,7 +65,7 @@ try {
     $relay = $Target -in 'All', 'Relay'
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/deploy')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/US_shushoku/thirdparty/httplib ~/deploy')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -91,6 +93,8 @@ try {
         Run 'scp' @('-i', $Key, "$juice/include/juice/juice.h", "${remote}:~/$juice/include/juice/")
         $juiceSrc = @(Get-ChildItem -LiteralPath "$juice\src" -File | Where-Object { $_.Extension -in '.c', '.h' } | ForEach-Object { "$juice/src/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $juiceSrc + @("${remote}:~/$juice/src/"))
+        # 443番の中継の WebSocket の部品（cpp-httplib、ヘッダー1つ）
+        Run 'scp' @('-i', $Key, 'US_shushoku/thirdparty/httplib/httplib.h', "${remote}:~/US_shushoku/thirdparty/httplib/")        
     }
     $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh' } | ForEach-Object { "deploy/$($_.Name)" })
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))

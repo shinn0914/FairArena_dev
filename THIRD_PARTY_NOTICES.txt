@@ -89,6 +89,24 @@ https://mozilla.org/MPL/2.0/ でも読める。]
 
 
 ----------------------------------------
+cpp-httplib 0.64.0（タグ v0.64.0 のコミット 24e58ce、2026-10-29。RelayServer の 443番の中継の WebSocket の受け口だけが使う）
+https://github.com/yhirose/cpp-httplib
+MIT License
+----------------------------------------
+
+[Copyright (c) 2017 yhirose
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+ヘッダー（書き換えていない）は US_shushoku/thirdparty/httplib/httplib.h にあり、
+ライセンスの全文は US_shushoku/thirdparty/httplib/LICENSE にある。]
+
+
+----------------------------------------
 Open Asset Import Library (assimp) 6.0.5（上流の修正 3347c45 を当てたもの）
 https://github.com/assimp/assimp
 BSD 3-Clause License

@@ -25,6 +25,7 @@
     <ClCompile Include="DiagTests.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MapTests.cpp" />
+    <ClCompile Include="RelayTests.cpp" />
     <ClCompile Include="RulesTests.cpp" />
     <ClCompile Include="SecureTests.cpp" />
     <ClCompile Include="ShotJudgeTests.cpp" />

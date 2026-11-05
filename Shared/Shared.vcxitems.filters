@@ -75,5 +75,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Stun.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayFrame.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

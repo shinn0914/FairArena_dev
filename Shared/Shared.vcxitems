@@ -37,6 +37,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayFrame.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureChannel.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureEnet.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h" />

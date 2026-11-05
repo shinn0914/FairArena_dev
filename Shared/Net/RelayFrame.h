@@ -1,0 +1,66 @@
+﻿#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <string>
+
+/**
+ * @file RelayFrame.h
+ * @brief 443番の中継（N2b）の WebSocket の1メッセージの形。RelayServer と、クライアントの中継の橋で使う。
+ *        1メッセージ ＝ ポート 2B（大きい桁が先）＋ ENet の UDP の中身そのもの。
+ *        クライアント → 中継：ポートは宛先（ロビー 7778・ゲームサーバー 7800〜7805）。
+ *        中継 → クライアント：ポートは送り元（どちらの口から ENet へ返すかを決める）。
+ *        中身は ENet のパケット（試合の中身は S の暗号化で包まれている）なので、中継は読まずにそのまま運ぶ。
+ */
+namespace Relay
+{
+    static constexpr const char* PATH = "/relay";                       ///< nginx が RelayServer へ渡す道
+    static constexpr const char* SUBPROTOCOL = "fairarena-relay-1";      ///< WebSocket の副プロトコル（この形の版）
+    static constexpr uint16_t    LOCAL_PORT = 7810;                      ///< RelayServer の WebSocket（127.0.0.1 だけ）
+    static constexpr size_t      HEADER_SIZE = 2;
+    static constexpr size_t      MAX_DATAGRAM = 1400;                    ///< ENet の既定の MTU（1392）に少し余裕
+    static constexpr size_t      MAX_MESSAGE = HEADER_SIZE + MAX_DATAGRAM;
+
+    /// @brief 中継してよい宛先か。ロビーとゲームサーバーの口だけ（何でも中継する踏み台にさせない）
+    inline bool IsAllowedPort(uint16_t port)
+    {
+        return port == 7778 || (port >= 7800 && port <= 7805);
+    }
+
+    /// @brief ポートと中身を1メッセージにする
+    inline std::string Pack(uint16_t port, const void* data, size_t size)
+    {
+        std::string msg(HEADER_SIZE + size, '\0');
+        msg[0] = (char)(port >> 8);
+        msg[1] = (char)(port & 0xFF);
+        if (size > 0) std::memcpy(&msg[HEADER_SIZE], data, size);
+        return msg;
+    }
+
+    /// @brief 1メッセージを読む。形が合わなければ false（短すぎる・中身が空・大きすぎる）
+    inline bool Unpack(const std::string& msg, uint16_t& port, const char*& data, size_t& size)
+    {
+        if (msg.size() <= HEADER_SIZE || msg.size() > MAX_MESSAGE) return false;
+        port = (uint16_t)(((uint8_t)msg[0] << 8) | (uint8_t)msg[1]);
+        data = msg.data() + HEADER_SIZE;
+        size = msg.size() - HEADER_SIZE;
+        return true;
+    }
+
+    /// @brief 副プロトコルの欄（"a, b, c"）に、この形の名前があるか
+    inline bool OffersSubprotocol(const std::string& header)
+    {
+        size_t pos = 0;
+        while (pos <= header.size())
+        {
+            size_t end = header.find(',', pos);
+            if (end == std::string::npos) end = header.size();
+            size_t b = pos, e = end;
+            while (b < e && (header[b] == ' ' || header[b] == '\t')) ++b;
+            while (e > b && (header[e - 1] == ' ' || header[e - 1] == '\t')) --e;
+            if (header.compare(b, e - b, SUBPROTOCOL) == 0) return true;
+            pos = end + 1;
+        }
+        return false;
+    }
+}

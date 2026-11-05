@@ -106,7 +106,7 @@ if ((GAME)); then
     g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet -lsodium
     # 自己試験（ルール・弾の当たり判定・マップ・暗号化・接続診断）。通らなければここで止まる。まだ何も入れ替えていない
     cd ~/GameServerTests
-    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp DiagTests.cpp \
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp DiagTests.cpp RelayTests.cpp \
         ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests -lsodium
     if ! ./GameServerTests; then
         echo '  自己試験が通りませんでした。何も入れ替えていません'
@@ -132,7 +132,8 @@ if ((RELAY)); then
     done
     ar rcs build/libjuice.a build/*.o
     cd ~/RelayServer
-    g++ -std=c++17 -O2 -I../Shared -I../US_shushoku/thirdparty/libjuice/include RelayServer.cpp \
+    # 中継の WebSocket は cpp-httplib（ヘッダー1つ）。TLS は nginx が受けるので OpenSSL は使わない
+    g++ -std=c++17 -O2 -I../Shared -I../US_shushoku/thirdparty/libjuice/include -I../US_shushoku/thirdparty/httplib RelayServer.cpp \
         ../US_shushoku/thirdparty/libjuice/build/libjuice.a -o RelayServer.new -pthread
 fi
 
@@ -198,7 +199,8 @@ fi
 # マッチメイカーを先に起こし直す
 if ((MM_SWAP)); then sudo systemctl restart matchmakingserver; echo '  マッチメイカーを起こし直しました'; fi
 if ((LB_SWAP)); then sudo systemctl restart lobbyserver;       echo '  ロビーを起こし直しました'; fi
-# 通り道の係（STUN の受け口）は試合に関わらないので、いつ起こし直してもよい。起動時の自己確認が通ったかを見る
+# 通り道の係は、中身が変わったときだけ起こし直す。中継で遊んでいるプレイヤーは切れるが、
+# クライアントが中継をつなぎ直し、A2 の再接続で戻る。起動時の自己確認が通ったかを見る
 if ((RL_SWAP)); then
     sudo systemctl restart relayserver
     ok=0

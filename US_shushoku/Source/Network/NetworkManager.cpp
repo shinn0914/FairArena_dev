@@ -4,6 +4,7 @@
  */
 #include "Network/NetworkManager.h"
 #include "Net/SignKeys.h"
+#include "Network/RelayRoute.h"
 #include "App/Debug.h"
 #include <cstring>
 #include <cmath>
@@ -43,10 +44,13 @@ bool NetworkManager::ConnectToGameServer()
         return false;
     }
 
+    // 中継のときは、つなぐ先が手元の橋の口になる
     ENetAddress address{};
-    enet_address_set_host(&address, gameHost.c_str());
-    address.port = gamePort;
-    serverAddress = address;
+    if (!RelayRoute::Resolve(gameHost, gamePort, address, trustDevKey))
+    {
+        Debug::Log("[NetworkManager] GameServer への道が決まりません");
+        return false;
+    }
     channel.Reset();
 
     peer = enet_host_connect(host, &address, 1, 0);
@@ -291,9 +295,9 @@ void NetworkManager::HandleHello(const uint8_t* data, size_t size)
 {
     if (size >= 1 && data[0] == (uint8_t)SecurePacketType::ServerHello)
     {
-        // 本番の鍵と、127.0.0.1 のゲームサーバーなら開発用の鍵を信じる
+        // 本番の鍵と、127.0.0.1 のゲームサーバーなら開発用の鍵を信じる（中継の橋の 127.0.0.1 ではなく、本当のサーバーの住所で決める）
         uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
-        const size_t count = CollectTrustedSignKeys(IsLoopbackHost(serverAddress.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+        const size_t count = CollectTrustedSignKeys(trustDevKey, trusted, MAX_TRUSTED_SIGN_KEYS);
         const SecureChannel::HelloResult r = channel.FinishClient(data, size, trusted, count);
         if (r == SecureChannel::HelloResult::Ok)
         {

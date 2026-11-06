@@ -177,7 +177,7 @@ private:
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
     SecureChannel channel;         ///< ゲームサーバーとの暗号化（S）。接続ごとに握手し直す
-    ENetAddress   serverAddress{}; ///< つないだ先（開発用の鍵を信じてよいかを決める）
+    bool          trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のゲームサーバーが 127.x のときだけ。中継の橋では決めない）
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
     uint8_t     joinToken[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵

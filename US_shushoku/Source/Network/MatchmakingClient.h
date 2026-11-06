@@ -104,7 +104,8 @@ private:
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool connected = false;   ///< 握手まで済んだ（ENet の接続だけでは false のまま）
     bool connecting = false;  ///< Reconnect() の接続か握手を待っている
-    ENetAddress address{};    ///< 繋いだ先（Reconnect で使う）
+    ENetAddress address{};    ///< 繋いだ先（Reconnect で使う。中継のときは手元の橋）
+    bool trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のロビーが 127.x のときだけ）
     SecureChannel channel;    ///< ロビーとの暗号化（S）。接続ごとに握手し直す
     bool helloRejected = false;   ///< 握手の途中で版違いを伝えられた
 

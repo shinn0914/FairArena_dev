@@ -21,6 +21,9 @@
  *                       2対2・4人戦には --game-mode と --count=3 を付けて、人が1人入れば始まるようにする（step4d）
  *   --netsim-down=MS    試合が始まるたびに、自分の下りを MS だけ遅らせてもらう（ATD の計測用。
  *                       GameServer の --allow-dev が要る、step6）
+ *   --force-relay       443番の中継（WebSocket）を通す（N2b、Windows だけ）。全員で1本の WebSocket を使うので、
+ *                       中継の1本あたりの上限（毎秒 200 件）に収まる --count=1〜2 で使う。127.x なら手元の RelayServer へ直接
+ *   --proxy=HOST:PORT   中継の WebSocket をこのプロキシだけに通す（tools/test_proxy.ps1 と組む）。無ければ Windows の設定
  */
 #include <enet/enet.h>
 #include <cstddef>
@@ -41,6 +44,7 @@
 #include "Net/SignKeys.h"
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 #include "Sim/Hitbox.h"    // 壁越しかどうかの判定（サーバーの遮蔽と同じ箱とレイ）
+#include "Net/RelayBridge.h"   // 443番の中継（N2b、Windows だけ）
 
 static constexpr uint16_t MATCH_PORT = 7778;
 static constexpr double   TICK_MS = 1000.0 / 60.0;
@@ -107,10 +111,11 @@ struct Bot
 };
 
 /// @brief 握手2の署名を確かめる。信じるのは本番の鍵と、127.0.0.1 のサーバーなら開発用の鍵
-static bool FinishHello(SecureChannel& ch, const ENetAddress& addr, const ENetPacket* p, const char* who)
+///        （trustDevKey は本当のサーバーの住所で決める。中継のときは、つなぐ先が手元の橋の 127.0.0.1 になるため）
+static bool FinishHello(SecureChannel& ch, bool trustDevKey, const ENetPacket* p, const char* who)
 {
     uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
-    const size_t count = CollectTrustedSignKeys(IsLoopbackHost(addr.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+    const size_t count = CollectTrustedSignKeys(trustDevKey, trusted, MAX_TRUSTED_SIGN_KEYS);
     const SecureChannel::HelloResult r = ch.FinishClient(p->data, p->dataLength, trusted, count);
     if (r == SecureChannel::HelloResult::Ok) return true;
     printf("[DEMO] %s の握手に失敗しました（%s）\n", who,
@@ -168,6 +173,8 @@ int main(int argc, char** argv)
     double joinDelayMs = 0.0;   ///< 試験専用：MatchFound の後、この時間だけ待ってからゲームサーバーに入る
     GameMode gameMode = GameMode::Duel;   ///< 並ぶモード
     uint32_t netsimDownMs = 0;   ///< 自分の下りを遅らせる(ms)。ATD の計測用（サーバーに --allow-dev が要る、step6）
+    bool forceRelay = false;     ///< 443番の中継を通す（N2b）
+    std::string proxy;           ///< 中継の WebSocket を通すプロキシ（空なら Windows の設定）
 
     for (int i = 1; i < argc; ++i)
     {
@@ -182,6 +189,8 @@ int main(int argc, char** argv)
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
         else if (a.rfind("--join-delay-ms=", 0) == 0) joinDelayMs = atof(a.c_str() + 16);
         else if (a.rfind("--netsim-down=", 0) == 0)   netsimDownMs = (uint32_t)atoi(a.c_str() + 14);
+        else if (a == "--force-relay")           forceRelay = true;
+        else if (a.rfind("--proxy=", 0) == 0)    proxy = a.substr(8);
         else if (a.rfind("--game-mode=", 0) == 0)
         {
             std::string m = a.substr(12);
@@ -200,6 +209,24 @@ int main(int argc, char** argv)
     // ゲームサーバーの住所は MatchFound で受け取る（Bot::gameAddr）
     ENetAddress mmAddr{};
     enet_address_set_host(&mmAddr, host.c_str());   mmAddr.port = MATCH_PORT;
+    // 開発用の鍵を信じてよいかは、本当のサーバーの住所で決める（中継のときは、つなぐ先が手元の橋になる）
+    const bool trustDevKey = IsLoopbackHost(mmAddr.host);
+#ifdef _WIN32
+    Relay::Bridge relay;
+    if (forceRelay)
+    {
+        Relay::Bridge::Options o;
+        o.host = host;
+        o.proxy = proxy;
+        o.log = [](const std::string& s) { printf("%s\n", s.c_str()); fflush(stdout); };
+        relay.Start(o);
+        if (!relay.WaitOpen(5000)) { printf("[LOAD] 中継が開きません: %s\n", relay.LastError().c_str()); return 1; }
+        enet_address_set_host(&mmAddr, "127.0.0.1");
+        mmAddr.port = relay.LocalPortFor(MATCH_PORT);
+    }
+#else
+    if (forceRelay) { printf("--force-relay は Windows だけです\n"); return 1; }
+#endif
 
     // マッチング用と対戦用でホストを分ける（実クライアントと同じ構成）
     ENetHost* mmHost = enet_host_create(nullptr, count + 2, 1, 0, 0);
@@ -211,9 +238,9 @@ int main(int argc, char** argv)
     for (int i = 0; i < count; ++i) { bots[i].id = i; bots[i].rng = 12345u + i * 2654435761u; }
 
     static const char* GAME_MODE_NAMES[] = { "duel", "team", "ffa" };
-    printf("[LOAD] host=%s count=%d mode=%s game-mode=%s rate=%.1f duration=%.0fs%s\n",
+    printf("[LOAD] host=%s count=%d mode=%s game-mode=%s rate=%.1f duration=%.0fs%s%s\n",
         host.c_str(), count, (mode == Mode::Match ? "match" : "game"),
-        GAME_MODE_NAMES[(int)gameMode], rate, duration, fight ? " fight" : "");
+        GAME_MODE_NAMES[(int)gameMode], rate, duration, fight ? " fight" : "", forceRelay ? " relay" : "");
     fflush(stdout);
     if (joinDelayMs > 0.0) { printf("[DEMO] join delay %.0fms (test)\n", joinDelayMs); fflush(stdout); }
 
@@ -254,7 +281,7 @@ int main(int argc, char** argv)
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE && b && !b->mmChannel.IsSecure()
                 && ev.packet->dataLength >= 1 && ev.packet->data[0] == (uint8_t)SecurePacketType::ServerHello)
             {
-                if (FinishHello(b->mmChannel, mmAddr, ev.packet, "ロビー"))
+                if (FinishHello(b->mmChannel, trustDevKey, ev.packet, "ロビー"))
                 {
                     JoinQueuePacket pkt{};   // 版は初期値のまま
                     pkt.mode = gameMode;
@@ -300,6 +327,10 @@ int main(int argc, char** argv)
                         // 0 ならロビーと同じ住所
                         b->gameAddr.host = mf.gameHost ? mf.gameHost : mmAddr.host;
                         b->gameAddr.port = mf.gamePort;
+#ifdef _WIN32
+                        // 中継のときは、ゲームサーバーへも手元の橋を通す
+                        if (forceRelay) b->gameAddr.port = relay.LocalPortFor(mf.gamePort);
+#endif
                         printf("[DEMO] MatchFound sid=%llu port=%u\n",
                             (unsigned long long)mf.sessionID, (unsigned)mf.gamePort);
                         fflush(stdout);
@@ -369,7 +400,7 @@ int main(int argc, char** argv)
                 // 握手の前に受けるのは握手2だけ（版違いの MatchCancelled は読まずに、切断で畳む）
                 if (ev.packet->dataLength >= 1 && ev.packet->data[0] == (uint8_t)SecurePacketType::ServerHello)
                 {
-                    if (FinishHello(b->gameChannel, b->gameAddr, ev.packet, "ゲームサーバー"))
+                    if (FinishHello(b->gameChannel, trustDevKey, ev.packet, "ゲームサーバー"))
                     {
                         // 名乗る。これが無いとスロットが埋まらない
                         JoinSessionPacket jp{};

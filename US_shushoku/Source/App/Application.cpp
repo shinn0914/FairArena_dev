@@ -9,6 +9,7 @@
 #include"Sim/DeterminismTest.h"
 #include"App/GameSettings.h"
 #include"Network/SessionStore.h"
+#include"Network/RelayRoute.h"
 #include"App/DevTools.h"
 #include <string>
 
@@ -36,6 +37,8 @@ bool Application::Initialize(HINSTANCE hInstance)
     std::string serverIp = SERVER_ADDRESS;
     std::string profile;
     std::string quick;   // 開発用：タイトルを飛ばすモード（duel / team / ffa）。空なら飛ばさない
+    bool forceRelay = false;   // 443番の中継を必ず使う（N2b。UDP が通る回線で中継を試すとき）
+    std::string proxy;         // 中継の WebSocket をこのプロキシ（host:port）だけに通す。空なら Windows の設定
 #if DEV_TOOLS
     // デバッグ専用: 同じPCで2つ起動して対戦テストするとき、
     // session.txt の奪い合いを避けるために保存先を分ける。
@@ -50,6 +53,8 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a.rfind("--quick=", 0) == 0) { quick = a.substr(8); continue; }
         // マウスを掴まない。試験のクライアントを、ほかの作業の横で動かすとき
         if (a == "--no-capture") { Input::DisableCapture(); continue; }
+        if (a == "--force-relay") { forceRelay = true; continue; }
+        if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
         serverIp = a;
     }
 #else
@@ -58,11 +63,15 @@ bool Application::Initialize(HINSTANCE hInstance)
         std::string a = __argv[i];
         // 製品でも使う：回線を変えて測るときは Release で動かす（H）
         if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
+        // 製品でも使う：中継と UDP の比べっこ、プロキシの回線の試験（N2b）
+        if (a == "--force-relay") { forceRelay = true; continue; }
+        if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
         serverIp = a;
 }
 #endif
 
     Debug::Log("接続先サーバー: " + serverIp);
+    RelayRoute::Configure(forceRelay, proxy);
 
     SessionStore::SetProfile(profile);
 
@@ -121,6 +130,7 @@ int Application::Run()
 
 Application::~Application()
 {
+    RelayRoute::Shutdown();
     enet_deinitialize();
 }
 

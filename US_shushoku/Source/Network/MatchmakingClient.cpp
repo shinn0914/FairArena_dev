@@ -4,6 +4,7 @@
  */
 #include "Network/MatchmakingClient.h"
 #include "Net/SignKeys.h"
+#include "Network/RelayRoute.h"
 #include"App/Debug.h"
 #include<cstring>
 #include<chrono>
@@ -16,9 +17,8 @@ bool MatchmakingClient::Connect(const std::string& serverIp, uint16_t port)
 		Debug::Log("[MatchmakingClient] ENetHost の作成に失敗しました");
 		return false;
 	}
-	address = ENetAddress{};   // Reconnect でも使うので覚えておく
-	enet_address_set_host(&address, serverIp.c_str());
-	address.port = port;
+	// Reconnect でも使うので覚えておく。中継のときは手元の橋の口になる
+	if (!RelayRoute::Resolve(serverIp, port, address, trustDevKey)) return false;
 
 	peer = enet_host_connect(host, &address, 1, 0);
 	if (!peer)
@@ -123,9 +123,12 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 {
 	host = sharedHost; // 外部のホストを借りる（破棄しない）
 
-	address = ENetAddress{};   // Reconnect でも使うので覚えておく
-	enet_address_set_host(&address, serverIp.c_str());
-	address.port = port;
+	// Reconnect でも使うので覚えておく。中継のときは手元の橋の口になる
+	if (!RelayRoute::Resolve(serverIp, port, address, trustDevKey))
+	{
+		host = nullptr;
+		return false;
+	}
 
 	peer = enet_host_connect(host, &address, 1, 0);
 	if (!peer)
@@ -172,9 +175,9 @@ bool MatchmakingClient::HandleHello(const uint8_t* data, size_t size)
 {
 	if (size >= 1 && data[0] == (uint8_t)SecurePacketType::ServerHello)
 	{
-		// 本番の鍵と、127.0.0.1 のロビーなら開発用の鍵を信じる
+		// 本番の鍵と、127.0.0.1 のロビーなら開発用の鍵を信じる（中継の橋の 127.0.0.1 ではなく、本当のロビーの住所で決める）
 		uint8_t trusted[MAX_TRUSTED_SIGN_KEYS][crypto_sign_PUBLICKEYBYTES];
-		const size_t count = CollectTrustedSignKeys(IsLoopbackHost(address.host), trusted, MAX_TRUSTED_SIGN_KEYS);
+		const size_t count = CollectTrustedSignKeys(trustDevKey, trusted, MAX_TRUSTED_SIGN_KEYS);
 		const SecureChannel::HelloResult r = channel.FinishClient(data, size, trusted, count);
 		if (r == SecureChannel::HelloResult::Ok) return true;
 		if (r == SecureChannel::HelloResult::BadVersion)

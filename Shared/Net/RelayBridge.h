@@ -1,0 +1,390 @@
+﻿#pragma once
+#ifdef _WIN32
+#include <winsock2.h>   // windows.h より先に読む
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <winhttp.h>
+#include "Net/RelayFrame.h"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "ws2_32.lib")
+
+/**
+ * @file RelayBridge.h
+ * @brief 443番の中継（N2b）のクライアント側の橋。ENet は 127.0.0.1 の口へ UDP を送り、橋がそれを WebSocket で
+ *        RelayServer へ運ぶ（形は Net/RelayFrame.h）。返事は送り元のポートで、どの口から ENet へ返すかを決める。
+ *        WebSocket は WinHTTP なので、Windows のプロキシの設定・自動設定（WPAD・PAC）・統合認証（NTLM・Negotiate）に従う。
+ *        ロビーとゲームサーバーで1本の WebSocket を使う。切れたら、次に送るものが来たときにつなぎ直す
+ *        （何も送らない間につなぎ直しを繰り返さない）。
+ *        Windows だけ（クライアントと LoadTestClient が使う）。
+ */
+namespace Relay
+{
+    class Bridge
+    {
+    public:
+        struct Options
+        {
+            std::string host;    ///< 中継の入口の住所（EC2）。127.x なら手元の RelayServer（127.0.0.1:7810）へ TLS なしで直接
+            std::string proxy;   ///< 空なら Windows の設定に従う。"host:port" ならそのプロキシだけを通す（試験用）
+            std::function<void(const std::string&)> log;   ///< 状態が変わったときの1行（無くてもよい）
+        };
+        enum class State { Closed, Connecting, Open, Failed };
+
+        Bridge() : core(std::make_shared<Core>()) {}
+        ~Bridge() { Stop(); }
+        Bridge(const Bridge&) = delete;
+        Bridge& operator=(const Bridge&) = delete;
+
+        /// @brief つなぎ始める（別のスレッド。すぐ戻る）
+        void Start(const Options& o)
+        {
+            if (core->running.exchange(true)) return;
+            core->opt = o;
+            core->RequestConnect();
+            // スレッドは Core を持ったまま動く（Bridge が先に消えても壊れない）
+            std::thread([c = core] { c->RunNet(); }).detach();
+            std::thread([c = core] { c->RunUdp(); }).detach();
+        }
+
+        /// @brief 開くまで、または失敗するまで待つ。閉じていたら、つなぎ直しを頼んでから待つ
+        bool WaitOpen(int timeoutMs)
+        {
+            if (core->state == State::Open) return true;
+            core->RequestConnect();
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+            // 頼んだつなぎ直しが始まる前の Failed（前の試みの結果）を拾わないよう、試みの番号が進むのを待つ
+            const uint32_t before = core->attempts.load();
+            while (std::chrono::steady_clock::now() < until)
+            {
+                const State s = core->state;
+                if (s == State::Open) return true;
+                if (s == State::Failed && core->attempts.load() != before) return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            return core->state == State::Open;
+        }
+
+        /// @brief serverPort（ロビー 7778・ゲームサーバー 7800〜）へ送るための 127.0.0.1 の口。ENet はここへつなぐ。失敗なら 0
+        uint16_t LocalPortFor(uint16_t serverPort) { return core->LocalPortFor(serverPort); }
+
+        State GetState() const { return core->state; }
+        std::string LastError() const { std::lock_guard<std::mutex> lock(core->mutex); return core->lastError; }
+
+        /// @brief 止める。スレッドは自分の Core を持っているので、待たずに戻る（つなぎ途中の WinHTTP は止められない）
+        void Stop()
+        {
+            if (!core->running.exchange(false)) return;
+            core->wake.notify_all();
+            std::lock_guard<std::mutex> lock(core->wsMutex);
+            if (core->ws) { WinHttpCloseHandle(core->ws); core->ws = nullptr; }   // 受け取り待ちを終わらせる
+        }
+
+    private:
+        struct LocalPort
+        {
+            SOCKET      sock = INVALID_SOCKET;
+            uint16_t    localPort = 0;
+            sockaddr_in client{};        ///< ENet の口（最後に送ってきた所。返事はここへ）
+            bool        hasClient = false;
+        };
+
+        struct Core
+        {
+            Options opt;
+            std::atomic<bool>     running{ false };
+            std::atomic<State>    state{ State::Closed };
+            std::atomic<uint32_t> attempts{ 0 };
+            mutable std::mutex mutex;          ///< lastError・wantConnect
+            std::string lastError;
+            bool wantConnect = false;
+            std::condition_variable wake;
+            std::mutex wsMutex;                ///< ws の送りと閉じを分ける（受け取りは1つのスレッドだけ）
+            HINTERNET ws = nullptr;
+            std::mutex portMutex;
+            std::map<uint16_t, LocalPort> ports;   ///< サーバーのポート → 手元の口
+
+            ~Core()
+            {
+                for (auto& kv : ports) closesocket(kv.second.sock);
+            }
+
+            void Log(const std::string& s) { if (opt.log) opt.log("[Relay] " + s); }
+            void SetError(const std::string& e) { std::lock_guard<std::mutex> lock(mutex); lastError = e; }
+
+            void RequestConnect()
+            {
+                { std::lock_guard<std::mutex> lock(mutex); wantConnect = true; }
+                wake.notify_all();
+            }
+
+            uint16_t LocalPortFor(uint16_t serverPort)
+            {
+                std::lock_guard<std::mutex> lock(portMutex);
+                auto it = ports.find(serverPort);
+                if (it != ports.end()) return it->second.localPort;
+                LocalPort p;
+                p.sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+                sockaddr_in a{};
+                a.sin_family = AF_INET;
+                a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                int len = sizeof(a);
+                if (p.sock == INVALID_SOCKET || bind(p.sock, (const sockaddr*)&a, sizeof(a)) != 0
+                    || getsockname(p.sock, (sockaddr*)&a, &len) != 0)
+                {
+                    if (p.sock != INVALID_SOCKET) closesocket(p.sock);
+                    return 0;
+                }
+                // ENet の口がまだ無いときの「届かない」の知らせで、受け取りが失敗しないようにする
+                BOOL reportReset = FALSE;
+                DWORD bytes = 0;
+                WSAIoctl(p.sock, _WSAIOW(IOC_VENDOR, 12) /* SIO_UDP_CONNRESET */, &reportReset, sizeof(reportReset), nullptr, 0, &bytes, nullptr, nullptr);
+                p.localPort = ntohs(a.sin_port);
+                ports[serverPort] = p;
+                return p.localPort;
+            }
+
+            /// @brief WinHTTP の失敗を、画面とログに出せる言葉にする
+            static std::string WinHttpError(DWORD e)
+            {
+                switch (e)
+                {
+                case ERROR_WINHTTP_NAME_NOT_RESOLVED:    return "中継の住所を引けません";
+                case ERROR_WINHTTP_CANNOT_CONNECT:       return "中継（TCP 443）につながりません";
+                case ERROR_WINHTTP_TIMEOUT:              return "中継の返事がありません（時間切れ）";
+                case ERROR_WINHTTP_SECURE_FAILURE:       return "中継の証明書を確かめられません";
+                case ERROR_WINHTTP_CONNECTION_ERROR:     return "中継との接続が切れました";
+                case ERROR_WINHTTP_AUTO_PROXY_SERVICE_ERROR:
+                case ERROR_WINHTTP_BAD_AUTO_PROXY_SCRIPT:
+                case ERROR_WINHTTP_UNABLE_TO_DOWNLOAD_SCRIPT: return "プロキシの自動設定を読めません";
+                default:                                 return "中継につながりません（WinHTTP " + std::to_string(e) + "）";
+                }
+            }
+
+            static std::string StatusText(DWORD status)
+            {
+                switch (status)
+                {
+                case 400: return "中継に断られました（形が違う。ゲームが古いかもしれません）";
+                case 404: return "中継の入口が見つかりません";
+                case 429: return "同じ回線からの中継が多すぎます";
+                case 502: case 503: return "中継が混んでいるか、止まっています";
+                default:  return "中継に断られました（HTTP " + std::to_string(status) + "）";
+                }
+            }
+
+            /// @brief WebSocket を開く。失敗なら nullptr と err
+            HINTERNET Connect(HINTERNET& session, HINTERNET& connection, std::string& err)
+            {
+                const bool local = opt.host.rfind("127.", 0) == 0;
+                const std::wstring host(opt.host.begin(), opt.host.end());
+                if (!session)
+                {
+                    const wchar_t* agent = L"FAIR ARENA relay";
+                    if (!opt.proxy.empty())
+                    {
+                        const std::wstring proxy(opt.proxy.begin(), opt.proxy.end());
+                        session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(), WINHTTP_NO_PROXY_BYPASS, 0);
+                    }
+                    else
+                    {
+                        // Windows の設定・自動検出（WPAD）・自動設定（PAC）に従う（Windows 8.1 から）。無ければ WinHTTP の設定
+                        session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+                        if (!session) session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+                    }
+                    if (!session) { err = WinHttpError(GetLastError()); return nullptr; }
+                }
+                if (!connection)
+                {
+                    connection = WinHttpConnect(session, host.c_str(), local ? Relay::LOCAL_PORT : INTERNET_DEFAULT_HTTPS_PORT, 0);
+                    if (!connection) { err = WinHttpError(GetLastError()); return nullptr; }
+                }
+                HINTERNET req = WinHttpOpenRequest(connection, L"GET", L"/relay", nullptr, WINHTTP_NO_REFERER,
+                    WINHTTP_DEFAULT_ACCEPT_TYPES, local ? 0 : WINHTTP_FLAG_SECURE);
+                if (!req) { err = WinHttpError(GetLastError()); return nullptr; }
+                WinHttpSetTimeouts(req, 5000, 5000, 5000, 5000);
+                WinHttpSetOption(req, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0);
+                const std::wstring protoHeader = L"Sec-WebSocket-Protocol: " + std::wstring(SUBPROTOCOL, SUBPROTOCOL + std::strlen(SUBPROTOCOL));
+                WinHttpAddRequestHeaders(req, protoHeader.c_str(), (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+
+                HINTERNET result = nullptr;
+                for (int round = 0; round < 3 && !result && err.empty(); ++round)
+                {
+                    if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+                        || !WinHttpReceiveResponse(req, nullptr))
+                    {
+                        err = WinHttpError(GetLastError());
+                        break;
+                    }
+                    DWORD status = 0, size = sizeof(status);
+                    WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                        &status, &size, WINHTTP_NO_HEADER_INDEX);
+                    if (status == HTTP_STATUS_PROXY_AUTH_REQ)
+                    {
+                        // プロキシの認証。統合認証（Negotiate・NTLM）だけ、ログオン中のユーザーで答える
+                        DWORD schemes = 0, first = 0, target = 0;
+                        DWORD pick = 0;
+                        if (WinHttpQueryAuthSchemes(req, &schemes, &first, &target))
+                            pick = (schemes & WINHTTP_AUTH_SCHEME_NEGOTIATE) ? WINHTTP_AUTH_SCHEME_NEGOTIATE
+                            : (schemes & WINHTTP_AUTH_SCHEME_NTLM) ? WINHTTP_AUTH_SCHEME_NTLM : 0;
+                        DWORD policy = WINHTTP_AUTOLOGON_SECURITY_LEVEL_LOW;
+                        if (pick && round == 0
+                            && WinHttpSetOption(req, WINHTTP_OPTION_AUTOLOGON_POLICY, &policy, sizeof(policy))
+                            && WinHttpSetCredentials(req, WINHTTP_AUTH_TARGET_PROXY, pick, nullptr, nullptr, nullptr))
+                            continue;
+                        err = "プロキシの認証が要ります（ID とパスワードを打つ形には対応していません）";
+                        break;
+                    }
+                    if (status != HTTP_STATUS_SWITCH_PROTOCOLS) { err = StatusText(status); break; }
+                    // 副プロトコルが返ってこなければ、この形を知らない相手
+                    wchar_t proto[64] = {};
+                    DWORD protoSize = sizeof(proto);
+                    const std::wstring want(SUBPROTOCOL, SUBPROTOCOL + std::strlen(SUBPROTOCOL));
+                    if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_CUSTOM, L"Sec-WebSocket-Protocol", proto, &protoSize, WINHTTP_NO_HEADER_INDEX)
+                        || want != proto)
+                    {
+                        err = "中継の形が合いません";
+                        break;
+                    }
+                    result = WinHttpWebSocketCompleteUpgrade(req, 0);
+                    if (!result) err = WinHttpError(GetLastError());
+                }
+                WinHttpCloseHandle(req);
+                return result;
+            }
+
+            /// @brief つなぐ・受け取る（スレッド）。切れたら、つなぎ直しを頼まれるまで待つ
+            void RunNet()
+            {
+                HINTERNET session = nullptr, connection = nullptr;
+                auto lastFail = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+                std::vector<char> buf(4096);
+                std::string msg;
+                while (running)
+                {
+                    {
+                        std::unique_lock<std::mutex> lock(mutex);
+                        wake.wait(lock, [&] { return wantConnect || !running; });
+                        wantConnect = false;
+                    }
+                    if (!running) break;
+                    // 失敗のすぐ後は、2秒あけてから試す（届かない回線で試し続けない）
+                    while (running && std::chrono::steady_clock::now() - lastFail < std::chrono::seconds(2))
+                        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                    if (!running) break;
+
+                    state = State::Connecting;
+                    std::string err;
+                    const auto t0 = std::chrono::steady_clock::now();
+                    HINTERNET h = Connect(session, connection, err);
+                    ++attempts;
+                    if (!h)
+                    {
+                        SetError(err);
+                        lastFail = std::chrono::steady_clock::now();
+                        state = State::Failed;
+                        Log("つながりません：" + err);
+                        continue;
+                    }
+                    {
+                        std::lock_guard<std::mutex> lock(wsMutex);
+                        if (!running) { WinHttpCloseHandle(h); break; }
+                        ws = h;
+                    }
+                    SetError("");
+                    state = State::Open;
+                    const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+                    Log("中継につながりました（" + std::to_string(ms) + "ms、" + (opt.proxy.empty() ? "プロキシは Windows の設定" : "プロキシ " + opt.proxy) + "）");
+
+                    // 受け取ったものを、ポートに合う口から ENet へ返す
+                    msg.clear();
+                    for (;;)
+                    {
+                        DWORD got = 0;
+                        WINHTTP_WEB_SOCKET_BUFFER_TYPE type{};
+                        if (WinHttpWebSocketReceive(h, buf.data(), (DWORD)buf.size(), &got, &type) != NO_ERROR) break;
+                        if (type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) break;
+                        if (type == WINHTTP_WEB_SOCKET_BINARY_FRAGMENT_BUFFER_TYPE)
+                        {
+                            msg.append(buf.data(), got);
+                            if (msg.size() > Relay::MAX_MESSAGE) break;   // 大きすぎる。形がおかしい
+                            continue;
+                        }
+                        if (type != WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) { msg.clear(); continue; }
+                        msg.append(buf.data(), got);
+                        uint16_t port = 0;
+                        const char* data = nullptr;
+                        size_t size = 0;
+                        if (Relay::Unpack(msg, port, data, size))
+                        {
+                            std::lock_guard<std::mutex> lock(portMutex);
+                            auto it = ports.find(port);
+                            if (it != ports.end() && it->second.hasClient)
+                                sendto(it->second.sock, data, (int)size, 0, (const sockaddr*)&it->second.client, sizeof(it->second.client));
+                        }
+                        msg.clear();
+                    }
+                    {
+                        std::lock_guard<std::mutex> lock(wsMutex);
+                        if (ws) { WinHttpCloseHandle(ws); ws = nullptr; }
+                    }
+                    if (!running) break;
+                    state = State::Closed;
+                    SetError("中継が切れました");
+                    Log("中継が切れました（次に送るときにつなぎ直します）");
+                }
+                if (connection) WinHttpCloseHandle(connection);
+                if (session) WinHttpCloseHandle(session);
+            }
+
+            /// @brief ENet が手元の口へ送ったものを、WebSocket で中継へ運ぶ（スレッド）
+            void RunUdp()
+            {
+                std::vector<char> buf(Relay::MAX_DATAGRAM + 1);
+                while (running)
+                {
+                    fd_set fds;
+                    FD_ZERO(&fds);
+                    std::vector<std::pair<uint16_t, SOCKET>> list;
+                    {
+                        std::lock_guard<std::mutex> lock(portMutex);
+                        for (auto& kv : ports) { FD_SET(kv.second.sock, &fds); list.emplace_back(kv.first, kv.second.sock); }
+                    }
+                    if (list.empty()) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); continue; }
+                    timeval tv{ 0, 100000 };   // 新しい口と、止める合図を見るため 0.1 秒ごとに起きる
+                    if (select(0, &fds, nullptr, nullptr, &tv) <= 0) continue;
+                    for (const auto& [serverPort, sock] : list)
+                    {
+                        if (!FD_ISSET(sock, &fds)) continue;
+                        sockaddr_in from{};
+                        int fromLen = sizeof(from);
+                        const int n = recvfrom(sock, buf.data(), (int)buf.size(), 0, (sockaddr*)&from, &fromLen);
+                        if (n <= 0 || n > (int)Relay::MAX_DATAGRAM) continue;
+                        {
+                            std::lock_guard<std::mutex> lock(portMutex);
+                            LocalPort& p = ports[serverPort];
+                            p.client = from;
+                            p.hasClient = true;
+                        }
+                        if (state != State::Open) { RequestConnect(); continue; }   // 開いていなければ捨てる（ENet が送り直す）
+                        const std::string msg = Relay::Pack(serverPort, buf.data(), (size_t)n);
+                        std::lock_guard<std::mutex> lock(wsMutex);
+                        if (ws) WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, (PVOID)msg.data(), (DWORD)msg.size());
+                    }
+                }
+            }
+        };
+
+        std::shared_ptr<Core> core;
+    };
+}
+#endif

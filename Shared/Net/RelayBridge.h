@@ -23,6 +23,8 @@
  * @brief 443番の中継（N2b）のクライアント側の橋。ENet は 127.0.0.1 の口へ UDP を送り、橋がそれを WebSocket で
  *        RelayServer へ運ぶ（形は Net/RelayFrame.h）。返事は送り元のポートで、どの口から ENet へ返すかを決める。
  *        WebSocket は WinHTTP なので、Windows のプロキシの設定・自動設定（WPAD・PAC）・統合認証（NTLM・Negotiate）に従う。
+ *        その道で開けなければ、プロキシを通さずにも試す（暗号を開いて検査するプロキシは証明書の確認で落ちるが、
+ *        443 へは直接出られる回線がある。HAL の有線で確かめた）。
  *        ロビーとゲームサーバーで1本の WebSocket を使う。切れたら、次に送るものが来たときにつなぎ直す
  *        （何も送らない間につなぎ直しを繰り返さない）。
  *        Windows だけ（クライアントと LoadTestClient が使う）。
@@ -170,6 +172,23 @@ namespace Relay
                 }
             }
 
+            /// @brief 証明書の確認で落ちたわけ（WinHTTP の SECURE_FAILURE の旗）を言葉にする
+            static std::string CertError(DWORD flags)
+            {
+                if (flags & WINHTTP_CALLBACK_STATUS_FLAG_INVALID_CA)
+                    return "中継の証明書を信じられません（回線のプロキシが暗号を開いて検査しているかもしれません）";
+                if (flags & WINHTTP_CALLBACK_STATUS_FLAG_CERT_DATE_INVALID) return "中継の証明書の期限が合いません（PC の時計を確かめてください）";
+                if (flags & WINHTTP_CALLBACK_STATUS_FLAG_CERT_CN_INVALID)   return "中継の証明書の宛先が違います";
+                return "中継の証明書を確かめられません";
+            }
+
+            /// @brief 証明書の確認で落ちたときの旗を、要求の印（CONTEXT_VALUE）が指す所へ書く（同期の呼び出しの中で来る）
+            static void CALLBACK OnSecureFailure(HINTERNET, DWORD_PTR context, DWORD status, LPVOID info, DWORD length)
+            {
+                if (status == WINHTTP_CALLBACK_STATUS_SECURE_FAILURE && context && info && length >= sizeof(DWORD))
+                    *(DWORD*)context = *(const DWORD*)info;
+            }
+
             static std::string StatusText(DWORD status)
             {
                 switch (status)
@@ -182,15 +201,17 @@ namespace Relay
                 }
             }
 
-            /// @brief WebSocket を開く。失敗なら nullptr と err
-            HINTERNET Connect(HINTERNET& session, HINTERNET& connection, std::string& err)
+            /// @brief WebSocket を開く。direct＝プロキシを通さない。失敗なら nullptr と err
+            HINTERNET Connect(HINTERNET& session, HINTERNET& connection, bool direct, std::string& err)
             {
                 const bool local = opt.host.rfind("127.", 0) == 0;
                 const std::wstring host(opt.host.begin(), opt.host.end());
                 if (!session)
                 {
                     const wchar_t* agent = L"FAIR ARENA relay";
-                    if (!opt.proxy.empty())
+                    if (direct)
+                        session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+                    else if (!opt.proxy.empty())
                     {
                         const std::wstring proxy(opt.proxy.begin(), opt.proxy.end());
                         session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_NAMED_PROXY, proxy.c_str(), WINHTTP_NO_PROXY_BYPASS, 0);
@@ -202,6 +223,8 @@ namespace Relay
                         if (!session) session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
                     }
                     if (!session) { err = WinHttpError(GetLastError()); return nullptr; }
+                    // 証明書の確認で落ちたわけを受け取る（このあと作る接続・要求に引き継がれる）
+                    WinHttpSetStatusCallback(session, OnSecureFailure, WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, 0);
                 }
                 if (!connection)
                 {
@@ -215,6 +238,9 @@ namespace Relay
                 WinHttpSetOption(req, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0);
                 const std::wstring protoHeader = L"Sec-WebSocket-Protocol: " + std::wstring(SUBPROTOCOL, SUBPROTOCOL + std::strlen(SUBPROTOCOL));
                 WinHttpAddRequestHeaders(req, protoHeader.c_str(), (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+                DWORD secureFlags = 0;
+                DWORD_PTR context = (DWORD_PTR)&secureFlags;
+                WinHttpSetOption(req, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof(context));
 
                 HINTERNET result = nullptr;
                 for (int round = 0; round < 3 && !result && err.empty(); ++round)
@@ -222,7 +248,8 @@ namespace Relay
                     if (!WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
                         || !WinHttpReceiveResponse(req, nullptr))
                     {
-                        err = WinHttpError(GetLastError());
+                        const DWORD e = GetLastError();
+                        err = e == ERROR_WINHTTP_SECURE_FAILURE ? CertError(secureFlags) : WinHttpError(e);
                         break;
                     }
                     DWORD status = 0, size = sizeof(status);
@@ -258,6 +285,12 @@ namespace Relay
                     result = WinHttpWebSocketCompleteUpgrade(req, 0);
                     if (!result) err = WinHttpError(GetLastError());
                 }
+                if (result)
+                {
+                    // 印は secureFlags（この関数の中の変数）を指している。WebSocket に引き継がせない
+                    DWORD_PTR none = 0;
+                    WinHttpSetOption(result, WINHTTP_OPTION_CONTEXT_VALUE, &none, sizeof(none));
+                }
                 WinHttpCloseHandle(req);
                 return result;
             }
@@ -265,7 +298,11 @@ namespace Relay
             /// @brief つなぐ・受け取る（スレッド）。切れたら、つなぎ直しを頼まれるまで待つ
             void RunNet()
             {
-                HINTERNET session = nullptr, connection = nullptr;
+                HINTERNET session = nullptr, connection = nullptr;               // Windows の設定（または --proxy）の道
+                HINTERNET directSession = nullptr, directConnection = nullptr;   // プロキシを通さない道
+                // 手元の RelayServer へは、--proxy が無ければいつも直接（回線のプロキシは 127.0.0.1 へ届かない）
+                const bool localDirect = opt.host.rfind("127.", 0) == 0 && opt.proxy.empty();
+                bool fellBack = false;   // Windows の設定の道で開けず、直接で開けた（つなぎ直しも直接で）
                 auto lastFail = std::chrono::steady_clock::now() - std::chrono::seconds(10);
                 std::vector<char> buf(4096);
                 std::string msg;
@@ -285,7 +322,25 @@ namespace Relay
                     state = State::Connecting;
                     std::string err;
                     const auto t0 = std::chrono::steady_clock::now();
-                    HINTERNET h = Connect(session, connection, err);
+                    const bool direct = localDirect || fellBack;
+                    HINTERNET h = direct ? Connect(directSession, directConnection, true, err) :
+                        Connect(session, connection, false, err);
+                    if (!h && fellBack)
+                        fellBack = false;   // 直接でも開けなくなった。次は Windows の設定の道から（回線が変わったかもしれない）
+                    else if (!h && !direct && opt.proxy.empty())
+                    {
+                        // Windows の設定の道（学校・会社の WPAD のプロキシなど）で開けなければ、プロキシを通さずにも試す
+                        std::string directErr;
+                        h = Connect(directSession, directConnection, true, directErr);
+                        if (h)
+                        {
+                            Log("Windows の設定の道で開けないため、プロキシを通さずにつなぎました：" + err);
+                            fellBack = true;
+                            err.clear();
+                        }
+                        else if (directErr != err)
+                            err += "／直接でも：" + directErr;
+                    }
                     ++attempts;
                     if (!h)
                     {
@@ -303,7 +358,9 @@ namespace Relay
                     SetError("");
                     state = State::Open;
                     const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-                    Log("中継につながりました（" + std::to_string(ms) + "ms、" + (opt.proxy.empty() ? "プロキシは Windows の設定" : "プロキシ " + opt.proxy) + "）");
+                    const std::string route = !opt.proxy.empty() ? "プロキシ " + opt.proxy
+                        : (localDirect || fellBack) ? std::string("直接") : std::string("Windows の設定の道");
+                    Log("中継につながりました（" + std::to_string(ms) + "ms、" + route + "）");
 
                     // 受け取ったものを、ポートに合う口から ENet へ返す
                     msg.clear();
@@ -344,6 +401,8 @@ namespace Relay
                 }
                 if (connection) WinHttpCloseHandle(connection);
                 if (session) WinHttpCloseHandle(session);
+                if (directConnection) WinHttpCloseHandle(directConnection);
+                if (directSession) WinHttpCloseHandle(directSession);
             }
 
             /// @brief ENet が手元の口へ送ったものを、WebSocket で中継へ運ぶ（スレッド）

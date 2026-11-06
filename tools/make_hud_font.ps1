@@ -1,7 +1,7 @@
 ﻿<#
-  US_shushoku\Source\UI\UiText.h の文字列から、US_shushoku\assets\Fonts\hud.spritefont を
-  作り直す。UiText.h を変えたら、そのたびに実行する。フォントに無い文字は '?' で描かれ、
-  ゲームはその文字について "[Font] missing glyph" とログに出す。
+  US_shushoku\Source\UI\UiText.h と Shared\Net\RelayBridge.h（中継が開けなかった理由。接続診断に出す、N2b）
+  の文字列から、US_shushoku\assets\Fonts\hud.spritefont を作り直す。どちらかを変えたら、そのたびに実行する。
+  フォントに無い文字は '?' で描かれ、ゲームはその文字について "[Font] missing glyph" とログに出す。
 
     .\tools\make_hud_font.ps1
     .\tools\make_hud_font.ps1 -Tool "D:\somewhere\MakeSpriteFont.exe"
@@ -14,18 +14,22 @@
 #>
 param(
     [string]$Tool = "$env:USERPROFILE\Desktop\HAL\MakeSpriteFont.exe",
-    [string]$Source = (Join-Path $PSScriptRoot '..\US_shushoku\Source\UI\UiText.h'),
+    [string[]]$Source = @(
+        (Join-Path $PSScriptRoot '..\US_shushoku\Source\UI\UiText.h'),
+        (Join-Path $PSScriptRoot '..\Shared\Net\RelayBridge.h')),
     [string]$Out = (Join-Path $PSScriptRoot '..\US_shushoku\assets\Fonts\hud.spritefont'))
 $ErrorActionPreference = 'Stop'
 
 if (-not (Test-Path -LiteralPath $Tool)) { throw "MakeSpriteFont.exe not found: $Tool (pass -Tool)" }
-$src = (Resolve-Path -LiteralPath $Source).Path
-$text = [System.IO.File]::ReadAllText($src, [System.Text.Encoding]::UTF8)
 
 $chars = New-Object 'System.Collections.Generic.SortedSet[int]'
-foreach ($m in [regex]::Matches($text, '"((?:[^"\\]|\\.)*)"')) {
-    foreach ($c in $m.Groups[1].Value.ToCharArray()) {
-        if ([int]$c -ge 0x80) { [void]$chars.Add([int]$c) }
+foreach ($file in $Source) {
+    $src = (Resolve-Path -LiteralPath $file).Path
+    $text = [System.IO.File]::ReadAllText($src, [System.Text.Encoding]::UTF8)
+    foreach ($m in [regex]::Matches($text, '"((?:[^"\\]|\\.)*)"')) {
+        foreach ($c in $m.Groups[1].Value.ToCharArray()) {
+            if ([int]$c -ge 0x80) { [void]$chars.Add([int]$c) }
+        }
     }
 }
 

@@ -7,6 +7,7 @@
 #include "App/Input.h"
 #include "App/Debug.h"
 #include "Network/SessionStore.h"
+#include "Network/RelayRoute.h"
 #include "UI/UiParts.h"
 #include"UI/UiText.h"
 #include <string>
@@ -85,6 +86,13 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             failReason = FailFromReject();
             state = MatchmakingState::Failed;
             Debug::Log("[MatchmakingScene] rejected by the lobby (reason " + std::to_string(rejectReason) + ")");
+            break;
+        }
+
+        // まだロビーとの握手が済んでいない。画面を止めずに待ち、UDP がだめなら中継へ（N2b）
+        if (!joined)
+        {
+            UpdateConnecting(dt);
             break;
         }
 
@@ -215,6 +223,10 @@ void MatchmakingScene::Draw(Graphics& g)
         if (RuleOf(mode).players > 2)
             CenterText(g, UiText::PlayersNeeded(RuleOf(mode).players), 520.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.65f);
         CenterText(g, UiText::SEARCH_CANCEL, 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
+        // 443番の中継を通しているときは、そう伝える（N2b）。この画面で切り替えたなら理由も
+        if (RelayRoute::UseRelay(RelayRoute::Target::Lobby))
+            CenterText(g, switchedToRelay ? UiText::RELAY_SWITCHING : UiText::RELAY_ACTIVE,
+                612.0f, Rgba(0.55f, 0.8f, 1.0f, 1.0f), 0.6f);
         break;
     }
     case MatchmakingState::Found:
@@ -298,15 +310,16 @@ MatchmakingScene::FailReason MatchmakingScene::FailFromReject() const
 
 void MatchmakingScene::StartMatching()
 {
-    ENetHost* sharedHost = network.CreateMatchmakingHost();
-    if (!sharedHost)
+    lobbyHost = network.CreateMatchmakingHost();
+    if (!lobbyHost)
     {
         Debug::Log("[MatchmakingScene] could not create the ENet host");
         state = MatchmakingState::Failed;
         return;
     }
 
-    if (!matchClient.Connect(sharedHost, serverIp, MATCH_PORT))
+    // 待たずにつなぎ始める。握手が済むまでは UpdateConnecting で待つ（画面を止めない。N2b）
+    if (!matchClient.BeginConnect(lobbyHost, serverIp, MATCH_PORT))
     {
         Debug::Log("[MatchmakingScene] could not connect to the matchmaking server");
         network.DestroyMatchmakingHost();
@@ -314,8 +327,45 @@ void MatchmakingScene::StartMatching()
         return;
     }
 
-    matchClient.JoinQueue(mode);   // タイトルで選んだモード
     state = MatchmakingState::Searching;
     elapsed = 0.0f;
-    Debug::Log("[MatchmakingScene] matching started");
+    connectElapsed = 0.0f;
+    joined = false;
+    Debug::Log(std::string("[MatchmakingScene] connecting to the lobby")
+        + (RelayRoute::UseRelay(RelayRoute::Target::Lobby) ? " through the relay" : ""));
+}
+
+void MatchmakingScene::UpdateConnecting(float dt)
+{
+    connectElapsed += dt;
+    if (matchClient.IsConnected())
+    {
+        matchClient.JoinQueue(mode);   // タイトルで選んだモード
+        joined = true;
+        elapsed = 0.0f;   // 探している時間は、並んでから数える
+        Debug::Log("[MatchmakingScene] matching started after "
+            + std::to_string((int)(connectElapsed * 1000.0f)) + "ms");
+        return;
+    }
+
+    const bool relay = RelayRoute::UseRelay(RelayRoute::Target::Lobby);
+    if (!relay && connectElapsed >= RELAY_SWITCH_SEC)
+    {
+        // UDP で3秒つながらない。443番の中継でつなぎ直す（UDP を塞ぐ回線・プロキシの回線）
+        RelayRoute::SwitchToRelay(RelayRoute::Target::Lobby);
+        switchedToRelay = true;
+        connectElapsed = 0.0f;
+        if (matchClient.BeginConnect(lobbyHost, serverIp, MATCH_PORT)) return;
+    }
+    else if (connectElapsed < (relay ? RELAY_CONNECT_TIMEOUT : RELAY_SWITCH_SEC))
+    {
+        return;   // まだ待つ
+    }
+
+    // 中継でもつながらない。回線を調べる画面へ（中継の行に理由が出る）
+    Debug::Log("[MatchmakingScene] could not reach the lobby (relay: " + RelayRoute::LastError() + ")");
+    matchClient.Disconnect();
+    network.DestroyMatchmakingHost();
+    failReason = FailReason::Unreachable;
+    state = MatchmakingState::Failed;
 }

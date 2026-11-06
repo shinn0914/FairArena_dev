@@ -73,13 +73,20 @@ public:
     bool Connect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port = 7778);
 
     /**
+     * @brief 外部の ENetHost で、待たずに接続を始める（N2b）。繋がると Update() の中で IsConnected() が true になる。
+     *        途中の試みがあれば捨ててから始める（UDP から中継へ切り替えるときに、もう一度呼ぶ）
+     * @return 接続の要求を出せたら true
+     */
+    bool BeginConnect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port = 7778);
+
+    /**
      * @brief 切れたロビーへ、Connect と同じ住所で繋ぎ直す。待たずに戻る。
      *        繋がると Update() の中で IsConnected() が true になる。並び直すのは呼び出し側。
      * @return 接続の要求を出せたら true
      */
     bool Reconnect();
 
-    /// @brief Reconnect() の接続を待っている途中か
+    /// @brief Reconnect()・BeginConnect() の接続を待っている途中か
     bool IsConnecting() const { return connecting; }
 
 private:

@@ -2,7 +2,8 @@
  * @file UiText.h
  * @brief 画面に出す文字列をまとめた場所。日本語はここにしか書かない。
  *
- * ここを変えたら tools/make_hud_font.ps1 を実行して hud.spritefont を作り直すこと。
+ * ただし中継が開けなかった理由（接続診断に出す）だけは、LoadTestClient と共有する Shared/Net/RelayBridge.h にある。
+ * ここか RelayBridge.h を変えたら tools/make_hud_font.ps1 を実行して hud.spritefont を作り直すこと（両方を読む）。
  * フォントに無い文字は '?' で描かれ、Debug Console に [Font] missing glyph と出る。
  * ソースは /utf-8 でビルドしているので、日本語も普通の "..." のまま UTF-8 になる。
  * ログ（Debug::Log）には使わない。ログは後から検索しやすいよう英語のまま。
@@ -60,6 +61,11 @@ namespace UiText
     constexpr const char* SERVER_UNREACHABLE = "サーバーに接続できませんでした";
     constexpr const char* RETURNING_TO_TITLE = "タイトルに戻ります";
 
+    // --- 443番の中継（N2b） ---
+    constexpr const char* RELAY_MARK = "Relay (TCP 443)";   // 試合中の左上の印（回線の数字と同じく英語）
+    constexpr const char* RELAY_SWITCHING = "UDP の返事が3秒ないため、443番の中継でつないでいます";
+    constexpr const char* RELAY_ACTIVE = "443番の中継でつないでいます";
+
     // --- マッチングを断られたとき（理由ごと） ---
     constexpr const char* VER_CLIENT_OLD = "このゲームの ver が古いため、接続できません";
     constexpr const char* VER_UPDATE = "最新の ver に更新してください";
@@ -106,9 +112,24 @@ namespace UiText
     constexpr const char* DIAG_PROXY_MANUAL = "あり（手で設定）：";
     constexpr const char* DIAG_PROXY_AUTO = "あり（自動）：";
     constexpr const char* DIAG_PROXY_UNKNOWN = "読めませんでした";
+    // 443番の中継の行（N2b）
+    constexpr const char* DIAG_RELAY = "中継（TCP 443）";
+    constexpr const char* RELAY_PATH_SETTINGS = "Windows の設定の道";
+    constexpr const char* RELAY_PATH_DIRECT = "プロキシを通さずに";
+    constexpr const char* RELAY_PATH_PROXY = "指定のプロキシ";
+    /// @brief 中継の行の届いた値（「届きました 21ms（プロキシを通さずに）」）
+    inline std::string DiagRelayReached(int rttMs, const char* path)
+    {
+        return "届きました " + std::to_string(rttMs) + "ms（" + path + "）";
+    }
+    constexpr const char* DIAG_RELAY_FAILED = "開けません";   // 理由は下の欄に出す
+    constexpr const char* DIAG_RELAY_NO_REPLY = "開きましたが、ロビーから返事がありません";
+    constexpr const char* DIAG_RELAY_TIMEOUT = "中継の返事を待ちきれませんでした";
     // 結果
     constexpr const char* DIAG_OK = "UDP で遊べます";
+    constexpr const char* DIAG_OK_RELAY = "443番の中継で遊べます";
     constexpr const char* DIAG_NG = "つながりません";
+    constexpr const char* DIAG_CAUSE_RELAY = "UDP は届きませんが、自動で 443番の中継に切り替えて遊べます";
     constexpr const char* DIAG_CAUSE_GAME = "ゲームサーバーの UDP（7800〜7803）だけが届きません";
     constexpr const char* DIAG_CAUSE_LOBBY = "ロビーの UDP（7778）だけが届きません";
     constexpr const char* DIAG_CAUSE_PORTS = "ゲームの UDP だけが届きません（STUN は届きました）";

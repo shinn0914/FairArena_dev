@@ -55,6 +55,8 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a == "--no-capture") { Input::DisableCapture(); continue; }
         if (a == "--force-relay") { forceRelay = true; continue; }
         if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
+        // 試験用：直接の UDP が届かない回線のまね（lobby・game・all）。自動で中継へ切り替わるのを確かめる（N2b）
+        if (a.rfind("--block-udp=", 0) == 0) { RelayRoute::SetTestBlockUdp(a.substr(12)); continue; }
         serverIp = a;
     }
 #else

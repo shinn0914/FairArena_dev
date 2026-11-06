@@ -58,12 +58,12 @@ void MatchmakingClient::Update()
 		case ENET_EVENT_TYPE_RECEIVE:
 			if (!channel.IsSecure())
 			{
-				// Reconnect() の握手。済んだら繋がった扱いにする
+				// Reconnect()・BeginConnect() の握手。済んだら繋がった扱いにする
 				if (HandleHello(event.packet->data, event.packet->dataLength))
 				{
 					connecting = false;
 					connected = true;
-					Debug::Log("[MatchmakingClient] ロビーに繋ぎ直しました");
+					Debug::Log("[MatchmakingClient] ロビーとの握手が済みました（暗号化）");
 				}
 			}
 			else if (SecureOpen(channel, event.packet) == SecureChannel::OpenResult::Ok)
@@ -74,7 +74,7 @@ void MatchmakingClient::Update()
 			enet_packet_destroy(event.packet);
 			break;
 		case ENET_EVENT_TYPE_CONNECT:
-			// Reconnect() の接続が繋がった。握手が済むまでは繋ぎ直しの途中
+			// Reconnect()・BeginConnect() の接続が繋がった。握手が済むまでは繋いでいる途中
 			SendHello();
 			break;
 
@@ -146,6 +146,36 @@ bool MatchmakingClient::Connect(ENetHost* sharedHost, const std::string& serverI
 	peer = nullptr;
 	host = nullptr;
 	return false;
+}
+
+bool MatchmakingClient::BeginConnect(ENetHost* sharedHost, const std::string& serverIp, uint16_t port)
+{
+	// 途中の試み（UDP で返事が無かった接続）は、何も送らずに捨てる
+	if (peer)
+	{
+		enet_peer_reset(peer);
+		peer = nullptr;
+	}
+	host = sharedHost; // 外部のホストを借りる（破棄しない）
+	connected = false;
+	connecting = false;
+	channel.Reset();
+
+	// Reconnect でも使うので覚えておく。中継のときは手元の橋の口になる
+	if (!RelayRoute::Resolve(serverIp, port, address, trustDevKey))
+	{
+		host = nullptr;
+		return false;
+	}
+	peer = enet_host_connect(host, &address, 1, 0);
+	if (!peer)
+	{
+		Debug::Log("[MatchmakingClient] サーバーへの接続要求に失敗しました");
+		host = nullptr;
+		return false;
+	}
+	connecting = true;   // 握手が済むと、Update() の中で繋がった扱いになる
+	return true;
 }
 
 bool MatchmakingClient::Reconnect()

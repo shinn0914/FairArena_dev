@@ -12,6 +12,7 @@
 #include "imgui.h"
 #include"App/DevTools.h"
 #include"Network/SessionStore.h"
+#include"Network/RelayRoute.h"
 #include"Sim/Hitbox.h"
 #include"UI/UiText.h"
 #include"App/GameSettings.h"
@@ -638,6 +639,14 @@ void GameScene::Update(float dt, Graphics& g)
             resulttype = ResultType::Cancelled;
             finished = true;
             return;
+        }
+        // ゲームサーバーへ UDP で3秒つながらなければ、試合だけ 443番の中継にする
+        // （7800番台だけ塞がれた回線。ロビーが中継なら、試合も最初から中継になっている。N2b）
+        if (!network.IsConnected() && joinElapsed >= RELAY_SWITCH_SEC
+            && !RelayRoute::UseRelay(RelayRoute::Target::Game))
+        {
+            RelayRoute::SwitchToRelay(RelayRoute::Target::Game);
+            network.ConnectToGameServer();
         }
     }
 

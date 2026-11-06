@@ -95,6 +95,8 @@ private:
     ///        普通はサーバーが先に取りやめて、そう伝えてくる。これは、何も言えない
     ///        サーバー（落ちている、届かない）のときのための備え。
     static constexpr float JOIN_TIMEOUT = 20.0f;
+    /// @brief 試合が始まる前に、ゲームサーバーへ UDP でこれだけつながらなければ、試合だけ 443番の中継にする（N2b）
+    static constexpr float RELAY_SWITCH_SEC = 3.0f;
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
 
     float recoilTimer = 0.0f;                     ///< ビューモデルの反動の残り時間(s)

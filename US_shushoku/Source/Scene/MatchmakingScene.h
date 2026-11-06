@@ -22,7 +22,7 @@ class Graphics;
 enum class MatchmakingState
 {
     Idle,       ///< 開いたところ。最初の更新で探し始める
-    Searching,  ///< マッチングサーバーの列に並び、試合が決まるのを待っている
+    Searching,  ///< ロビーにつなぎ（握手まで）、列に並んで、試合が決まるのを待っている
     Found,      ///< 決まって、ゲームサーバーに繋いでいる
     Failed,     ///< サーバーに届かなかった。知らせを出してからタイトルへ
 };
@@ -53,8 +53,11 @@ public:
     SceneType GetNextScene() const override;
 
 private:
-    /// @brief マッチングサーバーに繋いで、列に並ぶ。
+    /// @brief マッチングサーバーに繋ぎ始める（待たない。並ぶのは握手が済んでから）。
     void StartMatching();
+    /// @brief ロビーとの握手を待つ。済んだら並ぶ。UDP で3秒つながらなければ中継へ切り替え、
+    ///        中継でもつながらなければ失敗にする（N2b）
+    void UpdateConnecting(float dt);
 
     /// @brief 失敗の理由。画面に出す言葉と、タイトルへ自分で戻るかを決める（step3）
     enum class FailReason
@@ -91,6 +94,10 @@ private:
     UiParts::PressGate failGate;   ///< ver が古いときに、キーを押したらタイトルへ戻るため
     bool  lobbyLost = false;      ///< 探している途中でロビーとの接続が切れ、繋ぎ直している
     float lobbyLostElapsed = 0.0f; ///< 切れてからの秒数
+    ENetHost* lobbyHost = nullptr;     ///< ロビー用のホスト（NetworkManager の持ち物。中継へ切り替えるときにも使う）
+    bool  joined = false;              ///< ロビーとの握手が済み、列に並んだ
+    float connectElapsed = 0.0f;       ///< 今の道（UDP か中継）でつなぎ始めてからの秒数
+    bool  switchedToRelay = false;     ///< この画面で UDP から中継へ切り替えた（理由を出す）
 
     /// @brief 誰も見つからない探索を諦めるまでの秒数。デモのボットがいつも並んでいるので、
     ///        実際にこれが効くのはサーバーが落ちているときだけ。
@@ -101,6 +108,10 @@ private:
     static constexpr float FAIL_SHOW = 3.0f;
     /// @brief ロビーが切れてから繋ぎ直しを試す長さ。ロビーの再起動は1〜2秒で済む
     static constexpr float LOBBY_RETRY_WINDOW = 10.0f;
+    /// @brief UDP でこれだけつながらなければ、443番の中継へ切り替える（N2b）
+    static constexpr float RELAY_SWITCH_SEC = 3.0f;
+    /// @brief 中継でつなぐのを待つ長さ。プロキシで失敗してから直接も試すので、UDP より長く待つ
+    static constexpr float RELAY_CONNECT_TIMEOUT = 10.0f;
 
     static constexpr uint16_t MATCH_PORT = 7778;  ///< マッチングサーバー（ロビー）のポート
     // ゲームサーバーの住所とポートは MatchFound で受け取る

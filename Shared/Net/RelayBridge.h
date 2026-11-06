@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -26,7 +27,8 @@
  *        その道で開けなければ、プロキシを通さずにも試す（暗号を開いて検査するプロキシは証明書の確認で落ちるが、
  *        443 へは直接出られる回線がある。HAL の有線で確かめた）。
  *        ロビーとゲームサーバーで1本の WebSocket を使う。切れたら、次に送るものが来たときにつなぎ直す
- *        （何も送らない間につなぎ直しを繰り返さない）。
+ *        （何も送らない間につなぎ直しを繰り返さない）。開くまでの間に届いたものは少しだけためておき、
+ *        開いたらすぐ送る（使う側は開くのを待たずに ENet でつなぎ始めてよい）。
  *        Windows だけ（クライアントと LoadTestClient が使う）。
  */
 namespace Relay
@@ -41,6 +43,8 @@ namespace Relay
             std::function<void(const std::string&)> log;   ///< 状態が変わったときの1行（無くてもよい）
         };
         enum class State { Closed, Connecting, Open, Failed };
+        /// @brief 開いた WebSocket が通った道（診断の画面に出す）
+        enum class Route { None, WindowsSettings, Direct, NamedProxy };
 
         Bridge() : core(std::make_shared<Core>()) {}
         ~Bridge() { Stop(); }
@@ -80,6 +84,7 @@ namespace Relay
         uint16_t LocalPortFor(uint16_t serverPort) { return core->LocalPortFor(serverPort); }
 
         State GetState() const { return core->state; }
+        Route GetRoute() const { return core->route; }
         std::string LastError() const { std::lock_guard<std::mutex> lock(core->mutex); return core->lastError; }
 
         /// @brief 止める。スレッドは自分の Core を持っているので、待たずに戻る（つなぎ途中の WinHTTP は止められない）
@@ -106,12 +111,15 @@ namespace Relay
             std::atomic<bool>     running{ false };
             std::atomic<State>    state{ State::Closed };
             std::atomic<uint32_t> attempts{ 0 };
+            std::atomic<Route>    route{ Route::None };
             mutable std::mutex mutex;          ///< lastError・wantConnect
             std::string lastError;
             bool wantConnect = false;
             std::condition_variable wake;
             std::mutex wsMutex;                ///< ws の送りと閉じを分ける（受け取りは1つのスレッドだけ）
             HINTERNET ws = nullptr;
+            std::deque<std::string> pending;   ///< 開くまでの間に届いたもの（wsMutex で守る。古いものから捨てる）
+            static constexpr size_t MAX_PENDING = 32;
             std::mutex portMutex;
             std::map<uint16_t, LocalPort> ports;   ///< サーバーのポート → 手元の口
 
@@ -354,13 +362,18 @@ namespace Relay
                         std::lock_guard<std::mutex> lock(wsMutex);
                         if (!running) { WinHttpCloseHandle(h); break; }
                         ws = h;
+                        // 開くまでの間に届いたものを、届いた順に送る
+                        for (const std::string& m : pending)
+                            WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, (PVOID)m.data(), (DWORD)m.size());
+                        pending.clear();
                     }
                     SetError("");
+                    route = !opt.proxy.empty() ? Route::NamedProxy : (localDirect || fellBack) ? Route::Direct : Route::WindowsSettings;
                     state = State::Open;
                     const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-                    const std::string route = !opt.proxy.empty() ? "プロキシ " + opt.proxy
+                    const std::string routeText = !opt.proxy.empty() ? "プロキシ " + opt.proxy
                         : (localDirect || fellBack) ? std::string("直接") : std::string("Windows の設定の道");
-                    Log("中継につながりました（" + std::to_string(ms) + "ms、" + route + "）");
+                    Log("中継につながりました（" + std::to_string(ms) + "ms、" + routeText + "）");
 
                     // 受け取ったものを、ポートに合う口から ENet へ返す
                     msg.clear();
@@ -434,10 +447,21 @@ namespace Relay
                             p.client = from;
                             p.hasClient = true;
                         }
-                        if (state != State::Open) { RequestConnect(); continue; }   // 開いていなければ捨てる（ENet が送り直す）
                         const std::string msg = Relay::Pack(serverPort, buf.data(), (size_t)n);
-                        std::lock_guard<std::mutex> lock(wsMutex);
-                        if (ws) WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, (PVOID)msg.data(), (DWORD)msg.size());
+                        bool open = false;
+                        {
+                            std::lock_guard<std::mutex> lock(wsMutex);
+                            open = (ws != nullptr);
+                            if (open)
+                                WinHttpWebSocketSend(ws, WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, (PVOID)msg.data(), (DWORD)msg.size());
+                            else
+                            {
+                                // 開くまでの間は、新しいものを少しだけためておく（開いたらすぐ送る。ENet の送り直しを待たない）
+                                if (pending.size() >= MAX_PENDING) pending.pop_front();
+                                pending.push_back(msg);
+                            }
+                        }
+                        if (!open) RequestConnect();
                     }
                 }
             }

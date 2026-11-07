@@ -3,17 +3,23 @@
 #include "Scene/SceneType.h"
 #include "Render/Graphics.h"
 #include "UI/UiParts.h"
+#include "UI/OptionsOverlay.h"
 #include "Net/GameMode.h"
+
+class AudioManager;
 
 /**
  * @class TitleScene
  * @brief タイトル、モードの選択、操作の説明、案内の文。決定のキーのどれかで、選んだモードのマッチングを始める。
  *        最初は1対1 が選ばれているので、展示ではクリック1回で始まる（step3）。
  *        右下の「接続診断」のボタンをクリックすると、マッチングではなく接続診断の画面へ行く（N1）。
+ *        ESC で試合中と同じ設定画面を開く（通信の経路を、つなぐ前に変えられるように。N2b）。
  */
 class TitleScene : public Scene
 {
 private:
+    AudioManager& audio;       ///< 設定画面の音量をすぐ反映するため
+    OptionsOverlay options{ false };   ///< ESC で開く設定画面。閉じてもカーソルは掴まない（タイトルはマウスで選ぶ）
     bool finished = false;
     UiParts::PressGate gate;   ///< 結果の画面から押したままのキーで、試合を始めないようにする
     float time = 0.0f;         ///< 案内の文の点滅に使う
@@ -29,7 +35,8 @@ private:
 
 public:
     /// @param initialMode 最初に選んでおくモード（アプリを起動している間は、前に選んだもの）
-    TitleScene(Graphics& graphics, GameMode initialMode);
+    /// @param audio       設定画面の音量を反映する先
+    TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;

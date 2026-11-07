@@ -5,8 +5,9 @@
  *          項目ごとに 出さない／文字／グラフ／両方 を選べる（GameSettings::statMode。Encryption は文字だけ）
  *        ・警告：VALORANT の Instability Indicators と同じ4つ（High Average Ping・Network Problem・
  *          Low Client FPS・Low Server FPS）。警告（黄）と深刻（赤）の2段階
- *        右上はキルの表示が使っているので、どちらも左上に置く。キルの表示と同じ高さから
- *        数字、その下に警告。画面を見やすくするため、キルの表示より小さくした。
+ *        ・中継の印：443番の中継を通っている間は、設定によらずいつも出す（N2b）
+ *        右上はキルの表示が使っているので、どれも左上に置く。キルの表示と同じ高さから
+ *        中継の印、数字、その下に警告。画面を見やすくするため、キルの表示より小さくした。
  */
 #pragma once
 #include "Network/NetworkManager.h"

@@ -1,6 +1,7 @@
 ﻿/**
  * @file OptionsOverlay.h
- * @brief 試合中に開く設定画面。感度と音量をマウスで調整し、画面に出す数字の出し方を選ぶ。
+ * @brief 試合中とタイトルで開く設定画面。感度と音量をマウスで調整し、画面に出す数字の出し方と、
+ *        通信の経路（自動／いつも中継、N2b）を選ぶ。
  */
 #pragma once
 
@@ -15,6 +16,9 @@ class AudioManager;
 class OptionsOverlay
 {
 public:
+    /// @param captureWhenClosed 閉じたときにカーソルを掴み直すか（試合中は true、マウスで選ぶタイトルは false）
+    explicit OptionsOverlay(bool captureWhenClosed = true) : captureWhenClosed(captureWhenClosed) {}
+
     /// @brief 毎フレーム呼ぶ。ESC の開閉とスライダー操作を処理する。
     /// @param audio 音量を即座に反映するために使う
     void Update(AudioManager& audio);
@@ -32,7 +36,8 @@ private:
     void  SetNormalized(int index, float t);
 
     bool open = false;
-    bool prevEsc = false;       ///< ESC の立ち上がり検出用
+    bool captureWhenClosed = true;
+    bool prevEsc = true;        ///< ESC の立ち上がり検出用。作った時点で押していた ESC（マッチングを ESC でやめた直後）では開かない
     bool prevLButton = false;   ///< 左ボタンの立ち上がり検出用
     int  dragging = -1;         ///< つかんでいるスライダー番号。-1 でなし
 };

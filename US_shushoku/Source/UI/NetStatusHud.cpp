@@ -7,6 +7,7 @@
 #include "Render/Graphics.h"
 #include "UI/UiText.h"
 #include "UI/UiParts.h"
+#include "Network/RelayRoute.h"
 #include <cstdio>
 
 namespace
@@ -178,6 +179,15 @@ void NetStatusHud::DrawGraph(Graphics& g, int stat, float x, float y) const
 
 void NetStatusHud::Draw(Graphics& g, const unsigned char* modes) const
 {
+    // 443番の中継を通っている間は、数字の設定によらずいつも出す（N2b）。数字と警告はその下
+    float y = TOP;
+    if (RelayRoute::UseRelay(RelayRoute::Target::Game))
+    {
+        const float w = g.HudMeasure(UiText::RELAY_MARK, WARN_SCALE).x + 20.0f;
+        g.HudRect(LEFT, y, w, WARN_H, UiParts::Rgba(0.16f, 0.42f, 0.66f, 0.9f));
+        g.HudText(UiText::RELAY_MARK, LEFT + 10.0f, y - 1.0f, UiParts::Rgba(1.0f, 1.0f, 1.0f, 1.0f), WARN_SCALE);
+        y += WARN_STEP;
+    }
     if (!stats.valid) return;
 
     // 数字：キルの表示と同じ高さから、1枚の薄い下地にまとめて並べる。
@@ -199,7 +209,6 @@ void NetStatusHud::Draw(Graphics& g, const unsigned char* modes) const
         if (HasGraph(k, modes[k])) anyGraph = true;
     }
 
-    float y = TOP;
     if (rows > 0)
     {
         const float graphX = (textW > 0.0f) ? textW + STAT_GAP : 0.0f;

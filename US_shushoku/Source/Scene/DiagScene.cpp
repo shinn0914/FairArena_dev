@@ -25,6 +25,8 @@ namespace
     constexpr float LABEL_X = 170.0f;
     constexpr float VALUE_X = 590.0f;
     constexpr float ROW_SCALE = 0.55f;
+    constexpr float RESULT_Y = 406.0f;   ///< 結果（中継の行を足して、行の下へ 32 下げた。N2b）
+    constexpr float CAUSE_Y = 464.0f;    ///< 理由の1行目
 
     const auto WHITE = UiParts::Rgba(1.0f, 1.0f, 1.0f, 1.0f);
     const auto GRAY = UiParts::Rgba(0.6f, 0.65f, 0.75f, 1.0f);
@@ -94,11 +96,45 @@ namespace
         }
     }
 
+    /// @brief 443番の中継の行（N2b）。開けなかった理由は長いので、行には短く出し、理由の欄に全文を出す
+    Cell RelayCell(const Report& r, float time)
+    {
+        using Path = ConnectionDiag::RelayPath;
+        switch (r.relay.state)
+        {
+        case State::Ok:
+        {
+            const char* how = (r.relayPath == Path::Direct) ? UiText::RELAY_PATH_DIRECT
+                : (r.relayPath == Path::NamedProxy) ? UiText::RELAY_PATH_PROXY : UiText::RELAY_PATH_SETTINGS;
+            return { UiText::DiagRelayReached(r.relay.rttMs, how), GOOD };
+        }
+        case State::Failed:
+            return { r.relayPath != Path::None ? UiText::DIAG_RELAY_NO_REPLY : UiText::DIAG_RELAY_FAILED, WARN };
+        case State::Running: return { Running(time), GRAY };
+        default:             return { UiText::DIAG_SKIPPED, GRAY };
+        }
+    }
+
     /// @brief 遊べるか。ロビーとゲームサーバーの両方に届き、版が合っていること
     bool Playable(const Report& r)
     {
         return r.lobby.state == State::Ok && r.game.state == State::Ok
             && r.lobby.serverVersion == PROTOCOL_VERSION && r.game.serverVersion == PROTOCOL_VERSION;
+    }
+
+    /// @brief 443番の中継で遊べるか（中継を通してロビーに届き、版が合っていること。N2b）
+    bool RelayPlayable(const Report& r)
+    {
+        return r.relay.state == State::Ok && r.relay.serverVersion == PROTOCOL_VERSION;
+    }
+
+    /// @brief 長い文は、画面の幅に収まるよう小さくして真ん中に出す
+    void FitCenterText(Graphics& g, const std::string& text, float y, DirectX::XMVECTORF32 color, float scale)
+    {
+        const float maxW = UiParts::SCREEN_W - 80.0f;
+        const float w = g.HudMeasure(text, scale).x;
+        if (w > maxW) scale *= maxW / w;
+        UiParts::CenterText(g, text, y, color, scale);
     }
 
     /// @brief つながらない理由と、気をつけること
@@ -115,6 +151,10 @@ namespace
         if (serverVer != PROTOCOL_VERSION) out.push_back(UiText::DiagVersionMismatch(serverVer, PROTOCOL_VERSION));
         const bool proxied = r.proxy == ConnectionDiag::Proxy::Manual || r.proxy == ConnectionDiag::Proxy::Auto;
         if (proxied && !(lobbyOk && gameOk)) out.push_back(UiText::DIAG_CAUSE_PROXY);
+        // 443番の中継（N2b）。UDP がだめでも中継で遊べるなら、そう伝える。中継も開けなければ、その理由
+        if (!Playable(r) && RelayPlayable(r)) out.push_back(UiText::DIAG_CAUSE_RELAY);
+        if (r.relay.state == State::Failed && r.relayPath == ConnectionDiag::RelayPath::None)
+            out.push_back(r.relayError.empty() ? std::string(UiText::DIAG_RELAY_TIMEOUT) : r.relayError);
         return out;
     }
 
@@ -194,11 +234,12 @@ void DiagScene::Draw(Graphics& g)
         StunCell(report.stunLater, time),
         { report.local.valid ? AddressText(report.local) : UiText::DIAG_SKIPPED, WHITE },
         ProxyCell(report, time),
+        RelayCell(report, time),
     };
     static const char* const labels[] =
     {
         UiText::DIAG_LOBBY, UiText::DIAG_GAME, UiText::DIAG_STUN_A, UiText::DIAG_STUN_B,
-        UiText::DIAG_STUN_LATER, UiText::DIAG_LOCAL, UiText::DIAG_PROXY,
+        UiText::DIAG_STUN_LATER, UiText::DIAG_LOCAL, UiText::DIAG_PROXY, UiText::DIAG_RELAY,
     };
     const int count = (int)(sizeof(labels) / sizeof(labels[0]));
     g.HudRect(PANEL_X, ROW_TOP - 10.0f, PANEL_W, ROW_H * count + 16.0f, Rgba(0.0f, 0.0f, 0.0f, 0.45f));
@@ -212,16 +253,19 @@ void DiagScene::Draw(Graphics& g)
     // 結果と、つながらない理由
     if (!report.done)
     {
-        CenterText(g, Running(time), 374.0f, WHITE, 0.95f);
+        CenterText(g, Running(time), RESULT_Y, WHITE, 0.95f);
     }
     else
     {
+        // UDP で遊べなくても、443番の中継で遊べれば「中継で遊べます」（N2b）
         const bool ok = Playable(report);
-        CenterText(g, ok ? UiText::DIAG_OK : UiText::DIAG_NG, 374.0f, ok ? GOOD : WARN, 0.95f);
-        float y = 432.0f;
+        const bool relayOk = RelayPlayable(report);
+        CenterText(g, ok ? UiText::DIAG_OK : relayOk ? UiText::DIAG_OK_RELAY : UiText::DIAG_NG, RESULT_Y,
+            (ok || relayOk) ? GOOD : WARN, 0.95f);
+        float y = CAUSE_Y;
         for (const std::string& line : Causes(report))
         {
-            CenterText(g, line, y, WHITE, 0.55f);
+            FitCenterText(g, line, y, WHITE, 0.55f);
             y += 28.0f;
         }
         y += 12.0f;   // NAT のことは、理由の下に少しあけて続ける

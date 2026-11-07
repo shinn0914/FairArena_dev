@@ -2,7 +2,8 @@
  * @file ConnectionDiag.h
  * @brief 接続診断（N1）。別のスレッドで、ロビー・ゲームサーバー・STUN に問い合わせて回線の様子を調べる。
  *        調べる順番：ロビー（UDP 7778）→ ゲームサーバー（UDP 7800〜7803）→ STUN（3478・3479）
- *        → 数秒あけてもう一度 STUN（3478）→ Windows のプロキシの設定。
+ *        → 数秒あけてもう一度 STUN（3478）→ Windows のプロキシの設定 → 443番の中継（N2b。実際に開いて、
+ *        中継を通してロビーに問い合わせる）。
  *        UDP の問い合わせは全部、同じ手元のポートから送る（宛先によって外向きの住所が変わるかを比べるため）。
  *        画面（DiagScene）は Snapshot() で途中経過を毎フレーム読む。
  */
@@ -41,6 +42,9 @@ public:
         Auto,       ///< 自動検出（WPAD）か自動設定（PAC）で、プロキシが見つかった
     };
 
+    /// @brief 中継の WebSocket が通った道（並びは Relay::Bridge::Route と同じ）
+    enum class RelayPath : uint8_t { None, WindowsSettings, Direct, NamedProxy };
+
     /// @brief 調べた結果の全部
     struct Report
     {
@@ -49,6 +53,9 @@ public:
         State        proxyState = State::Waiting;
         Proxy        proxy = Proxy::Unknown;
         std::string  proxyServer;        ///< プロキシの住所（ASCII）
+        Probe        relay;              ///< 443番の中継を通したロビーへの問い合わせ（N2b）
+        RelayPath    relayPath = RelayPath::None;   ///< 中継が開いた道（開かなければ None）
+        std::string  relayError;         ///< 中継を開けなかった理由（Net/RelayBridge.h の言葉）
         bool         resolveFailed = false;   ///< サーバーの名前が引けなかった
         bool         done = false;
     };

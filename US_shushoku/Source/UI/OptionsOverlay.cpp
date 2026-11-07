@@ -9,6 +9,7 @@
 #include "App/Input.h"
 #include"UI/UiText.h"
 #include "UI/UiParts.h"   // CursorToHud
+#include "Network/RelayRoute.h"
 #include <Windows.h>
 #include <cstdio>
 
@@ -32,6 +33,7 @@ namespace
     constexpr float STAT_ROW_Y = 210.0f;      ///< 1行目のボタンの上端
     constexpr float STAT_ROW_STEP = 46.0f;
     constexpr float MODE_X = 980.0f, MODE_W = 200.0f, MODE_H = 36.0f;   ///< ボタン
+    constexpr float ROUTE_ROW_Y = 84.0f;      ///< 右の列のいちばん上：通信の経路のボタンの上端（N2b）
 
     /// @brief SpriteBatch 既定は乗算済みアルファ。rgb に a を掛けて渡す。
     DirectX::XMVECTORF32 RGBA(float r, float g, float b, float a)
@@ -75,7 +77,7 @@ void OptionsOverlay::Update(AudioManager& audio)
     if (esc && !prevEsc)
     {
         open = !open;
-        Input::SetWantCapture(!open);   // 開いている間だけカーソルを返す
+        Input::SetWantCapture(!open && captureWhenClosed);   // 開いている間だけカーソルを返す（タイトルはいつも返したまま）
         if (!open)
         {
             dragging = -1;
@@ -93,6 +95,13 @@ void OptionsOverlay::Update(AudioManager& audio)
     // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
+        // 通信の経路は押すたびに 自動 ↔ いつも中継（N2b）。次につなぐときから効く
+        if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= ROUTE_ROW_Y && my <= ROUTE_ROW_Y + MODE_H)
+        {
+            auto& s = GameSettings::Get();
+            s.netRoute = (s.netRoute == GameSettings::ROUTE_AUTO) ? GameSettings::ROUTE_ALWAYS_RELAY : GameSettings::ROUTE_AUTO;
+            RelayRoute::SetAlwaysRelay(s.netRoute == GameSettings::ROUTE_ALWAYS_RELAY);
+        }
         // 数字の出し方は押すたびに 出さない → 文字 → グラフ → 両方 → 出さない と変わる（H2）。
         // Encryption はグラフにする値が無いので、出さない ↔ 文字 だけ（S）
         for (int k = 0; k < GameSettings::STAT_COUNT; ++k)
@@ -168,6 +177,15 @@ void OptionsOverlay::Draw(Graphics& g)
         else             sprintf_s(buf, "%d", (int)(t * 100.0f + 0.5f));
         g.HudText(buf, BAR_X, BAR_Y[i] + 18, RGBA(1, 1, 1, 1), 0.9f);
     }
+
+    // 右の列のいちばん上：通信の経路（N2b）。自動で中継へ切り替えた後は、そう添える
+    g.HudText(UiText::OPT_ROUTE, STAT_X, ROUTE_ROW_Y - 8, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
+    const bool relay = RelayRoute::AlwaysRelay();
+    g.HudRect(MODE_X, ROUTE_ROW_Y, MODE_W, MODE_H, relay ? RGBA(0.16f, 0.42f, 0.66f, 1.0f)
+        : RGBA(0.20f, 0.22f, 0.26f, 1.0f));
+    const char* route = UiText::RouteName(relay, RelayRoute::Switched());
+    const float routeW = g.HudMeasure(route, 0.6f).x;
+    g.HudText(route, MODE_X + (MODE_W - routeW) * 0.5f, ROUTE_ROW_Y - 2, RGBA(1, 1, 1, 1), 0.6f);
 
     // 右の列：画面に出す数字（H2）。名前は画面に出るのと同じ英語、出し方は日本語
     g.HudText(UiText::OPT_STATS, STAT_X, STAT_HEADER_Y, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);

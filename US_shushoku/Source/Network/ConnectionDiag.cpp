@@ -7,6 +7,8 @@
 #include <mswsock.h>    // SIO_UDP_CONNRESET
 #include <winhttp.h>
 #include "Network/ConnectionDiag.h"
+#include "Network/RelayRoute.h"   // --proxy の値
+#include "Net/RelayBridge.h"
 #include "Net/Stun.h"
 #include "App/Debug.h"
 #include <chrono>
@@ -23,6 +25,7 @@ namespace
     constexpr int ATTEMPTS = 3;            ///< 1つの問い合わせを送る回数
     constexpr int ATTEMPT_WAIT_MS = 500;   ///< 1回ごとに返事を待つ長さ
     constexpr int LATER_WAIT_MS = 3000;    ///< もう一度 STUN に聞くまでの間
+    constexpr int RELAY_OPEN_WAIT_MS = 10000;   ///< 中継が開くのを待つ長さ（プロキシで失敗してから直接も試す）
 
     int ElapsedMs(Clock::time_point since)
     {
@@ -169,6 +172,53 @@ namespace
         if (ie.lpszProxyBypass) GlobalFree(ie.lpszProxyBypass);
         if (ie.lpszAutoConfigUrl) GlobalFree(ie.lpszAutoConfigUrl);
         return result;
+    }
+
+    /**
+     * @brief 443番の中継を開き、中継を通してロビーに問い合わせる（N2b）。
+     *        ゲームと同じ橋（Net/RelayBridge.h）を、この調べもの専用に1つ作る
+     */
+    void AskRelay(const std::string& serverHost, const std::atomic<bool>& cancel,
+        Probe& p, ConnectionDiag::RelayPath& path, std::string& error)
+    {
+        Relay::Bridge bridge;
+        Relay::Bridge::Options o;
+        o.host = serverHost;
+        o.proxy = RelayRoute::ProxyOption();
+        bridge.Start(o);
+        const Clock::time_point start = Clock::now();
+        while (!cancel && ElapsedMs(start) < RELAY_OPEN_WAIT_MS)
+        {
+            const Relay::Bridge::State st = bridge.GetState();
+            if (st == Relay::Bridge::State::Open || st == Relay::Bridge::State::Failed) break;
+            Sleep(50);
+        }
+        if (bridge.GetState() != Relay::Bridge::State::Open)
+        {
+            p.state = State::Failed;
+            error = bridge.LastError();   // 空なら、待ちきれなかった
+            return;
+        }
+        path = (ConnectionDiag::RelayPath)bridge.GetRoute();
+
+        // 橋の手元の口へ、ロビーへの問い合わせを送る（ゲームの ENet の代わりに、この問い合わせが中継を通る）
+        const uint16_t local = bridge.LocalPortFor(ConnectionDiag::LOBBY_PORT);
+        const SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (local == 0 || sock == INVALID_SOCKET)
+        {
+            if (sock != INVALID_SOCKET) closesocket(sock);
+            p.state = State::Failed;
+            return;
+        }
+        sockaddr_in me{};
+        me.sin_family = AF_INET;
+        me.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        bind(sock, (const sockaddr*)&me, sizeof(me));
+        DiagProbePacket packet;
+        packet.nonce = (uint32_t)std::random_device{}();
+        const DiagCtx ctx{ packet.nonce, DiagService::Lobby };
+        Ask(sock, htonl(INADDR_LOOPBACK), local, local, (const uint8_t*)&packet, sizeof(packet), MatchDiag, &ctx, cancel, p);
+        closesocket(sock);
     }
 
     /// @brief ログに残す1項目（住所は残さない）
@@ -322,12 +372,27 @@ void ConnectionDiag::Run(std::shared_ptr<Shared> s, std::string serverHost)
             r.proxy = proxy;
             r.proxyServer = proxyServer;
             r.proxyState = (proxy == Proxy::Unknown) ? State::Failed : State::Ok;
+            r.relay.state = State::Running;
+        });
+
+    // 443番の中継（N2b）：UDP が届かない回線でも、中継で遊べるか
+    Probe relay;
+    RelayPath relayPath = RelayPath::None;
+    std::string relayError;
+    if (wsaOk && !s->cancel) AskRelay(serverHost, s->cancel, relay, relayPath, relayError);
+    else relay.state = State::Skipped;
+    update([&](Report& r)
+        {
+            r.relay = relay;
+            r.relayPath = relayPath;
+            r.relayError = relayError;
             r.done = true;
         });
 
     const Report r = [&] { std::lock_guard<std::mutex> lock(s->mutex); return s->report; }();
     Debug::Log("[Diag] done" + LogProbe("lobby", r.lobby) + LogProbe("game", r.game) + LogProbe("stun3478", r.stunA)
         + LogProbe("stun3479", r.stunB) + LogProbe("stunLater", r.stunLater)
-        + " proxy=" + std::to_string((int)r.proxy) + (r.resolveFailed ? " (resolve failed)" : ""));
+        + " proxy=" + std::to_string((int)r.proxy) + LogProbe("relay", r.relay) + " path=" + std::to_string((int)r.relayPath)
+        + (r.resolveFailed ? " (resolve failed)" : ""));
     if (wsaOk) WSACleanup();
 }

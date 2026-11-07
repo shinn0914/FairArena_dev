@@ -86,7 +86,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
     switch (type)
     {
     case SceneType::Title:
-        currentScene = std::make_unique<TitleScene>(g, selectedMode);
+        currentScene = std::make_unique<TitleScene>(g, selectedMode, audio);
         break;
     case SceneType::Matchmaking:
         currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);

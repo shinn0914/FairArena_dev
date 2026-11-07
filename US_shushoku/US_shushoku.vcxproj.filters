@@ -168,12 +168,16 @@
     <ClCompile Include="Source\World\World.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Network\ConnectionDiag.cpp" />
-    <ClCompile Include="Source\UI\NetStatusHud.cpp" />
     <ClCompile Include="Source\Scene\DiagScene.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Network\RelayRoute.cpp">
+      <Filter>Source\Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\UI\NetStatusHud.cpp">
+      <Filter>Source\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Network\ConnectionDiag.cpp">
       <Filter>Source\Network</Filter>
     </ClCompile>
   </ItemGroup>
@@ -307,12 +311,16 @@
     <ClInclude Include="Source\World\World.h">
       <Filter>Source\World</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Network\ConnectionDiag.h" />
-    <ClInclude Include="Source\UI\NetStatusHud.h" />
     <ClInclude Include="Source\Scene\DiagScene.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Network\RelayRoute.h">
+      <Filter>Source\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\UI\NetStatusHud.h">
+      <Filter>Source\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Network\ConnectionDiag.h">
       <Filter>Source\Network</Filter>
     </ClInclude>
   </ItemGroup>

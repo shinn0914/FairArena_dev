@@ -58,7 +58,8 @@ namespace
     }
 }
 
-TitleScene::TitleScene(Graphics& graphics, GameMode initialMode)
+TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio)
+    : audio(audio)
 {
     // 前に選んだモードが今は選べない（開け閉めを変えた）ときは、1対1 に戻す
     const int i = (int)initialMode;
@@ -83,6 +84,17 @@ void TitleScene::Update(float dt, Graphics& g)
     // ← →（A・D）を押した瞬間に、選べるモードの中で1つ動かす。
     // ほかの窓で押したキーで動かないよう、ゲームの窓が前にあるときだけ見る
     const bool front = (GetForegroundWindow() == Input::GetWindow());
+
+    // ESC で設定画面を開け閉めする（N2b）。開いている間はタイトルの操作を止め、
+    // 閉じた後に押したままのキーやクリックで、モードが動いたり試合が始まったりしないようにする
+    if (front) options.Update(audio);
+    if (options.IsOpen())
+    {
+        prevLeft = prevRight = true;
+        prevConfirm = true;
+        return;
+    }
+
     const bool left = front && (Input::KeyDown(VK_LEFT) || Input::KeyDown('A'));
     const bool right = front && (Input::KeyDown(VK_RIGHT) || Input::KeyDown('D'));
     if (left && !prevLeft) MoveSelection(-1);
@@ -158,6 +170,8 @@ void TitleScene::Draw(Graphics& g)
     const float labelW = g.HudMeasure(UiText::DIAG_TITLE, 0.6f).x;
     g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
         hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), 0.6f);
+
+    options.Draw(g);   // ESC の設定画面（閉じていれば何も描かない。N2b）
 
     g.EndHUD();
 }

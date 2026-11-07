@@ -36,6 +36,10 @@ public:
     enum StatMode : unsigned char { MODE_HIDE, MODE_TEXT, MODE_GRAPH, MODE_BOTH, MODE_COUNT };
     unsigned char statMode[STAT_COUNT] = {};   ///< 項目ごとの出し方。最初は全部出さない
 
+    /// @brief 通信の経路（N2b）。自動は UDP から試し、つながらなければ 443番の中継へ切り替える
+    enum NetRoute : unsigned char { ROUTE_AUTO, ROUTE_ALWAYS_RELAY, ROUTE_COUNT };
+    unsigned char netRoute = ROUTE_AUTO;   ///< 設定画面（ESC）で切り替える
+
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;
 

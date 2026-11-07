@@ -74,6 +74,8 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     Debug::Log("接続先サーバー: " + serverIp);
     RelayRoute::Configure(forceRelay, proxy);
+    // 設定画面の「通信の経路」（N2b）。自動なら UDP から試す
+    RelayRoute::SetAlwaysRelay(GameSettings::Get().netRoute == GameSettings::ROUTE_ALWAYS_RELAY);
 
     SessionStore::SetProfile(profile);
 

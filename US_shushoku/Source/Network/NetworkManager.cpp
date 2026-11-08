@@ -161,9 +161,12 @@ void NetworkManager::Update()
             netLog << (now - netLogStartMs) / 1000.0 << "," << s.rttMs << "," << s.rttJitterMs << ","
                 << s.arrivalJitterMs << "," << s.PacketLossPct() << "," << s.inLossPct << ","
                 << s.outLossPct << "," << s.clientFps << "," << s.serverTickRate << ","
-                << s.atdDelayMs << "," << pktPerSec << "," << bandwidthKBps << "\n";
+                << s.atdDelayMs << "," << pktPerSec << "," << bandwidthKBps << ","
+                << netGapMaxMs << "," << netBurstMax << "\n";
             netLog.flush();   // 途中で落ちても、そこまでの記録は残す
         }
+        netGapMaxMs = 0.0;   // 止まりの見分けは1秒ごとに数え直す
+        netBurstMax = 0;
     }
 }
 
@@ -198,7 +201,7 @@ void NetworkManager::SetNetLog(const std::string& path)
     }
     netLogStartMs = NowMs();
     netLog << "time_s,rtt_ms,rtt_jitter_ms,arrival_jitter_ms,loss_pct,loss_in_pct,loss_out_pct,"
-        "client_fps,server_tick_rate,fairness_delay_ms,pkt_per_s,kb_per_s\n";
+        "client_fps,server_tick_rate,fairness_delay_ms,pkt_per_s,kb_per_s,gap_max_ms,burst_max\n";
     Debug::Log("[NetworkManager] netlog: " + path);
 }
 
@@ -214,6 +217,9 @@ void NetworkManager::ResetNetStats()
     statTickSum = 0;
     statTickTimeMs = 0.0;
     statTickRate = 0.0;
+    netGapMaxMs = 0.0;
+    netBurstRun = 0;
+    netBurstMax = 0;
 }
 
 void NetworkManager::UpdateNetStats(const GameStatePacket& p)
@@ -227,6 +233,13 @@ void NetworkManager::UpdateNetStats(const GameStatePacket& p)
     if (statValid && newer)
     {
         const double gap = now - statLastRecvMs;
+
+        // --netlog の止まりの見分け：間隔は合間も切らずにそのまま、まとめて届いた数も数える。
+        // 中継の止まりは「間隔が長い＋まとめて届く」、ラウンドの合間は「間隔が長い＋1つずつ」になる
+        if (gap > netGapMaxMs) netGapMaxMs = gap;
+        netBurstRun = (gap < BURST_SAME_MS) ? netBurstRun + 1 : 1;
+        if (netBurstRun > netBurstMax) netBurstMax = netBurstRun;
+
         if (gap <= JITTER_GAP_MS)
         {
             const double d = gap - (double)(p.serverTick - statLastTick) * (1000.0 / 60.0);

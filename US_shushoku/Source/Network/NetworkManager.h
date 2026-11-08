@@ -210,6 +210,14 @@ private:
     static constexpr double JITTER_GAP_MS = 250.0;
     static constexpr int    LOSS_WINDOW = 60;   ///< 下りのロスを数える連番の数（約1秒）
 
+    // --- --netlog だけに出す、止まりの見分け（N2b の比べっこ） ---
+    // TCP の中継では、落ちたパケットを送り直し終えるまで後ろも止まり、明けたらまとめて届く。
+    // 揺れは JITTER_GAP_MS を超えた間隔を数えないので、この止まりは揺れに出ない。そこで別に数える
+    double   netGapMaxMs = 0.0;      ///< この1秒で、試合の状態が届く間隔のいちばん長いもの（合間も切らずに数える）
+    int      netBurstRun = 0;        ///< 今、ほぼ同時に続けて届いている数
+    int      netBurstMax = 0;        ///< この1秒で、ほぼ同時に続けて届いた数のいちばん多いもの
+    static constexpr double BURST_SAME_MS = 2.0;   ///< 届いた間隔がこれより短ければ「まとめて届いた」と数える
+
     std::ofstream netLog;            ///< --netlog の書き出し先
     double        netLogStartMs = 0.0;
 };

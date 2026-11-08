@@ -63,4 +63,39 @@ namespace Relay
         }
         return false;
     }
+
+    // 1本の中継で、クライアントから受ける量の上限（RelayServer が使う）。平均は毎秒 RATE_* まで、
+    // 回線が止まった後にたまって一度に届く分は BURST_* までまとめて通す。
+    // 1秒きっかりで数えていたときは、家の回線が止まった後の吐き出し（毎秒約 400 件）を 516 件捨て、ボットが切れた（N2b の比べっこ）
+    static constexpr double RATE_MSGS_PER_SEC = 200.0;          ///< 試合は毎秒 60 件ほど
+    static constexpr double BURST_MSGS = 1000.0;                ///< 毎秒 60 件なら 16 秒ぶん
+    static constexpr double RATE_BYTES_PER_SEC = 64.0 * 1024;   ///< 試合の上りは毎秒 4KB ほど
+    static constexpr double BURST_BYTES = 256.0 * 1024;
+
+    /**
+     * @brief 上限の数え方（トークンバケット）。時間とともに rate ずつたまり、burst より多くはためない。
+     *        通すたびに使った分を減らし、足りなければ通さない。時刻は呼ぶ側が渡す（試験で時間を進められるように）
+     */
+    struct RateBucket
+    {
+        double rate;              ///< 1秒にたまる量
+        double burst;             ///< ためておける上限（最初は満タン）
+        double tokens;            ///< 今たまっている量
+        double lastSec = -1.0;    ///< 最後にためた時刻（秒）。負なら、まだ一度もためていない
+
+        RateBucket(double rate_, double burst_) : rate(rate_), burst(burst_), tokens(burst_) {}
+
+        /// @brief nowSec（増えていくだけの秒）までにたまった分を足す
+        void Refill(double nowSec)
+        {
+            if (lastSec >= 0.0 && nowSec > lastSec)
+            {
+                tokens += (nowSec - lastSec) * rate;
+                if (tokens > burst) tokens = burst;
+            }
+            if (nowSec > lastSec) lastSec = nowSec;
+        }
+        bool CanSpend(double cost) const { return tokens >= cost; }
+        void Spend(double cost) { tokens -= cost; }
+    };
 }

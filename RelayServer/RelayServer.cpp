@@ -92,8 +92,6 @@ namespace
     // 上限（設計書 7節。遊んでから決め直す）
     constexpr int      MAX_SESSIONS = 64;            ///< 同時に中継する WebSocket の数
     constexpr int      MAX_PER_IP = 4;               ///< 同じ IP からの数（同じ家・学校から数人まで）
-    constexpr uint32_t MAX_MSGS_PER_SEC = 200;       ///< 1本あたり、クライアントから受ける1秒のメッセージの数（試合は 60 ほど）
-    constexpr uint32_t MAX_BYTES_PER_SEC = 64 * 1024;///< 同じく1秒の量（試合は 7KB ほど）。超えた分は捨てる
     constexpr int      IDLE_SEC = 30;                ///< 何も来なければ切る（ENet は試合の外でも 0.5 秒ごとに ping を送る）
 
     std::atomic<int> g_sessions{ 0 };
@@ -212,8 +210,9 @@ namespace
         // 1秒ごとに起きて、停止の合図と、何も来ない時間を見る
         ws.set_read_timeout(1);
         const char* reason = "切れた";   // 相手が閉じた・大きすぎるメッセージ・WebSocket の形の誤り（httplib が閉じる）
-        auto windowStart = start;
-        uint32_t windowMsgs = 0, windowBytes = 0;
+        // クライアントから受ける量の上限（Relay::RATE_*・BURST_*。止まった後の吐き出しはまとめて通す）
+        Relay::RateBucket msgBucket(Relay::RATE_MSGS_PER_SEC, Relay::BURST_MSGS);
+        Relay::RateBucket byteBucket(Relay::RATE_BYTES_PER_SEC, Relay::BURST_BYTES);
         int idleSec = 0;
         std::string msg;
         while (!done)
@@ -234,12 +233,13 @@ namespace
             if (!Relay::Unpack(msg, port, data, size)) { reason = "形が違う"; ws.close(httplib::ws::CloseStatus::ProtocolError, "frame"); break; }
             if (!Relay::IsAllowedPort(port)) { reason = "許していない宛先"; ws.close(httplib::ws::CloseStatus::PolicyViolation, "port"); break; }
 
-            // 1秒ごとの量。超えた分は捨てる（ENet が送り直すか、次の入力で埋まる）
-            const auto now = std::chrono::steady_clock::now();
-            if (now - windowStart >= std::chrono::seconds(1)) { windowStart = now; windowMsgs = 0; windowBytes = 0; }
-            if (windowMsgs >= MAX_MSGS_PER_SEC || windowBytes + size > MAX_BYTES_PER_SEC) { ++dropped; ++g_dropped; continue; }
-            ++windowMsgs;
-            windowBytes += (uint32_t)size;
+            // 上限を超えた分は捨てる（ENet が送り直すか、次の入力で埋まる）
+            const double nowSec = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            msgBucket.Refill(nowSec);
+            byteBucket.Refill(nowSec);
+            if (!msgBucket.CanSpend(1.0) || !byteBucket.CanSpend((double)size)) { ++dropped; ++g_dropped; continue; }
+            msgBucket.Spend(1.0);
+            byteBucket.Spend((double)size);
 
             sockaddr_in to{};
             to.sin_family = AF_INET;

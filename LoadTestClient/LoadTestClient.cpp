@@ -22,7 +22,7 @@
  *   --netsim-down=MS    試合が始まるたびに、自分の下りを MS だけ遅らせてもらう（ATD の計測用。
  *                       GameServer の --allow-dev が要る、step6）
  *   --force-relay       443番の中継（WebSocket）を通す（N2b、Windows だけ）。全員で1本の WebSocket を使うので、
- *                       中継の1本あたりの上限（毎秒 200 件）に収まる --count=1〜2 で使う。127.x なら手元の RelayServer へ直接
+ *                       中継の1本あたりの平均の上限（毎秒 200 件、Relay::RATE_MSGS_PER_SEC）に収まる --count=1〜3 で使う。127.x なら手元の RelayServer へ直接
  *   --proxy=HOST:PORT   中継の WebSocket をこのプロキシだけに通す（tools/test_proxy.ps1 と組む）。無ければ Windows の設定
  */
 #include <enet/enet.h>

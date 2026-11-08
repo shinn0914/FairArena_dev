@@ -55,11 +55,64 @@ namespace RelayTest
             "N2b: 名前の一部だけが合うものは別の版として扱う");
     }
 
+    void RunRateBucket(Result& r)
+    {
+        // 試合と同じ毎秒 60 件を 60 秒続けても、1件も捨てない
+        Relay::RateBucket steady(Relay::RATE_MSGS_PER_SEC, Relay::BURST_MSGS);
+        bool allPassed = true;
+        for (int i = 0; i < 60 * 60; ++i)
+        {
+            steady.Refill(i / 60.0);
+            if (!steady.CanSpend(1.0)) allPassed = false;
+            else steady.Spend(1.0);
+        }
+        Check(r, allPassed, "N2b: 毎秒 60 件を続けても捨てない");
+
+        // 回線が 7.5 秒止まった後、たまった 7.5 秒ぶん（毎秒 60 件）と ENet の送り直しが一度に届いても通す
+        Relay::RateBucket stall(Relay::RATE_MSGS_PER_SEC, Relay::BURST_MSGS);
+        for (int i = 0; i < 600; ++i) { stall.Refill(i / 60.0); stall.Spend(1.0); }   // 10 秒ふつうに遊ぶ
+        stall.Refill(10.0 + 7.5);
+        int passed = 0;
+        for (int i = 0; i < 600; ++i)
+            if (stall.CanSpend(1.0)) { stall.Spend(1.0); ++passed; }
+        Check(r, passed == 600, "N2b: 7.5 秒止まった後の吐き出し（600 件）を捨てない");
+
+        // 上限を超えて送り続けるものは、ためた分を使い切ったあと、平均の上限までしか通さない
+        Relay::RateBucket flood(Relay::RATE_MSGS_PER_SEC, Relay::BURST_MSGS);
+        int floodPassed = 0;
+        for (int i = 0; i < 1000 * 10; ++i)   // 毎秒 1000 件を 10 秒
+        {
+            flood.Refill(i / 1000.0);
+            if (flood.CanSpend(1.0)) { flood.Spend(1.0); ++floodPassed; }
+        }
+        Check(r, floodPassed <= (int)(Relay::BURST_MSGS + Relay::RATE_MSGS_PER_SEC * 10) + 1,
+            "N2b: 送り続けると、ためた分＋毎秒の上限までしか通さない");
+        Check(r, floodPassed >= (int)(Relay::BURST_MSGS + Relay::RATE_MSGS_PER_SEC * 9.9),
+            "N2b: 送り続けても、毎秒の上限の分はちゃんと通す");
+
+        // 長く何も来なくても、ためられるのは burst まで。時計が戻っても増えない
+        Relay::RateBucket idle(Relay::RATE_MSGS_PER_SEC, Relay::BURST_MSGS);
+        idle.Refill(0.0);
+        idle.Refill(1000.0);
+        Check(r, idle.tokens == Relay::BURST_MSGS, "N2b: 長く空いても burst より多くはためない");
+        idle.Spend(10.0);
+        idle.Refill(999.0);
+        Check(r, idle.tokens == Relay::BURST_MSGS - 10.0, "N2b: 前の時刻を渡されても増えない");
+
+        // 量の上限も同じ形（大きいメッセージは、その大きさぶん使う）
+        Relay::RateBucket bytes(Relay::RATE_BYTES_PER_SEC, Relay::BURST_BYTES);
+        bytes.Refill(0.0);
+        int big = 0;
+        while (bytes.CanSpend((double)Relay::MAX_DATAGRAM)) { bytes.Spend((double)Relay::MAX_DATAGRAM); ++big; }
+        Check(r, big == (int)(Relay::BURST_BYTES / Relay::MAX_DATAGRAM), "N2b: 量の上限は大きさで数える");
+    }
+
     void Run(Result& r)
     {
         RunFrame(r);
         RunPorts(r);
         RunSubprotocol(r);
+        RunRateBucket(r);
     }
 }
 

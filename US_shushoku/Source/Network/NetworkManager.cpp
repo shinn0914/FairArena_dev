@@ -111,6 +111,9 @@ void NetworkManager::Update()
             connected = true;
             // 数秒の瞬断で切断扱いにしない。ENet は再送で信頼パケットを保持する
             enet_peer_timeout(event.peer, 32, 8000, 20000);
+            // ENet の絞りを切る。RTT が跳ねるたびに、信頼しないパケット（試合の状態・入力）を ENet が送る側で捨てないように。
+            // この設定はゲームサーバーの peer にも伝わり、下りも絞られなくなる（N2b の比べっこで、中継の止まりの後に 13〜28% 捨てていた）
+            enet_peer_throttle_configure(event.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL, 0, 0);
             ResetNetStats();
             // 接続したらすぐ握手する。名乗る（JoinSession）のは握手が済んでから
             ClientHelloPacket hello{};

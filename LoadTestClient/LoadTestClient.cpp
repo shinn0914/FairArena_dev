@@ -393,6 +393,7 @@ int main(int argc, char** argv)
             {
                 b->state = St::InGame;
                 b->tInGame = NowMs();
+                enet_peer_throttle_configure(b->gamePeer, ENET_PEER_PACKET_THROTTLE_INTERVAL, 0, 0);   // クライアントと同じく ENet の絞りを切る
                 SendHello(b->gamePeer, b->gameChannel);   // 名乗るのは握手が済んでから
             }
             else if (ev.type == ENET_EVENT_TYPE_RECEIVE && b && !b->gameChannel.IsSecure())

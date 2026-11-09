@@ -130,6 +130,33 @@ namespace ShotJudgeTest
         Check(r, two[0].remainingHp == 5 && two[1].remainingHp == 0, "apply: 2発目で HP が 0 になる（0 より下にはならない）");
         Check(r, downed == 1 && !players[1].alive, "apply: 2発受けた人は1回だけ倒れる");
     }
+
+    /// @brief 撃った人が申告した巻き戻しを、信用する範囲に収める（E part 2）
+    void TestRewindLimit(Result& r)
+    {
+        // 回線の往復と ATD が 3 tick、キュー待ちが 2 tick の人
+        const double measured = 3.0;
+        const uint32_t qw = 2;
+        bool clamped = false;
+
+        // 補間のバッファが上限（100ms）の正直な申告。フレームが止まった直後の、まとめて届いた分も足す
+        const double honest = measured + qw + TickClock::MAX_BUFFER_MS / TickClock::TICK_MS;
+        Check(r, LimitDeclaredRewind(honest, measured, qw, clamped) == honest && !clamped,
+            "rewind: バッファが上限（100ms）の正直な申告は、そのまま使う");
+        Check(r, LimitDeclaredRewind(honest + 4.0, measured, qw, clamped) == honest + 4.0 && !clamped,
+            "rewind: フレームが止まった直後（さらに 4 tick 古い）も、そのまま使う");
+
+        // それより古い申告（隠れる前の相手を撃とうとする）は、上限まで引き戻す
+        const double hi = measured + qw + MAX_VIEW_BUFFER_TICKS + VIEW_SLACK_TICKS;
+        Check(r, LimitDeclaredRewind(hi + 10.0, measured, qw, clamped) == hi && clamped,
+            "rewind: 上限より古い申告は、上限まで引き戻す");
+        Check(r, (MAX_VIEW_BUFFER_TICKS + VIEW_SLACK_TICKS) * TickClock::TICK_MS <= 200.0,
+            "rewind: 回線とキュー待ちより古くてよいのは 200ms まで（以前は 433ms）");
+
+        // 入力がサーバーに届いた tick より新しい相手は、画面に出ていたはずがない
+        Check(r, LimitDeclaredRewind(1.0, measured, qw, clamped) == (double)qw && clamped,
+            "rewind: 届いた tick より新しい申告は、届いた tick まで戻す");
+    }
 }
 
 /// @brief 弾の当たり判定の自己試験を全部走らせる
@@ -141,4 +168,5 @@ void RunShotJudgeTests(Test::Result& r)
     ShotJudgeTest::TestWall(r);
     ShotJudgeTest::TestTrade(r);
     ShotJudgeTest::TestApplyHits(r);
+    ShotJudgeTest::TestRewindLimit(r);
 }

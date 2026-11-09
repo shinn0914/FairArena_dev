@@ -269,8 +269,9 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
     // 遅れて届いた現実どおりの状態を見る
 
     // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
-    bufferTicks[senderID] = (pkt.bufferTicks > MAX_INTERP_TICKS)
-        ? MAX_INTERP_TICKS : pkt.bufferTicks;
+    // 上限はクライアントの補間のバッファの上限と同じ（E part 2。以前は 20 tick）
+    bufferTicks[senderID] = (pkt.bufferTicks > MAX_VIEW_BUFFER_TICKS)
+        ? (uint16_t)MAX_VIEW_BUFFER_TICKS : pkt.bufferTicks;
     if (pkt.tick > lastRecvTick[senderID]) lastRecvTick[senderID] = pkt.tick;
     CountOutgoingLoss(senderID, pkt.tick);
 
@@ -909,17 +910,10 @@ ShotHit GameSession::FindShotTarget(const PendingShot& shot)
         vs.sumDiff += back - estBack;
         vs.sumAbs += std::fabs(back - estBack);
 
-        // 申告値なので範囲を絞る。不正に使えるのは古い側だけ（古い tick を申告するほど、
-        // 相手が隠れる前の位置を撃てる）。古い側の上限は、サーバーが測った回線とキュー待ち
-        // （baseBack）に、補間の遅れの上限（MAX_INTERP_TICKS）と VIEW_SLACK_TICKS を足した所。
-        // 新しい側は推定を基準にしない。EC2 では推定が実際より大きくなる場面があり
-        // （1試合で 146発中 53発）、正しい申告を古い側へ切り詰めて幽霊ヒットを出していた。
-        // 新しい側は物理的な下限だけを見る：この入力がサーバーに届いた tick
-        // （＝今から queueWait 前）より新しい相手は、画面に出ていたはずがない
-        const double lo = (double)shot.queueWait;
-        const double hi = baseBack + (double)MAX_INTERP_TICKS + (double)VIEW_SLACK_TICKS;
-        if (back < lo) { back = lo; vs.clamped++; }
-        else if (back > hi) { back = hi; vs.clamped++; }
+        // 申告値なので、信用する範囲に収める（Fps/ShotJudge）
+        bool clamped = false;
+        back = LimitDeclaredRewind(back, RewindRttMs(shooter) / TICK_MS, shot.queueWait, clamped);
+        if (clamped) vs.clamped++;
     }
 
     // 履歴の範囲に収める。新しい端は 1tick 前（この tick の位置は TickSim の最後に保存する）

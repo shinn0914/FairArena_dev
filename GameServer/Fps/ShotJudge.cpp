@@ -69,3 +69,17 @@ int ApplyHits(LandedHit* hits, int hitCount, ServerPlayer* players, int playerCo
     }
     return downed;
 }
+
+double LimitDeclaredRewind(double declaredBack, double measuredBack, uint32_t queueWait, bool& clamped)
+{
+    // 古い側を、以前は補間の遅れ 20 tick＋余裕 6 tick（433ms）まで許していた。
+    // 補間のバッファは 100ms までになったので、古い申告で撃てる過去もそこまでに絞る。
+    // 新しい側はサーバーの見積もりを基準にしない。EC2 では見積もりが実際より大きくなる場面があり
+    // （1試合で 146発中 53発）、正しい申告を古い側へ切り詰めて幽霊ヒットを出していた
+    const double lo = (double)queueWait;
+    const double hi = measuredBack + (double)queueWait + (double)MAX_VIEW_BUFFER_TICKS + (double)VIEW_SLACK_TICKS;
+    clamped = false;
+    if (declaredBack < lo) { clamped = true; return lo; }
+    if (declaredBack > hi) { clamped = true; return hi; }
+    return declaredBack;
+}

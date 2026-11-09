@@ -1,6 +1,8 @@
 ﻿#pragma once
+#include <cstdint>
 #include <vector>
 #include "../ServerPlayer.h"   // AABB（マップの障害物）と ServerPlayer
+#include "Net/TickClock.h"     // クライアントの補間のバッファの上限
 
 /**
  * @file ShotJudge.h
@@ -52,3 +54,28 @@ struct LandedHit
 /// @brief 1 tick 分の当たりをまとめて HP に反映する。HP が 0 になった人は、全部の弾を
 ///        受けてからまとめて倒す。この tick に倒れた人数を返す。
 int ApplyHits(LandedHit* hits, int hitCount, ServerPlayer* players, int playerCount);
+
+/// @brief クライアントの補間のバッファの上限（TickClock::MAX_BUFFER_MS = 100ms）を tick にしたもの。
+///        送るときにフレームの時間を足して丸めるので、1 tick 足してある（E part 2）
+constexpr uint32_t MAX_VIEW_BUFFER_TICKS =
+(uint32_t)(TickClock::MAX_BUFFER_MS / TickClock::TICK_MS + 0.5) + 1;
+static_assert(MAX_VIEW_BUFFER_TICKS* TickClock::TICK_MS >= TickClock::MAX_BUFFER_MS,
+    "補間のバッファの上限を、サーバーの巻き戻しの上限が覆っていない");
+
+/// @brief 申告を信用する古い側に、バッファの上限とは別に残す余裕（tick）。
+///        正直なクライアントでも、フレームが止まった直後の数 tick は、同じ「画面に出していた tick」の
+///        入力がまとめて届くので、その分だけ古く見える。手元の計測（揺れ 0・下り 30/60ms・上り 30ms）では、
+///        申告は回線とキュー待ちより最大 8.7 tick 古かった（バッファ＋まとめて届いた分）
+constexpr uint32_t VIEW_SLACK_TICKS = 3;
+
+/// @brief ラグ補償で、撃った人が申告した「画面に出していた tick」までの巻き戻しを、信用する範囲に収める（E part 2）。
+///        申告は書き換えられるので、不正に使えるのは古い側（隠れる前の相手を撃てる）。
+///        古い側の上限は、サーバーが測った回線（往復＋ATD）とキュー待ちに、補間のバッファの上限と
+///        VIEW_SLACK_TICKS を足した所。新しい側の下限は、この入力がサーバーに届いた tick
+///        （＝今から queueWait 前）で、それより新しい相手は画面に出ていたはずがない。
+/// @param declaredBack 申告どおりの巻き戻し（今の tick − 画面に出していた tick）
+/// @param measuredBack サーバーが測った回線の往復と ATD（tick）
+/// @param queueWait    この入力がキューで待った tick
+/// @param clamped      範囲へ引き戻したら true を書く
+/// @return 使う巻き戻し（tick）
+double LimitDeclaredRewind(double declaredBack, double measuredBack, uint32_t queueWait, bool& clamped);

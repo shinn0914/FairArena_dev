@@ -427,11 +427,6 @@ private:
     uint16_t     bufferTicks[MAX_PLAYERS] = {}; ///< 各クライアントの補間の遅れ（tick）
 
     uint32_t     viewTick[MAX_PLAYERS] = {};    ///< 最後に使った入力の、画面に出していた tick（1/256 tick 単位、0 は申告なし）
-    /// @brief 申告された「画面に出していた tick」が、サーバー自身の測定（回線の遅延 +
-    ///        キュー待ち + 最大 MAX_INTERP_TICKS の補間）より、どれだけ古くてよいか。
-    ///        推定で絞るのは古い側だけ。不正に使われるのはそちらで、しかも EC2 では推定が
-    ///        大きめに出た。新しい側はキュー待ちだけで抑える。6 tick = 100ms。
-    static constexpr uint32_t VIEW_SLACK_TICKS = 6;
     /// @brief 撃った人ごとのラグ補償の記録：申告された tick を何回使ったか、
     ///        以前の推定とどれだけ離れていたか。
     struct ViewStats
@@ -446,7 +441,6 @@ private:
 
     uint32_t     queueWait[MAX_PLAYERS] = {};   ///< 直近に消費した入力がキューで待った tick 数
 
-    static constexpr uint16_t MAX_INTERP_TICKS = 20;  ///< 申告できる補間遅れの上限(333ms)
     static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< 巻き戻しの上限(1秒)。履歴は128tickある
 
     /// @brief 全員を、ちょうど 60Hz の1 tick 分進める。

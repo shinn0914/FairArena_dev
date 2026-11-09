@@ -32,6 +32,75 @@ namespace MigrateTest
         return client.FinishClient((const uint8_t*)&sh, sizeof(sh), trusted, count) == SecureChannel::HelloResult::Ok;
     }
 
+    /// @brief クライアントの引っ越しの進み方（時刻だけで確かめる）と、サーバーとの往復
+    void RunClient(Result& r, const uint8_t* kc, const uint8_t* ks)
+    {
+        MigrateClientState cl;
+        MigrateClientActions a = StepMigrateClient(cl, 5000.0, 0.0);
+        Check(r, !a.started && !a.sendRequest, "N3: 試合の前（席が無い）は引っ越しを始めない");
+
+        cl.Begin(kc, SID, SLOT);
+        a = StepMigrateClient(cl, 1000.0, 500.0);
+        Check(r, !a.started && !cl.active, "N3: ENet の返事が届いていれば始めない");
+        const double t0 = 1500.0 + MIGRATE_SILENCE_MS;
+        a = StepMigrateClient(cl, t0, 1500.0);
+        Check(r, a.started && a.sendRequest && a.request.counter == 1 && cl.active,
+            "N3: 返事が1秒止まったら始めて、すぐ申し出を送る");
+        Check(r, VerifyMigrate(a.request, ks) && a.request.sessionID == SID && a.request.slot == SLOT,
+            "N3: 申し出には、サーバーと同じ鍵の印と自分の席が入る");
+        a = StepMigrateClient(cl, t0 + 100.0, 1500.0);
+        Check(r, !a.sendRequest && !a.kick, "N3: 申し出は 250ms あけて送り直す");
+        a = StepMigrateClient(cl, t0 + MIGRATE_RESEND_MS, 1500.0);
+        Check(r, a.sendRequest && a.request.counter == 2, "N3: 送り直すたびに番号を増やす");
+        cl.received = true;
+        a = StepMigrateClient(cl, t0 + 300.0, 1500.0);
+        Check(r, a.kick, "N3: 引っ越しの途中に試合のパケットが届いたら、送り直しの待ちを縮める");
+        cl.received = true;
+        a = StepMigrateClient(cl, t0 + 350.0, 1500.0);
+        Check(r, !a.kick, "N3: 送り直しの待ちを縮めるのは 200ms に1回まで");
+
+        MigrateChallengePacket ch{};
+        ch.sessionID = SID;
+        ch.slot = SLOT;
+        ch.challenge[0] = 7;
+        MigrateResponsePacket resp{};
+        Check(r, AnswerMigrateChallenge(cl, ch, resp) && VerifyMigrate(resp, ks) && resp.challenge[0] == 7,
+            "N3: 自分あての問いに、印を付けて答える");
+        MigrateChallengePacket other = ch;
+        other.slot = SLOT + 1;
+        Check(r, !AnswerMigrateChallenge(cl, other, resp), "N3: ほかの席あての問いには答えない");
+        a = StepMigrateClient(cl, t0 + 400.0, t0 + 380.0);
+        Check(r, a.recovered && a.kick && !cl.active, "N3: ENet の返事が届いたら、送り直しの待ちを縮めて終わる");
+        Check(r, !AnswerMigrateChallenge(cl, ch, resp), "N3: 引っ越しの途中でなければ問いに答えない");
+
+        const double t1 = t0 + 5400.0;
+        a = StepMigrateClient(cl, t1, t0 + 380.0);
+        Check(r, a.started && a.request.counter == 3, "N3: 次の引っ越しでは番号の続きから送る");
+        a = StepMigrateClient(cl, t1 + MIGRATE_PROBE_MS, t0 + 380.0);
+        Check(r, a.gaveUp && !cl.active, "N3: 3秒で返事が戻らなければ諦める（A2 の再接続へ）");
+
+        MigrateClientState c2;
+        c2.Begin(kc, SID, SLOT);
+        c2.requested = true;
+        a = StepMigrateClient(c2, 1000.0, 990.0);
+        Check(r, a.started && a.sendRequest, "N3: ネットワークが変わった・中継を開き直したときは、返事が止まる前でも確かめる");
+
+        // 往復：申し出 → 問い → 答え → サーバーが住所を書き換える
+        MigratePeerState sv;
+        sv.ready = true;
+        std::memcpy(sv.key, ks, MIGRATE_KEY_BYTES);
+        MigrateClientState c3;
+        c3.Begin(kc, SID, SLOT);
+        a = StepMigrateClient(c3, 3000.0, 1000.0);
+        MigrateChallengePacket q{};
+        bool ok = a.sendRequest && OnMigrateRequest(sv, a.request, HOST_B, 6000, HOST_A, 5000, 3000.0, q) == V::SendChallenge;
+        ok = ok && AnswerMigrateChallenge(c3, q, resp) && OnMigrateResponse(sv, resp, HOST_B, 6000, 3050.0) == V::Switch;
+        Check(r, ok, "N3: クライアントとサーバーの往復で、住所を書き換えられる");
+
+        cl.Reset();
+        Check(r, !cl.ready && !cl.active && cl.counter == 0, "N3: Reset で鍵と番号を消す（クライアント）");
+    }
+
     void Run(Result& r)
     {
         // --- 見分け ---
@@ -153,6 +222,8 @@ namespace MigrateTest
 
         st.Reset();
         Check(r, !st.ready && st.lastCounter == 0 && !st.probing, "N3: Reset で鍵と番号を消す");
+
+        RunClient(r, kc, ks);
     }
 }
 

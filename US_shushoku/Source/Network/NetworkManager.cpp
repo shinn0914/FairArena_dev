@@ -9,6 +9,10 @@
 #include <cstring>
 #include <cmath>
 #include<chrono>
+#include <atomic>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>   // NotifyIpInterfaceChange
+#pragma comment(lib, "iphlpapi.lib")
 
 static double NowMs()
 {
@@ -16,10 +20,31 @@ static double NowMs()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+namespace
+{
+    /// @brief ENet の intercept は呼び出し元を渡さないので、ゲームサーバーとつないでいる NetworkManager をここで覚える（1つだけ）
+    NetworkManager* g_interceptOwner = nullptr;
+
+    /// @brief Windows のネットワークの変化の知らせ（N3）。知らせは別のスレッドで来るので、印だけ付けて Update で見る
+    std::atomic<bool> g_netChanged{ false };
+    HANDLE g_netNotify = nullptr;
+
+    void WINAPI OnIpInterfaceChange(PVOID, PMIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE)
+    {
+        g_netChanged = true;
+    }
+}
+
 
 NetworkManager::~NetworkManager()
 {
     Disconnect();
+    if (g_interceptOwner == this) g_interceptOwner = nullptr;
+    if (g_netNotify)
+    {
+        CancelMibChangeNotify2(g_netNotify);
+        g_netNotify = nullptr;
+    }
 }
 
 bool NetworkManager::ConnectToGameServer()
@@ -43,6 +68,11 @@ bool NetworkManager::ConnectToGameServer()
         Debug::Log("[NetworkManager] ENetHost の作成に失敗しました");
         return false;
     }
+    // 引っ越し（N3）：サーバーからの問いを ENet より先に受ける。ネットワークの変化の知らせも受ける（1回だけ頼む）
+    host->intercept = &NetworkManager::Intercept;
+    g_interceptOwner = this;
+    migrate.Reset();
+    if (!g_netNotify) NotifyIpInterfaceChange(AF_UNSPEC, OnIpInterfaceChange, nullptr, FALSE, &g_netNotify);
 
     // 中継のときは、つなぐ先が手元の橋の口になる
     ENetAddress address{};
@@ -94,6 +124,7 @@ void NetworkManager::Disconnect()
     }
     connected = false;
     channel.Reset();
+    migrate.Reset();
 }
 
 void NetworkManager::Update()
@@ -128,25 +159,48 @@ void NetworkManager::Update()
             if (!channel.IsSecure())
                 HandleHello(event.packet->data, event.packet->dataLength);
             else if (SecureOpen(channel, event.packet) == SecureChannel::OpenResult::Ok)
+            {
+                migrate.NoteReceived();   // 引っ越しの途中なら、サーバーが新しい住所へ送り始めた印
                 DispatchPacket(event.packet->data, event.packet->dataLength);
+            }
             // ほどけないもの（書き換え・送り直し）は捨てる
             enet_packet_destroy(event.packet);
             break;
         }
         case ENET_EVENT_TYPE_DISCONNECT:
         {
-            connected = false;
-            peer = nullptr;
-            channel.Reset();
-            ResetNetStats();
             Debug::Log("[NetworkManager] GameServer から切断されました");
-            if (onPeerDisconnected) onPeerDisconnected();
+            OnConnectionLost();
             break;
         }
         default:
             break;
         }
     }
+
+    // 引っ越し（N3）：試合中にサーバーから1秒返事が無い・ネットワークが変わったら、新しい住所をサーバーに知らせる
+    if (g_netChanged.exchange(false)) migrate.Request();
+    if (connected && peer)
+    {
+        switch (migrate.Update(host, peer))
+        {
+        case MigrateClient::Event::Started:
+            Debug::Log("[NetworkManager] サーバーからの返事が止まりました。今の住所を知らせます（N3）");
+            break;
+        case MigrateClient::Event::Recovered:
+            Debug::Log("[NetworkManager] 通信が戻りました（" + std::to_string((int)migrate.ElapsedMs()) + "ms）");
+            break;
+        case MigrateClient::Event::GaveUp:
+            Debug::Log("[NetworkManager] 3秒で通信が戻らないので、つなぎ直します（A2）");
+            // サーバーへは知らせない（届かない）。サーバーは、つなぎ直した JoinSession で古い接続を差し替える
+            enet_peer_reset(peer);
+            OnConnectionLost();
+            break;
+        default:
+            break;
+        }
+    }
+
     double now = NowMs();
     frameAccum++;   // GameScene が毎フレーム1回呼ぶので、1秒に呼ばれた回数が Client FPS になる
     if (bwWindowStartMs == 0) bwWindowStartMs = now;
@@ -206,6 +260,30 @@ void NetworkManager::SetNetLog(const std::string& path)
     netLog << "time_s,rtt_ms,rtt_jitter_ms,arrival_jitter_ms,loss_pct,loss_in_pct,loss_out_pct,"
         "client_fps,server_tick_rate,fairness_delay_ms,pkt_per_s,kb_per_s,gap_max_ms,burst_max\n";
     Debug::Log("[NetworkManager] netlog: " + path);
+}
+
+void NetworkManager::OnConnectionLost()
+{
+    connected = false;
+    peer = nullptr;
+    channel.Reset();
+    migrate.Reset();
+    ResetNetStats();
+    if (onPeerDisconnected) onPeerDisconnected();
+}
+
+int ENET_CALLBACK NetworkManager::Intercept(ENetHost* h, ENetEvent*)
+{
+    if (ClassifyMigrate(h->receivedData, h->receivedDataLength) != MigrateKind::Challenge) return 0;
+    NetworkManager* self = g_interceptOwner;
+    if (self && self->host == h && self->peer) self->migrate.AnswerChallenge(h, self->peer);
+    return 1;   // 問いは ENet に渡さない
+}
+
+void NetworkManager::DevRebindSocket()
+{
+    if (host && RebindHostSocket(host))
+        Debug::Log("[NetworkManager] 試験：UDP の口を作り直しました（N3。止まらずに続けば引っ越しが効いている）");
 }
 
 void NetworkManager::ResetNetStats()
@@ -352,11 +430,12 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
     switch (type)
     {
     case PacketType::GameStart:
-        if (size >= sizeof(GameStartPacket) && onGameStart)
+        if (size >= sizeof(GameStartPacket))
         {
             GameStartPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onGameStart(p.playerID, p.mode, p.graceMs);
+            migrate.Begin(channel, joinSessionID, p.playerID);   // 席が決まったので、引っ越しができるようになる（N3）
+            if (onGameStart) onGameStart(p.playerID, p.mode, p.graceMs);
         }
         break;
 
@@ -419,11 +498,12 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
         }
         break;
     case PacketType::ResumeSession:
-        if (size >= sizeof(ResumeSessionPacket) && onResumeSession)
+        if (size >= sizeof(ResumeSessionPacket))
         {
             ResumeSessionPacket p{};
             std::memcpy(&p, data, sizeof(p));
-            onResumeSession(p.playerID, p.mode, p.teamRounds, p.graceMs);
+            migrate.Begin(channel, joinSessionID, p.playerID);   // 戻った接続の鍵で、引っ越しができるようになる（N3）
+            if (onResumeSession) onResumeSession(p.playerID, p.mode, p.teamRounds, p.graceMs);
         }
         break;
     case PacketType::MatchCancelled:

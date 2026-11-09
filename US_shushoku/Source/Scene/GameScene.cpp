@@ -703,6 +703,16 @@ void GameScene::Update(float dt, Graphics& g)
 
     options.Update(audio);
     network.Update();
+#if DEV_TOOLS
+    // N3 の試験：F9 でゲームサーバーとの UDP の口を作り直す（NAT の外向きのポートが変わったまね）。
+    // 止まらずに続けば、引っ越しが効いている
+    {
+        static bool f9Held = false;
+        const bool f9 = Input::KeyDown(VK_F9) && GetForegroundWindow() == Input::GetWindow();
+        if (f9 && !f9Held) network.DevRebindSocket();
+        f9Held = f9;
+    }
+#endif
     // 試合の状態が届くはずの間（ラウンド中で、相手の切断で止まっていない）だけ「届かない」を数える
     netHud.Update(dt, network.GetNetStats(), gameStarted && !finished && !inInterval && !peerDropped);
 

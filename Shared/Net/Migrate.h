@@ -19,6 +19,9 @@
  *        どれも ENet の外の UDP で、ENet の口から送る。サーバーは ENet が読む前に見分ける（大きさと印と版がちょうど合うものだけ）。
  *        通信の版には関わらない（古いサーバーは知らない UDP として捨て、クライアントは3秒で A2 の再接続へ進む）。
  *        鍵は S の握手で作った行き用と帰り用の鍵から作る（SecureChannel::MigrateKey）。ENet につなぐ部分は Net/MigrateEnet.h。
+ *
+ *        クライアントは、試合中にサーバーから ENet の返事が1秒届かない・ネットワークが変わった・中継を開き直したときに始める。
+ *        返事が戻ったら終わり、3秒で戻らなければ接続を切って A2 の再接続へ進む（StepMigrateClient）。
  */
 
 static constexpr uint16_t MIGRATE_VERSION = 1;
@@ -249,3 +252,117 @@ struct MigrateStats
     }
     bool Any() const { return sameAddress + unknownSeat + badMac + oldCounter + badAnswer + overLimit > 0; }
 };
+
+// ===== クライアント =====
+
+/// @brief サーバーから ENet の返事がこれだけ届かなければ、引っ越しを始める。
+///        ENet は返事が 0.5 秒無ければ ping を送るので、つながっていれば 0.5 秒＋RTT ほどで必ず届く
+static constexpr double MIGRATE_SILENCE_MS = 1000.0;
+/// @brief 申し出を送り直す間隔
+static constexpr double MIGRATE_RESEND_MS = 250.0;
+/// @brief 引っ越しの間に試合のパケットが届いたら、送り直しの待ちを縮める。その間隔の下限（毎フレーム送り直させない）
+static constexpr double MIGRATE_KICK_MS = 200.0;
+
+/// @brief クライアントの引っ越しの状態。時刻と「ENet の返事が最後に届いた時刻」だけで進める（ENet につなぐのは Net/MigrateEnet.h）
+struct MigrateClientState
+{
+    bool     ready = false;                 ///< 鍵と席がある（試合が始まった）
+    uint8_t  key[MIGRATE_KEY_BYTES] = {};
+    uint64_t sessionID = 0;
+    uint8_t  slot = 0;
+    uint64_t counter = 0;                   ///< 最後に送った申し出の番号
+    bool     active = false;                ///< 引っ越しの途中
+    bool     requested = false;             ///< 返事が止まる前でも確かめてほしい（ネットワークが変わった・中継を開き直した）
+    bool     received = false;              ///< 前の Step から、試合のパケットが届いた
+    double   startMs = 0.0;
+    double   ackAtStartMs = 0.0;            ///< 始めたときの「ENet の返事が最後に届いた時刻」
+    double   lastSendMs = 0.0;
+    double   lastKickMs = 0.0;
+
+    /// @brief 試合が始まった（GameStart・ResumeSession）。握手で作った鍵と、自分の席を覚える
+    void Begin(const uint8_t* k, uint64_t sid, uint8_t s)
+    {
+        Reset();
+        std::memcpy(key, k, sizeof(key));
+        sessionID = sid;
+        slot = s;
+        ready = true;
+    }
+
+    /// @brief 鍵を消して、試合の前に戻す（切れた・つなぎ直した）
+    void Reset()
+    {
+        sodium_memzero(key, sizeof(key));
+        *this = MigrateClientState{};
+    }
+};
+
+/// @brief Step で、呼ぶ側がすること
+struct MigrateClientActions
+{
+    bool started = false;       ///< 引っ越しを始めた
+    bool sendRequest = false;   ///< request を送る
+    bool kick = false;          ///< 送り直しの待ちを縮める
+    bool recovered = false;     ///< 通信が戻った（終わり）
+    bool gaveUp = false;        ///< 3秒で戻らない。呼ぶ側は接続を切って A2 の再接続へ進む
+    MigrateRequestPacket request;
+};
+
+/**
+ * @brief 引っ越しを1回分進める（毎フレーム、ENet を回した後で呼ぶ）
+ * @param lastAckMs  ENet の返事が最後に届いた時刻（ENet の peer->lastReceiveTime。nowMs と同じ時計）
+ */
+inline MigrateClientActions StepMigrateClient(MigrateClientState& st, double nowMs, double lastAckMs)
+{
+    MigrateClientActions a;
+    if (!st.ready) return a;
+    if (!st.active)
+    {
+        st.received = false;
+        if (!st.requested && nowMs - lastAckMs < MIGRATE_SILENCE_MS) return a;
+        st.requested = false;
+        st.active = true;
+        st.startMs = nowMs;
+        st.ackAtStartMs = lastAckMs;
+        st.lastSendMs = nowMs - MIGRATE_RESEND_MS;   // すぐ1つ目を送る
+        st.lastKickMs = nowMs - MIGRATE_KICK_MS;
+        a.started = true;
+    }
+    // 始めた後に ENet の返事が届いた＝サーバーがこちらのパケットを受けている。止まっていた分をすぐ送り直して終わる
+    if (lastAckMs > st.ackAtStartMs)
+    {
+        st.active = false;
+        a.kick = true;
+        a.recovered = true;
+        return a;
+    }
+    if (nowMs - st.startMs >= MIGRATE_PROBE_MS)
+    {
+        st.active = false;
+        a.gaveUp = true;
+        return a;
+    }
+    if (nowMs - st.lastSendMs >= MIGRATE_RESEND_MS)
+    {
+        st.lastSendMs = nowMs;
+        a.request = MakeMigrateRequest(st.sessionID, st.slot, ++st.counter, st.key);
+        a.sendRequest = true;
+    }
+    // 試合のパケットが届いた＝サーバーが新しい住所へ送り始めた（住所が同じだったときも、サーバーが送り直しを縮める）。
+    // こちらの送り直しの待ちも縮めると、ENet の返事が早く届いて終われる
+    if (st.received && nowMs - st.lastKickMs >= MIGRATE_KICK_MS)
+    {
+        st.lastKickMs = nowMs;
+        a.kick = true;
+    }
+    st.received = false;
+    return a;
+}
+
+/// @brief 問いへの答えを作る。自分あての問いで、引っ越しの途中のときだけ true
+inline bool AnswerMigrateChallenge(const MigrateClientState& st, const MigrateChallengePacket& c, MigrateResponsePacket& out)
+{
+    if (!st.ready || !st.active || c.sessionID != st.sessionID || c.slot != st.slot) return false;
+    out = MakeMigrateResponse(c, st.key);
+    return true;
+}

@@ -24,6 +24,8 @@
  *   --force-relay       443番の中継（WebSocket）を通す（N2b、Windows だけ）。全員で1本の WebSocket を使うので、
  *                       中継の1本あたりの平均の上限（毎秒 200 件、Relay::RATE_MSGS_PER_SEC）に収まる --count=1〜3 で使う。127.x なら手元の RelayServer へ直接
  *   --proxy=HOST:PORT   中継の WebSocket をこのプロキシだけに通す（tools/test_proxy.ps1 と組む）。無ければ Windows の設定
+ *   --rebind-at=S       試合が始まって S 秒たったら、ゲームサーバーとの UDP の口を作り直す（1試合に1回。N3 の引っ越しの試験。
+ *                       NAT の外向きのポートが変わったまね）。引っ越しの結果は [MIGRATE] の行と、最後の集計に出る
  */
 #include <enet/enet.h>
 #include <cstddef>
@@ -41,6 +43,7 @@
 #include "Net/MatchPackets.h"
 #include "Net/Packets.h"
 #include "Net/SecureEnet.h"   // ロビーとゲームサーバーとの暗号化（S）
+#include "Net/MigrateEnet.h"  // 外向きの住所が変わったときの引っ越し（N3）
 #include "Net/SignKeys.h"
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 #include "Sim/Hitbox.h"    // 壁越しかどうかの判定（サーバーの遮蔽と同じ箱とレイ）
@@ -108,7 +111,22 @@ struct Bot
     uint32_t blockedTicks = 0;        ///< 敵が壁の向こうにいる間の tick 数（回り込みの向きを変えるのに使う）
     SecureChannel mmChannel;          ///< ロビーとの暗号化（接続ごとに握手し直す）
     SecureChannel gameChannel;        ///< ゲームサーバーとの暗号化
+    MigrateClient migrate;            ///< 外向きの住所が変わったときの引っ越し（N3）
+    double   lastGsMs = 0.0;          ///< 最後に GameState が届いた時刻
+    bool     watchGap = false;        ///< 引っ越しを始めた。GameState の止まりの長さを1回だけ出す
 };
+/// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
+static std::vector<Bot>* g_bots = nullptr;
+
+/// @brief ENet が読む前に、引っ越し（N3）の問いを抜き出して、あて先のボットが答える
+static int ENET_CALLBACK GameIntercept(ENetHost* host, ENetEvent*)
+{
+    if (ClassifyMigrate(host->receivedData, host->receivedDataLength) != MigrateKind::Challenge) return 0;
+    if (g_bots)
+        for (Bot& b : *g_bots)
+            if (b.gamePeer && b.migrate.AnswerChallenge(host, b.gamePeer)) break;
+    return 1;   // 問いは ENet に渡さない
+}
 
 /// @brief 握手2の署名を確かめる。信じるのは本番の鍵と、127.0.0.1 のサーバーなら開発用の鍵
 ///        （trustDevKey は本当のサーバーの住所で決める。中継のときは、つなぐ先が手元の橋の 127.0.0.1 になるため）
@@ -175,6 +193,7 @@ int main(int argc, char** argv)
     uint32_t netsimDownMs = 0;   ///< 自分の下りを遅らせる(ms)。ATD の計測用（サーバーに --allow-dev が要る、step6）
     bool forceRelay = false;     ///< 443番の中継を通す（N2b）
     std::string proxy;           ///< 中継の WebSocket を通すプロキシ（空なら Windows の設定）
+    double rebindAtSec = 0.0;    ///< 試合が始まってこの秒数で UDP の口を作り直す（N3 の試験。0 ならしない）
 
     for (int i = 1; i < argc; ++i)
     {
@@ -191,6 +210,7 @@ int main(int argc, char** argv)
         else if (a.rfind("--netsim-down=", 0) == 0)   netsimDownMs = (uint32_t)atoi(a.c_str() + 14);
         else if (a == "--force-relay")           forceRelay = true;
         else if (a.rfind("--proxy=", 0) == 0)    proxy = a.substr(8);
+        else if (a.rfind("--rebind-at=", 0) == 0) rebindAtSec = atof(a.c_str() + 12);
         else if (a.rfind("--game-mode=", 0) == 0)
         {
             std::string m = a.substr(12);
@@ -236,6 +256,15 @@ int main(int argc, char** argv)
     // 実体は最初に確保し、以後リサイズしない（peer->data のポインタを安定させるため）
     std::vector<Bot> bots(count);
     for (int i = 0; i < count; ++i) { bots[i].id = i; bots[i].rng = 12345u + i * 2654435761u; }
+    // 引っ越しの問いを ENet より先に受ける（N3）
+    g_bots = &bots;
+    gameHost->intercept = GameIntercept;
+
+    // 引っ越しの集計（N3）
+    int migStarted = 0, migRecovered = 0, migGaveUp = 0, rebinds = 0;
+    std::vector<double> migMs;    ///< 始めてから通信が戻るまで
+    std::vector<double> stallMs;  ///< GameState が止まっていた長さ
+    double rebindDoneFor = -1.0;  ///< 作り直しを済ませた試合（bots[0] の tInGame）
 
     static const char* GAME_MODE_NAMES[] = { "duel", "team", "ffa" };
     printf("[LOAD] host=%s count=%d mode=%s game-mode=%s rate=%.1f duration=%.0fs%s%s\n",
@@ -419,6 +448,7 @@ int main(int argc, char** argv)
                 if (b && SecureOpen(b->gameChannel, ev.packet) == SecureChannel::OpenResult::Ok
                     && ev.packet->dataLength >= sizeof(PacketType))
                 {
+                    b->migrate.NoteReceived();   // 引っ越しの途中なら、サーバーが新しい住所へ送り始めた印
                     PacketType pt{};
                     std::memcpy(&pt, ev.packet->data, sizeof(pt));
 
@@ -429,6 +459,7 @@ int main(int argc, char** argv)
                         std::memcpy(&gp, ev.packet->data, sizeof(gp));
                         b->slot = gp.playerID;
                         b->matchMode = gp.mode;
+                        b->migrate.Begin(b->gameChannel, b->sessionID, gp.playerID);   // 席が決まったので引っ越しができる（N3）
                         // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
                         printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
                         fflush(stdout);
@@ -473,6 +504,17 @@ int main(int argc, char** argv)
                             b->myAmmo = gs.auth.wAmmo;   // auth は自分の武器の状態
                             b->haveState = true;
                             ++b->gsRecv;
+
+                            // 引っ越しを始めた後、最初の長い間隔が「止まっていた長さ」（N3）
+                            const double t = NowMs();
+                            if (b->watchGap && b->lastGsMs > 0.0 && t - b->lastGsMs > 100.0)
+                            {
+                                stallMs.push_back(t - b->lastGsMs);
+                                printf("[MIGRATE] bot=%d GameState が %.0fms 止まりました\n", b->id, t - b->lastGsMs);
+                                fflush(stdout);
+                                b->watchGap = false;
+                            }
+                            b->lastGsMs = t;
                         }
                     }
                     else if (pt == PacketType::MapData
@@ -506,6 +548,56 @@ int main(int argc, char** argv)
             }
         }
 
+        // --- 引っ越し（N3）：サーバーから1秒返事が無ければ、今の住所を知らせる ---
+        for (auto& b : bots)
+        {
+            if (b.state != St::InGame || !b.gamePeer) continue;
+            switch (b.migrate.Update(gameHost, b.gamePeer))
+            {
+            case MigrateClient::Event::Started:
+                ++migStarted;
+                b.watchGap = true;
+                printf("[MIGRATE] bot=%d slot=%u サーバーからの返事が止まりました。今の住所を知らせます\n", b.id, (unsigned)b.slot);
+                fflush(stdout);
+                break;
+            case MigrateClient::Event::Recovered:
+                ++migRecovered;
+                migMs.push_back(b.migrate.ElapsedMs());
+                printf("[MIGRATE] bot=%d slot=%u 通信が戻りました（%.0fms）\n", b.id, (unsigned)b.slot, b.migrate.ElapsedMs());
+                fflush(stdout);
+                break;
+            case MigrateClient::Event::GaveUp:
+                ++migGaveUp;
+                b.watchGap = false;
+                printf("[MIGRATE] bot=%d slot=%u 3秒で戻りません。試合から抜けます\n", b.id, (unsigned)b.slot);
+                fflush(stdout);
+                enet_peer_reset(b.gamePeer);   // サーバーへは知らせない（届かない）
+                b.gamePeer = nullptr;
+                b.migrate.Reset();
+                b.state = St::Failed;
+                break;
+            default:
+                break;
+            }
+        }
+
+        // --- 試験：試合が始まって --rebind-at 秒たったら、UDP の口を作り直す（1試合に1回。N3）---
+        if (rebindAtSec > 0.0 && !bots.empty())
+        {
+            const Bot& b0 = bots[0];
+            if (b0.state == St::InGame && b0.haveState && b0.tInGame != rebindDoneFor
+                && now - b0.tInGame >= rebindAtSec * 1000.0)
+            {
+                rebindDoneFor = b0.tInGame;
+                if (RebindHostSocket(gameHost))
+                {
+                    ++rebinds;
+                    printf("[MIGRATE] UDP の口を作り直しました（試合開始から %.1f 秒）\n", (now - b0.tInGame) / 1000.0);
+                    fflush(stdout);
+                }
+            }
+        }
+
         // --- デモ：試合が終わったら並び直す。次の来場者のために、
         //     いつも相手が待っているようにする。2対2・4人戦の3体も1体ずつ並び直す（step4d）---
         for (auto& b : bots)
@@ -528,6 +620,7 @@ int main(int argc, char** argv)
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
                 b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
                 b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
+                b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false;
                 for (int k = 0; k < 3; ++k)
                 {
                     b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;
@@ -722,6 +815,17 @@ int main(int argc, char** argv)
         if (!rates.empty())
             printf("GameState/s   : min=%.1f p50=%.1f max=%.1f  (期待値 60)\n",
                 rates.front(), Pct(rates, 0.50), rates.back());
+    }
+    // 引っ越し（N3）。始めた・戻った・3秒で諦めた回数と、戻るまでの時間・GameState が止まっていた長さ
+    if (migStarted > 0 || rebinds > 0)
+    {
+        std::sort(migMs.begin(), migMs.end());
+        std::sort(stallMs.begin(), stallMs.end());
+        printf("migrate       : rebind=%d started=%d recovered=%d gave-up=%d\n", rebinds, migStarted, migRecovered, migGaveUp);
+        if (!migMs.empty())
+            printf("migrate ms    : p50=%.0f max=%.0f  (始めてから通信が戻るまで)\n", Pct(migMs, 0.50), migMs.back());
+        if (!stallMs.empty())
+            printf("stall ms      : p50=%.0f max=%.0f  (GameState が止まっていた長さ)\n", Pct(stallMs, 0.50), stallMs.back());
     }
     fflush(stdout);
 

@@ -16,6 +16,7 @@
 #include <fstream>
 #include "Net/Packets.h"
 #include "Net/SecureEnet.h"
+#include "Net/MigrateEnet.h"
 
  /**
   * @class NetworkManager
@@ -147,6 +148,9 @@ public:
     /// @brief 回線の数字を1秒ごとに CSV へ書く（起動の引数 --netlog。中継と UDP の比べっこ用）
     void SetNetLog(const std::string& path);
 
+    /// @brief 試験用：ゲームサーバーとの UDP の口を作り直す（NAT の外向きのポートが変わったまね。N3 の引っ越しを確かめる）
+    void DevRebindSocket();
+
 
 private:
     /**
@@ -170,6 +174,10 @@ private:
     void UpdateNetStats(const GameStatePacket& p);
     /// @brief 接続し直したら測り直す（連番も tick も続きではなくなる）
     void ResetNetStats();
+    /// @brief 接続が切れた（ENet の切断か、引っ越しが3秒で済まなかった）。GameScene が A2 の再接続へ進む
+    void OnConnectionLost();
+    /// @brief ENet が読む前に、引っ越し（N3）の問いを抜き出して答える
+    static int ENET_CALLBACK Intercept(ENetHost* host, ENetEvent* event);
 
 
     ENetHost* host = nullptr; ///< ゲームサーバーとの通信用ホスト
@@ -177,6 +185,7 @@ private:
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool      connected = false;   ///< 接続中フラグ
     SecureChannel channel;         ///< ゲームサーバーとの暗号化（S）。接続ごとに握手し直す
+    MigrateClient migrate;         ///< 外向きの住所が変わったときの引っ越し（N3）。試合が始まったら鍵と席を覚える
     bool          trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のゲームサーバーが 127.x のときだけ。中継の橋では決めない）
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）

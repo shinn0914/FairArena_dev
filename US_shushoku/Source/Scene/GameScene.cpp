@@ -1343,7 +1343,7 @@ void GameScene::Draw(Graphics& g)
         // 相手が切断中。猶予が切れると自分の勝ちで試合が終わる
         if (peerDropped)
         {
-            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
+            g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.45f));
             const char* msg = UiText::OPPONENT_DISCONNECTED;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 300, RGBA(1.0f, 0.5f, 0.3f, 1.0f), 1.2f);
@@ -1358,7 +1358,7 @@ void GameScene::Draw(Graphics& g)
         // 以前はここで何も出ず、固まったように見えた
         if (!matchBegun)
         {
-            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.55f));
             const char* msg = UiText::WAITING_OPPONENT;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
@@ -1372,7 +1372,7 @@ void GameScene::Draw(Graphics& g)
         // 試合中の切断から繋ぎ直している。開始前の繋ぎ直しは上の表示にまとめる
         if (reconnecting && matchBegun)
         {
-            g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.55f));
+            g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.55f));
             const char* msg = UiText::RECONNECTING;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
@@ -1528,8 +1528,10 @@ void GameScene::DrawAllyMarkers(Graphics& g)
             XMVectorSet(p.x, p.y + Hitbox::HEAD_TOP + 0.45f, p.z, 1.0f), viewProj);
         const float w = XMVectorGetW(clip);
         if (w < 0.1f) continue;
-        const float sx = (XMVectorGetX(clip) / w * 0.5f + 0.5f) * 1280.0f;
-        const float sy = (0.5f - XMVectorGetY(clip) / w * 0.5f) * 720.0f;
+        // HUD は 16:9 で真ん中に置かれるので、16:9 でない画面でも合うよう Graphics に変換させる
+        const XMFLOAT2 pos = g.NdcToHud(XMVectorGetX(clip) / w, XMVectorGetY(clip) / w);
+        const float sx = pos.x;
+        const float sy = pos.y;
 
         // ▼ は、細い横棒を下へ行くほど短くして積んで描く（フォントに ▼ が無いため）
         for (int i = 0; i < 6; ++i)

@@ -356,4 +356,7 @@
     </None>
     <None Include="packages.config" />
   </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="dpi_aware.manifest" />
+  </ItemGroup>
 </Project>

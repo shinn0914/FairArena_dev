@@ -28,10 +28,11 @@ bool Graphics::Initialize(HWND hwnd)
 
     DXGI_SWAP_CHAIN_DESC sd = {};
 
-    sd.BufferCount = 1;
+    sd.BufferCount = 2;   // フリップモデルは2枚以上
 
-    sd.BufferDesc.Width = 1280;
-    sd.BufferDesc.Height = 720;
+    // 0 にすると、ウィンドウのクライアント領域の大きさで作られる（ウィンドウと全画面で違う）
+    sd.BufferDesc.Width = 0;
+    sd.BufferDesc.Height = 0;
 
     sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 
@@ -41,7 +42,11 @@ bool Graphics::Initialize(HWND hwnd)
 
     sd.SampleDesc.Count = 1;
 
+    // 排他的な全画面は使わない。全画面は、画面と同じ大きさの枠なしのウィンドウで行う（Window.cpp）
     sd.Windowed = TRUE;
+
+    // フリップモデル。枠なしの全画面で DWM の合成を通らずに画面へ出せる（排他的な全画面と同じ遅れになる）
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
     // ========================================
     // DirectX11初期化
@@ -66,85 +71,15 @@ bool Graphics::Initialize(HWND hwnd)
         return false;
     }
 
-    // ========================================
-    // バックバッファ取得
-    // ========================================
-
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
-
-    swapChain->GetBuffer(
-        0,
-        __uuidof(ID3D11Texture2D),
-        (void**)backBuffer.GetAddressOf());
-
-    // ========================================
-    // RenderTargetView作成
-    // ========================================
-
-    device->CreateRenderTargetView(
-        backBuffer.Get(),
-        nullptr,
-        rtv.GetAddressOf());
-
-    // ========================================
-    // DepthBuffer生成
-    // ========================================
-
-    D3D11_TEXTURE2D_DESC depthDesc = {};
-
-    depthDesc.Width = 1280;
-    depthDesc.Height = 720;
-
-    depthDesc.MipLevels = 1;
-    depthDesc.ArraySize = 1;
-
-    depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-
-    depthDesc.SampleDesc.Count = 1;
-
-    depthDesc.BindFlags =
-        D3D11_BIND_DEPTH_STENCIL;
-
-    // 深度テクスチャ生成
-    device->CreateTexture2D(
-        &depthDesc,
-        nullptr,
-        depthStencilBuffer.GetAddressOf());
-
-    // DepthStencilView生成
-    device->CreateDepthStencilView(
-        depthStencilBuffer.Get(),
-        nullptr,
-        dsv.GetAddressOf());
-
-
-    // ========================================
-    // 描画先設定
-    // ========================================
-
-    ID3D11RenderTargetView* rtvs[] =
+    // DXGI は Alt+Enter で排他的な全画面に切り替えようとする。使わないので切る（Alt+Enter は Window.cpp で ウィンドウ ↔ 全画面）
     {
-        rtv.Get()
-    };
+        Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+        if (SUCCEEDED(swapChain->GetParent(__uuidof(IDXGIFactory), (void**)factory.GetAddressOf())))
+            factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+    }
 
-    context->OMSetRenderTargets(
-        1,
-        rtvs,
-        dsv.Get());
-
-    // ========================================
-    // Viewport設定
-    // ========================================
-
-    D3D11_VIEWPORT vp = {};
-
-    vp.Width = 1280.0f;
-    vp.Height = 720.0f;
-
-    vp.MinDepth = 0.0f;
-    vp.MaxDepth = 1.0f;
-
-    context->RSSetViewports(1, &vp);
+    // バックバッファ・深度バッファ・ビューポート（大きさが変わったら ResizeIfNeeded で作り直す）
+    CreateSizeDependentResources();
 
     // ========================================
     // シェーダコンパイル
@@ -377,6 +312,70 @@ bool Graphics::Initialize(HWND hwnd)
     return true;
 }
 
+void Graphics::CreateSizeDependentResources()
+{
+    // 大きさはスワップチェーンから読む（ResizeBuffers に失敗したときも、いまの大きさで作れる）
+    DXGI_SWAP_CHAIN_DESC desc = {};
+    swapChain->GetDesc(&desc);
+    width = desc.BufferDesc.Width;
+    height = desc.BufferDesc.Height;
+
+    // バックバッファ → RenderTargetView
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
+    swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)backBuffer.GetAddressOf());
+    device->CreateRenderTargetView(backBuffer.Get(), nullptr, rtv.GetAddressOf());
+
+    // 深度バッファ。バックバッファと同じ大きさにする
+    D3D11_TEXTURE2D_DESC depthDesc = {};
+    depthDesc.Width = width;
+    depthDesc.Height = height;
+    depthDesc.MipLevels = 1;
+    depthDesc.ArraySize = 1;
+    depthDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    depthDesc.SampleDesc.Count = 1;
+    depthDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    device->CreateTexture2D(&depthDesc, nullptr, depthStencilBuffer.GetAddressOf());
+    device->CreateDepthStencilView(depthStencilBuffer.Get(), nullptr, dsv.GetAddressOf());
+
+    context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
+    SetMainViewport();
+
+    char b[64];
+    sprintf_s(b, "[Graphics] back buffer %ux%u", width, height);
+    Debug::Log(b);
+}
+
+void Graphics::ResizeIfNeeded()
+{
+    RECT rc = {};
+    GetClientRect(hwnd, &rc);
+    const UINT w = (UINT)(rc.right - rc.left);
+    const UINT h = (UINT)(rc.bottom - rc.top);
+    // 最小化の間は 0 になる。0 では作れないので、前の大きさのまま描き続ける
+    if (w == 0 || h == 0 || (w == width && h == height)) return;
+
+    // バックバッファを指しているものを全部外してから ResizeBuffers（残っていると失敗する）
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    rtv.Reset();
+    dsv.Reset();
+    depthStencilBuffer.Reset();
+    context->Flush();
+
+    if (FAILED(swapChain->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, 0)))
+        Debug::Log("[Graphics] ResizeBuffers failed");
+    CreateSizeDependentResources();
+}
+
+void Graphics::SetMainViewport()
+{
+    D3D11_VIEWPORT vp = {};
+    vp.Width = (float)width;
+    vp.Height = (float)height;
+    vp.MinDepth = 0.0f;
+    vp.MaxDepth = 1.0f;
+    context->RSSetViewports(1, &vp);
+}
+
 bool Graphics::BeginShadowPass()
 {
     if (!shadowDSV || !shadowVS) return false;
@@ -417,11 +416,7 @@ void Graphics::EndShadowPass()
 {
     shadowPass = false;
     context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
-
-    D3D11_VIEWPORT vp = {};
-    vp.Width = 1280.0f; vp.Height = 720.0f;
-    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
-    context->RSSetViewports(1, &vp);
+    SetMainViewport();
     // 本描画で影を参照できるようにバインド（深度パス直後がちょうど読める瞬間）
     ID3D11ShaderResourceView* srv = shadowSRV.Get();
     context->PSSetShaderResources(0, 1, &srv);
@@ -433,6 +428,9 @@ void Graphics::EndShadowPass()
 
 void Graphics::BeginFrame()
 {
+    // ウィンドウ ↔ 全画面の切り替えや、枠を引っ張っての大きさ変えに、描画の大きさを合わせる
+    ResizeIfNeeded();
+
     // ImGui: 新規フレーム開始（以降 ImGui:: 呼び出しが可能になる）
 #if DEV_TOOLS
     // ゲームがマウスを握っている間（狙うために隠して窓の中に閉じ込めている間）は、
@@ -527,12 +525,36 @@ ID3D11BlendState* Graphics::GetBlendState() const
 
 float Graphics::GetAspectRatio() const
 {
-    return 1280.0f / 720.0f;  // 後で動的
+    return (height > 0) ? (float)width / (float)height : HUD_W / HUD_H;
+}
+
+void Graphics::HudFit(float w, float h, float& scale, float& offsetX, float& offsetY)
+{
+    scale = (w / HUD_W < h / HUD_H) ? w / HUD_W : h / HUD_H;
+    offsetX = (w - HUD_W * scale) * 0.5f;
+    offsetY = (h - HUD_H * scale) * 0.5f;
+}
+
+DirectX::XMMATRIX Graphics::HudTransform() const
+{
+    float s, ox, oy;
+    HudFit((float)width, (float)height, s, ox, oy);
+    return DirectX::XMMatrixScaling(s, s, 1.0f) * DirectX::XMMatrixTranslation(ox, oy, 0.0f);
+}
+
+RECT Graphics::HudScreenRect() const
+{
+    float s, ox, oy;
+    HudFit((float)width, (float)height, s, ox, oy);
+    return RECT{ (LONG)floorf(-ox / s), (LONG)floorf(-oy / s),
+        (LONG)ceilf(((float)width - ox) / s), (LONG)ceilf(((float)height - oy) / s) };
 }
 
 void Graphics::BeginHUD()
 {
-    spriteBatch->Begin();   // 既定: アルファブレンド/リニアクランプ/深度なし
+    // HUD は 1280x720 の座標のまま描き、ここで実際の画面へ拡大して真ん中に置く
+    // 既定: アルファブレンド/リニアクランプ/深度なし
+    spriteBatch->Begin(DirectX::SpriteSortMode_Deferred, nullptr, nullptr, nullptr, nullptr, nullptr, HudTransform());
 }
 void Graphics::EndHUD()
 {
@@ -597,8 +619,21 @@ void Graphics::HudQuad(float cx, float cy, float w, float h,
 
 void Graphics::HudVignette(DirectX::XMVECTORF32 color)
 {
-    RECT r = { 0, 0, 1280, 720 };
-    spriteBatch->Draw(vignetteTex.Get(), r, color);
+    spriteBatch->Draw(vignetteTex.Get(), HudScreenRect(), color);   // 余りも含めた画面全体
+}
+
+void Graphics::HudFillScreen(DirectX::XMVECTORF32 color)
+{
+    spriteBatch->Draw(whiteTex.Get(), HudScreenRect(), color);
+}
+
+DirectX::XMFLOAT2 Graphics::NdcToHud(float ndcX, float ndcY) const
+{
+    float s, ox, oy;
+    HudFit((float)width, (float)height, s, ox, oy);
+    const float px = (ndcX * 0.5f + 0.5f) * (float)width;    // 画面のピクセル
+    const float py = (0.5f - ndcY * 0.5f) * (float)height;
+    return DirectX::XMFLOAT2((px - ox) / s, (py - oy) / s);
 }
 DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
 {
@@ -611,7 +646,7 @@ void Graphics::DrawTextUI(const std::string& text, int x, int y)
 {
     std::wstring w = Utf8ToWide(text);
     ReportMissingGlyphs(*spriteFont, w);
-    spriteBatch->Begin();
+    BeginHUD();
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2((float)x, (float)y), DirectX::Colors::White);
     spriteBatch->End();

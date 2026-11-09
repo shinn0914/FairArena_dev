@@ -40,6 +40,11 @@ public:
     enum NetRoute : unsigned char { ROUTE_AUTO, ROUTE_ALWAYS_RELAY, ROUTE_COUNT };
     unsigned char netRoute = ROUTE_AUTO;   ///< 設定画面（ESC）で切り替える
 
+    /// @brief 表示の形。全画面は、画面と同じ大きさの枠なしのウィンドウ（ボーダーレス）で行う。
+    ///        DXGI の排他的な全画面は使わない（Alt+Tab で暗転する・デバッグしにくい・Windows 10/11 では遅れの差がほとんど無い）
+    enum DisplayMode : unsigned char { DISPLAY_WINDOW, DISPLAY_BORDERLESS, DISPLAY_COUNT };
+    unsigned char displayMode = DISPLAY_WINDOW;   ///< 設定画面（ESC）か Alt+Enter で切り替える
+
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;
 

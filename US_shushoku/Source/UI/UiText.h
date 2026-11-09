@@ -173,7 +173,10 @@ namespace UiText
     constexpr const char* OPT_VOLUME = "音量";
     constexpr const char* OPT_FOV = "視野角";
     constexpr const char* OPT_STATS = "画面に出す数字";   // 右の列の見出し（H2）
-    constexpr const char* OPT_ROUTE = "通信の経路";       // 右の列のいちばん上（N2b）
+    constexpr const char* OPT_DISPLAY = "表示（Alt+Enter）";   // 右の列のいちばん上
+    /// @brief 表示の形の値（押すたびに ウィンドウ ↔ 全画面）
+    inline const char* DisplayModeName(bool borderless) { return borderless ? "全画面（ボーダーレス）" : "ウィンドウ"; }
+    constexpr const char* OPT_ROUTE = "通信の経路";       // 右の列の2行目（N2b）
     /// @brief 通信の経路の値（押すたびに 自動 ↔ いつも中継）。自動で中継へ切り替えた後は、そう添える
     inline const char* RouteName(bool alwaysRelay, bool switched)
     {

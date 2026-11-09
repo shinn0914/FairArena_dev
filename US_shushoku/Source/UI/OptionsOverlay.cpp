@@ -28,12 +28,14 @@ namespace
     constexpr float GRAB_PAD = 16.0f;   ///< 掴み判定を上下左右に広げる余裕(px)
 
     // 右の列：数字の名前（VALORANT と同じ英語）と、押すたびに出し方が変わるボタン
+    // 右の列の上に「表示」の行を足したので、通信の経路と数字の行を下げ、数字の行の間隔を 46→42 に詰めた
     constexpr float STAT_X = 640.0f;          ///< 名前の左端
-    constexpr float STAT_HEADER_Y = 150.0f;   ///< 見出しの y（字の下端が 1行目のボタンの少し上に来る）
-    constexpr float STAT_ROW_Y = 210.0f;      ///< 1行目のボタンの上端
-    constexpr float STAT_ROW_STEP = 46.0f;
+    constexpr float STAT_HEADER_Y = 190.0f;   ///< 見出しの y（字の下端が 1行目のボタンの少し上に来る）
+    constexpr float STAT_ROW_Y = 250.0f;      ///< 1行目のボタンの上端
+    constexpr float STAT_ROW_STEP = 42.0f;
     constexpr float MODE_X = 980.0f, MODE_W = 200.0f, MODE_H = 36.0f;   ///< ボタン
-    constexpr float ROUTE_ROW_Y = 84.0f;      ///< 右の列のいちばん上：通信の経路のボタンの上端（N2b）
+    constexpr float DISPLAY_ROW_Y = 84.0f;    ///< 右の列のいちばん上：表示（ウィンドウ／全画面）のボタンの上端
+    constexpr float ROUTE_ROW_Y = 130.0f;     ///< その下：通信の経路のボタンの上端（N2b）
 
     /// @brief SpriteBatch 既定は乗算済みアルファ。rgb に a を掛けて渡す。
     DirectX::XMVECTORF32 RGBA(float r, float g, float b, float a)
@@ -95,6 +97,12 @@ void OptionsOverlay::Update(AudioManager& audio)
     // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
+        // 表示は押すたびに ウィンドウ ↔ 全画面（ボーダーレス）。窓を変えるのは次のフレームの Window::SyncDisplayMode
+        if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= DISPLAY_ROW_Y && my <= DISPLAY_ROW_Y + MODE_H)
+        {
+            auto& s = GameSettings::Get();
+            s.displayMode = (s.displayMode == GameSettings::DISPLAY_BORDERLESS) ? GameSettings::DISPLAY_WINDOW : GameSettings::DISPLAY_BORDERLESS;
+        }
         // 通信の経路は押すたびに 自動 ↔ いつも中継（N2b）。次につなぐときから効く
         if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= ROUTE_ROW_Y && my <= ROUTE_ROW_Y + MODE_H)
         {
@@ -142,7 +150,7 @@ void OptionsOverlay::Draw(Graphics& g)
     const auto& s = GameSettings::Get();
 
     // 画面全体を暗くして、開いていることを分かりやすくする
-    g.HudRect(0, 0, 1280, 720, RGBA(0.0f, 0.0f, 0.0f, 0.45f));
+    g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.45f));
     g.HudRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, RGBA(0.08f, 0.09f, 0.12f, 0.95f));
 
     g.HudText(UiText::OPTIONS, PANEL_X + 30, PANEL_Y + 26, RGBA(1, 1, 1, 1), 1.3f);
@@ -169,16 +177,32 @@ void OptionsOverlay::Draw(Graphics& g)
         if (i == 1)      sprintf_s(buf, "%d%%", (int)(s.masterVolume * 100.0f + 0.5f));
         else if (i == 2)
         {
-            // 水平FOVで見せる。プレイヤーが他タイトルと比較するのはこの値
+            // 水平FOVで見せる。プレイヤーが他タイトルと比較するのはこの値。
+            // 横の視野は 16:9 で頭打ち（Camera::GetProjectionMatrixFov）なので、横長の画面でも 16:9 の値
+            float aspect = g.GetAspectRatio();
+            if (aspect > 16.0f / 9.0f) aspect = 16.0f / 9.0f;
             float horiz = 2.0f * atanf(
-                tanf(DirectX::XMConvertToRadians(s.fovDegrees) * 0.5f) * (1280.0f / 720.0f));
+                tanf(DirectX::XMConvertToRadians(s.fovDegrees) * 0.5f) * aspect);
             sprintf_s(buf, "%d", (int)(DirectX::XMConvertToDegrees(horiz) + 0.5f));
         }
         else             sprintf_s(buf, "%d", (int)(t * 100.0f + 0.5f));
         g.HudText(buf, BAR_X, BAR_Y[i] + 18, RGBA(1, 1, 1, 1), 0.9f);
     }
 
-    // 右の列のいちばん上：通信の経路（N2b）。自動で中継へ切り替えた後は、そう添える
+    // 右の列のいちばん上：表示（ウィンドウ／全画面）。全画面の名前は長いので、ボタンに収まるよう字を縮める
+    g.HudText(UiText::OPT_DISPLAY, STAT_X, DISPLAY_ROW_Y - 8, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
+    const bool borderless = s.displayMode == GameSettings::DISPLAY_BORDERLESS;
+    g.HudRect(MODE_X, DISPLAY_ROW_Y, MODE_W, MODE_H, borderless ? RGBA(0.16f, 0.42f, 0.66f, 1.0f)
+        : RGBA(0.20f, 0.22f, 0.26f, 1.0f));
+    const char* display = UiText::DisplayModeName(borderless);
+    float displayScale = 0.6f;
+    float displayW = g.HudMeasure(display, displayScale).x;
+    if (displayW > MODE_W - 12.0f) { displayScale *= (MODE_W - 12.0f) / displayW; displayW = MODE_W - 12.0f; }
+    // 字の上下の真ん中は y から 倍率×33 下（0.6 倍で、ほかのボタンの y-2 と同じ）。縮めてもボタンの真ん中に来るようにする
+    g.HudText(display, MODE_X + (MODE_W - displayW) * 0.5f, DISPLAY_ROW_Y + MODE_H * 0.5f - 33.0f * displayScale,
+        RGBA(1, 1, 1, 1), displayScale);
+
+    // その下：通信の経路（N2b）。自動で中継へ切り替えた後は、そう添える
     g.HudText(UiText::OPT_ROUTE, STAT_X, ROUTE_ROW_Y - 8, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);
     const bool relay = RelayRoute::AlwaysRelay();
     g.HudRect(MODE_X, ROUTE_ROW_Y, MODE_W, MODE_H, relay ? RGBA(0.16f, 0.42f, 0.66f, 1.0f)

@@ -140,6 +140,7 @@ Application::~Application()
 
 void Application::Update()
 {
+    window.SyncDisplayMode();   // 設定画面や Alt+Enter で変わった表示の形を反映する（描画の大きさは BeginFrame で合わせる）
     Input::Update();
     sceneManager.Update(timer.DeltaTime(), graphics);
 }

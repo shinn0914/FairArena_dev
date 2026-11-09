@@ -117,8 +117,13 @@ DirectX::SimpleMath::Vector3 Camera::GetRight() const
 
 DirectX::XMMATRIX Camera::GetProjectionMatrixFov(float aspect, float fovDegrees) const
 {
-    return DirectX::XMMatrixPerspectiveFovLH(
-        DirectX::XMConvertToRadians(fovDegrees), aspect, 0.1f, 100.0f);
+    // fovDegrees は縦の視野。16:9 より横に長い画面（21:9 や、最大化したウィンドウ）では、そのままだと
+    // 横が 16:9 より広く見えて有利になる。横の視野が 16:9 と同じになるよう、縦を狭める
+    constexpr float BASE_ASPECT = 16.0f / 9.0f;
+    float fovY = DirectX::XMConvertToRadians(fovDegrees);
+    if (aspect > BASE_ASPECT)
+        fovY = 2.0f * atanf(tanf(fovY * 0.5f) * BASE_ASPECT / aspect);
+    return DirectX::XMMatrixPerspectiveFovLH(fovY, aspect, 0.1f, 100.0f);
 }
 
 void Camera::SetLook(float yawRadians, float pitchRadians)

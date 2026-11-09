@@ -61,7 +61,8 @@ namespace UiParts
     }
 
     /// @brief カーソル位置を HUD の 1280x720 座標へ直す。
-    ///        クライアントサイズが違っても表示と当たり判定がずれない。
+    ///        HUD は画面に縦横比を変えずに収めて真ん中に置く（Graphics::HudFit）ので、同じ式で戻す。
+    ///        ウィンドウ・全画面・16:9 でない大きさでも、表示と当たり判定がずれない。
     ///        （オプションの画面にあったものを、タイトルのモード選びでも使うのでここへ移した）
     inline bool CursorToHud(float& outX, float& outY)
     {
@@ -78,8 +79,10 @@ namespace UiParts
         float h = (float)(rc.bottom - rc.top);
         if (w <= 0.0f || h <= 0.0f) return false;
 
-        outX = (float)pt.x * 1280.0f / w;
-        outY = (float)pt.y * 720.0f / h;
+        float scale, offsetX, offsetY;
+        Graphics::HudFit(w, h, scale, offsetX, offsetY);
+        outX = ((float)pt.x - offsetX) / scale;
+        outY = ((float)pt.y - offsetY) / scale;
         return true;
     }
 

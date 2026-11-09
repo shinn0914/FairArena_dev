@@ -46,7 +46,15 @@ public:
 
     ID3D11BlendState* GetBlendState() const;
 
+    /// @brief 描画先（クライアント領域）の 幅÷高さ。3D の投影に使う
     float GetAspectRatio() const;
+
+    /// @brief HUD の座標の大きさ。HUD はすべてこの 16:9 の画面に描き、BeginHUD で実際の画面へ拡大して真ん中に置く
+    static constexpr float HUD_W = 1280.0f;
+    static constexpr float HUD_H = 720.0f;
+    /// @brief 幅 w・高さ h の画面に HUD を縦横比を変えずに収める倍率と左上の位置。
+    ///        16:9 でない画面では上下か左右に余りができる（3D は余りにも描く）。カーソルの変換も同じ式を使う
+    static void HudFit(float w, float h, float& scale, float& offsetX, float& offsetY);
 
     void BeginHUD();
     void EndHUD();
@@ -57,6 +65,10 @@ public:
         DirectX::XMVECTORF32 color, float rotation);
     /// @brief 画面周辺が濃くなるビネットを全画面に重ねる（被弾演出用）
     void HudVignette(DirectX::XMVECTORF32 color);
+    /// @brief 画面全体（HUD の外の余りも含む）を塗る。暗くするときに使う
+    void HudFillScreen(DirectX::XMVECTORF32 color);
+    /// @brief 正規化デバイス座標（-1〜1、上が +）を HUD の座標へ。3D の位置に印を出すのに使う
+    DirectX::XMFLOAT2 NdcToHud(float ndcX, float ndcY) const;
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
@@ -102,6 +114,20 @@ private:
     };
 
     HWND hwnd = nullptr;
+
+    UINT width = 0;    ///< バックバッファの大きさ（クライアント領域と同じ）
+    UINT height = 0;
+
+    /// @brief バックバッファの大きさで、描画先・深度バッファ・ビューポートを作る
+    void CreateSizeDependentResources();
+    /// @brief クライアント領域の大きさが変わっていたら、バックバッファを作り直す。BeginFrame から呼ぶ
+    void ResizeIfNeeded();
+    /// @brief 描画先と同じ大きさのビューポートにする
+    void SetMainViewport();
+    /// @brief HUD の座標を実際の画面へ移す行列（HudFit の倍率と位置）
+    DirectX::XMMATRIX HudTransform() const;
+    /// @brief 画面全体を HUD の座標で表した矩形。16:9 でなければ 0〜1280・0〜720 の外へはみ出す
+    RECT HudScreenRect() const;
 
 
     //プレイヤー

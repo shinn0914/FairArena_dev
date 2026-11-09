@@ -2,7 +2,57 @@
 #include"imgui_impl_win32.h"
 #include"App/Input.h"
 #include"App/DevTools.h"
+#include"App/GameSettings.h"
 #include<iostream>
+
+namespace
+{
+    /// @brief ウィンドウがいちばん多く重なっている画面の全体（タスクバーの所も含む）
+    RECT MonitorRectOf(HWND hwnd)
+    {
+        MONITORINFO mi{ sizeof(mi) };
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        return mi.rcMonitor;
+    }
+
+    /// @brief 枠付きのウィンドウの位置と大きさを決める。クライアント領域を cw x ch にしたいが、
+    ///        作業領域（タスクバーを除いた所）に収まらなければ 16:9 のまま縮める。
+    ///        左上は (x, y) に置き、作業領域からはみ出す分だけ内側へ寄せる
+    RECT FitWindowedRect(const RECT& work, UINT dpi, int cw, int ch, int x, int y)
+    {
+        RECT frame{ 0, 0, 0, 0 };   // 枠とタイトルバーの厚み
+        AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+        const int fw = frame.right - frame.left;
+        const int fh = frame.bottom - frame.top;
+        const int maxW = (work.right - work.left) - fw;
+        const int maxH = (work.bottom - work.top) - fh;
+        if (cw > maxW) { cw = maxW; ch = cw * 9 / 16; }
+        if (ch > maxH) { ch = maxH; cw = ch * 16 / 9; }
+
+        const int w = cw + fw;
+        const int h = ch + fh;
+        if (x + w > work.right)  x = work.right - w;
+        if (y + h > work.bottom) y = work.bottom - h;
+        if (x < work.left) x = work.left;
+        if (y < work.top)  y = work.top;
+        return RECT{ x, y, x + w, y + h };
+    }
+
+    /// @brief 枠付きの既定の位置と大きさ。クライアント領域は HUD と同じ 16:9 の 1280x720 に DPI の倍率を掛け
+    ///        （125% の画面なら 1600x900。DPI に対応したので、掛けないと前より小さく見える）、作業領域の真ん中に置く
+    RECT DefaultWindowedRect(HWND hwnd)
+    {
+        MONITORINFO mi{ sizeof(mi) };
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        const RECT& work = mi.rcWork;
+        const UINT dpi = GetDpiForWindow(hwnd);
+        RECT r = FitWindowedRect(work, dpi, MulDiv(1280, dpi, 96), MulDiv(720, dpi, 96), work.left, work.top);
+        OffsetRect(&r, ((work.right - work.left) - (r.right - r.left)) / 2,
+            ((work.bottom - work.top) - (r.bottom - r.top)) / 2);
+        return r;
+    }
+}
+
 bool Window::Create(HINSTANCE hInstance)
 {
     AllocConsole();
@@ -67,6 +117,9 @@ bool Window::Create(HINSTANCE hInstance)
 
     Input::AttachWindow(hwnd);
 
+    // 見せる前に、表示の形（ウィンドウ／全画面）を設定に合わせる。スワップチェーンはこの大きさで作られる
+    SyncDisplayMode();
+
     ShowWindow(hwnd, SW_SHOW);
 
     return true;
@@ -75,6 +128,90 @@ bool Window::Create(HINSTANCE hInstance)
 HWND Window::GetHWND() const
 {
     return hwnd;
+}
+
+void Window::SyncDisplayMode()
+{
+    if (!hwnd) return;
+
+    const int want = GameSettings::Get().displayMode;
+    if (want != appliedMode)
+    {
+        if (want == GameSettings::DISPLAY_BORDERLESS) ApplyBorderless();
+        else                                          ApplyWindowed();
+        appliedMode = want;
+        return;
+    }
+
+    // 全画面の間に解像度が変わったり、Win+Shift+←→ で別の画面へ移されたりしたら、いまの画面に合わせ直す。
+    // 最小化の間は位置が (-32000,-32000) になるので見ない（合わせると勝手に元へ戻ってしまう）
+    if (appliedMode == GameSettings::DISPLAY_BORDERLESS && !IsIconic(hwnd))
+    {
+        RECT now{};
+        GetWindowRect(hwnd, &now);
+        const RECT mon = MonitorRectOf(hwnd);
+        if (!EqualRect(&now, &mon)) ApplyBorderless();
+    }
+}
+
+void Window::ApplyBorderless()
+{
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    if (!(style & WS_POPUP))
+    {
+        // 枠付きで使っていたときだけ、戻す先として位置と大きさを覚える。
+        // 全画面で起動したときの、作ったばかりでまだ見せていない位置は覚えない（戻すと 1280x720 の仮の位置に出てしまう）
+        if (appliedMode == GameSettings::DISPLAY_WINDOW)
+        {
+            windowedPlacement.length = sizeof(windowedPlacement);
+            hasWindowedPlacement = GetWindowPlacement(hwnd, &windowedPlacement) != FALSE;
+        }
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+    }
+
+    // 画面と同じ大きさの枠なしのウィンドウ。いちばん手前に固定（TOPMOST）はしない。Alt+Tab でほかの窓が普通に前へ出られるように
+    const RECT r = MonitorRectOf(hwnd);
+    SetWindowPos(hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+        SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    LogPlacement("borderless");
+}
+
+void Window::ApplyWindowed()
+{
+    // 全画面の間に別の画面へ移していたら、覚えた位置（前の画面）へは戻さず、いまの画面の真ん中に出す
+    const bool sameMonitor = hasWindowedPlacement
+        && MonitorFromRect(&windowedPlacement.rcNormalPosition, MONITOR_DEFAULTTONEAREST)
+        == MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+
+    if (sameMonitor)
+    {
+        // 全画面にする前の位置と大きさへ（最大化していたなら最大化へ）戻す
+        SetWindowPlacement(hwnd, &windowedPlacement);
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+    else
+    {
+        const RECT r = DefaultWindowedRect(hwnd);
+        SetWindowPos(hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+            SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+    LogPlacement("window");
+}
+
+void Window::LogPlacement(const char* mode) const
+{
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    POINT origin{ 0, 0 };
+    ClientToScreen(hwnd, &origin);
+    char b[160];
+    sprintf_s(b, "[Window] display=%s client=%ldx%ld at (%ld,%ld) dpi=%u",
+        mode, rc.right - rc.left, rc.bottom - rc.top, origin.x, origin.y, GetDpiForWindow(hwnd));
+    Debug::Log(b);
 }
 
 LRESULT CALLBACK Window::WindowProc(
@@ -168,6 +305,49 @@ LRESULT CALLBACK Window::WindowProc(
             return 0;
         }
         break;
+    }
+
+    case WM_SYSKEYDOWN:
+    {
+        // Alt+Enter で ウィンドウ ↔ 全画面（ボーダーレス）。反映は次のフレームの SyncDisplayMode。
+        // DXGI が持っている Alt+Enter（排他的な全画面への切り替え）は Graphics で切ってある
+        if (wParam == VK_RETURN && (HIWORD(lParam) & KF_ALTDOWN) && !(HIWORD(lParam) & KF_REPEAT))
+        {
+            auto& s = GameSettings::Get();
+            s.displayMode = (s.displayMode == GameSettings::DISPLAY_BORDERLESS)
+                ? GameSettings::DISPLAY_WINDOW : GameSettings::DISPLAY_BORDERLESS;
+            s.Save();
+            return 0;
+        }
+        break;
+    }
+
+    case WM_SYSCHAR:
+    {
+        if (wParam == VK_RETURN) return 0;   // Alt+Enter の警告音を鳴らさない
+        break;
+    }
+
+    case WM_DPICHANGED:
+    {
+        // 枠付きのまま DPI の違う画面へ移した。Windows が勧める大きさ（見た目の大きさが変わらない）にするが、
+        // 125% の 1600x900 は 150% の画面では 1920x1080 になってはみ出すので、移った先の作業領域に収める。
+        // 全画面の間は SyncDisplayMode が画面に合わせ直すので何もしない
+        if (!(GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_POPUP))
+        {
+            const RECT* s = reinterpret_cast<const RECT*>(lParam);
+            const UINT dpi = HIWORD(wParam);
+            MONITORINFO mi{ sizeof(mi) };
+            GetMonitorInfoW(MonitorFromRect(s, MONITOR_DEFAULTTONEAREST), &mi);
+            RECT frame{ 0, 0, 0, 0 };
+            AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
+            const RECT r = FitWindowedRect(mi.rcWork, dpi,
+                (s->right - s->left) - (frame.right - frame.left),
+                (s->bottom - s->top) - (frame.bottom - frame.top), s->left, s->top);
+            SetWindowPos(hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        return 0;
     }
     }
 

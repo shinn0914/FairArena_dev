@@ -17,7 +17,10 @@ bool Input::KeyDown(int key)
 
 void Input::Update()
 {
-    // 捕捉の切り替えはシーンとウィンドウメッセージが決めるので、ここでは何もしない
+    // 捕捉の切り替えはシーンとウィンドウメッセージが決める。ここでは、掴んでいる間の閉じ込めが外れていないかだけを毎フレーム見る。
+    // ほかのアプリや Windows（UAC の画面・画面の構成の変化など）が閉じ込めを外すことがあり、
+    // 外れたままタイトルバーを押すと Windows の移動のループに入り、離すまでゲームが止まる（N2b の比べっこで 0.5 秒止まった）
+    if (captured && targetHwnd && GetForegroundWindow() == targetHwnd) RefreshClip();
 }
 
 void Input::AttachWindow(HWND hwnd)
@@ -70,6 +73,11 @@ void Input::RefreshClip()
     ClientToScreen(targetHwnd, &lr);
 
     RECT screen{ ul.x, ul.y, lr.x, lr.y };
+    // 最小化の間などは大きさが 0 になる。0 の範囲に閉じ込めるとカーソルが1点に止まるので貼らない
+    if (screen.right <= screen.left || screen.bottom <= screen.top) return;
+    // 毎フレーム呼ばれるので、もう同じ範囲に閉じ込めていれば貼り直さない
+    RECT now{};
+    if (GetClipCursor(&now) && EqualRect(&now, &screen)) return;
     ClipCursor(&screen);
 }
 
@@ -78,6 +86,10 @@ bool Input::IsMouseCaptured()
     return captured;
 }
 
+bool Input::WantsCapture()
+{
+    return wantCapture && !captureDisabled;
+}
 HWND Input::GetWindow()
 {
     return targetHwnd;

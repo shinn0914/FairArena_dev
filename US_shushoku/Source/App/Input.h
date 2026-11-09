@@ -5,6 +5,7 @@
 class Input
 {
 public:
+	/// @brief 毎フレーム呼ぶ。掴んでいる間に閉じ込めが外れていたら貼り直す
 	static void Update();
 
 	static bool KeyDown(int key);
@@ -26,11 +27,14 @@ public:
 	/// @brief ウィンドウがアクティブかを通知する。WindowProc から呼ぶ。
 	static void SetFocused(bool focused);
 
-	/// @brief ウィンドウが動いた・サイズが変わったときに閉じ込め範囲を貼り直す。
+	/// @brief 閉じ込め範囲を貼り直す。ウィンドウが動いた・サイズが変わったときと、毎フレームの Update から呼ぶ（同じ範囲なら何もしない）。
 	static void RefreshClip();
 
 	/// @brief 実際にマウスを掴んでいるか。視点操作の可否に使う。
 	static bool IsMouseCaptured();
+
+	/// @brief ゲームがマウスを掴みたいか（フォーカスが外れている間も）。試合中のタイトルバーのクリックを捨てるのに使う。
+	static bool WantsCapture();
 
 	/// @brief 登録済みのウィンドウハンドル。カーソル座標の変換に使う。
 	static HWND GetWindow();

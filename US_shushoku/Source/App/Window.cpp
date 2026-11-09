@@ -154,6 +154,21 @@ LRESULT CALLBACK Window::WindowProc(
         Input::RefreshClip();   // ウィンドウが動いたら閉じ込め範囲を貼り直す
         break;                  // 既定処理にも通す
     }
+
+    case WM_NCLBUTTONDOWN:
+    case WM_NCLBUTTONDBLCLK:
+    {
+        // 試合中（ゲームがマウスを掴みたい間）は、タイトルバー・枠・最小化と最大化のボタンの左クリックを捨てる。
+        // 既定の処理に通すと、ボタンを離すまで Windows の移動・大きさ変えのループに入り、ゲームが止まる（N2b の比べっこで 0.5 秒）。
+        // 「今掴んでいるか」では見ない。ほかの窓からタイトルバーを押して戻るときは、まだ掴み直す前にこのクリックが来て、
+        // 移動のループの中で前に出ていた（試しで 1.4 秒止まった）。そのときは移動させず、前に出すだけにする。閉じるボタンだけは通す
+        if (Input::WantsCapture() && wParam != HTCLOSE)
+        {
+            if (GetForegroundWindow() != hwnd) SetForegroundWindow(hwnd);
+            return 0;
+        }
+        break;
+    }
     }
 
     // ========================================

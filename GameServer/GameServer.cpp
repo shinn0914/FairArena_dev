@@ -6,6 +6,7 @@
   *        停止の合図（SIGTERM・Ctrl+C）を受けたら新しい予約を断り、今の試合が全部終わってから終了する。
   *        クライアントとは、つないだらまず握手し、その後は全部を暗号化してやり取りする（S、Net/SecureChannel.h）。
   *        接続診断の問い合わせ（N1）には、ENet より先に、見えた送り元の住所を返す（Net/DiagEnet.h）。
+  *        クライアントの外向きの住所が変わったら、接続を切らずに住所だけを書き換える（N3 の引っ越し、Net/Migrate.h）。
   */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
 #include "Link/StopSignal.h"
@@ -26,6 +27,7 @@
 #include "Sim/DeterminismTest.h"
 #include "Link/ServiceMessages.h"
 #include "Net/DiagEnet.h"
+#include "Net/MigrateEnet.h"
 #include "Net/SecureEnet.h"
 #include "Net/SignKeys.h"
 
@@ -71,6 +73,15 @@ static bool g_draining = false;
 
 /// @brief 最後の試合が終わってから終了するまで待つ時間。決着のパケットを届けきるため
 static constexpr double DRAIN_LINGER_MS = 3000.0;
+
+/// @brief 引っ越し（N3）の、接続ごとの状態。ENet のピアの並びと同じ番号で持つ（鍵は握手ごとに作り直す）
+static std::vector<MigratePeerState> g_migrate;
+
+/// @brief 引っ越しの数（1秒ごとにまとめてログに出す）
+static MigrateStats g_migrateStats;
+
+/// @brief 1秒に扱う引っ越しのパケットの上限。印を確かめる手間を、偽のパケットの山で使わせない
+static constexpr uint32_t MAX_MIGRATE_PER_SEC = 1000;
 
 int GameSession::graceTicksSetting = 2700;   ///< 45秒
 bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
@@ -268,6 +279,79 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
     CancelPeer(peer, CANCEL_UNKNOWN_SESSION);
 }
 
+/// @brief セッション ID と席から、今その席にいる接続を探す（いなければ nullptr）
+static ENetPeer* FindSeatPeer(uint64_t sessionID, uint8_t slot)
+{
+    for (const auto& ps : g_pending)
+        if (ps.sessionID == sessionID)
+            return (slot < RuleOf(ps.mode).players) ? ps.peer[slot] : nullptr;
+    return nullptr;
+}
+
+/**
+ * @brief 届いた UDP が引っ越し（N3）のパケットなら扱う。申し出なら問いを新しい住所へ送り、
+ *        答えが合えば ENet の peer->address を新しい住所に書き換えて、止まっていた信頼パケットをすぐ送り直させる。
+ * @return 引っ越しのパケットなら true（ENet には渡さない）
+ */
+static bool HandleMigrate(ENetHost* host)
+{
+    const MigrateKind kind = ClassifyMigrate(host->receivedData, host->receivedDataLength);
+    if (kind == MigrateKind::None) return false;
+    if (kind == MigrateKind::Challenge) return true;   // 問いはサーバーから出すもの。届いても捨てる
+
+    static enet_uint32 windowStart = 0;
+    static uint32_t handled = 0;
+    const enet_uint32 now = enet_time_get();
+    if (now - windowStart >= 1000) { windowStart = now; handled = 0; }
+    if (handled >= MAX_MIGRATE_PER_SEC) { ++g_migrateStats.overLimit; return true; }
+    ++handled;
+
+    // セッション ID と席は、どの種類でも同じ位置にある
+    MigrateResponsePacket head{};
+    std::memcpy(&head, host->receivedData, offsetof(MigrateResponsePacket, challenge));
+    ENetPeer* peer = FindSeatPeer(head.sessionID, head.slot);
+    if (!peer || peer->state != ENET_PEER_STATE_CONNECTED) { ++g_migrateStats.unknownSeat; return true; }
+
+    MigratePeerState& st = g_migrate[peer - host->peers];
+    const ENetAddress from = host->receivedAddress;
+    if (kind == MigrateKind::Request)
+    {
+        MigrateRequestPacket p{};
+        std::memcpy(&p, host->receivedData, sizeof(p));
+        MigrateChallengePacket challenge{};
+        const MigrateVerdict v = OnMigrateRequest(st, p, from.host, from.port,
+            peer->address.host, peer->address.port, NowMs(), challenge);
+        if (v == MigrateVerdict::SendChallenge) SendMigrate(host, from, challenge);
+        else
+        {
+            // 住所は同じ（ただの途切れ）なら、戻った通信をすぐ流すため、送り直しの待ちだけ縮める
+            if (v == MigrateVerdict::SameAddress) KickReliableResends(host, peer);
+            g_migrateStats.Count(v);
+        }
+        return true;
+    }
+
+    MigrateResponsePacket p{};
+    std::memcpy(&p, host->receivedData, sizeof(p));
+    const MigrateVerdict v = OnMigrateResponse(st, p, from.host, from.port, NowMs());
+    if (v != MigrateVerdict::Switch) { g_migrateStats.Count(v); return true; }
+
+    // プレイヤーの IP はログに残さない。IP が変わったかとポートだけを出す
+    std::cout << "[GameServer] Migrate sid=" << p.sessionID << " slot=" << (int)p.slot
+        << " IP=" << (from.host == peer->address.host ? "同じ" : "変わった")
+        << " ポート " << peer->address.port << "→" << from.port << "\n";
+    peer->address = from;
+    KickReliableResends(host, peer);
+    return true;
+}
+
+/// @brief ENet が読む前に、接続診断（N1）と引っ越し（N3）のパケットを抜き出す
+static int ENET_CALLBACK GameIntercept(ENetHost* host, ENetEvent*)
+{
+    if (DiagEnet::Answer(host, DiagService::Game)) return 1;
+    return HandleMigrate(host) ? 1 : 0;
+}
+
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -403,7 +487,9 @@ int main(int argc, char** argv)
         enet_deinitialize();
         return 1;
     }
-    server->intercept = DiagEnet::GameIntercept;   // 接続診断の問い合わせに、ENet より先に答える（N1）
+    // 接続診断の問い合わせ（N1）と引っ越し（N3）を、ENet より先に扱う
+    g_migrate.assign(server->peerCount, MigratePeerState{});
+    server->intercept = GameIntercept;
 #ifdef _WIN32
     // Windows では、落ちたクライアントへ送った UDP の「ポートが閉じている」という返事が、
     // 次の受信のエラー（WSAECONNRESET）として返ってくる。ENet はそれを「もう届いていない」と
@@ -470,6 +556,7 @@ int main(int argc, char** argv)
                 SecureChannel& ch = channels[event.peer - server->peers];
                 ch.Reset();
                 event.peer->data = &ch;
+                g_migrate[event.peer - server->peers].Reset();
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
@@ -479,6 +566,12 @@ int main(int argc, char** argv)
                 if (!ch || !ch->IsSecure())
                 {
                     if (ch) HandleHello(event.peer, *ch, signKey, event.packet->data, event.packet->dataLength);
+                    // 握手が済んだら、引っ越し（N3）の印の鍵も作っておく
+                    if (ch && ch->IsSecure())
+                    {
+                        MigratePeerState& st = g_migrate[event.peer - server->peers];
+                        st.ready = ch->MigrateKey(st.key);
+                    }
                     enet_packet_destroy(event.packet);
                     continue;
                 }
@@ -555,6 +648,7 @@ int main(int argc, char** argv)
 
                 if (SecureChannel* ch = (SecureChannel*)event.peer->data) ch->Reset();   // 鍵を消す
                 event.peer->data = nullptr;
+                g_migrate[event.peer - server->peers].Reset();
             }
         }
 
@@ -770,6 +864,14 @@ int main(int argc, char** argv)
                 printf("[GameServer] 捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u\n",
                     dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
                 dropped = SecureDropStats{};
+            }
+            // 引っ越しの申し出のうち、住所が同じだったもの・断ったもの。あった秒だけ出す
+            if (g_migrateStats.Any())
+            {
+                const MigrateStats& m = g_migrateStats;
+                printf("[GameServer] 引っ越し 住所が同じ=%u 断った 知らない席=%u 印違い=%u 古い番号=%u 答え違い=%u 上限=%u\n",
+                    m.sameAddress, m.unknownSeat, m.badMac, m.oldCounter, m.badAnswer, m.overLimit);
+                g_migrateStats = MigrateStats{};
             }
             fflush(stdout);   // nohup 経由でも即ログに出す
 

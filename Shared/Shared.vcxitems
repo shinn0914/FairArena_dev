@@ -36,6 +36,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPackets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MatchPacketType.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\Migrate.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\MigrateEnet.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayBridge.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayFrame.h" />

@@ -81,5 +81,11 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayBridge.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\Migrate.h">
+      <Filter>Net</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\MigrateEnet.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

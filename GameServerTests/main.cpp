@@ -21,6 +21,7 @@ void RunMapTests(Test::Result& r);
 void RunSecureTests(Test::Result& r);
 void RunDiagTests(Test::Result& r);
 void RunRelayTests(Test::Result& r);
+void RunMigrateTests(Test::Result& r);
 
 int main()
 {
@@ -39,6 +40,7 @@ int main()
     RunSecureTests(r);
     RunDiagTests(r);
     RunRelayTests(r);
+    RunMigrateTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

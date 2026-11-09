@@ -84,7 +84,7 @@ public:
         sodium_memzero(rxKey, sizeof(rxKey));
         sodium_memzero(txKey, sizeof(txKey));
         std::memset(ephPublic, 0, sizeof(ephPublic));
-        secure = begun = haveUnreliable = false;
+        secure = begun = haveUnreliable = serverSide = false;
         sendReliable = sendUnreliable = recvReliableNext = recvHighest = 0;
         window.reset();
     }
@@ -154,8 +154,27 @@ public:
         uint8_t msg[SIGNED_BYTES];
         SignedMessage(out.version, ch.publicKey, out.publicKey, msg);
         crypto_sign_detached(out.signature, nullptr, msg, sizeof(msg), sign.secretKey);
+        serverSide = true;
         secure = true;
         return HelloResult::Ok;
+    }
+
+    // ===== 引っ越し（N3） =====
+
+    /// @brief 引っ越しの印の鍵（32B）を作る。行き用と帰り用の鍵から作るので、クライアントとサーバーで同じになる。
+    ///        トークンからは作らない（申し出は新しい回線を通るが、鍵の材料が 256bit なので、印を持ち帰って総当たりされない）
+    bool MigrateKey(uint8_t out[crypto_auth_KEYBYTES]) const
+    {
+        if (!secure) return false;
+        // 向きをそろえる：クライアント → サーバーの鍵を先に、サーバー → クライアントの鍵を後に並べる
+        uint8_t both[crypto_kx_SESSIONKEYBYTES * 2];
+        std::memcpy(both, serverSide ? rxKey : txKey, crypto_kx_SESSIONKEYBYTES);
+        std::memcpy(both + crypto_kx_SESSIONKEYBYTES, serverSide ? txKey : rxKey, crypto_kx_SESSIONKEYBYTES);
+        // 用途の名前を入れて、暗号化の鍵とは別の鍵にする（BLAKE2b に2つの鍵を鍵として渡す）
+        static const char label[] = "FAIRARENA-N3-migrate-v1";
+        crypto_generichash(out, crypto_auth_KEYBYTES, (const uint8_t*)label, sizeof(label) - 1, both, sizeof(both));
+        sodium_memzero(both, sizeof(both));
+        return true;
     }
 
     // ===== 握手の後 =====
@@ -243,8 +262,11 @@ private:
         for (int i = 0; i < 8; ++i) nonce[4 + i] = (uint8_t)(counter >> (8 * i));
     }
 
+    static_assert(crypto_kx_SESSIONKEYBYTES * 2 <= crypto_generichash_KEYBYTES_MAX, "引っ越しの鍵の材料は BLAKE2b の鍵に入る大きさ");
+
     bool    secure = false;
     bool    begun = false;            ///< クライアント：握手1を作った
+    bool    serverSide = false;       ///< サーバー側の握手で鍵を作った（引っ越しの鍵で、行きと帰りの鍵の並びをそろえる）
     uint8_t ephPublic[crypto_kx_PUBLICKEYBYTES] = {};
     uint8_t ephSecret[crypto_kx_SECRETKEYBYTES] = {};   ///< クライアントの使い捨ての秘密の鍵。握手が済んだら消す
     uint8_t rxKey[crypto_kx_SESSIONKEYBYTES] = {};      ///< 受け取る向きの鍵

@@ -54,7 +54,11 @@ static constexpr double   TICK_MS = 1000.0 / 60.0;
 
 /// デモの相手の強さの調整。どちらの値も、大きくするほどボットが弱くなる。
 /// 弱めから始める。一度も当てられない来場者は、そのまま立ち去ってしまう。
-static constexpr double   BOT_AIM_ERROR = 0.10;   ///< 狙いのばらつき（ラジアン）
+/// 狙いのずれの行き先の幅（ラジアン）。ずれは行き先へ少しずつ寄せるので、途中は中ほどに寄る。
+/// 毎 tick 引き直していたときの 0.10 と同じばらつきになるよう、0.12 にしている
+static constexpr double   BOT_AIM_ERROR = 0.12;
+static constexpr uint32_t BOT_AIM_DRIFT_TICKS = 20;   ///< 狙いのずれの行き先を引き直すまでの tick 数
+static constexpr double   BOT_AIM_FOLLOW = 0.15;      ///< 1 tick で行き先へ寄せる割合（20 tick で 96%）
 static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< 横移動の向きを変えるまでの tick 数
 static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< 次に撃つまでの tick 数
 static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待つ時間
@@ -106,6 +110,8 @@ struct Bot
     uint32_t fireCooldown = 0;
     uint32_t strafeTimer = 0;
     int      strafeDir = 1;
+    double   aimErr = 0.0;      ///< いまの狙いのずれ（ラジアン）
+    double   aimErrGoal = 0.0;  ///< 狙いのずれの行き先
     double   requeueAtMs = 0.0; ///< demo: 並び直す時刻。0 は予定なし
     std::vector<Hitbox::Box> walls;   ///< MapData で受け取った障害物（step4d）
     uint32_t blockedTicks = 0;        ///< 敵が壁の向こうにいる間の tick 数（回り込みの向きを変えるのに使う）
@@ -637,6 +643,7 @@ int main(int argc, char** argv)
                 b.matchMode = GameMode::Duel; b.hasTarget = false;
                 b.myAmmo = 30; b.haveState = false;
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
+                b.aimErr = 0.0; b.aimErrGoal = 0.0;
                 b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
                 b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
                 b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false; b.watchUntilMs = 0.0;
@@ -695,10 +702,16 @@ int main(int argc, char** argv)
                             double aim = std::atan2((double)dx, (double)dz);
 
                             // わざと外す。狙いが完璧だと試合にならない。
-                            b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
-                            double err = ((double)(b.rng & 0xFFFF) / 65536.0 - 0.5) * BOT_AIM_ERROR;
+                            // ずれは毎 tick 引き直さず、BOT_AIM_DRIFT_TICKS ごとに行き先を引いて、毎 tick そこへ少しずつ寄せる。
+                            // 毎 tick 引き直していたときは、向きが 1/60 秒ごとに最大 ±2.9° 跳ね、観戦の画面が細かく震えた（E）
+                            if (b.tick % BOT_AIM_DRIFT_TICKS == 0)
+                            {
+                                b.rng ^= b.rng << 13; b.rng ^= b.rng >> 17; b.rng ^= b.rng << 5;
+                                b.aimErrGoal = ((double)(b.rng & 0xFFFF) / 65536.0 - 0.5) * BOT_AIM_ERROR;
+                            }
+                            b.aimErr += (b.aimErrGoal - b.aimErr) * BOT_AIM_FOLLOW;
                             yaw = (uint16_t)(int32_t)llround(
-                                (aim + err) * (65536.0 / 6.283185307179586));
+                                (aim + b.aimErr) * (65536.0 / 6.283185307179586));
 
                             // 距離を保つ。遠ければ近づき、近ければ下がる。
                             if (dist > 14.0f)     buttons |= BTN_FWD;

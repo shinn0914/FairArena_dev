@@ -301,6 +301,7 @@ struct MigrateClientState
 struct MigrateClientActions
 {
     bool started = false;       ///< 引っ越しを始めた
+    bool byRequest = false;     ///< 頼まれて始めた（返事が止まる前。中継を開き直した・ネットワークが変わった）
     bool sendRequest = false;   ///< request を送る
     bool kick = false;          ///< 送り直しの待ちを縮める
     bool recovered = false;     ///< 通信が戻った（終わり）
@@ -320,14 +321,16 @@ inline MigrateClientActions StepMigrateClient(MigrateClientState& st, double now
     {
         st.received = false;
         if (!st.requested && nowMs - lastAckMs < MIGRATE_SILENCE_MS) return a;
-        st.requested = false;
         st.active = true;
         st.startMs = nowMs;
         st.ackAtStartMs = lastAckMs;
         st.lastSendMs = nowMs - MIGRATE_RESEND_MS;   // すぐ1つ目を送る
         st.lastKickMs = nowMs - MIGRATE_KICK_MS;
         a.started = true;
+        a.byRequest = st.requested;
     }
+    // 引っ越しの途中に頼まれた分（中継を開き直した など）は、今の引っ越しで足りる。申し出は 250ms ごとに今の道で送り直す
+    st.requested = false;
     // 始めた後に ENet の返事が届いた＝サーバーがこちらのパケットを受けている。止まっていた分をすぐ送り直して終わる
     if (lastAckMs > st.ackAtStartMs)
     {

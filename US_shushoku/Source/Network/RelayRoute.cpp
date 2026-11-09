@@ -124,3 +124,13 @@ void RelayRoute::Shutdown()
 {
     g_bridge.reset();
 }
+
+uint32_t RelayRoute::BridgeOpenCount()
+{
+    return g_bridge ? g_bridge->OpenCount() : 0;
+}
+
+void RelayRoute::ReopenBridgeForGame()
+{
+    if (g_bridge && UseRelay(Target::Game)) g_bridge->Reopen();
+}

@@ -29,6 +29,8 @@
  *        ロビーとゲームサーバーで1本の WebSocket を使う。切れたら、次に送るものが来たときにつなぎ直す
  *        （何も送らない間につなぎ直しを繰り返さない）。開くまでの間に届いたものは少しだけためておき、
  *        開いたらすぐ送る（使う側は開くのを待たずに ENet でつなぎ始めてよい）。
+ *        試合中に ENet の返事が止まったら、使う側が Reopen で開き直しを頼む（TCP の送り直しの待ちで詰まった接続を捨てる。N3）。
+ *        開き直すと RelayServer の UDP の口が変わるので、使う側は OpenCount が増えたら引っ越しで知らせる。
  *        Windows だけ（クライアントと LoadTestClient が使う）。
  */
 namespace Relay
@@ -85,6 +87,14 @@ namespace Relay
 
         State GetState() const { return core->state; }
         Route GetRoute() const { return core->route; }
+
+        /// @brief WebSocket を開いた回数。増えたら RelayServer の UDP の口が変わったので、試合中なら引っ越しで知らせる（N3）
+        uint32_t OpenCount() const { return core->opens.load(); }
+
+        /// @brief 今の WebSocket を閉じて開き直す（N3）。試合中に ENet の返事が1秒止まったときに、使う側が頼む
+        ///        （TCP の送り直しの待ちで詰まった接続を捨て、待ちの伸びていない新しい接続にする）。
+        ///        開いてから5秒以内なら何もしない（Relay::CanReopen）。開き直したら true
+        bool Reopen() { return core->Reopen(); }
         std::string LastError() const { std::lock_guard<std::mutex> lock(core->mutex); return core->lastError; }
 
         /// @brief 止める。スレッドは自分の Core を持っているので、待たずに戻る（つなぎ途中の WinHTTP は止められない）
@@ -122,10 +132,33 @@ namespace Relay
             static constexpr size_t MAX_PENDING = 32;
             std::mutex portMutex;
             std::map<uint16_t, LocalPort> ports;   ///< サーバーのポート → 手元の口
+            std::atomic<uint32_t> opens{ 0 };                // WebSocket を開いた回数（N3）
+            std::atomic<int64_t>  lastOpenMs{ -100000 };     // 最後に開いた・開き直しを始めた時刻（SteadyMs。開き直しの間隔に使う）
 
             ~Core()
             {
                 for (auto& kv : ports) closesocket(kv.second.sock);
+            }
+
+            static int64_t SteadyMs()
+            {
+                return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            }
+
+            /// @brief 頼まれた開き直し（使う側のスレッドから）。閉じると RunNet の受け取り待ちが終わり、
+            ///        頼んだつなぎ直しがすぐ始まる（失敗の後の2秒の間は空けない）
+            bool Reopen()
+            {
+                const int64_t now = SteadyMs();
+                if (state != State::Open || !Relay::CanReopen(now, lastOpenMs)) return false;
+                lastOpenMs = now;   // 同時にいくつ頼まれても、開き直しは1回
+                Log("試合の返事が止まったので、中継を開き直します");
+                {
+                    std::lock_guard<std::mutex> lock(wsMutex);
+                    if (ws) { WinHttpCloseHandle(ws); ws = nullptr; }
+                }
+                RequestConnect();
+                return true;
             }
 
             void Log(const std::string& s) { if (opt.log) opt.log("[Relay] " + s); }
@@ -369,7 +402,9 @@ namespace Relay
                     }
                     SetError("");
                     route = !opt.proxy.empty() ? Route::NamedProxy : (localDirect || fellBack) ? Route::Direct : Route::WindowsSettings;
+                    lastOpenMs = SteadyMs();
                     state = State::Open;
+                    ++opens;
                     const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
                     const std::string routeText = !opt.proxy.empty() ? "プロキシ " + opt.proxy
                         : (localDirect || fellBack) ? std::string("直接") : std::string("Windows の設定の道");

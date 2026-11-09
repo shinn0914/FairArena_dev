@@ -98,4 +98,17 @@ namespace Relay
         bool CanSpend(double cost) const { return tokens >= cost; }
         void Spend(double cost) { tokens -= cost; }
     };
+
+    // 中継の開き直し（N3）。TCP は送り直しの待ちを倍々に伸ばすので、数秒の途切れが長い止まりになる。新しい WebSocket は
+    // 新しい TCP の接続なので、待ちが伸びていない。詰まったかどうかは橋には分からない（中身を読まないので、返事が来るはずの
+    // 送りかが分からない）ので、試合中に ENet の返事が1秒止まったときに、使う側が開き直しを頼む。
+    // 開き直すと RelayServer の UDP の口が変わるので、使う側は引っ越しで知らせる
+    static constexpr int64_t REOPEN_GAP_MS = 5000;   ///< 開いてからこれだけは開き直さない（RelayServer は同じ IP から4本まで。古い接続が少し残ることがある）
+
+    /// @brief 頼まれた開き直しをしてよいか。時刻はミリ秒（増えていくだけの時計なら何でもよい）
+    /// @param lastOpenMs  最後に WebSocket が開いた時刻（まだ開いていなければ、ずっと前の値）
+    inline bool CanReopen(int64_t nowMs, int64_t lastOpenMs)
+    {
+        return nowMs - lastOpenMs >= REOPEN_GAP_MS;
+    }
 }

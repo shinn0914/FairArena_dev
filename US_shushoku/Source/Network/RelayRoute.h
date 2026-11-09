@@ -57,4 +57,9 @@ namespace RelayRoute
 
     /// @brief 中継の橋を止める（終了の前に）
     void Shutdown();
+    /// @brief 中継の WebSocket を開いた回数（橋が無ければ 0）。増えたら RelayServer の UDP の口が変わったので、
+    ///        試合中なら引っ越しで知らせる（N3）
+    uint32_t BridgeOpenCount();
+    /// @brief 試合が中継を通っていれば、中継の WebSocket を開き直す（N3。試合中に ENet の返事が1秒止まったとき）
+    void ReopenBridgeForGame();
 }

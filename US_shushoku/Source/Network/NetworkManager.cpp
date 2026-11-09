@@ -180,12 +180,23 @@ void NetworkManager::Update()
 
     // 引っ越し（N3）：試合中にサーバーから1秒返事が無い・ネットワークが変わったら、新しい住所をサーバーに知らせる
     if (g_netChanged.exchange(false)) migrate.Request();
+    // 中継の WebSocket を開き直したら、RelayServer の UDP の口が変わる。返事が止まるのを待たずに知らせる
+    const uint32_t opens = RelayRoute::BridgeOpenCount();
+    if (opens != bridgeOpens)
+    {
+        if (bridgeOpens != 0) migrate.Request();
+        bridgeOpens = opens;
+    }
     if (connected && peer)
     {
         switch (migrate.Update(host, peer))
         {
         case MigrateClient::Event::Started:
-            Debug::Log("[NetworkManager] サーバーからの返事が止まりました。今の住所を知らせます（N3）");
+            Debug::Log(migrate.StartedByRequest()
+                ? "[NetworkManager] 中継を開き直した・ネットワークが変わったので、今の住所を知らせます（N3）"
+                : "[NetworkManager] サーバーからの返事が止まりました。今の住所を知らせます（N3）");
+            // 返事が止まったのなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（中継のときだけ）
+            if (!migrate.StartedByRequest()) RelayRoute::ReopenBridgeForGame();
             break;
         case MigrateClient::Event::Recovered:
             Debug::Log("[NetworkManager] 通信が戻りました（" + std::to_string((int)migrate.ElapsedMs()) + "ms）");

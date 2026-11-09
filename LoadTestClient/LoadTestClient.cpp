@@ -114,7 +114,9 @@ struct Bot
     MigrateClient migrate;            ///< 外向きの住所が変わったときの引っ越し（N3）
     double   lastGsMs = 0.0;          ///< 最後に GameState が届いた時刻
     bool     watchGap = false;        ///< 引っ越しを始めた。GameState の止まりの長さを1回だけ出す
+    double   watchUntilMs = 0.0;      ///< 通信が戻ってから、止まりを数えるのをやめる時刻（0 は戻る前。ラウンドの合間を拾わない）
 };
+
 /// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
 static std::vector<Bot>* g_bots = nullptr;
 
@@ -233,6 +235,7 @@ int main(int argc, char** argv)
     const bool trustDevKey = IsLoopbackHost(mmAddr.host);
 #ifdef _WIN32
     Relay::Bridge relay;
+    uint32_t relayOpens = 1;   ///< 前に見た、中継の WebSocket を開いた回数（増えたら引っ越しで知らせる。N3）
     if (forceRelay)
     {
         Relay::Bridge::Options o;
@@ -507,6 +510,7 @@ int main(int argc, char** argv)
 
                             // 引っ越しを始めた後、最初の長い間隔が「止まっていた長さ」（N3）
                             const double t = NowMs();
+                            if (b->watchGap && b->watchUntilMs > 0.0 && t > b->watchUntilMs) b->watchGap = false;   // 0.1 秒より短かった
                             if (b->watchGap && b->lastGsMs > 0.0 && t - b->lastGsMs > 100.0)
                             {
                                 stallMs.push_back(t - b->lastGsMs);
@@ -549,6 +553,14 @@ int main(int argc, char** argv)
         }
 
         // --- 引っ越し（N3）：サーバーから1秒返事が無ければ、今の住所を知らせる ---
+#ifdef _WIN32
+        // 中継の WebSocket を開き直したら、RelayServer の UDP の口が変わる。返事が止まるのを待たずに知らせる
+        if (forceRelay && relay.OpenCount() != relayOpens)
+        {
+            relayOpens = relay.OpenCount();
+            for (auto& b : bots) b.migrate.Request();
+        }
+#endif
         for (auto& b : bots)
         {
             if (b.state != St::InGame || !b.gamePeer) continue;
@@ -557,11 +569,18 @@ int main(int argc, char** argv)
             case MigrateClient::Event::Started:
                 ++migStarted;
                 b.watchGap = true;
-                printf("[MIGRATE] bot=%d slot=%u サーバーからの返事が止まりました。今の住所を知らせます\n", b.id, (unsigned)b.slot);
+                b.watchUntilMs = 0.0;
+                printf("[MIGRATE] bot=%d slot=%u %s\n", b.id, (unsigned)b.slot, b.migrate.StartedByRequest()
+                    ? "中継を開き直したので、今の住所を知らせます" : "サーバーからの返事が止まりました。今の住所を知らせます");
                 fflush(stdout);
+#ifdef _WIN32
+                // 返事が止まったのなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（5秒に1回まで）
+                if (forceRelay && !b.migrate.StartedByRequest()) relay.Reopen();
+#endif
                 break;
             case MigrateClient::Event::Recovered:
                 ++migRecovered;
+                b.watchUntilMs = now + 500.0;   // 止まりは、たいてい戻る前に届き直した GameState で数え終わっている
                 migMs.push_back(b.migrate.ElapsedMs());
                 printf("[MIGRATE] bot=%d slot=%u 通信が戻りました（%.0fms）\n", b.id, (unsigned)b.slot, b.migrate.ElapsedMs());
                 fflush(stdout);
@@ -620,7 +639,7 @@ int main(int argc, char** argv)
                 b.fireCooldown = 0; b.strafeTimer = 0; b.strafeDir = 1;
                 b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
                 b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
-                b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false;
+                b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false; b.watchUntilMs = 0.0;
                 for (int k = 0; k < 3; ++k)
                 {
                     b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;

@@ -97,6 +97,21 @@ namespace MigrateTest
         ok = ok && AnswerMigrateChallenge(c3, q, resp) && OnMigrateResponse(sv, resp, HOST_B, 6000, 3050.0) == V::Switch;
         Check(r, ok, "N3: クライアントとサーバーの往復で、住所を書き換えられる");
 
+        // 返事が止まって始めた引っ越しの途中で、中継を開き直した（頼まれた）。終わった後に、もう一度は始めない
+        MigrateClientState c4;
+        c4.Begin(kc, SID, SLOT);
+        a = StepMigrateClient(c4, 3000.0, 1000.0);
+        bool okReq = a.started && !a.byRequest;
+        c4.requested = true;
+        StepMigrateClient(c4, 3100.0, 1000.0);
+        a = StepMigrateClient(c4, 3200.0, 3150.0);
+        okReq = okReq && a.recovered;
+        a = StepMigrateClient(c4, 3300.0, 3150.0);
+        Check(r, okReq && !a.started, "N3: 引っ越しの途中に頼まれた分は、終わった後にもう一度始めない");
+        c4.requested = true;
+        a = StepMigrateClient(c4, 3400.0, 3350.0);
+        Check(r, a.started && a.byRequest, "N3: 頼まれて始めたときは、そうと分かる（ログの言葉を分ける）");
+
         cl.Reset();
         Check(r, !cl.ready && !cl.active && cl.counter == 0, "N3: Reset で鍵と番号を消す（クライアント）");
     }

@@ -107,12 +107,21 @@ namespace RelayTest
         Check(r, big == (int)(Relay::BURST_BYTES / Relay::MAX_DATAGRAM), "N2b: 量の上限は大きさで数える");
     }
 
+    /// @brief 中継の開き直しの間隔（N3）
+    void RunReopen(Result& r)
+    {
+        Check(r, Relay::CanReopen(10000, 0), "N3: 開いてから5秒たっていれば、頼まれたら開き直す");
+        Check(r, !Relay::CanReopen(10000, 6000), "N3: 開いてから5秒たつまでは開き直さない（開き直しは5秒に1回まで）");
+        Check(r, Relay::CanReopen(11000, 6000), "N3: 5秒たてば、また開き直せる");
+    }
+
     void Run(Result& r)
     {
         RunFrame(r);
         RunPorts(r);
         RunSubprotocol(r);
         RunRateBucket(r);
+        RunReopen(r);
     }
 }
 

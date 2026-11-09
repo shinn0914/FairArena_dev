@@ -80,6 +80,9 @@ public:
 
     bool IsActive() const { return st.active; }
 
+    /// @brief 最後の引っ越しを、頼まれて始めたか（返事が止まる前。中継を開き直した・ネットワークが変わった）
+    bool StartedByRequest() const { return byRequest; }
+
     /// @brief 始めてからの時間（Recovered・GaveUp の後は、そこまでの時間）
     double ElapsedMs() const { return elapsedMs; }
 
@@ -92,6 +95,7 @@ public:
         const MigrateClientActions a = StepMigrateClient(st, now, (double)peer->lastReceiveTime);
         if (a.sendRequest) SendMigrate(host, peer->address, a.request);
         if (a.kick) KickReliableResends(host, peer);
+        if (a.started) byRequest = a.byRequest;
         if (a.started || st.active || a.recovered || a.gaveUp) elapsedMs = now - st.startMs;
         if (a.gaveUp) return Event::GaveUp;
         if (a.recovered) return Event::Recovered;
@@ -116,4 +120,5 @@ public:
 private:
     MigrateClientState st;
     double elapsedMs = 0.0;
+    bool   byRequest = false;
 };

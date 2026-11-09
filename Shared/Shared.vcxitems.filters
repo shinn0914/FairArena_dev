@@ -87,5 +87,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\MigrateEnet.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\TickClock.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

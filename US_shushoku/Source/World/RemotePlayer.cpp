@@ -19,12 +19,6 @@ static double NowMs()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
-/// @brief double のクランプ（Windows の min/max マクロ回避のため自前実装）。
-static double Clampd(double v, double lo, double hi)
-{
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-
 /// @brief 共有の箱をクライアントの AABB に移す。寸法はサーバーと共有の Hitbox.h から取り、
 ///        ここには数字を書かない（以前は3か所に書かれていて、2か所が古い値のままだった）。
 static Collision::AABB ToAABB(const Hitbox::Box& b)
@@ -64,36 +58,33 @@ void RemotePlayer::Update(float deltaTime)
     jitterMs -= jitterMs * (deltaTime / (float)JITTER_TAU);
     if (jitterMs < 0.0) jitterMs = 0.0;
 
-    // 目標バッファ = ジッター項 + ロス項
-    double target = Clampd(jitterMs * 2.0 + lossPct * LOSS_COEF, MIN_BUFFER_MS, MAX_BUFFER_MS);
-    double diff = target - bufferDelayMs;
-    bufferDelayMs += Clampd(diff, -BUFFER_STEP_MS, BUFFER_GROW_STEP);  // 伸び速く(+20)・縮み遅く(-5)
-
     Vector3 interpTarget = position;
     bool holding = false;
     // いま画面に出す相手が、サーバーの何 tick 目のものか。
     // 位置を決めたのと同じ分岐で決める。スナップショットが無い間は 0＝申告なし
     viewTick = 0.0;
+    // 表示する tick。届いた時刻ではなくサーバーの tick を時間の軸にして、毎秒 60 ずつ一定に進める（Net/TickClock.h）。
+    // 届いた時刻を軸にしていたときは、届き方の揺れがそのまま動きの速さのむらになり、観戦の画面が揺れた（E）
+    const double renderTick = clock.Advance(NowMs(), deltaTime);
 
     if (!snapshots.empty())
     {
-        double renderTime = NowMs() - bufferDelayMs;
         const Snapshot& oldest = snapshots.front();
         const Snapshot& newest = snapshots.back();
         // 向き（Angle16 の raw）。位置と同じ分岐で、同じ時刻のものにする（step4b）
         float yawRaw = newest.yaw;
         float pitchRaw = newest.pitch;
 
-        if (renderTime <= oldest.recvTimeMs)
+        if (renderTick <= (double)oldest.tick)
         {
             interpTarget = oldest.pos;
             viewTick = (double)oldest.tick;
             yawRaw = oldest.yaw;
             pitchRaw = oldest.pitch;
         }
-        else if (renderTime >= newest.recvTimeMs)
+        else if (renderTick >= (double)newest.tick)
         {
-            interpTarget = newest.pos;   // 枯渇＝停止（外挿しない）
+            interpTarget = newest.pos;   // 次が届くまで待つ（外挿しない）
             holding = true;
             viewTick = (double)newest.tick;
         }
@@ -103,15 +94,14 @@ void RemotePlayer::Update(float deltaTime)
             {
                 const Snapshot& s0 = snapshots[i];
                 const Snapshot& s1 = snapshots[i + 1];
-                if (renderTime >= s0.recvTimeMs && renderTime <= s1.recvTimeMs)
+                if (renderTick >= (double)s0.tick && renderTick < (double)s1.tick)
                 {
-                    double span = s1.recvTimeMs - s0.recvTimeMs;
-                    float t = (span > 1e-3) ? (float)((renderTime - s0.recvTimeMs) / span) : 0.0f;
+                    // スナップショットは tick の順に並び、同じ tick は無いので、s1 の tick は s0 より大きい
+                    const float t = (float)((renderTick - (double)s0.tick) / ((double)s1.tick - (double)s0.tick));
                     interpTarget = Vector3::Lerp(s0.pos, s1.pos, t);
-                    // 位置と同じ割合で tick も補間する。サーバーはこの値へ履歴を補間して
-                    // 巻き戻すので、画面と判定が同じ位置を見る。
-                    // 順番が入れ替わって届くと s1 の方が古いことがあるので、差は double で取る
-                    viewTick = (double)s0.tick + ((double)s1.tick - (double)s0.tick) * t;
+                    // 表示する tick がそのまま画面の tick。サーバーはこの値へ履歴を補間して
+                    // 巻き戻すので、画面と判定が同じ位置を見る
+                    viewTick = renderTick;
                     // 向きも同じ割合で。yaw は一周するので、差を int16 で取って近い回り方で補間する
                     yawRaw = s0.yaw + (int16_t)(uint16_t)(s1.yaw - s0.yaw) * t;
                     pitchRaw = s0.pitch + (s1.pitch - s0.pitch) * t;
@@ -201,9 +191,15 @@ void RemotePlayer::SetNetworkState(const Vector3& pos, int hp, uint32_t seq, uin
     }
     lastRecvMs = now;
 
-    // スナップショットを追加（古いものは間引く）
-    snapshots.push_back({ pos, now, serverTick, yaw16, pitch16 });
-    while (snapshots.size() > 32)
+    // 届いた時刻と tick から、表示する tick の見積もりとバッファを更新する（E）
+    clock.OnArrival(serverTick, now);
+
+    // スナップショットを tick の順に並べる。順番が入れ替わって届いたものは正しい位置へ入れ、同じ tick は捨てる
+    auto it = snapshots.end();
+    while (it != snapshots.begin() && (it - 1)->tick > serverTick) --it;
+    if (it != snapshots.begin() && (it - 1)->tick == serverTick) return;
+    snapshots.insert(it, { pos, serverTick, yaw16, pitch16 });
+    while (snapshots.size() > 32)   // 古いものは間引く
         snapshots.pop_front();
 }
 
@@ -212,6 +208,7 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
     this->hp = hp;
     position = pos;
     snapshots.clear();
+    clock.Reset();
     viewTick = 0.0;   // 次の Update まで古い値が残ると、前のラウンドの tick を申告してしまう
     lastRecvMs = 0.0;
     bodyAabb = ToAABB(Hitbox::BodyBox(position.x, position.y, position.z));

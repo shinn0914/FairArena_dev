@@ -46,6 +46,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SignKeys.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Stun.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\TickClock.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\DeterminismTest.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Fixed.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\FixedMath.h" />

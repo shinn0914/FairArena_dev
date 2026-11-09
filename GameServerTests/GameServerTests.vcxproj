@@ -30,6 +30,7 @@
     <ClCompile Include="RulesTests.cpp" />
     <ClCompile Include="SecureTests.cpp" />
     <ClCompile Include="ShotJudgeTests.cpp" />
+    <ClCompile Include="TickClockTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

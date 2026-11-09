@@ -9,6 +9,7 @@
 #include<d3d11.h>
 #include<wrl/client.h>
 #include<deque>
+#include "Net/TickClock.h"
 
 class Graphics;
 class Camera;
@@ -31,8 +32,9 @@ public:
     /// @brief 補間せず即座に配置する（リスポーン用。バッファをクリアしてスナップ）。
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
 
-    /// @brief 現在の適応補間遅延(ms)。ImGui デバッグ表示用。
-    double GetBufferMs() const { return bufferDelayMs; }
+    /// @brief 補間のバッファ(ms)。いちばん早く届く場合より、どれだけ前の tick を出しているか。
+    ///        ImGui のデバッグ表示と、サーバーへ送る補間の遅れに使う
+    double GetBufferMs() const { return clock.BufferMs(); }
     /// @brief 計測ジッター(ms)。ImGui デバッグ表示用。
     double GetJitterMs() const { return jitterMs; }
     /// @brief 最後の Update で出した位置の、サーバー tick（小数あり）。
@@ -102,27 +104,22 @@ private:
     float muzzleRoll = 0.0f;    ///< マズルフラッシュの面内回転(rad)
     static constexpr float MUZZLE_TIME = 0.045f;  ///< 光っている時間(s)
 
-    /// @brief 補間用スナップショット（受信位置＋ローカル受信時刻）。
+    /// @brief 補間用スナップショット（届いた位置と、その位置が属するサーバー tick）。
     struct Snapshot
     {
         DirectX::SimpleMath::Vector3 pos;
-        double recvTimeMs;
         uint32_t tick;      ///< この位置が属するサーバー tick
         uint16_t yaw;       ///< 向き（Angle16 の raw）
         int16_t  pitch;     ///< 上下の向き（Angle16 の raw、上が正）
     };
-    std::deque<Snapshot> snapshots;   ///< 補間バッファ
+    std::deque<Snapshot> snapshots;   ///< 補間バッファ（tick の順。同じ tick は無い）
+    TickClock clock;                  ///< 表示する tick とバッファを決める（サーバーの tick を時間の軸にする。E）
     double viewTick = 0.0;            ///< 画面に出しているサーバー tick（小数あり）。0 は無し
-    double bufferDelayMs = 50.0;      ///< 現在の適応補間遅延(ms)
-    double jitterMs = 0.0;      ///< 計測ジッター(ms)
+    double jitterMs = 0.0;      ///< 計測ジッター(ms)。ImGui のデバッグ表示だけ
     double avgIntervalMs = 16.6;     ///< パケット到着間隔の移動平均(ms, 60tick想定)
     double lastRecvMs = 0.0;      ///< 直近の受信時刻(ms, 0=未受信)
 
-    static constexpr double MIN_BUFFER_MS = 33.0;   ///< 最小バッファ（約2tick）
-    static constexpr double MAX_BUFFER_MS = 200.0;  ///< 最大バッファ
     static constexpr double MAX_EXTRAP_MS = 250.0;  ///< 外挿の上限
-    static constexpr double BUFFER_STEP_MS = 5.0;    ///< バッファ縮小の上限(ms/frame、回復はゆっくり)
-    static constexpr double BUFFER_GROW_STEP = 20.0; ///< バッファ拡大の上限(ms/frame、スパイク即応)
 
     DirectX::SimpleMath::Vector3 prevPos = { 0,0,0 };  ///< 速度推定用（前フレーム位置）
 
@@ -136,7 +133,6 @@ private:
     DirectX::SimpleMath::Vector3 smoothError = { 0,0,0 };
     bool wasHolding = false;
 
-    static constexpr double LOSS_COEF = 12.0;        ///< ロス%→msマージン係数
     static constexpr double JITTER_TAU = 0.5;       ///< ピークホールド減衰時定数(s)
     static constexpr double SMOOTH_TAU = 0.15;      ///< スムージング減衰時定数(s)
     static constexpr float  SNAP_THRESHOLD = 0.5f;  ///< これ以上のズレはスナップ(m)

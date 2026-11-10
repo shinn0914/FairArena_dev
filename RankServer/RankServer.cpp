@@ -2,22 +2,27 @@
  * @file RankServer.cpp
  * @brief ランクサーバー（今は管理の部分だけ。管理と検知の段 M1）。
  *
- *        RankServer --port=8080 --db=rank_dev.db --http-threads=4 --web=web
+ *        RankServer --port=8080 --admin-port=7791 --db=rank_dev.db --http-threads=4 --web=web
  *        RankServer --db=rank_dev.db --create-admin=名前 など（管理者の命令。AdminCli.h）
  *
  *        HTTP は 127.0.0.1 でだけ待ち受ける（外からは nginx の 8443 番だけを通す）。
+ *        各サーバーの数字は 127.0.0.1:7791 で受ける（集める係のスレッド。Collector.h）。
  *        DB の書き込みは DB 係のスレッド1本、読み取りは HTTP のスレッドごとの読み取り専用の接続。
  *        --dev-no-cert は手元の開発だけ（nginx が無いので、機器の証明書を確かめない）。
  */
 #include "AdminCli.h"
+#include "Collector.h"
 #include "Crypto.h"
 #include "DbWorker.h"
 #include "HttpApi.h"
+#include "LiveStore.h"
+#include "MetricsApi.h"
 #include "Schema.h"
 #include "httplib.h"
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -54,6 +59,7 @@ int main(int argc, char** argv)
     }
 
     int port = 8080;
+    int adminPort = ADMIN_LINK_PORT;
     std::string dbPath = "rank_dev.db";
     std::string webDir = "web";
     int threads = 4;
@@ -72,15 +78,16 @@ int main(int argc, char** argv)
     {
         std::string v;
         if (ArgValue(a, "--port", v)) port = std::atoi(v.c_str());
+        else if (ArgValue(a, "--admin-port", v)) adminPort = std::atoi(v.c_str());
         else if (ArgValue(a, "--db", v)) dbPath = v;
         else if (ArgValue(a, "--http-threads", v)) threads = std::atoi(v.c_str());
         else if (ArgValue(a, "--web", v)) webDir = v;
         else if (a == "--dev-no-cert") devNoCert = true;
         else { std::printf("[Rank] 知らない引数: %s\n", a.c_str()); return 2; }
     }
-    if (port <= 0 || port > 65535 || threads < 1 || threads > 32)
+    if (port <= 0 || port > 65535 || adminPort <= 0 || adminPort > 65535 || threads < 1 || threads > 32)
     {
-        std::printf("[Rank] 引数の値が範囲の外です（--port は 1〜65535、--http-threads は 1〜32）\n");
+        std::printf("[Rank] 引数の値が範囲の外です（--port と --admin-port は 1〜65535、--http-threads は 1〜32）\n");
         return 2;
     }
 
@@ -98,20 +105,32 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    // 各サーバーの数字を集める係。待ち受けられなくても管理ページ（ログイン）は動かす
+    LiveStore live;
+    std::string diskPath = std::filesystem::path(dbPath).parent_path().string();
+    if (diskPath.empty()) diskPath = ".";
+    Collector collector(live, diskPath);
+    if (collector.Start((uint16_t)adminPort))
+        std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で、各サーバーの数字を待ちます\n", adminPort);
+    else
+        std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で待ち受けられません（ほかのプログラムが使っていないか）\n", adminPort);
+
     DbReader reader(dbPath);
     HttpApi::Context ctx;
     ctx.reader = &reader;
     ctx.worker = &worker;
     ctx.startedMs = NowMs();
-    ctx.version = "M1b";
+    ctx.version = "M2a";
     ctx.webDir = webDir;
     ctx.devNoCert = devNoCert;
+    ctx.live = &live;
     if (devNoCert)
         std::printf("[Rank] 注意：--dev-no-cert で、機器の証明書を確かめません。手元の開発だけで使ってください\n");
 
     httplib::Server svr;
     HttpApi::Configure(svr, threads);
     HttpApi::Register(svr, ctx);
+    MetricsApi::Register(svr, ctx);
 
     g_server = &svr;
     std::signal(SIGINT, OnSignal);
@@ -122,6 +141,7 @@ int main(int argc, char** argv)
     const bool ok = svr.listen("127.0.0.1", port);
     g_server = nullptr;
 
+    collector.Stop();
     worker.Stop();   // 渡し済みの書き込みを全部終えてから閉じる
     if (!ok)
     {

@@ -99,6 +99,13 @@ namespace
     }
 }
 
+bool HttpApi::RequireLogin(const Context& ctx, const httplib::Request& req, httplib::Response& res)
+{
+    if (Authenticate(ctx, req, NowMs())) return true;
+    SendJson(res, 401, { { "error", "unauthorized" } });
+    return false;
+}
+
 void HttpApi::Configure(httplib::Server& svr, int threads)
 {
     // 受け取る本文は小さい物だけ（ログインの JSON など）。大きな物は読む前に断る

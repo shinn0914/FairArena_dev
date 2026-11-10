@@ -90,5 +90,14 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\TickClock.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\AdminMessages.h">
+      <Filter>Link</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\ProcStats.h">
+      <Filter>Link</Filter>
+    </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\AdminLink.h">
+      <Filter>Link</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

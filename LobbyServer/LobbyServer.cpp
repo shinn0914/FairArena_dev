@@ -18,6 +18,7 @@
  *        ・接続診断の問い合わせ（N1）には、ENet より先に、見えた送り元の住所を返す（Net/DiagEnet.h）
  */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
+#include "Link/AdminLink.h"
 #include "Link/StopSignal.h"
 #include <enet/enet.h>
 #include <iostream>
@@ -67,12 +68,17 @@ struct LobbyClient
     uint16_t  version = 0;
     GameMode  mode = GameMode::Duel;
     double    noMatchmakerMs = 0.0;  ///< 並んでから、マッチメイカーにつながっていなかった時間の合計
+    double    queuedAtMs = 0.0;      ///< 並んだ時刻（組めるまでの待ち時間を管理ページに出す）
 };
+
+/// @brief この1秒に断った数（理由ごと、REJECT_* の順）。管理ページに送ったら 0 に戻す
+static uint16_t g_rejects[AdminLobbyMetrics::REASONS] = {};
 
 /// @brief 並ぶのを断る。理由と、受け付ける版の範囲を伝えてから切る。
 ///        握手の前（版違いの古いクライアント）は暗号化せずに送る
 static void Reject(ENetPeer* peer, uint8_t reason)
 {
+    if (reason < AdminLobbyMetrics::REASONS)++g_rejects[reason];
     RejectedPacket rj{};
     rj.reason = reason;
     rj.minVersion = MIN_CLIENT_VERSION;
@@ -188,6 +194,11 @@ int main(int argc, char** argv)
     std::cout << "[Lobby] マッチメイカー: " << mmHost << ":" << mmPort << " 名札=" << idText << "\n";
     std::cout << "[Lobby] 署名の鍵: " << keyMessage << " 公開鍵=" << SignKeyFingerprint(signKey.publicKey) << "…\n";
 
+    // ランクサーバーへ毎秒の数字を送る（管理ページ）。つながらなくても並びには関係しない
+    AdminLink admin;
+    admin.Configure("[Lobby]", ServiceKind::Lobby, LOBBY_PORT, PROTOCOL_VERSION, INTERNAL_VERSION, 0, __DATE__ " " __TIME__);
+    std::vector<uint32_t> statWaits;   ///< この1秒に組めた人の待ち時間（ミリ秒）
+
     // 接続ごとの暗号化の状態。ENet のピアの並びと同じ番号で持ち、peer->data から指す
     std::vector<SecureChannel> channels(host->peerCount);
     SecureDropStats dropped;
@@ -301,6 +312,7 @@ int main(int argc, char** argv)
                         c->version = ver;
                         c->mode = pkt.mode;
                         c->noMatchmakerMs = 0.0;
+                        c->queuedAtMs = now;
                         // つながっていなければ、つながったときに出し直しでまとめて送る
                         if (mm.Link().IsOpen()) SendTicket(*c, now);
                         std::cout << "[Lobby] JoinQueue 受信 版=" << ver << " モード=" << (int)pkt.mode
@@ -382,6 +394,7 @@ int main(int argc, char** argv)
                     SecureSend(c->peer, *(SecureChannel*)c->peer->data, &mf, sizeof(mf), ENET_PACKET_FLAG_RELIABLE);
                     sentToClients = true;
                     ++statMatched;
+                    if (statWaits.size() < AdminLobbyMetrics::MAX_WAITS) statWaits.push_back((uint32_t)(now - c->queuedAtMs));
                     std::cout << "[Lobby] MatchFound 送信 券=#" << m.ticketId << " sessionID=" << m.sessionID
                         << " ポート=" << m.gamePort << "\n";
                     c->ticketId = 0;
@@ -439,6 +452,9 @@ int main(int argc, char** argv)
 
         if (sentToClients) enet_host_flush(host);
 
+        // ===== ランクサーバー（つなぐ・切れたかを見る。数字は下の1秒ごとの集計で送る） =====
+        admin.Update(now);
+
         // ===== 1秒ごとの集計 =====
         ++statLoops;
         double sinceMs = std::chrono::duration<double, std::milli>(clk::now() - statLast).count();
@@ -459,6 +475,21 @@ int main(int argc, char** argv)
                 dropped = SecureDropStats{};
             }
             fflush(stdout);
+
+            // ランクサーバーへ（管理ページ）
+            AdminLobbyMetrics am{};
+            am.loopHz = (float)(statLoops / sec);
+            am.clients = (uint16_t)clients.size();
+            am.mmConnected = mm.Link().IsOpen() ? 1 : 0;
+            for (const auto& c : clients)
+                if (c.ticketId != 0 && (int)c.mode < AdminLobbyMetrics::MODES) ++am.queued[(int)c.mode];
+            am.matched = (uint16_t)statMatched;
+            for (int i = 0; i < AdminLobbyMetrics::REASONS; ++i) am.rejected[i] = g_rejects[i];
+            am.waitCount = (uint8_t)statWaits.size();
+            for (size_t i = 0; i < statWaits.size(); ++i) am.waitMs[i] = statWaits[i];
+            admin.SendMetrics(am, now);
+            std::fill(std::begin(g_rejects), std::end(g_rejects), (uint16_t)0);
+            statWaits.clear();
 
             statLast = clk::now();
             statLoops = 0; statMatched = 0; statRejected = 0;
@@ -482,6 +513,8 @@ int main(int argc, char** argv)
             if (bye.type == ENET_EVENT_TYPE_RECEIVE) enet_packet_destroy(bye.packet);
     }
     mm.Link().Close();
+
+    admin.SendBye(NowMs());   // 管理ページに「落ちた」ではなく「止めた」と出す
 
     enet_host_destroy(host);
     enet_deinitialize();

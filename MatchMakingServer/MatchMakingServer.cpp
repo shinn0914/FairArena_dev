@@ -15,6 +15,7 @@
  *        ・何も届かない間は眠る（最長 50ms）。届いたらすぐ起きる
  */
 #include "Link/TcpLink.h"
+#include "Link/AdminLink.h"
 #include "Link/StopSignal.h"
 #include <iostream>
 #include <vector>
@@ -380,6 +381,11 @@ int main()
     std::cout << "[MatchmakingServer] 起動完了 中の連絡口: 127.0.0.1:" << MATCHMAKER_LINK_PORT
         << " (内部の版 v" << INTERNAL_VERSION << ")\n";
     std::cout << "[MatchmakingServer] 受付停止の印: " << flagPath.u8string() << "\n";
+
+    // ランクサーバーへ毎秒の数字を送る（管理ページ）。つながらなくても組み合わせには関係しない
+    AdminLink admin;
+    admin.Configure("[MatchmakingServer]", ServiceKind::MatchMaker, MATCHMAKER_LINK_PORT, 0, INTERNAL_VERSION, 0,
+        __DATE__ " " __TIME__);
 
     std::vector<LinkEntry>    links;
     TicketQueue               queue;
@@ -814,6 +820,9 @@ int main()
         placements.erase(std::remove_if(placements.begin(), placements.end(),
             [](const Placement& p) { return p.done; }), placements.end());
 
+        // ===== ランクサーバー（つなぐ・切れたかを見る。数字は下の1秒ごとの集計で送る） =====
+        admin.Update(now);
+
         // ===== 1秒ごとの集計 =====
         ++statLoops;
         double sinceMs = std::chrono::duration<double, std::milli>(clk::now() - statLast).count();
@@ -824,11 +833,12 @@ int main()
             // ゲームサーバーごとの「ポート:試合数/定員」。どこに置かれたかが見える。
             // 受付を止めて、試合が終わるのを待っているものには（停止中）を付ける
             std::string list;
-            int lobbies = 0;
+            int lobbies = 0, servers = 0;
             for (const auto& e : links)
             {
                 if (e.role == LinkRole::Lobby && e.lobby.registered) ++lobbies;
                 if (e.role != LinkRole::GameServer || !e.gs.registered) continue;
+                ++servers;
                 list += " " + std::to_string(e.gs.gamePort) + ":" + std::to_string(Busy(e.gs))
                     + "/" + std::to_string(e.gs.capacity);
                 if (e.gs.loadSeen && !e.gs.accepting) list += "(停止中)";
@@ -841,6 +851,19 @@ int main()
                 statMatches / sec, statFailed / sec,
                 statLoops / sec, maintenance ? 1 : 0, list.c_str());
             fflush(stdout);
+
+            // ランクサーバーへ（管理ページ）
+            AdminMatchMetrics am{};
+            am.loopHz = (float)(statLoops / sec);
+            am.lobbies = (uint16_t)lobbies;
+            am.servers = (uint16_t)servers;
+            am.tickets = (uint16_t)queue.Size();
+            am.waiting = (uint16_t)queue.Waiting();
+            am.placing = (uint16_t)placements.size();
+            am.matches = (uint16_t)statMatches;
+            am.failed = (uint16_t)statFailed;
+            am.maintenance = maintenance ? 1 : 0;
+            admin.SendMetrics(am, now);
 
             statLast = clk::now();
             statLoops = 0; statMatches = 0; statFailed = 0;
@@ -856,6 +879,7 @@ int main()
 
     // 停止の合図。ロビーとゲームサーバーは繋ぎ直して、券と登録を出し直す
     std::cout << "[MatchmakingServer] 停止の合図を受けました。終了します\n";
+    admin.SendBye(NowMs());   // 管理ページに「落ちた」ではなく「止めた」と出す
     links.clear();
     listener.Close();
     TcpLink::Cleanup();

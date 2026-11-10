@@ -137,10 +137,14 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\RankServer\AdminAuth.cpp" />
+    <ClCompile Include="..\RankServer\Collector.cpp" />
     <ClCompile Include="..\RankServer\Crypto.cpp" />
     <ClCompile Include="..\RankServer\Db.cpp" />
     <ClCompile Include="..\RankServer\DbWorker.cpp" />
+    <ClCompile Include="..\RankServer\HostStats.cpp" />
     <ClCompile Include="..\RankServer\HttpApi.cpp" />
+    <ClCompile Include="..\RankServer\LiveStore.cpp" />
+    <ClCompile Include="..\RankServer\MetricsApi.cpp" />
     <ClCompile Include="..\RankServer\Qr.cpp" />
     <ClCompile Include="..\RankServer\Schema.cpp" />
     <ClCompile Include="..\US_shushoku\thirdparty\qrcodegen\qrcodegen.cpp">
@@ -163,6 +167,7 @@
     <ClCompile Include="DbWorkerTests.cpp" />
     <ClCompile Include="HttpTests.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MetricsTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestDb.h" />

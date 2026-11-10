@@ -152,10 +152,14 @@
     </ClCompile>
     <ClCompile Include="AdminAuth.cpp" />
     <ClCompile Include="AdminCli.cpp" />
+    <ClCompile Include="Collector.cpp" />
     <ClCompile Include="Crypto.cpp" />
     <ClCompile Include="Db.cpp" />
     <ClCompile Include="DbWorker.cpp" />
+    <ClCompile Include="HostStats.cpp" />
     <ClCompile Include="HttpApi.cpp" />
+    <ClCompile Include="LiveStore.cpp" />
+    <ClCompile Include="MetricsApi.cpp" />
     <ClCompile Include="Qr.cpp" />
     <ClCompile Include="RankServer.cpp" />
     <ClCompile Include="Schema.cpp" />
@@ -163,10 +167,14 @@
   <ItemGroup>
     <ClInclude Include="AdminAuth.h" />
     <ClInclude Include="AdminCli.h" />
+    <ClInclude Include="Collector.h" />
     <ClInclude Include="Crypto.h" />
     <ClInclude Include="Db.h" />
     <ClInclude Include="DbWorker.h" />
+    <ClInclude Include="HostStats.h" />
     <ClInclude Include="HttpApi.h" />
+    <ClInclude Include="LiveStore.h" />
+    <ClInclude Include="MetricsApi.h" />
     <ClInclude Include="Qr.h" />
     <ClInclude Include="Schema.h" />
   </ItemGroup>

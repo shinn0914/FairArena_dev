@@ -10,6 +10,7 @@
  *        停止の合図（SIGTERM・Ctrl+C）を受けたら、口を閉じて終わる。
  */
 #include "Link/TcpLink.h"    // winsock2.h を先に読む
+#include "Link/AdminLink.h"
 #include "Link/StopSignal.h"
 #include "Net/RelayFrame.h"
 #include "Net/Stun.h"
@@ -34,7 +35,7 @@ static_assert(CPPHTTPLIB_WEBSOCKET_MAX_PAYLOAD_LENGTH == Relay::MAX_MESSAGE, "We
 
 namespace
 {
-    std::atomic<uint32_t> g_bindings{ 0 };     ///< この1分に答えた Binding の数
+    std::atomic<uint64_t> g_bindings{ 0 };     ///< 答えた Binding の数（合計。1分の集計と管理の数字は差を取る）
     std::atomic<uint32_t> g_logLines{ 0 };     ///< この1分に出した libjuice のログの行の数
     std::atomic<uint32_t> g_suppressed{ 0 };   ///< この1分に出さなかった libjuice のログの行の数
     std::mutex g_logMutex;
@@ -99,9 +100,31 @@ namespace
     std::map<std::string, int> g_perIp;              ///< 中継中の数（IP ごと）
     std::atomic<uint32_t> g_nextId{ 1 };
 
-    // この1分の集計
+    // 数え物の合計（起動してから。1分の集計と、毎秒の管理の数字は、それぞれ前の写しとの差を出す）
     std::atomic<uint64_t> g_msgsUp{ 0 }, g_msgsDown{ 0 }, g_bytesUp{ 0 }, g_bytesDown{ 0 };
-    std::atomic<uint32_t> g_dropped{ 0 }, g_rejected{ 0 };
+    std::atomic<uint64_t> g_dropped{ 0 }, g_rejected{ 0 };
+
+    /// @brief 数え物の合計の写し
+    struct Totals
+    {
+        uint64_t bindings = 0, msgsUp = 0, msgsDown = 0, bytesUp = 0, bytesDown = 0, dropped = 0, rejected = 0;
+
+        static Totals Now()
+        {
+            Totals t;
+            t.bindings = g_bindings; t.msgsUp = g_msgsUp; t.msgsDown = g_msgsDown;
+            t.bytesUp = g_bytesUp; t.bytesDown = g_bytesDown; t.dropped = g_dropped; t.rejected = g_rejected;
+            return t;
+        }
+        Totals operator-(const Totals& o) const
+        {
+            Totals d;
+            d.bindings = bindings - o.bindings; d.msgsUp = msgsUp - o.msgsUp; d.msgsDown = msgsDown - o.msgsDown;
+            d.bytesUp = bytesUp - o.bytesUp; d.bytesDown = bytesDown - o.bytesDown;
+            d.dropped = dropped - o.dropped; d.rejected = rejected - o.rejected;
+            return d;
+        }
+    };
 
     /// @brief 送り元の IP。nginx が付ける X-Real-IP（無ければ直接つないできた相手。手元の試験のとき）
     std::string ClientIp(const httplib::Request& req)
@@ -364,20 +387,50 @@ int main(int argc, char** argv)
         std::cout << "[Relay] 自己確認 OK：2つの口が STUN に答えました\n" << std::flush;
         g_bindings = 0;
 
+
+        // ランクサーバーへ毎秒の数字を送る（管理ページ）。つながらなくても中継には関係しない
+        AdminLink admin;
+        admin.Configure("[Relay]", ServiceKind::Relay, (uint16_t)relayPort, 0, 0, 0, __DATE__ " " __TIME__);
+        auto steadyMs = [](std::chrono::steady_clock::time_point t) {
+            return std::chrono::duration<double, std::milli>(t.time_since_epoch()).count();
+            };
+
         auto last = std::chrono::steady_clock::now();
+        auto lastSecond = last;
+        Totals minuteBase = Totals::Now(), secondBase = minuteBase;
         while (!StopSignal::Requested())
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             const auto now = std::chrono::steady_clock::now();
+            admin.Update(steadyMs(now));
+            if (now - lastSecond >= std::chrono::seconds(1))
+            {
+                lastSecond = now;
+                const Totals t = Totals::Now(), d = t - secondBase;
+                secondBase = t;
+                AdminRelayMetrics am{};
+                am.sessions = (uint16_t)g_sessions.load();
+                am.maxSessions = (uint16_t)MAX_SESSIONS;
+                am.msgsUp = (uint32_t)d.msgsUp;
+                am.msgsDown = (uint32_t)d.msgsDown;
+                am.bytesUp = (uint32_t)d.bytesUp;
+                am.bytesDown = (uint32_t)d.bytesDown;
+                am.dropped = (uint32_t)d.dropped;
+                am.rejected = (uint32_t)d.rejected;
+                am.stunBindings = (uint32_t)d.bindings;
+                admin.SendMetrics(am, steadyMs(now));
+            }
             if (now - last < std::chrono::minutes(1)) continue;
             last = now;
             // 1分ごとの集計。何も無かった分は出さない
-            const uint32_t bindings = g_bindings.exchange(0);
+            const Totals t = Totals::Now(), d = t - minuteBase;
+            minuteBase = t;
+            const uint64_t bindings = d.bindings;
             const uint32_t suppressed = g_suppressed.exchange(0);
             g_logLines = 0;
-            const uint64_t msgsUp = g_msgsUp.exchange(0), msgsDown = g_msgsDown.exchange(0);
-            const uint64_t bytesUp = g_bytesUp.exchange(0), bytesDown = g_bytesDown.exchange(0);
-            const uint32_t dropped = g_dropped.exchange(0), rejected = g_rejected.exchange(0);
+            const uint64_t msgsUp = d.msgsUp, msgsDown = d.msgsDown;
+            const uint64_t bytesUp = d.bytesUp, bytesDown = d.bytesDown;
+            const uint64_t dropped = d.dropped, rejected = d.rejected;
             const int sessions = g_sessions.load();
             if (bindings > 0 || suppressed > 0)
             {
@@ -397,6 +450,7 @@ int main(int argc, char** argv)
             }
         }
         std::cout << "[Relay] 停止の合図を受けました。終了します\n";
+        admin.SendBye(steadyMs(std::chrono::steady_clock::now()));   // 管理ページに「落ちた」ではなく「止めた」と出す
     }
 
     relay.stop();

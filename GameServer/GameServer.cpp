@@ -9,6 +9,7 @@
   *        クライアントの外向きの住所が変わったら、接続を切らずに住所だけを書き換える（N3 の引っ越し、Net/Migrate.h）。
   */
 #include "Link/TcpLink.h"   // winsock2.h を enet より先に読む
+#include "Link/AdminLink.h"
 #include "Link/StopSignal.h"
 #ifdef _WIN32
 #include <mswsock.h>   // SIO_UDP_CONNRESET
@@ -133,12 +134,8 @@ static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity
     std::cout << "\n";
 }
 
-/**
- * @brief 毎秒の空き状況をマッチメイカーへ知らせる。生きている知らせも兼ねる。
- *        数はここで毎回数え直すので、試合終了の知らせ（SessionClosed）が
- *        切れている間に失われても、次の報告でマッチメイカー側が正しい値に戻る。
- */
-static void SendLoad(TcpLink::Conn& link, double loopHz, double workAvgMs, double kbOut, double now)
+/// @brief 今の試合・予約・人数と、受付中か（マッチメイカーへの Load と、管理の数字で使う）
+static SvcLoad CountLoad()
 {
     SvcLoad ld{};
     for (const auto& ps : g_pending)
@@ -149,6 +146,17 @@ static void SendLoad(TcpLink::Conn& link, double loopHz, double workAvgMs, doubl
         ld.players += RuleOf(ps.mode).players;
     }
     ld.accepting = g_draining ? 0 : 1;   // 0 ならマッチメイカーはもう置かない
+    return ld;
+}
+
+/**
+ * @brief 毎秒の空き状況をマッチメイカーへ知らせる。生きている知らせも兼ねる。
+ *        数はここで毎回数え直すので、試合終了の知らせ（SessionClosed）が
+ *        切れている間に失われても、次の報告でマッチメイカー側が正しい値に戻る。
+ */
+static void SendLoad(TcpLink::Conn& link, double loopHz, double workAvgMs, double kbOut, double now)
+{
+    SvcLoad ld = CountLoad();
     ld.loopHz = (float)loopHz;
     ld.workAvgMs = (float)workAvgMs;
     ld.kbOutPerSec = (float)kbOut;
@@ -522,6 +530,11 @@ int main(int argc, char** argv)
     mm.SetTarget(mmHost, mmPort);
     double lastLoopHz = 0.0, lastWorkAvg = 0.0, lastKbOut = 0.0;   // 直近の [STAT] の値（Load に載せる）
 
+    // ランクサーバーへ毎秒の数字を送る（管理ページ）。つながらなくても試合には関係しない
+    AdminLink admin;
+    admin.Configure("[GameServer]", ServiceKind::GameServer, gamePort, PROTOCOL_VERSION, INTERNAL_VERSION, detHash,
+        __DATE__ " " __TIME__);
+
     // 停止の合図を受けた後の経過（S3）
     double drainLogMs = 0.0;      ///< 「残り N 試合」を最後に出した時刻
     double lingerUntilMs = 0.0;   ///< 試合が0になった後、ここまで待って終了する（0 = まだ）
@@ -540,6 +553,11 @@ int main(int argc, char** argv)
     uint32_t lastRecvB = server->totalReceivedData;
     uint32_t lastStarve0 = 0, lastStarve1 = 0;
     uint32_t lastHold0 = 0, lastHold1 = 0;
+    uint32_t statOverBudget = 0;               ///< この1秒に、処理時間が 1 tick を超えたループの数
+    uint32_t lastStarveAll = 0, lastHoldAll = 0;   ///< 全員の推測と待ちの合計（管理の数字。[STAT] は席 0・1 だけ）
+
+    // 60Hz の予算（1 tick）。眠る時間と、予算を超えたループを数えるのに使う
+    constexpr double TICK_BUDGET_MS = 1000.0 / 60.0;
 
     while (true)
     {
@@ -722,6 +740,9 @@ int main(int argc, char** argv)
                 std::cout << "[GameServer] マッチメイカーとの接続が切れました（試合は続けます）\n";
         }
 
+        // --- ランクサーバーとの連絡（つなぐ・切れたかを見る。数字は下の1秒ごとの集計で送る） ---
+        admin.Update(NowMs());
+
         // 終わったセッションの予約と、揃わないまま期限切れになった予約を捨てる。
         // sessions の delete より前に実行すること（ポインタが生きている間に判定する）
         {
@@ -815,6 +836,7 @@ int main(int argc, char** argv)
         double workMs = std::chrono::duration<double, std::milli>(clk::now() - loopBegin).count();
         statWorkSum += workMs;
         if (workMs > statWorkMax) statWorkMax = workMs;
+        if (workMs > TICK_BUDGET_MS) ++statOverBudget;
         ++statLoops;
 
         // 1秒ごとに集計を出力
@@ -881,8 +903,40 @@ int main(int argc, char** argv)
             lastKbOut = sentB / sec / 1024.0;
             SendLoad(mm.Link(), lastLoopHz, lastWorkAvg, lastKbOut, NowMs());
 
+            // ランクサーバーへ（管理ページ）。推測と待ちは、全部の試合の全員の合計（使わない席は 0 のまま）
+            {
+                uint32_t svAll = 0, hvAll = 0;
+                for (auto* s : sessions)
+                {
+                    for (int slot = 0; slot < MAX_PLAYERS; ++slot)
+                    {
+                        svAll += s->GetStarveCount(slot);
+                        hvAll += s->GetHoldCount(slot);
+                    }
+                }
+                const SvcLoad ld = CountLoad();
+                AdminGameMetrics am{};
+                am.loopHz = (float)lastLoopHz;
+                am.workAvgMs = (float)lastWorkAvg;
+                am.workMaxMs = (float)statWorkMax;
+                am.overBudget = (uint16_t)std::min<uint32_t>(statOverBudget, 0xFFFF);
+                am.sessions = ld.sessions;
+                am.pending = ld.pending;
+                am.players = ld.players;
+                am.accepting = ld.accepting;
+                am.inKBps = (float)(recvB / sec / 1024.0);
+                am.outKBps = (float)(sentB / sec / 1024.0);
+                am.inPktps = (float)(recvPk / sec);
+                am.outPktps = (float)(sentPk / sec);
+                am.starve = (svAll >= lastStarveAll) ? svAll - lastStarveAll : 0;   // 試合が消えて減ったら 0
+                am.hold = (hvAll >= lastHoldAll) ? hvAll - lastHoldAll : 0;
+                lastStarveAll = svAll;
+                lastHoldAll = hvAll;
+                admin.SendMetrics(am, NowMs());
+            }
+
             statLast = clk::now();
-            statLoops = 0; statWorkSum = 0.0; statWorkMax = 0.0;
+            statLoops = 0; statWorkSum = 0.0; statWorkMax = 0.0; statOverBudget = 0;
             lastSentPk = server->totalSentPackets;
             lastRecvPk = server->totalReceivedPackets;
             lastSentB = server->totalSentData;
@@ -893,13 +947,13 @@ int main(int argc, char** argv)
         // 60Hz の予算から実処理時間を差し引いた分だけ眠る。
         // 固定16msだと実周期 = 16ms + 処理時間 になり、
         // 負荷が増えるほど GameState の配信レートが 60Hz を割る。
-        constexpr double TICK_BUDGET_MS = 1000.0 / 60.0;
         double sleepMs = TICK_BUDGET_MS - workMs;
         if (sleepMs > 0.0)
             std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(sleepMs));
     }
 
     // 停止の合図で、試合が全部終わってから抜けてきた
+    admin.SendBye(NowMs());   // 管理ページに「落ちた」ではなく「止めた」と出す
     mm.Link().Close();
     enet_host_flush(server);
     enet_host_destroy(server);

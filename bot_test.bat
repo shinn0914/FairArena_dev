@@ -1,8 +1,9 @@
 @echo off
-rem Bot check: the matchmaker, two game servers, the lobby, demo bots, one client.
+rem Bot check: the rank server, the matchmaker, two game servers, the lobby, demo bots, one client.
 rem Demo bots: one waits for 1v1, three for 2v2 and three for free-for-all,
 rem so a single player can start any mode. Their windows start minimized.
 rem Debug build so the Sim Debug overlay is available while tuning the bot.
+rem Admin page: http://127.0.0.1:8080/admin/ (local only, no client certificate).
 
 setlocal
 set BIN=%~dp0x64\Debug
@@ -14,11 +15,13 @@ if not exist "%BIN%\LoadTestClient.exe" (
 )
 
 taskkill /f /im GameServer.exe >nul 2>&1
+taskkill /f /im RankServer.exe >nul 2>&1
 taskkill /f /im MatchMakingServer.exe >nul 2>&1
 taskkill /f /im LobbyServer.exe >nul 2>&1
 taskkill /f /im LoadTestClient.exe >nul 2>&1
 if exist "%BIN%\session_a.txt" del "%BIN%\session_a.txt"
 
+start "RankServer"     /d "%~dp0RankServer" "%BIN%\RankServer.exe" --dev-no-cert
 start "MatchMaking"    /d "%BIN%" MatchMakingServer.exe
 start "GameServer7800" /d "%BIN%" GameServer.exe --port=7800 --allow-dev
 start "GameServer7801" /d "%BIN%" GameServer.exe --port=7801 --allow-dev

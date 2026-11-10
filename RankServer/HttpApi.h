@@ -3,7 +3,8 @@
 #include <cstdint>
 #include <string>
 
-namespace httplib { class Server; }
+namespace httplib { class Server; struct Request; struct Response; }
+class LiveStore;
 
 /**
  * @file HttpApi.h
@@ -26,6 +27,7 @@ namespace HttpApi
         std::string version;            ///< ランクサーバーの版（ビルドの印）
         std::string webDir;             ///< 管理ページのファイル（index.html など）のフォルダー。空なら出さない
         bool        devNoCert = false;  ///< 手元の開発だけ：機器の証明書を確かめない（nginx が無いため）
+        LiveStore* live = nullptr;     ///< 各サーバーと機械の今の数字（MetricsApi が読む）   
     };
 
     /// @brief API の頭
@@ -38,6 +40,9 @@ namespace HttpApi
 
     /// @brief 受け口の守りの設定（大きさ・待ち時間・スレッドの数）
     void Configure(httplib::Server& svr, int threads);
+
+    /// @brief ログインしているか（Cookie か、専用の道具のトークン）。していなければ 401 を返して false
+    bool RequireLogin(const Context& ctx, const httplib::Request& req, httplib::Response& res);
 }
 
 /// @brief 今の時刻（UNIX ミリ秒）

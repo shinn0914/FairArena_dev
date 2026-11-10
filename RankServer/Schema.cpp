@@ -1,0 +1,118 @@
+﻿/**
+ * @file Schema.cpp
+ * @brief DB の表の形と、その版の更新。
+ */
+#include "Schema.h"
+#include <string>
+
+namespace
+{
+    /**
+     * @brief 版ごとに当てる SQL。STEPS[0] が版1。足すときは後ろに足すだけにし、
+     *        出した版の中身は変えない（もう当てた DB には二度と当たらないため）。
+     *        時刻はどれも UNIX ミリ秒。STRICT で、列の型と違う値を入れたら断る。
+     */
+    const char* const STEPS[] = {
+        // ---- 版1：管理者（M1）----
+        R"SQL(
+        CREATE TABLE admins (
+            id             INTEGER PRIMARY KEY,
+            name           TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash  TEXT    NOT NULL,              -- Argon2id（libsodium の crypto_pwhash_str）
+            totp_secret    BLOB    NOT NULL,              -- TOTP の秘密の値（20 バイト）
+            totp_last_step INTEGER NOT NULL DEFAULT 0,    -- 最後に通した TOTP の番号（同じコードの使い回しを断る）
+            created_at     INTEGER NOT NULL,
+            disabled_at    INTEGER                        -- NULL＝使える
+        ) STRICT;
+
+        -- 管理ページを開いてよい機器（クライアント証明書）。指紋は nginx が渡す SHA-1 の16進（小文字）
+        CREATE TABLE admin_devices (
+            id          INTEGER PRIMARY KEY,
+            name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+            fingerprint TEXT    NOT NULL UNIQUE,
+            created_at  INTEGER NOT NULL,
+            revoked_at  INTEGER                           -- NULL＝使える
+        ) STRICT;
+
+        -- ブラウザのログイン（Cookie）。DB には Cookie の値の SHA-256 だけを残す
+        CREATE TABLE admin_sessions (
+            token_hash   BLOB    PRIMARY KEY,
+            admin_id     INTEGER NOT NULL REFERENCES admins(id),
+            device_id    INTEGER REFERENCES admin_devices(id),
+            created_at   INTEGER NOT NULL,
+            expires_at   INTEGER NOT NULL,
+            last_used_at INTEGER NOT NULL
+        ) STRICT;
+        CREATE INDEX admin_sessions_expires ON admin_sessions(expires_at);
+
+        -- 専用の道具のトークン（Authorization: Bearer）。DB には SHA-256 だけを残す
+        CREATE TABLE admin_tokens (
+            id         INTEGER PRIMARY KEY,
+            name       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+            token_hash BLOB    NOT NULL UNIQUE,
+            admin_id   INTEGER NOT NULL REFERENCES admins(id),
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            revoked_at INTEGER
+        ) STRICT;
+
+        -- ログインの記録（成功も失敗も）。管理者自身の IP は残す（入られたことに気づくため）
+        CREATE TABLE admin_logins (
+            id         INTEGER PRIMARY KEY,
+            ts         INTEGER NOT NULL,
+            admin_name TEXT    NOT NULL,                  -- 入力された名前（長さは確かめてから入れる）
+            admin_id   INTEGER REFERENCES admins(id),     -- 名前が合わなければ NULL
+            result     TEXT    NOT NULL,                  -- ok・bad_password・bad_code・locked・no_device など
+            device_id  INTEGER REFERENCES admin_devices(id),
+            ip         TEXT    NOT NULL
+        ) STRICT;
+        CREATE INDEX admin_logins_ts ON admin_logins(ts);
+
+        -- 「管理者名＋IP」ごとの失敗の数。止める時間が過ぎたら行を消す
+        CREATE TABLE admin_login_failures (
+            admin_name   TEXT    NOT NULL COLLATE NOCASE,
+            ip           TEXT    NOT NULL,
+            failed_count INTEGER NOT NULL,
+            locked_until INTEGER NOT NULL,
+            PRIMARY KEY (admin_name, ip)
+        ) STRICT;
+        )SQL",
+    };
+    static_assert(sizeof(STEPS) / sizeof(STEPS[0]) == Schema::CURRENT, "STEPS の数と CURRENT がずれている");
+}
+
+int Schema::Version(Db& db)
+{
+    Stmt st = db.Prepare("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version'");
+    st.Step();
+    if (st.Int64(0) == 0) return 0;
+    Stmt v = db.Prepare("SELECT version FROM schema_version");
+    return v.Step() ? (int)v.Int64(0) : 0;
+}
+
+int Schema::Migrate(Db& db)
+{
+    // 版の表そのものは、どの版よりも先に作る（中身は1行だけ）
+    {
+        Transaction tx(db);
+        db.Exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL) STRICT;");
+        Stmt c = db.Prepare("SELECT count(*) FROM schema_version");
+        c.Step();
+        if (c.Int64(0) == 0) db.Exec("INSERT INTO schema_version (version) VALUES (0);");
+        tx.Commit();
+    }
+
+    int v = Version(db);
+    if (v > CURRENT)
+        throw DbError("DB の版 " + std::to_string(v) + " は、このランクサーバー（版 " + std::to_string(CURRENT) +
+            "）より新しい。古いランクサーバーで新しい DB を開かない");
+
+    for (; v < CURRENT; ++v)
+    {
+        Transaction tx(db);
+        db.Exec(STEPS[v]);
+        db.Prepare("UPDATE schema_version SET version = ?").Bind(1, v + 1).Run();
+        tx.Commit();
+    }
+    return v;
+}

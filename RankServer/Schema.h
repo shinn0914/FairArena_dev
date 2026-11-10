@@ -1,0 +1,25 @@
+﻿#pragma once
+#include "Db.h"
+
+/**
+ * @file Schema.h
+ * @brief DB の表の形と、その版の更新。
+ *
+ *        起動するたびに Migrate を呼び、足りない版の分だけ順に当てる。1つの版は1つの
+ *        トランザクションで当てるので、途中で落ちても半端な形は残らない。表は使う段で足す
+ *        （版1＝管理者の表。監視の表は M2 で版2 にする）。
+ */
+namespace Schema
+{
+    /// @brief このランクサーバーが知っている一番新しい版
+    constexpr int CURRENT = 1;
+
+    /// @brief 今の DB の版。まだ何も無ければ 0
+    int Version(Db& db);
+
+    /**
+     * @brief 表の形を CURRENT まで上げて、上げた後の版を返す。
+     *        DB の版が CURRENT より新しい（新しいランクサーバーが作った DB）なら、何もせず DbError
+     */
+    int Migrate(Db& db);
+}

@@ -62,6 +62,10 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GameServerTests", "GameServ
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RelayServer", "RelayServer\RelayServer.vcxproj", "{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RankServer", "RankServer\RankServer.vcxproj", "{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "RankServerTests", "RankServerTests\RankServerTests.vcxproj", "{8DD7C577-588C-4697-95EB-1D92A71E1440}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -126,6 +130,22 @@ Global
 		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x64.Build.0 = Release|x64
 		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x86.ActiveCfg = Release|Win32
 		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED}.Release|x86.Build.0 = Release|Win32
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Debug|x64.ActiveCfg = Debug|x64
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Debug|x64.Build.0 = Debug|x64
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Debug|x86.ActiveCfg = Debug|Win32
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Debug|x86.Build.0 = Debug|Win32
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Release|x64.ActiveCfg = Release|x64
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Release|x64.Build.0 = Release|x64
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Release|x86.ActiveCfg = Release|Win32
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2}.Release|x86.Build.0 = Release|Win32
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Debug|x64.ActiveCfg = Debug|x64
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Debug|x64.Build.0 = Debug|x64
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Debug|x86.ActiveCfg = Debug|Win32
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Debug|x86.Build.0 = Debug|Win32
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Release|x64.ActiveCfg = Release|x64
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Release|x64.Build.0 = Release|x64
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Release|x86.ActiveCfg = Release|Win32
+		{8DD7C577-588C-4697-95EB-1D92A71E1440}.Release|x86.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -138,6 +158,8 @@ Global
 		{D725AE82-2241-43A6-B254-9EE2F1EFF959} = {037518DE-851D-429A-822F-67BC07FF22EB}
 		{0A45EB87-9F53-4B42-B144-5C58EE55F2C8} = {24B47FF2-D116-4F0E-8AB6-F7ECC382BE32}
 		{C4BCF2FD-ADEC-4891-ACE6-94E10CD753ED} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
+		{5288C385-81D9-4D8C-8CD1-BDA1E49E04B2} = {BC649F17-89A1-4700-A4B8-B0BB30F37EF8}
+		{8DD7C577-588C-4697-95EB-1D92A71E1440} = {24B47FF2-D116-4F0E-8AB6-F7ECC382BE32}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {80B0EA54-1689-4D3A-B597-4C5A5A73E17B}
@@ -146,7 +168,9 @@ Global
 		Shared\Shared.vcxitems*{0282944f-acbe-4495-bdb6-ac22b5a548f9}*SharedItemsImports = 9
 		Shared\Shared.vcxitems*{0a45eb87-9f53-4b42-b144-5c58ee55f2c8}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{134ed20a-3e00-4c29-9c2c-6e2d22a38a60}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{5288c385-81d9-4d8c-8cd1-bda1e49e04b2}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{5e2c8b41-7a3d-4f19-9c6e-2b8d0f4a7c13}*SharedItemsImports = 4
+		Shared\Shared.vcxitems*{8dd7c577-588c-4697-95eb-1d92a71e1440}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{a9dde2ad-6238-4d63-ad4a-cf6537be2df9}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{ab97beb9-cb38-415e-9c60-c28918e5b5c8}*SharedItemsImports = 4
 		Shared\Shared.vcxitems*{c4bcf2fd-adec-4891-ace6-94e10cd753ed}*SharedItemsImports = 4

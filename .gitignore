@@ -22,6 +22,9 @@ ipch/
 
 # ImGui のウィンドウ配置（起動するたびに書き換わる）
 imgui.ini
-
+# ランクサーバーの DB（手元で動かすと、起動したフォルダーにできる）
+*.db
+*.db-wal
+*.db-shm
 # NuGet packages
 packages/

@@ -29,6 +29,7 @@ namespace HttpTest
             ctx.reader = &reader;
             ctx.startedMs = NowMs();
             ctx.version = "test";
+            ctx.devNoCert = true;   // ここでは受け口の土台だけを見る（機器の確かめは AdminTests で見る）
 
             httplib::Server svr;
             HttpApi::Configure(svr, 2);

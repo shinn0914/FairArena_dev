@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAIR ARENA 管理</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>FAIR ARENA 管理</h1>
+  <span id="who"></span>
+  <button id="logout" type="button" hidden>ログアウト</button>
+</header>
+<main>
+  <section id="login" hidden>
+    <h2>ログイン</h2>
+    <form id="login-form">
+      <label>管理者名<input id="name" autocomplete="username" required maxlength="32"></label>
+      <label>パスワード<input id="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+      <label>認証アプリの6桁<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button type="submit">ログイン</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+  <section id="home" hidden>
+    <h2>前回のログイン</h2>
+    <p id="previous"></p>
+    <h2>ログインの記録</h2>
+    <div class="table">
+      <table>
+        <thead><tr><th>時刻</th><th>管理者</th><th>結果</th><th>機器</th><th>IP</th></tr></thead>
+        <tbody id="logins"></tbody>
+      </table>
+    </div>
+    <p class="note">サーバーの状態とチートの検知の画面は、M2 から足します。</p>
+  </section>
+</main>
+</body>
+</html>

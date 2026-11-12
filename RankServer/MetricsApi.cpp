@@ -199,10 +199,15 @@ void MetricsApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
             };
         }
         const MetricsDb::EventCounts ec = MetricsDb::CountEvents(c->reader->Get(), now - MetricsDb::DAY_MS);
+        const HostInfo ng = c->live->Nginx();
+        json nginx = nullptr;
+        if (ng.hasValues && now - ng.lastMs < LiveStore::DOWN_MS)
+            nginx = { { "active", Round2(Value(Kind::Nginx, ng.last, "active")) }, { "requests_ps", Round2(Value(Kind::Nginx, ng.last, "requests_ps")) } };
         Send(res, 200, {
             { "now", now },
             { "services", services },
             { "host", host },
+            { "nginx", nginx },
             { "totals", { { "matches", matches }, { "players", players }, { "queued", queued }, { "relay_sessions", relaySessions } } },
                         { "cpu_24h_avg_pct", Cpu24h(*c, now) },
             { "cpu_baseline_pct", MetricsDb::CPU_BASELINE_PCT },
@@ -239,12 +244,31 @@ void MetricsApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         Send(res, 200, SeriesJson(Kind::Host, s));
         });
 
+    // nginx の今（EC2 だけ。手元では values が null）
+    svr.Get(api + "/nginx/live", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        const HostInfo n = c->live->Nginx();
+        Send(res, 200, { { "now", NowMs() }, { "last", n.lastMs }, { "values", n.hasValues ? ValuesJson(Kind::Nginx, n.last) : json(nullptr) } });
+        });
+
+    // nginx の履歴
+    svr.Get(api + "/nginx", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        RangeSpec rs;
+        if (!ParseRange(req, res, rs)) return;
+        const int64_t now = NowMs();
+        Series s;
+        if (rs.memory) c->live->History(Kind::Nginx, 0, now - LiveStore::KEEP_MS, s);
+        else MetricsDb::LoadSeries(c->reader->Get(), Kind::Nginx, 0, rs.db, now, s);
+        Send(res, 200, SeriesJson(Kind::Nginx, s));
+        });
+
     // サービス全部の今（?kind= で絞る）
     svr.Get(api + "/services/live", [c](const httplib::Request& req, httplib::Response& res) {
         if (!HttpApi::RequireLogin(*c, req, res)) return;
         Kind kind = Kind::GameServer;
         const bool filter = req.has_param("kind");
-        if (filter && (!Metrics::KindFromName(req.get_param_value("kind"), kind) || kind == Kind::Host))
+        if (filter && (!Metrics::KindFromName(req.get_param_value("kind"), kind) || kind == Kind::Host || kind == Kind::Nginx))
         {
             Send(res, 400, { { "error", "kind" } });
             return;
@@ -312,7 +336,7 @@ void MetricsApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         const auto ki = req.path_params.find("kind");
         const auto pi = req.path_params.find("port");
         const int port = pi != req.path_params.end() ? std::atoi(pi->second.c_str()) : 0;
-        if (ki == req.path_params.end() || !Metrics::KindFromName(ki->second, kind) || kind == Kind::Host ||
+        if (ki == req.path_params.end() || !Metrics::KindFromName(ki->second, kind) || kind == Kind::Host || kind == Kind::Nginx ||
             port <= 0 || port > 65535)
         {
             Send(res, 400, { { "error", "bad_request" } });

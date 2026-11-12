@@ -16,13 +16,14 @@ namespace Metrics
         case Kind::Lobby:      return "lobby";
         case Kind::MatchMaker: return "matchmaker";
         case Kind::Relay:      return "relay";
+        case Kind::Nginx:      return "nginx";
         }
         return "";
     }
 
     bool KindFromName(const std::string& name, Kind& out)
     {
-        for (int i = 0; i <= (int)Kind::Relay; ++i)
+        for (int i = 0; i <= (int)Kind::Nginx; ++i)
         {
             if (name == KindName((Kind)i)) { out = (Kind)i; return true; }
         }
@@ -48,6 +49,8 @@ namespace Metrics
         static const std::vector<std::string> relay = {
             "cpu_pct", "rss_mb", "sessions", "max_sessions", "msgs_up", "msgs_down", "kb_up", "kb_down",
             "dropped", "rejected", "stun" };
+        static const std::vector<std::string> nginx = {
+            "active", "reading", "writing", "waiting", "accepts_ps", "requests_ps" };
         static const std::vector<std::string> none;
         switch (k)
         {
@@ -56,6 +59,7 @@ namespace Metrics
         case Kind::Lobby:      return lobby;
         case Kind::MatchMaker: return match;
         case Kind::Relay:      return relay;
+        case Kind::Nginx:      return nginx;
         }
         return none;
     }
@@ -310,6 +314,22 @@ HostInfo LiveStore::Host() const
     return host;
 }
 
+void LiveStore::OnNginx(const Values& v, int64_t now)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    nginx.hasValues = true;
+    nginx.lastMs = now;
+    nginx.last = v;
+    nginxPoints.push_back({ now, v });
+    Trim(nginxPoints, now);
+}
+
+HostInfo LiveStore::Nginx() const
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    return nginx;
+}
+
 bool LiveStore::History(Metrics::Kind kind, uint16_t port, int64_t sinceMs, Series& out) const
 {
     std::lock_guard<std::mutex> lock(mtx);
@@ -317,6 +337,10 @@ bool LiveStore::History(Metrics::Kind kind, uint16_t port, int64_t sinceMs, Seri
     if (kind == Metrics::Kind::Host)
     {
         points = &hostPoints;
+    }
+    else if (kind == Metrics::Kind::Nginx)
+    {
+        points = &nginxPoints;
     }
     else
     {

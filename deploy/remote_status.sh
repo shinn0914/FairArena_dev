@@ -16,6 +16,7 @@ show() {
 show matchmakingserver
 show lobbyserver
 show relayserver
+show rankserver
 show nginx
 show certbot-renew.timer
 # ゲームサーバーは、systemd が知っているもの（動いている・止めた・自動起動に入っている）を全部出す
@@ -26,7 +27,7 @@ done
 
 echo '== 待ち受け（7777 と 7780 は出なければよい）'
 sudo ss -H -ulpn | grep -E ':(7777|7778|78[0-9]{2}|3478|3479)\s'
-sudo ss -H -tlpn | grep -E ':(7780|7790|7810|80|443)\s'
+sudo ss -H -tlpn | grep -E ':(7780|7790|7791|7810|8080|8081|80|443|8443)\s'
 
 echo '== HTTPS の証明書'
 # nginx が実際に出している証明書を読む（取り直したのに読み直していない、も分かる）

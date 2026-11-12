@@ -81,6 +81,9 @@
     <ClCompile Include="..\RankServer\MetricsDb.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="..\RankServer\NginxStats.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestDb.h">

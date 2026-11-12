@@ -26,6 +26,8 @@ const FIELDS = {
   maintenance: ['受付停止', '', 0], max_sessions: ['中継の上限', '本', 0], msgs_up: ['上り', '件/秒', 0], msgs_down: ['下り', '件/秒', 0],
   kb_up: ['上り', 'KB/秒', 1], kb_down: ['下り', 'KB/秒', 1], dropped: ['上限で捨てた', '件/秒', 0], rejected: ['上限で断った', '本/秒', 0],
   stun: ['STUN の返事', '件/秒', 0],
+  active: ['つなぎ数', '本', 0], reading: ['読んでいる', '本', 0], writing: ['書いている', '本', 0], waiting: ['待っている', '本', 0],
+  accepts_ps: ['受けた接続', '本/秒', 1], requests_ps: ['要求', '件/秒', 1],  
 };
 
 /// 線の決め方：f は値の名前、max なら DB の「最大」の列を使う、dbOnly なら 1時間（毎秒の値）では出さない
@@ -67,11 +69,15 @@ const CHARTS = {
     { title: '上限に当たった数', lines: [line('rejected', '断った接続'), line('dropped', '捨てたメッセージ')] },
     { title: 'STUN の返事（件/秒）', lines: [line('stun', '返事')] },
   ],
+  nginx: [
+    { title: 'nginx のつなぎ数', lines: [line('active', '全部'), line('reading', '読んでいる'), line('writing', '書いている'), line('waiting', '待っている')] },
+    { title: 'nginx の要求（1秒あたり）', lines: [line('requests_ps', '要求'), line('accepts_ps', '受けた接続')] },
+  ],  
 };
 
 let gen = 0;
 let timers = [];
-let target = 'host';     // "host" か "gameserver:7800" のような種類とポート
+let target = 'host';     // "host"・"nginx" か、"gameserver:7800" のような種類とポート
 let range = '1h';
 let charts = [];         // [{ def: グラフの決め方, lines: 出している線, chart: LineChart }]
 let lastTs = 0;          // 1時間のグラフに足した最後の時刻
@@ -139,12 +145,13 @@ async function refresh(ctx, my) {
   if (busy) return;
   busy = true;
   try {
-    const [svc, host] = await Promise.all([getJson('/services/live'), getJson('/host/live')]);
+    const [svc, host, ng] = await Promise.all([getJson('/services/live'), getJson('/host/live'), getJson('/nginx/live')]);
     if (my !== gen) return;
     const services = sortServices(svc.services);
-    fillTargets(services);
-    const kind = target === 'host' ? 'host' : target.split(':')[0];
+    fillTargets(services, ng.values !== null);
+    const kind = target.split(':')[0];   // "host"・"nginx" はそのまま
     const cur = target === 'host' ? { values: host.values, last: host.last }
+              : target === 'nginx' ? { values: ng.values, last: ng.last }    
                                   : services.find((s) => `${s.kind}:${s.port}` === target);
     renderValues(kind, cur, host);
 
@@ -166,17 +173,17 @@ async function refresh(ctx, my) {
   }
 }
 
-/// 見るものの選び肢を、今のサービスの一覧に合わせる（選んでいる物は残す）
-function fillTargets(services) {
+/// 見るものの選び肢を、今のサービスの一覧に合わせる（選んでいる物は残す。nginx は読めているときだけ）
+function fillTargets(services, hasNginx) {
   const sel = $('sv-target');
-  const want = ['host', ...services.map((s) => `${s.kind}:${s.port}`)];
+  const want = ['host', ...(hasNginx ? ['nginx'] : []), ...services.map((s) => `${s.kind}:${s.port}`)];
   if (!want.includes(target)) want.push(target);   // 今つながっていないサービスも、DB の履歴は見られる
   const have = Array.from(sel.options).map((o) => o.value);
   if (have.join() !== want.join()) {
     sel.replaceChildren();
     for (const v of want) {
       const [kind, port] = v.split(':');
-      sel.appendChild(el('option', { value: v, text: v === 'host' ? KIND_NAMES.host : serviceName(kind, port) }));
+      sel.appendChild(el('option', { value: v, text: port ? serviceName(kind, port) : KIND_NAMES[kind] }));
     }
   }
   sel.value = target;
@@ -184,7 +191,8 @@ function fillTargets(services) {
 
 /// 今の数字の表
 function renderValues(kind, cur, host) {
-  const name = target === 'host' ? KIND_NAMES.host : serviceName(...target.split(':'));
+  const [k, port] = target.split(':');
+  const name = port ? serviceName(k, port) : KIND_NAMES[k];
   let title = name;
   if (cur && cur.state) title += `（${STATE_NAMES[cur.state] || cur.state}・起動し直し ${cur.restarts} 回・版 ${cur.client_version}/${cur.internal_version}・ビルド ${cur.build}）`;
   $('sv-title').textContent = title;
@@ -207,7 +215,7 @@ function renderValues(kind, cur, host) {
 /// 履歴を読んで、グラフを作り直す（作ってなければ作る）
 async function loadSeries(kind, my) {
   const asked = target + ' ' + range;   // 読んでいる間に選び直されたら、この返事は使わない
-  const path = target === 'host' ? `/host?range=${range}` : `/services/${target.replace(':', '/')}?range=${range}`;
+  const path = target.includes(':') ? `/services/${target.replace(':', '/')}?range=${range}` : `/${target}?range=${range}`;   // /host・/nginx
   let s;
   try {
     s = await getJson(path);

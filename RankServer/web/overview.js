@@ -50,7 +50,7 @@ async function refresh(ctx, my) {
     const [sum, host] = await Promise.all([getJson('/summary/live'), getJson('/host/live')]);
     if (my !== gen) return;
     renderServices(sum.services, sum.now);
-    renderHost(sum.host);
+    renderHost(sum.host, sum.nginx);
     const t = sum.totals;
     setFacts($('ov-totals'), [
       ['試合', `${fmtNum(t.matches)} 試合`], ['遊んでいる人', `${fmtNum(t.players)} 人`],
@@ -88,15 +88,17 @@ function renderServices(services, now) {
   }
 }
 
-function renderHost(h) {
+function renderHost(h, nginx) {
   if (!h) { setFacts($('ov-host'), [['機械', 'まだ読めていません']]); return; }
   const memPct = h.mem_total_mb > 0 ? h.mem_used_mb * 100 / h.mem_total_mb : 0;
   const diskPct = h.disk_total_mb > 0 ? h.disk_free_mb * 100 / h.disk_total_mb : 100;
-  setFacts($('ov-host'), [
+  const pairs = [
     ['CPU', `${fmtNum(h.cpu_pct, 1)}%`],
     ['メモリ', `${fmtMb(h.mem_used_mb)} / ${fmtMb(h.mem_total_mb)}（${fmtNum(memPct)}%）`, memPct >= 90 ? 'alert' : ''],
     ['ディスクの空き', `${fmtMb(h.disk_free_mb)} / ${fmtMb(h.disk_total_mb)}（${fmtNum(diskPct)}%）`, diskPct < 10 ? 'alert' : ''],
-  ]);
+  ];
+  if (nginx) pairs.push(['nginx', `つなぎ ${fmtNum(nginx.active)}・要求 ${fmtNum(nginx.requests_ps, 1)} 件/秒`]);   // EC2 だけ
+  setFacts($('ov-host'), pairs);
 }
 
 function renderCost(avg, baseline) {

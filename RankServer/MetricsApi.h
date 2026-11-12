@@ -8,6 +8,7 @@
  *        /summary/live                     概要：サービスごとの生死・機械・試合数と人数と並び・CPU の費用・注意と警告の数
  *        /host/live                        機械の今（コアごとの CPU、24時間の平均 CPU とベースラインも）
  *        /host?range=                      機械の履歴
+ *        /nginx/live・/nginx?range=        nginx のつなぎ数と要求の数（EC2 だけ）
  *        /services/live                    サービス全部の今（?kind= で種類を絞る）
  *        /gameservers/live・/lobby/live・/matchmaker/live・/relay/live   種類ごとの今（ロビーは待ち時間も）
  *        /services/{種類}/{ポート}?range=  サービス1つの履歴

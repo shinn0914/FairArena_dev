@@ -161,6 +161,7 @@
     <ClCompile Include="LiveStore.cpp" />
     <ClCompile Include="MetricsApi.cpp" />
     <ClCompile Include="MetricsDb.cpp" />
+    <ClCompile Include="NginxStats.cpp" />
     <ClCompile Include="Qr.cpp" />
     <ClCompile Include="RankServer.cpp" />
     <ClCompile Include="Schema.cpp" />
@@ -177,6 +178,7 @@
     <ClInclude Include="LiveStore.h" />
     <ClInclude Include="MetricsApi.h" />
     <ClInclude Include="MetricsDb.h" />
+    <ClInclude Include="NginxStats.h" />
     <ClInclude Include="Qr.h" />
     <ClInclude Include="Schema.h" />
   </ItemGroup>

@@ -3,6 +3,7 @@
  * @brief ランクサーバー（今は管理の部分だけ。管理と検知の段 M1）。
  *
  *        RankServer --port=8080 --admin-port=7791 --db=rank_dev.db --http-threads=4 --web=web
+ *                   [--nginx-status=http://127.0.0.1:8081/nginx_status]（EC2。nginx の状態も集める）
  *        RankServer --db=rank_dev.db --create-admin=名前 など（管理者の命令。AdminCli.h）
  *
  *        HTTP は 127.0.0.1 でだけ待ち受ける（外からは nginx の 8443 番だけを通す）。
@@ -65,6 +66,7 @@ int main(int argc, char** argv)
     std::string webDir = "web";
     int threads = 4;
     bool devNoCert = false;
+    std::string nginxStatus;
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (const auto& a : args)
     {
@@ -83,6 +85,7 @@ int main(int argc, char** argv)
         else if (ArgValue(a, "--db", v)) dbPath = v;
         else if (ArgValue(a, "--http-threads", v)) threads = std::atoi(v.c_str());
         else if (ArgValue(a, "--web", v)) webDir = v;
+        else if (ArgValue(a, "--nginx-status", v)) nginxStatus = v;
         else if (a == "--dev-no-cert") devNoCert = true;
         else { std::printf("[Rank] 知らない引数: %s\n", a.c_str()); return 2; }
     }
@@ -107,13 +110,14 @@ int main(int argc, char** argv)
     }
 
     // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
-    const char* version = "M2b";
+    const char* version = "M2d";
     LiveStore live;
     MetricsRecorder recorder(worker);
     recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
     std::string diskPath = std::filesystem::path(dbPath).parent_path().string();
     if (diskPath.empty()) diskPath = ".";
     Collector collector(live, &recorder, diskPath);
+    collector.SetNginxStatus(nginxStatus);
     if (collector.Start((uint16_t)adminPort))
     {
         std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で、各サーバーの数字を待ちます\n", adminPort);

@@ -27,6 +27,9 @@ public:
     Collector(const Collector&) = delete;
     Collector& operator=(const Collector&) = delete;
 
+    /// @brief nginx の状態の口（"http://127.0.0.1:8081/nginx_status"）を、機械の数字と一緒に1秒ごとに読む。Start の前に呼ぶ
+    void SetNginxStatus(const std::string& url) { nginxUrl = url; }
+
     /// @brief 127.0.0.1:port で待ち受けて、スレッドを始める。待ち受けられなければ false
     bool Start(uint16_t port);
     /// @brief スレッドを止め、残っている値と出来事を DB 係に渡す（Start していなければ何もしない）
@@ -45,6 +48,7 @@ private:
     LiveStore& store;
     MetricsRecorder* recorder;
     std::string diskPath;
+    std::string nginxUrl;   ///< 空なら nginx は読まない（手元の開発）
     std::atomic<bool> stopFlag{ false };
     std::thread th;
     struct Impl;          ///< ソケットまわり（winsock2.h をこのヘッダーに持ち込まない）

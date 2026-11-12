@@ -74,7 +74,7 @@ export function fmtMb(mb) {
   return mb >= 1024 ? `${fmtNum(mb / 1024, 1)} GB` : `${fmtNum(mb, 0)} MB`;
 }
 
-export const KIND_NAMES = { host: '機械', gameserver: 'ゲームサーバー', lobby: 'ロビー', matchmaker: 'マッチメイカー', relay: '中継' };
+export const KIND_NAMES = { host: '機械', nginx: 'nginx', gameserver: 'ゲームサーバー', lobby: 'ロビー', matchmaker: 'マッチメイカー', relay: '中継' };
 export const KIND_ORDER = ['lobby', 'matchmaker', 'gameserver', 'relay'];
 export const STATE_NAMES = { up: '動いている', down: '止まっている', stopped: '止めた' };
 export const LEVEL_NAMES = ['情報', '注意', '警告'];

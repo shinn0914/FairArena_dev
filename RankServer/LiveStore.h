@@ -27,12 +27,13 @@ namespace Metrics
         Lobby = 2,
         MatchMaker = 3,
         Relay = 4,
+        Nginx = 5,      ///< nginx の状態の口（EC2 だけ）
     };
 
     /// @brief 1つの時刻の値の上限の数
     constexpr int MAX_FIELDS = 20;
 
-    /// @brief API と画面で使う名前（"host"・"gameserver"・"lobby"・"matchmaker"・"relay"）
+    /// @brief API と画面で使う名前（"host"・"gameserver"・"lobby"・"matchmaker"・"relay"・"nginx"）
     const char* KindName(Kind k);
     /// @brief 名前から種類。知らない名前なら false
     bool KindFromName(const std::string& name, Kind& out);
@@ -125,6 +126,8 @@ public:
     void OnDisconnect(ServiceKind kind, uint16_t port, uint64_t instanceId, int64_t now);
     /// @brief 機械の数字（並びは Fields(Kind::Host)）
     void OnHost(const Metrics::Values& v, const std::vector<float>& cores, int64_t now);
+    /// @brief nginx の数字（並びは Fields(Kind::Nginx)）
+    void OnNginx(const Metrics::Values& v, int64_t now);
     /// @brief 時間の経過を見る（つながったまま 3秒便りが無いサービスを「止まっている」の出来事にする）
     void Tick(int64_t now);
     /// @brief 動いている・止まった・起動し直した、の出来事を取り出す（取り出した分は消える）
@@ -133,7 +136,9 @@ public:
     // ---- HTTP から ----
     std::vector<ServiceInfo> Services(int64_t now) const;
     HostInfo Host() const;
-    /// @brief sinceMs より後の毎秒の値。kind が Host なら port は見ない。無ければ false
+    /// @brief nginx の今の値（cores は使わない）
+    HostInfo Nginx() const;
+    /// @brief sinceMs より後の毎秒の値。kind が Host・Nginx なら port は見ない。無ければ false
     bool History(Metrics::Kind kind, uint16_t port, int64_t sinceMs, Series& out) const;
     /// @brief sinceMs より後に組めた人の待ち時間（ミリ秒、全部のロビー）
     std::vector<uint32_t> LobbyWaits(int64_t sinceMs) const;
@@ -174,5 +179,7 @@ private:
     std::vector<EventRow> events;   ///< まだ取り出していない出来事
     HostInfo host;
     std::deque<Point> hostPoints;
+    HostInfo nginx;
+    std::deque<Point> nginxPoints;
     std::deque<std::pair<int64_t, uint32_t>> waits;   ///< ロビーの待ち時間（時刻, ミリ秒）
 };

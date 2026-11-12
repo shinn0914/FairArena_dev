@@ -5,6 +5,7 @@
 #include "Link/TcpLink.h"   // winsock2.h を先に読む
 #include "Collector.h"
 #include "HostStats.h"
+#include "NginxStats.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -113,6 +114,7 @@ void Collector::Stop()
 void Collector::Run()
 {
     HostStats hostStats(diskPath);
+    NginxStats nginxStats(nginxUrl);
     double nextHostMs = 0.0;
     std::vector<Peer>& peers = impl->peers;
 
@@ -249,6 +251,13 @@ void Collector::Run()
             hostStats.Sample(v, cores);
             store.OnHost(v, cores, now);
             if (recorder) recorder->Add(Metrics::Kind::Host, 0, now, v);
+            // nginx（EC2 だけ）。読めなかった秒は何も入れない（画面には最後に読めた時刻が出る）
+            Metrics::Values nv;
+            if (nginxStats.Valid() && nginxStats.Sample(nv))
+            {
+                store.OnNginx(nv, now);
+                if (recorder) recorder->Add(Metrics::Kind::Nginx, 0, now, nv);
+            }
             nextHostMs = (nextHostMs == 0.0 || steady - nextHostMs > 1000.0) ? steady + 1000.0 : nextHostMs + 1000.0;
         }
 

@@ -5,6 +5,7 @@
 #include "HttpApi.h"
 #include "LiveStore.h"
 #include "MetricsApi.h"
+#include "NginxStats.h"
 #include "Schema.h"
 #include "TestDb.h"
 #include "httplib.h"
@@ -74,7 +75,7 @@ namespace MetricsTest
             fits = fits && Metrics::Fields((Metrics::Kind)k).size() <= (size_t)Metrics::MAX_FIELDS;
         Check(r, fits, "metrics: どの種類も値の数が上限（MAX_FIELDS）以内");
         Metrics::Kind k;
-        Check(r, Metrics::KindFromName("lobby", k) && k == Metrics::Kind::Lobby && !Metrics::KindFromName("nginx", k),
+        Check(r, Metrics::KindFromName("lobby", k) && k == Metrics::Kind::Lobby && !Metrics::KindFromName("database", k),
             "metrics: 種類の名前を読める（知らない名前は断る）");
         Check(r, Metrics::Fields(Metrics::Kind::GameServer)[0] == "cpu_pct" && Metrics::Fields(Metrics::Kind::Relay)[1] == "rss_mb",
             "metrics: サービスの値は cpu_pct・rss_mb から始まる");
@@ -347,7 +348,7 @@ namespace MetricsTest
                 Check(r, badRange && badRange->status == 400, "api: 知らない範囲は 400");
                 auto unknown = cli.Get(api + "/services/gameserver/7999", auth);
                 Check(r, unknown && unknown->status == 404, "api: 知らないサービスは 404");
-                auto badKind = cli.Get(api + "/services/nginx/80", auth);
+                auto badKind = cli.Get(api + "/services/database/80", auth);
                 Check(r, badKind && badKind->status == 400, "api: 知らない種類は 400");
 
                 svr.stop();
@@ -355,6 +356,61 @@ namespace MetricsTest
                 reader.CloseThisThread();
         }
         TestDb::Remove(path);
+    }
+
+    /// @brief stub_status の文（試験用）
+    std::string StubText(int active, int accepts, int requests, int writing, int waiting)
+    {
+        return "Active connections: " + std::to_string(active) + " \nserver accepts handled requests\n " +
+            std::to_string(accepts) + " " + std::to_string(accepts) + " " + std::to_string(requests) +
+            " \nReading: 0 Writing: " + std::to_string(writing) + " Waiting: " + std::to_string(waiting) + " \n";
+    }
+
+    void TestNginx(Result& r)
+    {
+        const auto K = Metrics::Kind::Nginx;
+        NginxStats::Raw a, b;
+        Check(r, NginxStats::Parse(StubText(3, 10, 25, 1, 2), a) && a.active == 3 && a.accepts == 10 && a.requests == 25 &&
+            a.writing == 1 && a.waiting == 2, "nginx: stub_status の文を読める");
+        Check(r, !NginxStats::Parse("<html>404 Not Found</html>", b), "nginx: 形の違う文は読まない");
+        NginxStats::Parse(StubText(1, 14, 45, 1, 0), b);
+        const Metrics::Values v = NginxStats::Compute(a, b, 2.0, true);
+        Check(r, v.n == (int)Metrics::Fields(K).size() && Near(Field(K, v, "active"), 1.0) && Near(Field(K, v, "accepts_ps"), 2.0) &&
+            Near(Field(K, v, "requests_ps"), 10.0), "nginx: 受けた接続と要求は、前の値との差から1秒あたりにする");
+        Check(r, Near(Field(K, NginxStats::Compute(a, b, 2.0, false), "requests_ps"), 0.0) &&
+            Near(Field(K, NginxStats::Compute(b, a, 2.0, true), "requests_ps"), 0.0),
+            "nginx: 1回目と、nginx を起動し直して数が減ったときは 0");
+        Check(r, !NginxStats("ftp://127.0.0.1/x").Valid() && !NginxStats("http://127.0.0.1:8081").Valid() &&
+            NginxStats("http://127.0.0.1:8081/nginx_status").Valid(), "nginx: 読む相手の形（http:// と道）を確かめる");
+
+        // 本当に HTTP で読む（試験だけの stub_status の口）
+        httplib::Server svr;
+        int requests = 25;
+        svr.Get("/nginx_status", [&](const httplib::Request&, httplib::Response& res) {
+            requests += 10;
+            res.set_content(StubText(2, 10, requests, 1, 1), "text/plain");
+            });
+        const int port = svr.bind_to_any_port("127.0.0.1");
+        std::thread th([&] { svr.listen_after_bind(); });
+        svr.wait_until_ready();
+        NginxStats ns("http://127.0.0.1:" + std::to_string(port) + "/nginx_status");
+        Metrics::Values s1, s2;
+        const bool ok1 = ns.Sample(s1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const bool ok2 = ns.Sample(s2);
+        Check(r, ok1 && ok2 && Near(Field(K, s2, "active"), 2.0) && Field(K, s2, "requests_ps") > 0.0f,
+            "nginx: HTTP で読んで、2回目から要求の数が出る");
+        svr.stop();
+        th.join();
+        NginxStats down("http://127.0.0.1:" + std::to_string(port) + "/nginx_status");
+        Check(r, !down.Sample(s1), "nginx: 読めない（止まっている）ときは false");
+
+        LiveStore st;
+        st.OnNginx(v, 1000);
+        Series h;
+        Metrics::Kind k;
+        Check(r, st.Nginx().hasValues && st.History(K, 0, 0, h) && h.t.size() == 1 && Metrics::KindFromName("nginx", k) && k == K,
+            "nginx: 今の値と毎秒の値を持つ（種類の名前は nginx）");
     }
 }
 
@@ -365,4 +421,5 @@ void RunMetricsTests(Test::Result& r)
     MetricsTest::TestHostStats(r);
     MetricsTest::TestCollector(r);
     MetricsTest::TestApi(r);
+    MetricsTest::TestNginx(r);
 }

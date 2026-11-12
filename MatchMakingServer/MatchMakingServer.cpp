@@ -650,6 +650,8 @@ int main()
                 maintenance = flag;
                 std::cout << (maintenance ? "[MatchmakingServer] 受付停止（maintenance.flag あり）\n"
                     : "[MatchmakingServer] 受付再開\n");
+                if (maintenance) admin.SendEvent(1, "maintenance_on", "受付を止めました（maintenance.flag あり）");
+                else admin.SendEvent(0, "maintenance_off", "受付を再開しました");
                 if (maintenance)
                 {
                     // 並んでいる人にも知らせる。置き場所を探している組み合わせは、そのまま始める

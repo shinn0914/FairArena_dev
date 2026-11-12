@@ -7,7 +7,7 @@
  * @brief 各サーバー → ランクサーバー（127.0.0.1:7791）の取り決め。管理ページの数字を集める（管理と検知の段 M2）。
  *        TcpLink.h の区切り（長さ＋種類＋中身）に載せて送る。クライアントは使わない。
  *
- *        つないだら最初に AdminHello を1回、その後は毎秒 Metrics、停止の合図で終わるときに Bye を送る。
+ *        つないだら最初に AdminHello を1回、その後は毎秒 Metrics と、起きたときの Event、停止の合図で終わるときに Bye を送る。
  *        ランクサーバーからは何も返さない（版が違えば切るだけ）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
@@ -38,7 +38,11 @@ enum class AdminType : uint8_t
     Hello = 1,      ///< つないだら最初に1回
     Metrics = 2,    ///< 毎秒
     Bye = 3,        ///< 停止の合図で終わるときに1回（中身なし）。来ないまま切れたら「止まっている」
+    Event = 4,      ///< 起きたとき（AdminEventHead ＋ 文）。つながっていない間の分は、つながったら送る
 };
+
+/// @brief 出来事の文の長さの上限（バイト）
+static constexpr size_t ADMIN_EVENT_MAX_TEXT = 400;
 
 #pragma pack(push, 1)
 
@@ -124,6 +128,14 @@ struct AdminRelayMetrics
     uint32_t dropped;       ///< この1秒に上限で捨てたメッセージ
     uint32_t rejected;      ///< この1秒に断った接続（429・503）
     uint32_t stunBindings;  ///< この1秒に答えた STUN の問い合わせ
+};
+
+/// @brief 出来事の頭。後ろに文（UTF-8、ADMIN_EVENT_MAX_TEXT バイトまで、終わりの 0 なし）が続く
+struct AdminEventHead
+{
+    int64_t ts;         ///< 起きた時刻（UNIX ミリ秒。つながっていない間に溜めた物も、起きた時刻のまま）
+    uint8_t level;      ///< 0 情報・1 注意・2 警告
+    char    code[24];   ///< 種類（英小文字・数字・_）。終わりの 0 は無くてもよい
 };
 
 #pragma pack(pop)

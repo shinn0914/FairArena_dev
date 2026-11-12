@@ -77,6 +77,42 @@ namespace
             PRIMARY KEY (admin_name, ip)
         ) STRICT;
         )SQL",
+
+        // ---- 版2：サーバーの数字の履歴・出来事・ロビーの待ち時間（M2b）----
+        R"SQL(
+        -- 毎秒の値を 10 秒（2日残す）と 60 秒（30日残す）にまとめた物。値は float32 の並び
+        -- （並びは Metrics::Fields。値の名前を後ろに足しても、表の形を変えずに済む）
+        CREATE TABLE metrics (
+            kind       INTEGER NOT NULL,   -- 0 機械・1 ゲームサーバー・2 ロビー・3 マッチメイカー・4 中継
+            port       INTEGER NOT NULL,   -- 機械は 0
+            res        INTEGER NOT NULL,   -- まとめた長さ（秒）：10 か 60
+            ts         INTEGER NOT NULL,   -- まとめた区切りの始まり
+            n          INTEGER NOT NULL,   -- まとめた毎秒の値の数
+            avg_values BLOB    NOT NULL,   -- 平均
+            max_values BLOB    NOT NULL,   -- 最大
+            PRIMARY KEY (kind, port, res, ts)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX metrics_res_ts ON metrics(res, ts);
+
+        -- 出来事（サービスが止まった・起動し直した・断ったパケット など）
+        CREATE TABLE events (
+            id     INTEGER PRIMARY KEY,
+            ts     INTEGER NOT NULL,
+            source TEXT    NOT NULL,   -- "gameserver:7800" など。ランクサーバー自身は "rank"
+            level  INTEGER NOT NULL,   -- 0 情報・1 注意・2 警告
+            code   TEXT    NOT NULL,   -- 種類（英小文字・数字・_）
+            text   TEXT    NOT NULL
+        ) STRICT;
+        CREATE INDEX events_ts ON events(ts);
+
+        -- ロビーで組めた人の、並んでから組めるまでの時間（中央値・95% を出すため、1人1行）
+        CREATE TABLE lobby_waits (
+            ts      INTEGER NOT NULL,
+            port    INTEGER NOT NULL,
+            wait_ms INTEGER NOT NULL
+        ) STRICT;
+        CREATE INDEX lobby_waits_ts ON lobby_waits(ts);
+        )SQL",
     };
     static_assert(sizeof(STEPS) / sizeof(STEPS[0]) == Schema::CURRENT, "STEPS の数と CURRENT がずれている");
 }

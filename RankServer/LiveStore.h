@@ -74,13 +74,32 @@ struct HostInfo
     std::vector<float> cores;   ///< コアごとの CPU の使用率（%）。読めない所（Windows）では空
 };
 
-/// @brief 履歴（毎秒の値）
+/// @brief 履歴。メモリの毎秒の値では mx は v と同じ。DB の値では v が平均、mx が最大
 struct Series
 {
     int64_t stepMs = 1000;
     std::vector<int64_t> t;
     std::vector<Metrics::Values> v;
+    std::vector<Metrics::Values> mx;
 };
+
+/// @brief 出来事1件（DB の events の1行）
+struct EventRow
+{
+    int64_t     ts = 0;
+    std::string source;   ///< "gameserver:7800" など。ランクサーバー自身は "rank"
+    int         level = 0;   ///< 0 情報・1 注意・2 警告
+    std::string code;     ///< 種類（英小文字・数字・_）
+    std::string text;
+};
+
+/// @brief 出来事の重さ
+namespace EventLevel
+{
+    constexpr int INFO = 0;
+    constexpr int WARN = 1;
+    constexpr int ALERT = 2;
+}
 
 class LiveStore
 {
@@ -93,14 +112,23 @@ public:
     // ---- 集める係から ----
     /// @brief 名乗り。同じ種類とポートで起動の ID が変わっていたら、起動し直したと数える
     void OnHello(const AdminHello& h, int64_t now);
-    /// @brief 毎秒の数字。形が違えば false（呼んだ側が接続を切る）
-    bool OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, const uint8_t* body, size_t size, int64_t now);
+    /**
+     * @brief 毎秒の数字。形が違えば false（呼んだ側が接続を切る）。
+     *        stored には入れた値（CPU の使用率を出した後）、waits にはロビーの待ち時間を返す（DB に残すため）。
+     *        古い接続の残りで捨てたときは、stored の n が 0 になる
+     */
+    bool OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, const uint8_t* body, size_t size, int64_t now,
+        Metrics::Values* stored = nullptr, std::vector<uint32_t>* waits = nullptr);
     /// @brief 停止の合図で止めた
     void OnBye(ServiceKind kind, uint16_t port, uint64_t instanceId, int64_t now);
     /// @brief 接続が切れた（Bye の後なら何も変えない）
     void OnDisconnect(ServiceKind kind, uint16_t port, uint64_t instanceId, int64_t now);
     /// @brief 機械の数字（並びは Fields(Kind::Host)）
     void OnHost(const Metrics::Values& v, const std::vector<float>& cores, int64_t now);
+    /// @brief 時間の経過を見る（つながったまま 3秒便りが無いサービスを「止まっている」の出来事にする）
+    void Tick(int64_t now);
+    /// @brief 動いている・止まった・起動し直した、の出来事を取り出す（取り出した分は消える）
+    std::vector<EventRow> TakeEvents();
 
     // ---- HTTP から ----
     std::vector<ServiceInfo> Services(int64_t now) const;
@@ -121,6 +149,7 @@ private:
         AdminHello hello{};
         bool connected = false;
         bool bye = false;
+        bool downReported = false;  ///< 「止まっている」の出来事を出し済み（次に名乗るまで出さない）
         int64_t upSinceMs = 0;
         int64_t lastSeenMs = 0;     ///< 名乗りか数字が最後に届いた時刻
         int64_t byeMs = 0;
@@ -137,8 +166,12 @@ private:
 
     static void Trim(std::deque<Point>& points, int64_t now);
 
+    /// @brief 出来事を足す（鍵を持ったまま呼ぶ）
+    void AddEvent(int64_t ts, const Key& key, int level, const char* code, const std::string& text);
+
     mutable std::mutex mtx;
     std::map<Key, Service> services;
+    std::vector<EventRow> events;   ///< まだ取り出していない出来事
     HostInfo host;
     std::deque<Point> hostPoints;
     std::deque<std::pair<int64_t, uint32_t>> waits;   ///< ロビーの待ち時間（時刻, ミリ秒）

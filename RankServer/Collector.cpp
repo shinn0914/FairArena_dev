@@ -36,7 +36,23 @@ namespace
         uint16_t port = 0;
         uint64_t instanceId = 0;
         double openedMs = 0.0;
+        double eventWindowMs = 0.0;   ///< 出来事を数えている1秒の始まり
+        int eventCount = 0;           ///< この1秒に受けた出来事
+        int eventDropped = 0;         ///< この1秒に、多すぎて捨てた出来事
     };
+
+    /// @brief 出来事の種類の名前として正しいか（英小文字・数字・_、1〜23 文字）
+    bool ValidCode(const char* code, size_t cap)
+    {
+        const size_t n = strnlen(code, cap);
+        if (n == 0 || n >= cap) return false;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const char ch = code[i];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_')) return false;
+        }
+        return true;
+    }
 
     std::string Name(ServiceKind kind, uint16_t port)
     {
@@ -51,7 +67,8 @@ struct Collector::Impl
     bool wsa = false;
 };
 
-Collector::Collector(LiveStore& store, std::string diskPath) : store(store), diskPath(std::move(diskPath)), impl(std::make_unique<Impl>()) {}
+Collector::Collector(LiveStore& store, MetricsRecorder* recorder, std::string diskPath)
+    : store(store), recorder(recorder), diskPath(std::move(diskPath)), impl(std::make_unique<Impl>()) {}
 
 Collector::~Collector()
 {
@@ -81,9 +98,16 @@ bool Collector::Start(uint16_t port)
 void Collector::Stop()
 {
     stopFlag = true;
-    if (th.joinable()) th.join();
+    const bool wasRunning = th.joinable();
+    if (wasRunning) th.join();
     impl->listener.Close();
     impl->peers.clear();
+    // スレッドが止まった後なので、ここで DB に残す係を使ってよい
+    if (wasRunning && recorder)
+    {
+        for (EventRow& e : store.TakeEvents()) recorder->AddEvent(std::move(e));
+        recorder->FlushAll(UnixMs());
+    }
 }
 
 void Collector::Run()
@@ -120,8 +144,11 @@ void Collector::Run()
                     std::memcpy(&h, body, sizeof(h));
                     if (h.linkVersion != ADMIN_LINK_VERSION || AdminMetricsSize(h.kind) == 0)
                     {
-                        std::printf("[Rank] 管理の連絡口：版か種類の違う名乗りを断りました（版 %u・種類 %u・ポート %u）\n",
+                        char text[160];
+                        std::snprintf(text, sizeof(text), "版か種類の違う名乗りを断りました（版 %u・種類 %u・ポート %u）",
                             (unsigned)h.linkVersion, (unsigned)h.kind, (unsigned)h.port);
+                        std::printf("[Rank] 管理の連絡口：%s\n", text);
+                        if (recorder) recorder->AddEvent({ now, "rank", EventLevel::WARN, "link_rejected", text });
                         p.conn->Close();
                         return;
                     }
@@ -139,13 +166,40 @@ void Collector::Run()
                         std::printf("[Rank] 管理の連絡口：名乗る前に数字を送ってきたので切りました\n");
                         p.conn->Close();
                     }
-                    else if (!store.OnMetrics(p.kind, p.port, p.instanceId, body, size, now))
+                    else
                     {
-                        std::printf("[Rank] 管理の連絡口：%s が大きさの違う数字を送ってきたので切りました（%u バイト）\n",
-                            Name(p.kind, p.port).c_str(), (unsigned)size);
-                        p.conn->Close();
+                        Metrics::Values stored;
+                        std::vector<uint32_t> waits;
+                        if (!store.OnMetrics(p.kind, p.port, p.instanceId, body, size, now, &stored, &waits))
+                        {
+                            std::printf("[Rank] 管理の連絡口：%s が大きさの違う数字を送ってきたので切りました（%u バイト）\n",
+                                Name(p.kind, p.port).c_str(), (unsigned)size);
+                            p.conn->Close();
+                        }
+                        else if (recorder && stored.n > 0)
+                        {
+                            recorder->Add((Metrics::Kind)p.kind, p.port, now, stored);
+                            if (!waits.empty()) recorder->AddWaits(p.port, now, waits);
+                        }
                     }
                     break;
+                case AdminType::Event:
+                {
+                    AdminEventHead head{};
+                    if (!p.named || size < sizeof(head) || size - sizeof(head) > ADMIN_EVENT_MAX_TEXT) { p.conn->Close(); return; }
+                    std::memcpy(&head, body, sizeof(head));
+                    if (head.level > EventLevel::ALERT || !ValidCode(head.code, sizeof(head.code))) { p.conn->Close(); return; }
+                    // 1つのサーバーから1秒に MAX_EVENTS_PER_SEC 件まで（多すぎる分は数えて捨てる）
+                    if (steady - p.eventWindowMs >= 1000.0) { p.eventWindowMs = steady; p.eventCount = 0; }
+                    if (++p.eventCount > MAX_EVENTS_PER_SEC) { ++p.eventDropped; break; }
+                    if (recorder)
+                    {
+                        recorder->AddEvent({ head.ts, Name(p.kind, p.port), head.level,
+                            std::string(head.code, strnlen(head.code, sizeof(head.code))),
+                            std::string((const char*)body + sizeof(head), size - sizeof(head)) });
+                    }
+                    break;
+                }
                 case AdminType::Bye:
                     if (p.named)
                     {
@@ -162,6 +216,16 @@ void Collector::Run()
                 });
 
             if (!p.named && p.conn->IsOpen() && steady - p.openedMs > HELLO_TIMEOUT_MS) p.conn->Close();   // 名乗らない
+
+            // 多すぎて捨てた出来事は、1秒の区切りでまとめて1件の出来事にする
+            if (p.eventDropped > 0 && steady - p.eventWindowMs >= 1000.0)
+            {
+                const std::string text = std::to_string(p.eventDropped) + " 件の出来事を、多すぎるので捨てました（1秒に " +
+                    std::to_string(MAX_EVENTS_PER_SEC) + " 件まで）";
+                std::printf("[Rank] 管理の連絡口：%s が %s\n", Name(p.kind, p.port).c_str(), text.c_str());
+                if (recorder) recorder->AddEvent({ now, Name(p.kind, p.port), EventLevel::WARN, "events_dropped", text });
+                p.eventDropped = 0;
+            }
         }
 
         // 切れた接続を片付ける
@@ -184,7 +248,17 @@ void Collector::Run()
             std::vector<float> cores;
             hostStats.Sample(v, cores);
             store.OnHost(v, cores, now);
+            if (recorder) recorder->Add(Metrics::Kind::Host, 0, now, v);
             nextHostMs = (nextHostMs == 0.0 || steady - nextHostMs > 1000.0) ? steady + 1000.0 : nextHostMs + 1000.0;
+        }
+
+        // 止まった・起動し直した、の出来事と、区切りの過ぎた値を DB に残す
+        store.Tick(now);
+        std::vector<EventRow> evs = store.TakeEvents();
+        if (recorder)
+        {
+            for (EventRow& e : evs) recorder->AddEvent(std::move(e));
+            recorder->Flush(now);
         }
 
         // 何か届くか、次に機械を読む時刻か、止める合図を見る時刻（200ms）まで眠る

@@ -17,6 +17,7 @@
 #include "HttpApi.h"
 #include "LiveStore.h"
 #include "MetricsApi.h"
+#include "MetricsDb.h"
 #include "Schema.h"
 #include "httplib.h"
 #include <csignal>
@@ -105,22 +106,30 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    // 各サーバーの数字を集める係。待ち受けられなくても管理ページ（ログイン）は動かす
+    // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
+    const char* version = "M2b";
     LiveStore live;
+    MetricsRecorder recorder(worker);
+    recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
     std::string diskPath = std::filesystem::path(dbPath).parent_path().string();
     if (diskPath.empty()) diskPath = ".";
-    Collector collector(live, diskPath);
+    Collector collector(live, &recorder, diskPath);
     if (collector.Start((uint16_t)adminPort))
+    {
         std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で、各サーバーの数字を待ちます\n", adminPort);
+    }
     else
+    {
         std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で待ち受けられません（ほかのプログラムが使っていないか）\n", adminPort);
+        recorder.FlushAll(NowMs());   // 集める係が動かないので、起動の出来事だけここで書く
+    }
 
     DbReader reader(dbPath);
     HttpApi::Context ctx;
     ctx.reader = &reader;
     ctx.worker = &worker;
     ctx.startedMs = NowMs();
-    ctx.version = "M2a";
+    ctx.version = version;
     ctx.webDir = webDir;
     ctx.devNoCert = devNoCert;
     ctx.live = &live;

@@ -5,14 +5,18 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <random>
+#include <string>
+#include <vector>
 
 /**
  * @file AdminLink.h
  * @brief 各サーバーからランクサーバー（127.0.0.1:7791）へ数字を送る係。ヘッダーだけ。
  *
  *        使い方：起動したら Configure、ループの中で毎回 Update、1秒ごとの集計で SendMetrics、
- *        停止の合図で終わるときに SendBye。
+ *        何か起きたら SendEvent、停止の合図で終わるときに SendBye。
+ *        出来事は、つながっていない間も直近の MAX_QUEUED 件まで持ち、つながったら送る（数字は捨てる）。
  *        つながらない・切れた間は何も送らず、間隔を広げてつなぎ直す（1 → 2 → 4 → 5秒）。
  *        ランクサーバーが止まっていても、呼んだ側のループは止まらない（待たない読み書き）。
  *        ログは、つながった・切れたの変わり目だけ出す（ランクサーバーが無い手元でも、ログがあふれない）。
@@ -54,6 +58,13 @@ public:
         {
             connector.Link().SendMsg((uint8_t)AdminType::Hello, hello, nowMs);
             std::printf("%s 管理の連絡口（ランクサーバー 127.0.0.1:%u）につながりました\n", logTag, (unsigned)connector.Port());
+            // つながっていない間に溜めた出来事を、起きた順に送る
+            if (!queued.empty())
+            {
+                for (const auto& e : queued) connector.Link().Send((uint8_t)AdminType::Event, e.data(), e.size(), nowMs);
+                std::printf("%s 溜めていた出来事 %zu 件を送りました\n", logTag, queued.size());
+                queued.clear();
+            }
             std::fflush(stdout);
             connected = true;
         }
@@ -77,6 +88,38 @@ public:
         connector.Link().SendMsg((uint8_t)AdminType::Metrics, m, nowMs);
     }
 
+    /**
+     * @brief 出来事を送る。つながっていなければ溜めておき、つながったら送る（溜めすぎたら古い物から捨てる）
+     * @param level 0 情報・1 注意・2 警告
+     * @param code  種類（英小文字・数字・_、23 文字まで）
+     * @param text  文（UTF-8。ADMIN_EVENT_MAX_TEXT バイトを超えたら、文字の切れ目で切る）
+     */
+    void SendEvent(int level, const char* code, const std::string& text)
+    {
+        if (!configured) return;
+        AdminEventHead head{};
+        head.ts = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        head.level = (uint8_t)level;
+        std::memcpy(head.code, code, strnlen(code, sizeof(head.code) - 1));
+        size_t len = text.size() < ADMIN_EVENT_MAX_TEXT ? text.size() : ADMIN_EVENT_MAX_TEXT;
+        while (len > 0 && len < text.size() && ((uint8_t)text[len] & 0xC0) == 0x80) --len;   // UTF-8 の文字の途中で切らない
+        std::vector<uint8_t> buf(sizeof(head) + len);
+        std::memcpy(buf.data(), &head, sizeof(head));
+        if (len > 0) std::memcpy(buf.data() + sizeof(head), text.data(), len);
+
+        if (connector.Link().IsOpen())
+        {
+            connector.Link().Send((uint8_t)AdminType::Event, buf.data(), buf.size(), 0.0);
+            return;
+        }
+        queued.push_back(std::move(buf));
+        if (queued.size() > MAX_QUEUED) queued.pop_front();
+    }
+
+    /// @brief つながっていない間に持っておく出来事の数
+    static constexpr size_t MAX_QUEUED = 256;
+
     /// @brief 停止の合図で終わるときに呼ぶ。「落ちた」ではなく「止めた」と分かるように知らせてから切る
     void SendBye(double nowMs)
     {
@@ -93,6 +136,7 @@ public:
 private:
     TcpLink::Connector connector;
     AdminHello  hello{};
+    std::deque<std::vector<uint8_t>> queued;   ///< つながっていない間の出来事
     const char* logTag = "";
     bool configured = false;
     bool connected = false;

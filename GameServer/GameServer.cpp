@@ -808,6 +808,8 @@ int main(int argc, char** argv)
                 std::cout << "[GameServer] 停止の合図を受けました。新しい試合は受けず、残り "
                     << g_pending.size() << " 試合が終わったら終了します（もう一度で今すぐ終了）\n";
                 SendLoad(mm.Link(), lastLoopHz, lastWorkAvg, lastKbOut, now);   // 受付停止をすぐ知らせる
+                admin.SendEvent(0, "draining", "停止の合図を受けました。新しい試合は受けず、残り " +
+                    std::to_string(g_pending.size()) + " 試合が終わったら止まります");
             }
             if (g_draining)
             {
@@ -885,6 +887,10 @@ int main(int argc, char** argv)
             {
                 printf("[GameServer] 捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u\n",
                     dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                char text[160];
+                std::snprintf(text, sizeof(text), "ほどけずに捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u",
+                    dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                admin.SendEvent(1, "dropped_packets", text);   // 管理ページの「攻撃の兆し」
                 dropped = SecureDropStats{};
             }
             // 引っ越しの申し出のうち、住所が同じだったもの・断ったもの。あった秒だけ出す
@@ -893,6 +899,13 @@ int main(int argc, char** argv)
                 const MigrateStats& m = g_migrateStats;
                 printf("[GameServer] 引っ越し 住所が同じ=%u 断った 知らない席=%u 印違い=%u 古い番号=%u 答え違い=%u 上限=%u\n",
                     m.sameAddress, m.unknownSeat, m.badMac, m.oldCounter, m.badAnswer, m.overLimit);
+                if (m.unknownSeat + m.badMac + m.oldCounter + m.badAnswer + m.overLimit > 0)   // 住所が同じだけなら出さない
+                {
+                    char text[160];
+                    std::snprintf(text, sizeof(text), "断った引っ越し 知らない席=%u 印違い=%u 古い番号=%u 答え違い=%u 上限=%u",
+                        m.unknownSeat, m.badMac, m.oldCounter, m.badAnswer, m.overLimit);
+                    admin.SendEvent(1, "migrate_refused", text);
+                }
                 g_migrateStats = MigrateStats{};
             }
             fflush(stdout);   // nohup 経由でも即ログに出す

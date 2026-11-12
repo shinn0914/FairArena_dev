@@ -200,7 +200,7 @@ namespace MetricsTest
     void TestCollector(Result& r)
     {
         LiveStore store;
-        Collector col(store, ".");
+        Collector col(store, nullptr, ".");   // DB には残さない（残す方は HistoryTests で見る）
         uint16_t port = 0;
         for (uint16_t p = 47910; p < 47930 && port == 0; ++p)
             if (col.Start(p)) port = p;
@@ -343,8 +343,8 @@ namespace MetricsTest
                     ok = !j.is_discarded() && j["t"].size() == 1 && j["series"]["sessions"][0] == 2 && j["step_ms"] == 1000;
                 }
                 Check(r, ok, "api: /services/{種類}/{ポート}?range=1h が名前ごとの配列の履歴を返す");
-                auto badRange = cli.Get(api + "/services/gameserver/7800?range=30d", auth);
-                Check(r, badRange && badRange->status == 400, "api: まだ扱えない範囲は 400（DB に残す段で足す）");
+                auto badRange = cli.Get(api + "/services/gameserver/7800?range=1y", auth);
+                Check(r, badRange && badRange->status == 400, "api: 知らない範囲は 400");
                 auto unknown = cli.Get(api + "/services/gameserver/7999", auth);
                 Check(r, unknown && unknown->status == 404, "api: 知らないサービスは 404");
                 auto badKind = cli.Get(api + "/services/nginx/80", auth);

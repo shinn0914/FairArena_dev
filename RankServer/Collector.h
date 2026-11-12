@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "LiveStore.h"
+#include "MetricsDb.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -8,8 +9,8 @@
 
 /**
  * @file Collector.h
- * @brief 集める係。自分のスレッド1本で、各サーバーからの 127.0.0.1:7791（AdminHello・Metrics・Bye）を受け、
- *        1秒ごとに機械の数字を読んで、LiveStore に入れる。
+ * @brief 集める係。自分のスレッド1本で、各サーバーからの 127.0.0.1:7791（AdminHello・Metrics・Event・Bye）を受け、
+ *        1秒ごとに機械の数字を読んで、LiveStore に入れる。MetricsRecorder を渡せば、同じ値と出来事（Event）を DB にも残す。
  *
  *        HTTP のスレッドとは別なので、管理ページが重くても数字を取りこぼさない。
  *        形のおかしい物（版違い・大きさ違い・名乗る前の数字）を送ってきた接続は切る。
@@ -17,26 +18,32 @@
 class Collector
 {
 public:
-    /// @param diskPath 機械のディスクの空きを見る場所（DB を置いているフォルダー）
-    Collector(LiveStore& store, std::string diskPath);
+    /**
+     * @param recorder DB に残す係。nullptr なら残さない（試験など）。止めるまでこの係のスレッドだけが使う
+     * @param diskPath 機械のディスクの空きを見る場所（DB を置いているフォルダー）
+     */
+    Collector(LiveStore& store, MetricsRecorder* recorder, std::string diskPath);
     ~Collector();
     Collector(const Collector&) = delete;
     Collector& operator=(const Collector&) = delete;
 
     /// @brief 127.0.0.1:port で待ち受けて、スレッドを始める。待ち受けられなければ false
     bool Start(uint16_t port);
-    /// @brief スレッドを止める（Start していなければ何もしない）
+    /// @brief スレッドを止め、残っている値と出来事を DB 係に渡す（Start していなければ何もしない）
     void Stop();
 
     /// @brief 同時に受ける接続の上限（サーバーは全部で 6 つほど）
     static constexpr size_t MAX_CONNS = 32;
     /// @brief つないでから名乗るまでの猶予
     static constexpr double HELLO_TIMEOUT_MS = 3000.0;
+    /// @brief 1つのサーバーから受ける出来事の、1秒あたりの上限（つながり直した直後の溜まった分も入る大きさ）
+    static constexpr int MAX_EVENTS_PER_SEC = 50;
 
 private:
     void Run();
 
     LiveStore& store;
+    MetricsRecorder* recorder;
     std::string diskPath;
     std::atomic<bool> stopFlag{ false };
     std::thread th;

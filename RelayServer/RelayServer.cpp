@@ -448,6 +448,10 @@ int main(int argc, char** argv)
                 if (rejected > 0) std::cout << "、断った接続 " << rejected << " 本";
                 std::cout << "\n" << std::flush;
             }
+            // 上限に当たった分は、管理ページの「攻撃の兆し」にも出す（1分に1件まで）
+            if (rejected > 0 || dropped > 0)
+                admin.SendEvent(1, "relay_limited", "この1分に、上限で断った接続 " + std::to_string(rejected) +
+                    " 本、上限で捨てたメッセージ " + std::to_string(dropped) + " 件");
         }
         std::cout << "[Relay] 停止の合図を受けました。終了します\n";
         admin.SendBye(steadyMs(std::chrono::steady_clock::now()));   // 管理ページに「落ちた」ではなく「止めた」と出す

@@ -472,6 +472,10 @@ int main(int argc, char** argv)
             {
                 printf("[Lobby] 捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u\n",
                     dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                char text[160];
+                std::snprintf(text, sizeof(text), "ほどけずに捨てたパケット 印違い=%u 送り直し=%u 古い=%u 形違い=%u",
+                    dropped.badTag, dropped.replay, dropped.tooOld, dropped.malformed);
+                admin.SendEvent(1, "dropped_packets", text);   // 管理ページの「攻撃の兆し」
                 dropped = SecureDropStats{};
             }
             fflush(stdout);

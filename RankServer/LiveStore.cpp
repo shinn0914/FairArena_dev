@@ -139,29 +139,57 @@ void LiveStore::Trim(std::deque<Point>& points, int64_t now)
     while (!points.empty() && points.front().t < now - KEEP_MS) points.pop_front();
 }
 
+void LiveStore::AddEvent(int64_t ts, const Key& key, int level, const char* code, const std::string& text)
+{
+    EventRow e;
+    e.ts = ts;
+    e.source = std::string(Metrics::KindName((Metrics::Kind)key.first)) + ":" + std::to_string(key.second);
+    e.level = level;
+    e.code = code;
+    e.text = text;
+    events.push_back(std::move(e));
+}
+
 void LiveStore::OnHello(const AdminHello& h, int64_t now)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    Service& s = services[{ (uint8_t)h.kind, h.port }];
+    const Key key{ (uint8_t)h.kind, h.port };
+    Service& s = services[key];
     const bool known = s.hello.instanceId != 0 || s.lastSeenMs != 0;
-    if (known && s.hello.instanceId != h.instanceId) ++s.restarts;   // 別のプロセスになった
+    if (!known)
+    {
+        AddEvent(now, key, EventLevel::INFO, "service_up", "つながりました");
+    }
+    else if (s.hello.instanceId != h.instanceId)
+    {
+        ++s.restarts;   // 別のプロセスになった
+        AddEvent(now, key, EventLevel::WARN, "service_restart", "起動し直しました（" + std::to_string(s.restarts) + " 回目）");
+    }
+    else if (s.downReported)
+    {
+        AddEvent(now, key, EventLevel::INFO, "service_back", "つながり直しました");
+    }
     if (!known || s.hello.instanceId != h.instanceId || !s.connected) s.upSinceMs = now;
     s.hello = h;
     s.connected = true;
     s.bye = false;
+    s.downReported = false;
     s.lastSeenMs = now;
     s.hasCpu = false;   // 別のプロセスの CPU 時間とは差を取らない
 }
 
-bool LiveStore::OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, const uint8_t* body, size_t size, int64_t now)
+bool LiveStore::OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, const uint8_t* body, size_t size, int64_t now,
+    Values* stored, std::vector<uint32_t>* waitsOut)
 {
     Values v;
     AdminProc proc{};
     std::vector<uint32_t> newWaits;
+    if (stored) *stored = Values{};
     if (!Decode(kind, body, size, v, proc, newWaits)) return false;
 
     std::lock_guard<std::mutex> lock(mtx);
-    auto it = services.find({ (uint8_t)kind, port });
+    const Key key{ (uint8_t)kind, port };
+    auto it = services.find(key);
     if (it == services.end() || it->second.hello.instanceId != instanceId) return true;   // 古い接続の残り。捨てる
     Service& s = it->second;
 
@@ -174,6 +202,11 @@ bool LiveStore::OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, 
     s.prevCpuUs = proc.cpuUs;
     s.prevCpuMs = now;
 
+    if (s.downReported)
+    {
+        AddEvent(now, key, EventLevel::INFO, "service_back", "数字が届くようになりました");
+        s.downReported = false;
+    }
     s.last = v;
     s.hasValues = true;
     s.lastMs = now;
@@ -183,26 +216,55 @@ bool LiveStore::OnMetrics(ServiceKind kind, uint16_t port, uint64_t instanceId, 
 
     for (uint32_t w : newWaits) waits.push_back({ now, w });
     while (!waits.empty() && waits.front().first < now - KEEP_MS) waits.pop_front();
+    if (stored) *stored = v;
+    if (waitsOut) *waitsOut = newWaits;
     return true;
 }
 
 void LiveStore::OnBye(ServiceKind kind, uint16_t port, uint64_t instanceId, int64_t now)
 {
     std::lock_guard<std::mutex> lock(mtx);
-    auto it = services.find({ (uint8_t)kind, port });
+    const Key key{ (uint8_t)kind, port };
+    auto it = services.find(key);
     if (it == services.end() || it->second.hello.instanceId != instanceId) return;
     it->second.bye = true;
     it->second.byeMs = now;
     it->second.connected = false;
+    AddEvent(now, key, EventLevel::INFO, "service_stopped", "停止の合図で止まりました");
 }
 
 void LiveStore::OnDisconnect(ServiceKind kind, uint16_t port, uint64_t instanceId, int64_t now)
 {
-    (void)now;
     std::lock_guard<std::mutex> lock(mtx);
-    auto it = services.find({ (uint8_t)kind, port });
+    const Key key{ (uint8_t)kind, port };
+    auto it = services.find(key);
     if (it == services.end() || it->second.hello.instanceId != instanceId) return;   // もう次のプロセスが名乗っている
-    it->second.connected = false;
+    Service& s = it->second;
+    if (s.connected && !s.bye && !s.downReported)
+    {
+        AddEvent(now, key, EventLevel::ALERT, "service_down", "停止の合図なしに接続が切れました（落ちたかもしれません）");
+        s.downReported = true;
+    }
+    s.connected = false;
+}
+
+void LiveStore::Tick(int64_t now)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    for (auto& [key, s] : services)
+    {
+        if (!s.connected || s.bye || s.downReported || now - s.lastSeenMs < DOWN_MS) continue;
+        AddEvent(now, key, EventLevel::ALERT, "service_down", "つながったまま 3 秒以上数字が届きません（固まっているかもしれません）");
+        s.downReported = true;
+    }
+}
+
+std::vector<EventRow> LiveStore::TakeEvents()
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    std::vector<EventRow> out;
+    out.swap(events);
+    return out;
 }
 
 void LiveStore::OnHost(const Values& v, const std::vector<float>& cores, int64_t now)
@@ -269,6 +331,7 @@ bool LiveStore::History(Metrics::Kind kind, uint16_t port, int64_t sinceMs, Seri
         out.t.push_back(p.t);
         out.v.push_back(p.v);
     }
+    out.mx = out.v;   // 毎秒の値は、平均と最大が同じ
     return true;
 }
 

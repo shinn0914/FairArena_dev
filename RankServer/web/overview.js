@@ -1,0 +1,132 @@
+// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、機械の1時間のグラフ、最近の出来事。
+// 2秒ごとに /summary/live と /host/live、10秒ごとに /events を読む。
+import { getJson, el, setFacts, fmtTime, fmtAgo, fmtNum, fmtMb, serviceName, sourceName, sortServices,
+         STATE_NAMES, LEVEL_NAMES } from './api.js';
+import { LineChart, toPoints } from './charts.js';
+
+const $ = (id) => document.getElementById(id);
+const HOUR_MS = 60 * 60 * 1000;
+const COST_WARN = 7;    // 24時間の平均 CPU（%）がこれ以上で注意（設計書 4節）
+
+let gen = 0;            // 画面を開いた回数。閉じた後に返ってきた返事を捨てるため
+let timers = [];
+let cpuChart = null, memChart = null, lastHostTs = 0;
+
+export async function start(ctx) {
+  const my = ++gen;
+  cpuChart = new LineChart($('ov-cpu'), [{ label: 'CPU（%）' }], { max: 100 });
+  memChart = new LineChart($('ov-mem'), [{ label: '使っている（MB）' }]);
+  try {
+    const h = await getJson('/host?range=1h');
+    if (my !== gen) return;
+    cpuChart.set([toPoints(h.t, h.series.cpu_pct, h.step_ms)]);
+    memChart.set([toPoints(h.t, h.series.mem_used_mb, h.step_ms)]);
+    lastHostTs = h.t.length ? h.t[h.t.length - 1] : 0;
+  } catch (e) { ctx.onError(e); }
+  repeat(my, () => refresh(ctx, my), 2000);
+  repeat(my, () => refreshEvents(ctx, my), 10000);
+}
+
+export function stop() {
+  ++gen;
+  timers.forEach(clearTimeout);
+  timers = [];
+  if (cpuChart) cpuChart.destroy();
+  if (memChart) memChart.destroy();
+  cpuChart = memChart = null;
+}
+
+/// f を今すぐ、その後 ms ごとに呼ぶ（画面を閉じたら止まる）
+function repeat(my, f, ms) {
+  const tick = async () => {
+    await f();
+    if (my === gen) timers.push(setTimeout(tick, ms));
+  };
+  tick();
+}
+
+async function refresh(ctx, my) {
+  try {
+    const [sum, host] = await Promise.all([getJson('/summary/live'), getJson('/host/live')]);
+    if (my !== gen) return;
+    renderServices(sum.services, sum.now);
+    renderHost(sum.host);
+    const t = sum.totals;
+    setFacts($('ov-totals'), [
+      ['試合', `${fmtNum(t.matches)} 試合`], ['遊んでいる人', `${fmtNum(t.players)} 人`],
+      ['並んでいる人', `${fmtNum(t.queued)} 人`], ['中継中', `${fmtNum(t.relay_sessions)} 本`],
+    ]);
+    renderCost(sum.cpu_24h_avg_pct, sum.cpu_baseline_pct);
+    $('ov-counts').textContent = `注意 ${sum.events_24h.warn}・警告 ${sum.events_24h.alert}`;
+    if (host.values && host.last > lastHostTs) {
+      lastHostTs = host.last;
+      cpuChart.append(host.last, [host.values.cpu_pct], HOUR_MS);
+      memChart.append(host.last, [host.values.mem_used_mb], HOUR_MS);
+    }
+    ctx.onOk();
+  } catch (e) { ctx.onError(e); }
+}
+
+function renderServices(services, now) {
+  const box = $('ov-services');
+  box.replaceChildren();
+  if (!services.length) {
+    box.appendChild(el('p', { class: 'note', text: 'まだどのサーバーもつながっていません。' }));
+    return;
+  }
+  for (const s of sortServices(services)) {
+    const when = s.state === 'up' ? `動いて ${fmtAgo(s.since, now)}` : `${fmtAgo(s.since, now)}前から`;
+    box.appendChild(el('div', { class: 'card ' + s.state }, [
+      el('div', { class: 'card-head' }, [
+        el('strong', { text: serviceName(s.kind, s.port) }),
+        el('span', { class: 'pill ' + s.state, text: STATE_NAMES[s.state] || s.state }),
+      ]),
+      el('div', { class: 'muted', text: when }),
+      el('div', { text: `CPU ${fmtNum(s.cpu_pct, 1)}%・メモリ ${fmtMb(s.rss_mb)}` }),
+      el('div', { class: s.restarts > 0 ? 'warn' : 'muted', text: `起動し直し ${s.restarts} 回` }),
+    ]));
+  }
+}
+
+function renderHost(h) {
+  if (!h) { setFacts($('ov-host'), [['機械', 'まだ読めていません']]); return; }
+  const memPct = h.mem_total_mb > 0 ? h.mem_used_mb * 100 / h.mem_total_mb : 0;
+  const diskPct = h.disk_total_mb > 0 ? h.disk_free_mb * 100 / h.disk_total_mb : 100;
+  setFacts($('ov-host'), [
+    ['CPU', `${fmtNum(h.cpu_pct, 1)}%`],
+    ['メモリ', `${fmtMb(h.mem_used_mb)} / ${fmtMb(h.mem_total_mb)}（${fmtNum(memPct)}%）`, memPct >= 90 ? 'alert' : ''],
+    ['ディスクの空き', `${fmtMb(h.disk_free_mb)} / ${fmtMb(h.disk_total_mb)}（${fmtNum(diskPct)}%）`, diskPct < 10 ? 'alert' : ''],
+  ]);
+}
+
+function renderCost(avg, baseline) {
+  const p = $('ov-cost');
+  if (avg === null || avg === undefined) {
+    p.textContent = 'まだ 1 分の値がありません';
+    p.className = 'big muted';
+    return;
+  }
+  p.textContent = `${fmtNum(avg, 1)}%（ベースライン ${fmtNum(baseline)}%）`;
+  p.className = 'big ' + (avg >= baseline ? 'alert' : avg >= COST_WARN ? 'warn' : 'ok');
+}
+
+async function refreshEvents(ctx, my) {
+  try {
+    const r = await getJson('/events?range=24h&limit=15');
+    if (my !== gen) return;
+    const tbody = $('ov-events');
+    tbody.replaceChildren();
+    if (!r.events.length) {
+      tbody.appendChild(el('tr', {}, [el('td', { colspan: '4', class: 'muted', text: '24時間の出来事はありません。' })]));
+      return;
+    }
+    for (const e of r.events) {
+      tbody.appendChild(el('tr', { class: 'level-' + e.level }, [
+        el('td', { text: fmtTime(e.ts) }),
+        el('td', { text: LEVEL_NAMES[e.level] || String(e.level) }),
+        el('td', { text: sourceName(e.source) }),
+        el('td', { text: e.text, title: e.code }),
+      ]));
+    }
+  } catch (e) { ctx.onError(e); }
+}

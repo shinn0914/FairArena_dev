@@ -5,14 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FAIR ARENA 管理</title>
 <link rel="stylesheet" href="app.css">
-<script src="app.js" defer></script>
+<!-- グラフの部品（Chart.js 4.6.1、MIT）。ネットに出ずにランクサーバーから一緒に配る -->
+<script src="vendor/chart.umd.min.js" defer></script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
   <h1>FAIR ARENA 管理</h1>
+  <nav id="tabs" hidden>
+    <button type="button" data-tab="overview">概要</button>
+    <button type="button" data-tab="servers">サーバー</button>
+    <button type="button" data-tab="logins">ログインの記録</button>
+  </nav>
   <span id="who"></span>
   <button id="logout" type="button" hidden>ログアウト</button>
 </header>
+<p id="status" class="status" role="status" hidden></p>
 <main>
   <section id="login" hidden>
     <h2>ログイン</h2>
@@ -24,18 +32,74 @@
       <p id="login-error" class="error" role="alert"></p>
     </form>
   </section>
-  <section id="home" hidden>
-    <h2>前回のログイン</h2>
-    <p id="previous"></p>
-    <h2>ログインの記録</h2>
-    <div class="table">
-      <table>
-        <thead><tr><th>時刻</th><th>管理者</th><th>結果</th><th>機器</th><th>IP</th></tr></thead>
-        <tbody id="logins"></tbody>
-      </table>
+
+  <div id="overview" class="screen" hidden>
+    <section>
+      <h2>サービス</h2>
+      <div id="ov-services" class="cards"></div>
+    </section>
+    <div class="row">
+      <section>
+        <h2>機械</h2>
+        <dl id="ov-host" class="facts"></dl>
+      </section>
+      <section>
+        <h2>試合と並び</h2>
+        <dl id="ov-totals" class="facts"></dl>
+      </section>
+      <section>
+        <h2>CPU の費用（24時間の平均）</h2>
+        <p id="ov-cost" class="big"></p>
+        <p class="note">t3.micro は、24時間の平均がベースライン（10%）を超えると追加料金。7% で注意、10% で警告の色にします。</p>
+      </section>
     </div>
-    <p class="note">サーバーの状態とチートの検知の画面は、M2 から足します。</p>
-  </section>
+    <div class="row two">
+      <section><h2>機械の CPU（1時間）</h2><div class="chart"><canvas id="ov-cpu"></canvas></div></section>
+      <section><h2>機械のメモリ（1時間）</h2><div class="chart"><canvas id="ov-mem"></canvas></div></section>
+    </div>
+    <section>
+      <h2>最近の出来事（24時間）<span id="ov-counts" class="counts"></span></h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>重さ</th><th>送り元</th><th>内容</th></tr></thead>
+          <tbody id="ov-events"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="servers" class="screen" hidden>
+    <section class="controls">
+      <label>見るもの<select id="sv-target"></select></label>
+      <div id="sv-ranges" class="segmented">
+        <button type="button" data-range="1h">1時間</button>
+        <button type="button" data-range="6h">6時間</button>
+        <button type="button" data-range="24h">24時間</button>
+        <button type="button" data-range="7d">7日</button>
+        <button type="button" data-range="30d">30日</button>
+      </div>
+      <p id="sv-note" class="note"></p>
+    </section>
+    <section>
+      <h2 id="sv-title"></h2>
+      <dl id="sv-values" class="facts wide"></dl>
+    </section>
+    <div id="sv-charts" class="charts"></div>
+  </div>
+
+  <div id="logins" class="screen" hidden>
+    <section>
+      <h2>前回のログイン</h2>
+      <p id="previous"></p>
+      <h2>ログインの記録</h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>管理者</th><th>結果</th><th>機器</th><th>IP</th></tr></thead>
+          <tbody id="login-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </main>
 </body>
 </html>

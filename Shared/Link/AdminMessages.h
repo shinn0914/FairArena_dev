@@ -283,6 +283,7 @@ static constexpr uint8_t CONN_MIGRATE = 4;   ///< 引っ越し（N3）で住所�
 static constexpr uint8_t CONN_PAUSED = 1;      ///< 切断で試合を止めた（1対1・2対2 で片方のチームが全員いない）
 static constexpr uint8_t CONN_IP_CHANGED = 2;  ///< 引っ越しで IP も変わった（ポートだけでなく）
 static constexpr uint8_t CONN_RELAY = 4;       ///< その席は中継の印を申告している
+static constexpr uint8_t CONN_QUICK = 8;       ///< BACK：サーバーが切断に気づく前に戻った（古い接続を差し替えた。長さは古い接続から最後に届いてから）
 
 /// @brief つながりの出来事1件。プレイヤーの IP は載せない
 struct AdminConnEvent

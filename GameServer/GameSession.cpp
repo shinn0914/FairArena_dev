@@ -528,6 +528,21 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     const bool wasPaused = rules->ShouldPause(*this);
     // 切れていたか（Alt+F4 ですぐ戻ると、サーバーが切断に気づく前に戻ってくる。管理ページ用、M3）
     const bool wasDropped = dropped[slot];
+    // 切れていた長さ。気づく前に戻ったときは、古い接続から最後に何か届いてからの長さにする
+    // （Alt+F4 では接続が黙って消えるので、ENet が切断に気づくまで約10秒かかる）
+    uint32_t awayMs = 0;
+    uint8_t  backFlags = 0;
+    if (wasDropped)
+    {
+        awayMs = (uint32_t)(NowMs() - dropAtMs[slot]);
+    }
+    else if (peers[slot])
+    {
+        const enet_uint32 nowEnet = enet_time_get();
+        const enet_uint32 last = peers[slot]->lastReceiveTime;
+        awayMs = (nowEnet >= last) ? nowEnet - last : 0;
+        backFlags = CONN_QUICK;
+    }
 
     peers[slot] = newPeer;
     peerIds[slot] = newPeer->connectID;
@@ -581,7 +596,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 
     std::cout << "[GameSession] player" << slot << " reconnected\n";
     ++reconnects[slot];
-    AddConnEvent(slot, CONN_BACK, 0, wasDropped ? (uint32_t)(NowMs() - dropAtMs[slot]) : 0);
+    AddConnEvent(slot, CONN_BACK, backFlags, awayMs);
 }
 
 void GameSession::BroadcastGameState(ENetHost* host)

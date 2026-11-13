@@ -389,6 +389,7 @@ namespace MatchTest
                 e.ts = now - 2000;
                 e.sessionId = bigSid;
                 e.kind = CONN_BACK;
+                e.flags = CONN_QUICK;   // サーバーが気づく前に戻った
                 e.valueMs = 4000;
                 rec.AddConn(MatchDb::FromConn(7800, e));
                 rec.FlushAll(now);
@@ -453,7 +454,8 @@ namespace MatchTest
                 const int64_t id = j["matches"].size() == 1 ? j["matches"][0]["id"].get<int64_t>() : 0;
                 j = get("/matches/" + std::to_string(id), st);
                 Check(r, st == 200 && j["pairs"].size() == 1 && j["pairs"][0]["raw_diff_ms"] == 30.0 &&
-                    j["players"][0]["view"]["rewind"][3] == 60 && j["connections"].size() == 1 && j["connections"][0]["kind"] == "back",
+                    j["players"][0]["view"]["rewind"][3] == 60 && j["connections"].size() == 1 && j["connections"][0]["kind"] == "back" &&
+                    j["connections"][0]["quick"] == true && j["connections"][0]["paused"] == false,
                     "api: 終わった試合1つ（組・巻き戻しの分かれ方・つながりの出来事）");
                 get("/matches/999999", st);
                 Check(r, st == 404, "api: 無い番号の試合は 404");

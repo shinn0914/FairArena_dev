@@ -443,7 +443,8 @@ function connValue(c) {
 }
 
 function connMarks(c) {
-  return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '中継' : ''].filter(Boolean).join('・');
+  return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '中継' : '',
+          c.quick ? 'サーバーが気づく前に戻った' : ''].filter(Boolean).join('・');
 }
 
 function renderEndedDetail(m) {

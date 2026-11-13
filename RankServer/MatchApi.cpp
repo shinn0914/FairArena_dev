@@ -297,6 +297,7 @@ namespace
             { "paused", (c.flags & CONN_PAUSED) != 0 },
             { "ip_changed", (c.flags & CONN_IP_CHANGED) != 0 },
             { "relay", (c.flags & CONN_RELAY) != 0 },
+            { "quick", (c.flags & CONN_QUICK) != 0 },
             { "value_ms", c.valueMs },
         };
     }

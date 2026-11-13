@@ -260,7 +260,10 @@ void GameScene::SetNetworkCallbacks()
             atdInteracting = (p.atdInteracting != 0);
             atdFasterID = p.atdFasterID;
             // --- リコンシリエーション：authTick の時点の自分の予測を、サーバーの状態と比べる ---
-            if (p.authTick != 0)
+            // 復帰の直後は authTick が 0 でも受け取る。抜けている間にラウンドが切り替わると、
+            // サーバーはこの席の tick 番号を捨てていて（ResetRound）、入力が2つ届くまで始めない。
+            // 0 を待つと、こちらは同期を待って入力を送らず、サーバーは入力を待つので、どちらも進まない
+            if (p.authTick != 0 || resyncPending)
             {
                 SimState auth{};
                 auth.pos = { Fixed::FromRaw(p.auth.px), Fixed::FromRaw(p.auth.py), Fixed::FromRaw(p.auth.pz) };
@@ -282,9 +285,12 @@ void GameScene::SetNetworkCallbacks()
                     // 復帰直後は未ack入力の履歴が無効。再適用せず権威状態をそのまま採用する
                     simState = auth;
                     weaponSim = authW;
-                    simTick = p.authTick;
+                    // 0 のとき（ラウンドが切り替わった）は合わせる番号が無い。今の番号から続ければ、
+                    // サーバーは届いた入力の番号から組み直す（ラウンドの始めと同じ）
+                    if (p.authTick != 0) simTick = p.authTick;
                     for (ShotEntry& e : shotLog) e = ShotEntry{};   // 復帰前の射撃は突き合わせようがない
-                    lastAuthTick = p.authTick;
+                    histBtn[0] = histBtn[1] = histBtn[2] = 0;       // 抜ける前のボタンを重ねて送らない
+                    lastAuthTick = simTick;
                     histState[simTick & (HIST - 1)] = auth;
                     histWeapon[simTick & (HIST - 1)] = authW;
                     reconcileError = { 0.0f, 0.0f, 0.0f };
@@ -601,6 +607,12 @@ void GameScene::SetNetworkCallbacks()
             resyncPending = true;
             peerDropped = false;
             matchBegun = true;
+            // 抜けている間の RoundEnd・RoundStart は届いていない。合間のまま止まっていると
+            // GameState を見ずに同期できないので、ラウンド中として待つ（合間ならサーバーは
+            // GameState を送らず、明けたときに RoundStart が届く）。倒れていたかは次の GameState の HP で戻る
+            inInterval = false;
+            intervalRemain = 0.0f;
+            ClearDown();
         };
 
     // サーバーが「この試合は始まらない（もう無い）」と伝えてきた。直後に切断が来る

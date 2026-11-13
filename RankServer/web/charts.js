@@ -68,3 +68,46 @@ export class LineChart {
 
   destroy() { this.chart.destroy(); }
 }
+
+/// 棒のグラフ（分かれ方・前と後の比べ）。横は名前の並び（M3）
+export class BarChart {
+  /**
+   * @param canvas 描く canvas
+   * @param labels 横の名前の並び
+   * @param series [{ label }]（棒の組ごと）
+   * @param opts   { unit }（縦の軸の値の後ろに付ける字）
+   */
+  constructor(canvas, labels, series, opts = {}) {
+    const text = css('--muted'), grid = css('--line');
+    const unit = opts.unit || '';
+    this.chart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: series.map((s, i) => {
+          const color = css(PALETTE[i % PALETTE.length]);
+          return { label: s.label, data: [], backgroundColor: color, borderColor: color };
+        }),
+      },
+      options: {
+        animation: false, responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false }, ticks: { color: text } },
+          y: { beginAtZero: true, grid: { color: grid }, ticks: { color: text, callback: (v) => v + unit } },
+        },
+        plugins: {
+          legend: { labels: { color: text, boxWidth: 12 } },
+          tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${Math.round(item.parsed.y * 10) / 10}${unit}` } },
+        },
+      },
+    });
+  }
+
+  /// 値を入れ直す（values[i] が i 組目の棒の並び）
+  set(values) {
+    this.chart.data.datasets.forEach((d, i) => { d.data = values[i] || []; });
+    this.chart.update('none');
+  }
+
+  destroy() { this.chart.destroy(); }
+}

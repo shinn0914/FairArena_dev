@@ -15,6 +15,8 @@
   <nav id="tabs" hidden>
     <button type="button" data-tab="overview">概要</button>
     <button type="button" data-tab="servers">サーバー</button>
+    <button type="button" data-tab="matches">試合</button>
+    <button type="button" data-tab="fairness">回線と公平さ</button>    
     <button type="button" data-tab="logins">ログインの記録</button>
   </nav>
   <span id="who"></span>
@@ -85,6 +87,137 @@
       <dl id="sv-values" class="facts wide"></dl>
     </section>
     <div id="sv-charts" class="charts"></div>
+  </div>
+
+  <div id="matches" class="screen" hidden>
+    <section class="controls">
+      <div id="mt-views" class="segmented">
+        <button type="button" data-view="live">今の試合</button>
+        <button type="button" data-view="ended">終わった試合</button>
+        <button type="button" data-view="conns">つながりの出来事</button>
+      </div>
+      <div id="mt-ranges" class="segmented" hidden>
+        <button type="button" data-range="1h">1時間</button>
+        <button type="button" data-range="6h">6時間</button>
+        <button type="button" data-range="24h">24時間</button>
+        <button type="button" data-range="7d">7日</button>
+        <button type="button" data-range="30d">30日</button>
+      </div>
+      <label id="mt-mode-box">モード<select id="mt-mode">
+        <option value="">全部</option><option value="duel">1対1</option><option value="team">2対2</option><option value="ffa">4人戦</option>
+      </select></label>
+      <label id="mt-server-box">ゲームサーバー<select id="mt-server"><option value="">全部</option></select></label>
+      <label id="mt-bots-box" class="check"><input type="checkbox" id="mt-hide-bots">ボットだけの試合を隠す</label>
+      <p id="mt-note" class="note"></p>
+    </section>
+
+    <section id="mt-live">
+      <h2>今の試合<span id="mt-live-count" class="counts"></span></h2>
+      <div id="mt-live-list"></div>
+    </section>
+    <section id="mt-live-detail" hidden>
+      <h2 id="mt-ld-title"></h2>
+      <p id="mt-ld-note" class="note"></p>
+      <div id="mt-ld-charts" class="charts small"></div>
+      <button id="mt-ld-close" type="button" class="quiet">閉じる</button>
+    </section>
+
+    <section id="mt-ended" hidden>
+      <h2>終わった試合<span id="mt-ended-count" class="counts"></span></h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>終わった時刻</th><th>モード</th><th>マップ</th><th>長さ</th><th>得点</th><th>勝ち</th><th>終わり方</th><th>人・ボット</th><th>平均 RTT（人）</th><th>ゲームサーバー</th></tr></thead>
+          <tbody id="mt-ended-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="mt-ended-detail" hidden>
+      <h2 id="mt-ed-title"></h2>
+      <dl id="mt-ed-facts" class="facts wide"></dl>
+      <h3>1人ずつ</h3>
+      <div class="table">
+        <table>
+          <thead><tr><th>席</th><th>チーム</th><th>結果</th><th>倒した/倒された</th><th>RTT 平均/最大</th><th>ロス 上/下</th><th>揺れ</th><th>FPS 平均/最低</th>
+            <th>ATD</th><th>切断・復帰・引っ越し</th><th>射撃・申告・引き戻し</th><th>申告−推定</th><th>推測・向きの誤差</th></tr></thead>
+          <tbody id="mt-ed-players"></tbody>
+        </table>
+      </div>
+      <div class="row two">
+        <div>
+          <h3>交戦した2人組（ATD の前と後の、下りの遅延の差）</h3>
+          <div class="table">
+            <table>
+              <thead><tr><th>組</th><th>交戦の長さ</th><th>前</th><th>後</th></tr></thead>
+              <tbody id="mt-ed-pairs"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>巻き戻しの量（判定した射撃の数）</h3>
+          <div class="chart"><canvas id="mt-ed-rewind"></canvas></div>
+        </div>
+      </div>
+      <h3>つながりの出来事</h3>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>席</th><th>出来事</th><th>長さ</th><th>印</th></tr></thead>
+          <tbody id="mt-ed-conns"></tbody>
+        </table>
+      </div>
+      <button id="mt-ed-close" type="button" class="quiet">閉じる</button>
+    </section>
+
+    <section id="mt-conns" hidden>
+      <h2>つながりの出来事</h2>
+      <dl id="mt-conn-stats" class="facts wide"></dl>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>ゲームサーバー</th><th>試合</th><th>席</th><th>出来事</th><th>長さ</th><th>印</th></tr></thead>
+          <tbody id="mt-conn-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="fairness" class="screen" hidden>
+    <section class="controls">
+      <div id="fa-ranges" class="segmented">
+        <button type="button" data-range="1h">1時間</button>
+        <button type="button" data-range="6h">6時間</button>
+        <button type="button" data-range="24h">24時間</button>
+        <button type="button" data-range="7d">7日</button>
+        <button type="button" data-range="30d">30日</button>
+      </div>
+      <p id="fa-note" class="note"></p>
+    </section>
+    <div id="fa-kpis" class="kpis"></div>
+    <div class="row two">
+      <section>
+        <h2>巻き戻しの量の分かれ方（判定した射撃の割合）</h2>
+        <div class="chart"><canvas id="fa-rewind"></canvas></div>
+        <p class="note">撃った人が見ていた相手の姿まで、サーバーが戻した量（1 tick は 16.7ms）。人は画面に出していた tick を申告し、ボットは申告しないので推定で戻す。</p>
+      </section>
+      <section>
+        <h2>ATD の前と後（交戦中の、下りの遅延の差）</h2>
+        <div class="chart"><canvas id="fa-atd"></canvas></div>
+        <p class="note">回線の速い人への配信を、交戦している相手の遅れに合わせて遅らせる（最大 50ms）。「ATD なし」は --atd=off で計測した試合。</p>
+      </section>
+    </div>
+    <div class="row two">
+      <section>
+        <h2>ラグ補償</h2>
+        <div class="table">
+          <table>
+            <thead><tr><th></th><th>人数</th><th>射撃</th><th>申告</th><th>引き戻し</th><th>申告−推定 平均</th><th>絶対値の平均</th></tr></thead>
+            <tbody id="fa-view"></tbody>
+          </table>
+        </div>
+      </section>
+      <section>
+        <h2>回線（人の平均）と入力の推測</h2>
+        <dl id="fa-net" class="facts"></dl>
+      </section>
+    </div>
   </div>
 
   <div id="logins" class="screen" hidden>

@@ -157,6 +157,12 @@ namespace MatchTest
         for (uint64_t i = 1; i <= MatchStore::MAX_MATCHES; ++i) full.OnLive(7800, MakeLive(i, t0, 10), t0);
         Check(r, !full.OnLive(7800, MakeLive(9999, t0, 10), t0) && full.List().size() == MatchStore::MAX_MATCHES,
             "store: 試合の数は上限まで（壊れたサーバーが ID を変え続けても増えすぎない）");
+        size_t withSeries = 0;
+        for (const auto& m : full.List()) if (m.hasSeries) ++withSeries;
+        Check(r, withSeries == MatchStore::MAX_SERIES, "store: 推移を持つのは先に始まった 64 試合まで");
+        Check(r, full.Detail(1, info, pts) && info.hasSeries && pts.size() == 1 &&
+            full.Detail(MatchStore::MAX_SERIES + 1, info, pts) && !info.hasSeries && pts.empty(),
+            "store: 推移を持たない試合も、最新の様子は読める");
 
         MatchStore longer;
         for (size_t k = 0; k < MatchStore::MAX_POINTS + 5; ++k) longer.OnLive(7800, MakeLive(5, t0, 10), t0 + (int64_t)k * 1000);
@@ -426,6 +432,7 @@ namespace MatchTest
 
                 json j = get("/matches/live", st);
                 Check(r, st == 200 && j["matches"].size() == 1 && j["matches"][0]["session"] == std::to_string(bigSid - 1) &&
+                    j["matches"][0]["history"] == true && j["full"] == false && j["limits"]["history"] == 64 &&
                     j["matches"][0]["mode"] == "duel" && j["matches"][0]["map"] == "Ledge" && j["matches"][0]["team_rounds"].size() == 2 &&
                     j["matches"][0]["seats"][1]["bot"] == true && j["matches"][0]["seats"][0]["client"]["down_loss_pct"] == 2.5,
                     "api: 今の試合の一覧（セッションは文字列、ボットの印、申告の値）");

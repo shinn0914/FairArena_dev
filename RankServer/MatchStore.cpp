@@ -13,13 +13,18 @@ bool MatchStore::OnLive(uint16_t port, const AdminMatchLive& m, int64_t now)
     if (it == matches.end())
     {
         if (matches.size() >= MAX_MATCHES) return false;
+        // 推移を持つのは、空きがある間に始まった試合だけ（後から空いても、途中からは持たない）
+        size_t withSeries = 0;
+        for (const auto& [id, x] : matches) if (x.info.hasSeries) ++withSeries;
         it = matches.emplace(m.sessionId, Match{}).first;
+        it->second.info.hasSeries = withSeries < MAX_SERIES;
     }
     Match& x = it->second;
     x.info.port = port;
     x.info.lastMs = now;
     x.info.live = m;
 
+    if (!x.info.hasSeries) return true;
     LivePoint p;
     p.t = now;
     std::memcpy(p.seat, m.seat, sizeof(p.seat));

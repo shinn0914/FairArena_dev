@@ -12,6 +12,7 @@
  * @brief 今の試合を、メモリに持つ（管理と検知の段 M3）。
  *
  *        ゲームサーバーが試合ごとに毎秒送る様子（AdminMatchLive）の最新と、試合の始めからの1人ずつの推移を持つ。
+ *        最新の様子は MAX_MATCHES 試合まで、推移は MAX_SERIES 試合まで（負荷試験で何百試合も立てても、メモリが増えすぎないように）。
  *        試合の要約（MatchSummary）が届いたら、その試合は終わったので外す。様子が STALE_MS 届かない試合
  *        （ゲームサーバーが落ちた・試合が消えた）も外す。終わった試合は DB の matches に残る（MatchDb.h）。
  *
@@ -29,6 +30,7 @@ struct LivePoint
 struct LiveMatchInfo
 {
     uint16_t port = 0;        ///< ゲームサーバーのポート
+    bool     hasSeries = false;   ///< 推移を持っているか（推移は MAX_SERIES 試合まで）
     int64_t  lastMs = 0;      ///< 最後に様子が届いた時刻
     AdminMatchLive live{};    ///< 最新の様子
 };
@@ -40,8 +42,10 @@ public:
     static constexpr int64_t STALE_MS = 10000;
     /// @brief 1試合の推移を持つ長さ（毎秒の点の数＝30分）
     static constexpr size_t MAX_POINTS = 1800;
-    /// @brief 同時に持つ試合の数の上限（ゲームサーバーが壊れて、違う ID の様子を送り続けても増えすぎないように）
-    static constexpr size_t MAX_MATCHES = 64;
+    /// @brief 同時に持つ試合の数の上限（ゲームサーバー2台 × 定員 200。壊れたサーバーが違う ID を送り続けても増えすぎないように）
+    static constexpr size_t MAX_MATCHES = 400;
+    /// @brief 推移を持つ試合の数の上限（1試合の推移は 30分で約 230KB。超えた試合は最新の様子だけを持つ）
+    static constexpr size_t MAX_SERIES = 64;
 
     // ---- 集める係から ----
     /// @brief 毎秒の様子。新しい試合なら足す（上限を超えたら足さずに false）

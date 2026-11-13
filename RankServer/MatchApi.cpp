@@ -205,6 +205,7 @@ namespace
             { "map", map },
             { "started", l.startedMs },
             { "last", m.lastMs },
+            { "history", m.hasSeries },
             { "phase", PhaseName(l.phase) },
             { "round", l.round },
             { "team_rounds", TeamRounds(l.mode, l.teamRounds) },
@@ -326,8 +327,11 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
     svr.Get(api + "/matches/live", [c](const httplib::Request& req, httplib::Response& res) {
         if (!HttpApi::RequireLogin(*c, req, res)) return;
         json list = json::array();
-        for (const LiveMatchInfo& m : c->matches->List()) list.push_back(LiveJson(m));
-        Send(res, 200, { { "now", NowMs() }, { "matches", list } });
+        const auto all = c->matches->List();
+        for (const LiveMatchInfo& m : all) list.push_back(LiveJson(m));
+        // full：上限に届いている（それより後に始まった試合は出ていない）
+        Send(res, 200, { { "now", NowMs() }, { "matches", list }, { "full", all.size() >= MatchStore::MAX_MATCHES },
+                         { "limits", { { "matches", MatchStore::MAX_MATCHES }, { "history", MatchStore::MAX_SERIES } } } });
         });
 
     // 今の試合1つと、1人ずつの推移（申告が届いていない秒は null）

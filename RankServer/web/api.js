@@ -94,3 +94,37 @@ export function sortServices(list) {
   return list.slice().sort((a, b) =>
     (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || (a.port - b.port));
 }
+
+// ---- 試合（M3）----
+
+export const MODE_NAMES = { duel: '1対1', team: '2対2', ffa: '4人戦' };
+export const END_NAMES = { score: '決着', grace: '切断の猶予切れ', out: '外れた人が出て決着', closed: '結果なしで閉じた' };
+export const OUTCOME_NAMES = { played: '最後まで', dropped: '切れたまま', out: '猶予切れで外れた' };
+export const SEAT_STATE_NAMES = { playing: '遊んでいる', dropped: '切れている（猶予中）', out: '外れた' };
+export const PHASE_NAMES = { round: 'ラウンド中', interval: '合間', paused: '切断で止めている' };
+export const CONN_NAMES = { drop: '切れた', back: '戻った', out: '猶予切れで外れた', migrate: '引っ越し' };
+
+/// 回線の目安（クライアントの左上の警告と同じ値。UI/NetStatusHud.h）
+export const LIMITS = { pingWarn: 100, pingCrit: 200, lossWarn: 2, lossCrit: 10, fpsWarn: 60, fpsCrit: 30 };
+
+/// 値が目安に当たるかの文字の色（'' ・ 'warn' ・ 'alert'）。lower なら小さいほど悪い（FPS）
+export function level(v, warn, crit, lower = false) {
+  if (typeof v !== 'number') return '';
+  if (lower) return v < crit ? 'alert' : v < warn ? 'warn' : '';
+  return v >= crit ? 'alert' : v >= warn ? 'warn' : '';
+}
+
+/// 席の名前（アカウントがまだ無いので、席の番号と人かボットか。番号は 1 から）
+export const seatName = (seat, bot) => `席${seat + 1}（${bot ? 'ボット' : '人'}）`;
+/// チームの名前（番号は 1 から）
+export const teamName = (team) => `チーム${team + 1}`;
+
+/// 長さ（秒）を「1分32秒」のように
+export function fmtDuration(sec) {
+  if (typeof sec !== 'number' || !isFinite(sec)) return '-';
+  const s = Math.max(0, Math.round(sec));
+  return s < 60 ? `${s}秒` : `${Math.floor(s / 60)}分${String(s % 60).padStart(2, '0')}秒`;
+}
+
+/// セッション ID は長いので、後ろの 6 けただけ出す（全部は title に入れる）
+export const shortSession = (sid) => (sid.length > 6 ? '…' + sid.slice(-6) : sid);

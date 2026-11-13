@@ -22,6 +22,7 @@ public:
     void     OnPlayerOut(MatchContext& m) override;
     uint16_t RoundRemainTicks() const override { return (uint16_t)(roundTicks > 0 ? roundTicks : 0); }
     void     FillResume(ResumeSessionPacket& rp) const override;
+    int      RoundsPlayed() const override { return roundsPlayed; }
 
 private:
     static constexpr int ROUND_TICKS = 3600;     ///< 60Hz で60秒

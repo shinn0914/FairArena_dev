@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "DbWorker.h"
 #include "LiveStore.h"
+#include "MatchDb.h"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -14,8 +15,8 @@
  * @brief サーバーの数字を DB に残す係（MetricsRecorder）と、残した物を読む関数（MetricsDb）。管理と検知の段 M2b。
  *
  *        毎秒の値を 10 秒と 60 秒の区切りにまとめ（平均と最大）、区切りが過ぎたら DB 係に渡して書く。
- *        出来事とロビーの待ち時間も同じ道で書く。古い行は1時間ごとに消す
- *        （10 秒の値は2日、60 秒の値・出来事・待ち時間は30日。設計書 4節）。
+ *        出来事とロビーの待ち時間、終わった試合とつながりの出来事（M3、MatchDb.h）も同じ道で書く。古い行は1時間ごとに消す
+ *        （10 秒の値は2日、60 秒の値・出来事・待ち時間・試合・つながりの出来事は30日。設計書 4節）。
  */
 namespace MetricsDb
 {
@@ -75,6 +76,10 @@ public:
     void AddWaits(uint16_t port, int64_t ts, const std::vector<uint32_t>& waitsMs);
     /// @brief 出来事を足す
     void AddEvent(EventRow e);
+    /// @brief 終わった試合を足す（M3）
+    void AddMatch(MatchDb::MatchRow m);
+    /// @brief つながりの出来事を足す（M3）
+    void AddConn(const MatchDb::ConnRow& c);
     /// @brief 区切りの過ぎた値と、出来事・待ち時間を DB 係に渡す。1時間ごとに古い行も消す。ループで毎回呼ぶ
     void Flush(int64_t now);
     /// @brief 途中の区切りも含めて、全部を DB 係に渡す（止めるとき）
@@ -115,5 +120,7 @@ private:
     std::vector<Row> rows;
     std::vector<EventRow> events;
     std::vector<std::tuple<int64_t, uint16_t, uint32_t>> waits;   ///< 時刻・ポート・待ち時間
+    std::vector<MatchDb::MatchRow> matches;   ///< 終わった試合（M3）
+    std::vector<MatchDb::ConnRow> conns;      ///< つながりの出来事（M3）
     int64_t nextPurgeMs = 0;
 };

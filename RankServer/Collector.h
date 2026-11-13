@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "LiveStore.h"
+#include "MatchStore.h"
 #include "MetricsDb.h"
 #include <atomic>
 #include <cstdint>
@@ -11,6 +12,8 @@
  * @file Collector.h
  * @brief 集める係。自分のスレッド1本で、各サーバーからの 127.0.0.1:7791（AdminHello・Metrics・Event・Bye）を受け、
  *        1秒ごとに機械の数字を読んで、LiveStore に入れる。MetricsRecorder を渡せば、同じ値と出来事（Event）を DB にも残す。
+ *        ゲームサーバーの試合の様子（MatchLive）は MatchStore に、要約（MatchSummary）とつながりの出来事（ConnEvent）は
+ *        DB に入れる（版2、M3）。版1のサーバー（試合のメッセージを送らない）も受ける。
  *
  *        HTTP のスレッドとは別なので、管理ページが重くても数字を取りこぼさない。
  *        形のおかしい物（版違い・大きさ違い・名乗る前の数字）を送ってきた接続は切る。
@@ -29,6 +32,8 @@ public:
 
     /// @brief nginx の状態の口（"http://127.0.0.1:8081/nginx_status"）を、機械の数字と一緒に1秒ごとに読む。Start の前に呼ぶ
     void SetNginxStatus(const std::string& url) { nginxUrl = url; }
+    /// @brief 今の試合を入れる所（M3）。Start の前に呼ぶ。渡さなければ試合の様子は捨てる（要約は DB に入れる）
+    void SetMatchStore(MatchStore* store) { matches = store; }
 
     /// @brief 127.0.0.1:port で待ち受けて、スレッドを始める。待ち受けられなければ false
     bool Start(uint16_t port);
@@ -49,6 +54,7 @@ private:
     MetricsRecorder* recorder;
     std::string diskPath;
     std::string nginxUrl;   ///< 空なら nginx は読まない（手元の開発）
+    MatchStore* matches = nullptr;   ///< 今の試合（M3）
     std::atomic<bool> stopFlag{ false };
     std::thread th;
     struct Impl;          ///< ソケットまわり（winsock2.h をこのヘッダーに持ち込まない）

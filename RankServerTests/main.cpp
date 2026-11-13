@@ -17,6 +17,7 @@ void RunCryptoTests(Test::Result& r);
 void RunAdminTests(Test::Result& r);
 void RunMetricsTests(Test::Result& r);
 void RunHistoryTests(Test::Result& r);
+void RunMatchTests(Test::Result& r);
 
 int main()
 {
@@ -37,6 +38,7 @@ int main()
     RunAdminTests(r);
     RunMetricsTests(r);
     RunHistoryTests(r);
+    RunMatchTests(r);
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return r.fail == 0 ? 0 : 1;
 }

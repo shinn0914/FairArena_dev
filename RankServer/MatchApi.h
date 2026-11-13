@@ -1,0 +1,22 @@
+﻿#pragma once
+#include "HttpApi.h"
+
+/**
+ * @file MatchApi.h
+ * @brief 試合と回線と公平さの API（設計書 3節・5節 B・C、M3）。どれも GET で、ログインが要る。
+ *
+ *        /matches/live                     今の試合の一覧（1人ずつの回線と成績）
+ *        /matches/live/{セッション}        今の試合1つと、試合の始めからの1人ずつの推移（毎秒）
+ *        /matches?range=&limit=            終わった試合（新しい順）
+ *        /matches/{番号}                   終わった試合1つ（1人ずつの成績・回線・公平さ、交戦の組、つながりの出来事）
+ *        /fairness?range=                  範囲の中の回線と公平さのまとめ（ATD の前と後・巻き戻しの量・申告と推定の差・推測の外れ方）
+ *        /connections?range=&limit=        つながりの出来事（切断・復帰・猶予切れ・引っ越し）のまとめと一覧
+ *
+ *        セッション ID は 64bit なので、JSON では文字列で出す（JavaScript の数は 53bit までしか正しく持てない）。
+ *        range は 1h・6h・24h・7d・30d（無ければ 24h）。
+ */
+namespace MatchApi
+{
+    /// @brief 道を登録する。ctx.matches が無ければ何もしない
+    void Register(httplib::Server& svr, const HttpApi::Context& ctx);
+}

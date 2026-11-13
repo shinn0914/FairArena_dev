@@ -113,6 +113,93 @@ namespace
         ) STRICT;
         CREATE INDEX lobby_waits_ts ON lobby_waits(ts);
         )SQL",
+
+            // ---- 版3：終わった試合・1人ずつの成績と回線・交戦の組・つながりの出来事（M3）----
+            R"SQL(
+        -- 終わった試合（ゲームサーバーの MatchSummary）。30日残す。ランクの matches の一部を先に作る
+        CREATE TABLE matches (
+            id          INTEGER PRIMARY KEY,
+            session_id  INTEGER NOT NULL,   -- マッチメイカーが決めた 64bit（符号なしの値を同じビットの符号つきで入れる）
+            port        INTEGER NOT NULL,   -- ゲームサーバーのポート
+            mode        INTEGER NOT NULL,   -- 0 1対1・1 2対2・2 4人戦
+            map         TEXT    NOT NULL,
+            started_at  INTEGER NOT NULL,
+            ended_at    INTEGER NOT NULL,
+            end_reason  INTEGER NOT NULL,   -- 0 決着・1 切断の猶予切れ・2 外れた人が出て決着・3 結果なしで閉じた
+            winner_team INTEGER NOT NULL,   -- 255 引き分け・254 決まらずに閉じた
+            rounds      INTEGER NOT NULL,   -- 消化したラウンド
+            team_rounds BLOB    NOT NULL,   -- チームごとの獲得ラウンド（4 バイト）
+            atd_on      INTEGER NOT NULL,
+            seats       INTEGER NOT NULL,
+            UNIQUE (session_id, port)
+        ) STRICT;
+        CREATE INDEX matches_ended ON matches(ended_at);
+
+        -- 1人ずつの成績と回線（ランクの match_players の一部）。平均は試合中の毎秒の値から。プレイヤーの IP は残さない
+        CREATE TABLE match_players (
+            match_id      INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+            seat          INTEGER NOT NULL,
+            team          INTEGER NOT NULL,
+            flags         INTEGER NOT NULL,   -- 1 ボット・2 中継の印・4 送り元が 127.0.0.1
+            outcome       INTEGER NOT NULL,   -- 0 最後までいた・1 切れたまま終わった・2 猶予が切れて外れた
+            kills         INTEGER NOT NULL,
+            deaths        INTEGER NOT NULL,
+            drops         INTEGER NOT NULL,
+            reconnects    INTEGER NOT NULL,
+            migrations    INTEGER NOT NULL,
+            stall_max_ms  INTEGER NOT NULL,
+            rtt_avg_ms    REAL    NOT NULL,   -- サーバーが測った往復時間
+            rtt_max_ms    REAL    NOT NULL,
+            up_loss_pct   REAL    NOT NULL,   -- サーバーが数えた上りのロス
+            down_loss_pct REAL    NOT NULL,   -- ここから 4 つはクライアントの申告（ClientStats）の平均
+            jitter_ms     REAL    NOT NULL,
+            fps_avg       REAL    NOT NULL,
+            fps_min       REAL    NOT NULL,
+            stat_seconds  INTEGER NOT NULL,   -- 申告が届いた秒の数（0 なら上の 4 つは無い）
+            down_avg_ms   REAL    NOT NULL,   -- 下りの片道（ATD の前）の平均
+            atd_avg_ms    REAL    NOT NULL,   -- 交戦中の ATD の遅延の平均
+            engaged_ticks INTEGER NOT NULL,
+            shots         INTEGER NOT NULL,   -- 判定した射撃
+            declared      INTEGER NOT NULL,   -- 申告の tick まで巻き戻した数
+            clamped       INTEGER NOT NULL,   -- 申告を引き戻した数
+            view_diff     REAL    NOT NULL,   -- 申告 − 推定 の巻き戻しの平均（tick）
+            view_abs      REAL    NOT NULL,   -- その絶対値の平均
+            rewind        BLOB    NOT NULL,   -- 巻き戻しの量の分かれ方（1 tick ずつ 16 区切り、uint32 の並び）
+            guesses       INTEGER NOT NULL,   -- 入力を推測した tick
+            holds         INTEGER NOT NULL,   -- 入力を待った tick
+            judged        INTEGER NOT NULL,   -- 推測を採点した数
+            move_miss     INTEGER NOT NULL,
+            fire_miss     INTEGER NOT NULL,
+            aim_miss      INTEGER NOT NULL,
+            aim_err_deg   REAL    NOT NULL,
+            PRIMARY KEY (match_id, seat)
+        ) STRICT, WITHOUT ROWID;
+
+        -- 交戦した2人組の、ATD の前と後の下りの遅延の差（ランクの match_atd_pairs の一部）
+        CREATE TABLE match_atd_pairs (
+            match_id    INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+            a           INTEGER NOT NULL,
+            b           INTEGER NOT NULL,
+            ticks       INTEGER NOT NULL,
+            raw_diff_ms REAL    NOT NULL,
+            eff_diff_ms REAL    NOT NULL,
+            PRIMARY KEY (match_id, a, b)
+        ) STRICT, WITHOUT ROWID;
+
+        -- つながりの出来事（切断・A2 の復帰・猶予切れ・引っ越し）。30日残す。プレイヤーの IP は残さない
+        CREATE TABLE conn_events (
+            id         INTEGER PRIMARY KEY,
+            ts         INTEGER NOT NULL,
+            port       INTEGER NOT NULL,
+            session_id INTEGER NOT NULL,
+            seat       INTEGER NOT NULL,
+            kind       INTEGER NOT NULL,   -- 1 切れた・2 戻った・3 外れた・4 引っ越し
+            flags      INTEGER NOT NULL,   -- 1 試合を止めた・2 引っ越しで IP も変わった・4 中継の印
+            value_ms   INTEGER NOT NULL    -- 切れた：猶予・戻った：切れていた長さ・引っ越し：止まっていた長さ
+        ) STRICT;
+        CREATE INDEX conn_events_ts ON conn_events(ts);
+        CREATE INDEX conn_events_session ON conn_events(session_id);
+        )SQL",
     };
     static_assert(sizeof(STEPS) / sizeof(STEPS[0]) == Schema::CURRENT, "STEPS の数と CURRENT がずれている");
 }

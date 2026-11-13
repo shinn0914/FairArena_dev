@@ -25,6 +25,7 @@
     <ClCompile Include="MigrateTests.cpp" />
     <ClCompile Include="TickClockTests.cpp" />
     <ClCompile Include="ClientStatsTests.cpp" />
+    <ClCompile Include="MatchReportTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

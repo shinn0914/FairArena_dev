@@ -102,5 +102,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\ClientStats.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\MatchReport.h">
+      <Filter>Link</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

@@ -8,6 +8,7 @@
  *        TcpLink.h の区切り（長さ＋種類＋中身）に載せて送る。クライアントは使わない。
  *
  *        つないだら最初に AdminHello を1回、その後は毎秒 Metrics と、起きたときの Event、停止の合図で終わるときに Bye を送る。
+ *        ゲームサーバーは、試合ごとに毎秒の MatchLive、終わりの MatchSummary、つながりの ConnEvent も送る（版2、M3）。
  *        ランクサーバーからは何も返さない（版が違えば切るだけ）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
@@ -21,7 +22,12 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 
 /// @brief この連絡口の版。形を変えたら 1 つ上げる（マッチメイカーとの INTERNAL_VERSION とは別に数え、
 ///        ゲームの試合には関係しないので、ずれても管理ページに出ないだけ）
-static constexpr uint16_t ADMIN_LINK_VERSION = 1;
+///        2：試合の様子（MatchLive）・試合の要約（MatchSummary）・つながりの出来事（ConnEvent）を足した（M3）
+static constexpr uint16_t ADMIN_LINK_VERSION = 2;
+
+/// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
+///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
+static constexpr uint16_t ADMIN_LINK_MIN_VERSION = 1;
 
 /// @brief サーバーの種類
 enum class ServiceKind : uint8_t
@@ -39,6 +45,9 @@ enum class AdminType : uint8_t
     Metrics = 2,    ///< 毎秒
     Bye = 3,        ///< 停止の合図で終わるときに1回（中身なし）。来ないまま切れたら「止まっている」
     Event = 4,      ///< 起きたとき（AdminEventHead ＋ 文）。つながっていない間の分は、つながったら送る
+    MatchLive = 5,      ///< ゲームサーバーだけ：試合ごとに毎秒（AdminMatchLive）。つながっていない間は捨てる（版2）
+    MatchSummary = 6,   ///< ゲームサーバーだけ：試合の終わりに1回（AdminMatchSummary）。つながっていない間は溜める（版2）
+    ConnEvent = 7,      ///< ゲームサーバーだけ：切断・復帰・猶予切れ・引っ越し（AdminConnEvent）。溜める（版2）
 };
 
 /// @brief 出来事の文の長さの上限（バイト）
@@ -136,6 +145,152 @@ struct AdminEventHead
     int64_t ts;         ///< 起きた時刻（UNIX ミリ秒。つながっていない間に溜めた物も、起きた時刻のまま）
     uint8_t level;      ///< 0 情報・1 注意・2 警告
     char    code[24];   ///< 種類（英小文字・数字・_）。終わりの 0 は無くてもよい
+};
+
+// ---- 試合（版2、ゲームサーバーだけが送る）----
+
+/// @brief 試合のメッセージの席の数（MAX_PLAYERS と同じ。このヘッダーはゲームの定義を読まないので別に持つ）
+static constexpr int ADMIN_SEATS = 4;
+/// @brief 交戦の2人組の数（4人なら 6 組）
+static constexpr int ADMIN_PAIRS = 6;
+/// @brief 巻き戻しの量の分かれ方の区切りの数（1 tick ずつ、最後の区切りは 15 tick 以上）
+static constexpr int ADMIN_REWIND_BUCKETS = 16;
+
+/// @brief AdminSeatLive::state
+static constexpr uint8_t SEAT_PLAYING = 0;
+static constexpr uint8_t SEAT_DROPPED = 1;    ///< 切れていて、猶予の間
+static constexpr uint8_t SEAT_OUT = 2;        ///< 猶予が切れて、試合から外れた
+
+/// @brief AdminSeatLive::flags・AdminSeatSummary::flags の印
+static constexpr uint8_t SEAT_BOT = 1;        ///< ClientStats にボットの印（申告）
+static constexpr uint8_t SEAT_RELAY = 2;      ///< ClientStats に中継の印（申告）
+static constexpr uint8_t SEAT_LOOPBACK = 4;   ///< 送り元が 127.0.0.1（EC2 では中継を通っている。手元ではいつも立つ）
+static constexpr uint8_t SEAT_STATS = 8;      ///< ClientStats が届いている（c で始まる値がある）
+
+/// @brief 試合の様子の、1人分（毎秒の値）
+struct AdminSeatLive
+{
+    uint8_t  state;          ///< SEAT_PLAYING・SEAT_DROPPED・SEAT_OUT
+    uint8_t  team;
+    uint8_t  flags;          ///< SEAT_BOT など
+    uint8_t  alive;          ///< このラウンドで倒れていない
+    uint16_t rttMs;          ///< ENet の往復時間（サーバーが測った）
+    uint16_t rttVarMs;       ///< ENet の往復時間のばらつき
+    uint8_t  upLossPct;      ///< 上りのパケットのロス（サーバーが数えた。GameState に載せている値）
+    uint8_t  atdMs;          ///< その人への ATD の遅延（0〜50）
+    uint8_t  queue;          ///< 入力のキューの長さ（tick）
+    uint8_t  pad;
+    uint16_t starve;         ///< この1秒に入力を推測した回数
+    uint16_t hold;           ///< この1秒に入力を待った回数
+    uint16_t kills, deaths;
+    uint16_t cRttMs;         ///< ここからはクライアントの申告（ClientStats、SEAT_STATS のときだけ）
+    uint16_t cInLoss10;      ///< 下りのロス（0.1%）
+    uint16_t cJitter10;      ///< 試合の状態の届き方の揺れ（0.1ms）
+    uint16_t cFps10;         ///< FPS（0.1。ボットは 0）
+    uint16_t cTickRate10;    ///< Server Tick Rate（0.1）
+};
+
+/// @brief AdminMatchLive::phase
+static constexpr uint8_t MATCH_ROUND = 0;
+static constexpr uint8_t MATCH_INTERVAL = 1;  ///< ラウンドの合間
+static constexpr uint8_t MATCH_PAUSED = 2;    ///< 切断で止めている
+
+/// @brief 試合の様子（試合ごとに毎秒）
+struct AdminMatchLive
+{
+    uint64_t sessionId;       ///< マッチメイカーが決めたセッション（64bit）
+    int64_t  startedMs;       ///< 試合が始まった時刻（UNIX ミリ秒）
+    uint8_t  mode;            ///< GameMode
+    uint8_t  seats;           ///< 人数（seat の前からこの数だけ使う）
+    uint8_t  phase;           ///< MATCH_ROUND など
+    uint8_t  round;           ///< 今のラウンド（1 から）
+    uint8_t  teamRounds[ADMIN_SEATS];   ///< チームごとの獲得ラウンド
+    uint16_t roundRemainS;    ///< ラウンドの残り（秒）
+    char     map[16];         ///< マップの名前（ASCII。終わりの 0 は無くてもよい）
+    AdminSeatLive seat[ADMIN_SEATS];
+};
+
+/// @brief AdminSeatSummary::outcome
+static constexpr uint8_t OUTCOME_PLAYED = 0;   ///< 最後までいた
+static constexpr uint8_t OUTCOME_DROPPED = 1;  ///< 切れたまま試合が終わった
+static constexpr uint8_t OUTCOME_OUT = 2;      ///< 猶予が切れて外れた
+
+/// @brief 試合の要約の、1人分。平均は試合中の毎秒の値から
+struct AdminSeatSummary
+{
+    uint8_t  team, flags, outcome, pad;
+    uint16_t kills, deaths;
+    uint16_t drops, reconnects, migrations;
+    uint16_t stallMaxMs;      ///< 引っ越しで止まっていた長さの最大（65535 で頭打ち）
+    uint16_t rttAvgMs, rttMaxMs;   ///< サーバーが測った往復時間の平均と最大
+    uint16_t upLossAvg10;     ///< 上りのロスの平均（0.1%）
+    uint16_t cInLossAvg10;    ///< ここから 4 つはクライアントの申告の平均（届いた秒だけ）。届かなければ 0
+    uint16_t cJitterAvg10;
+    uint16_t cFpsAvg10, cFpsMin10;
+    uint16_t statSeconds;     ///< 申告が届いた秒の数
+    uint16_t downAvgMs;       ///< 下りの片道（ATD の前）の平均（[ATDSTAT] と同じ）
+    uint16_t atdAvgMs;        ///< 交戦中の ATD の遅延の平均
+    uint32_t engagedTicks;    ///< 誰かと交戦していた tick
+    uint32_t shots, declared, clamped;   ///< 判定した射撃・申告の tick まで戻した数・申告を引き戻した数（ViewStats）
+    int16_t  viewDiff100;     ///< 申告 − 推定 の巻き戻しの平均（0.01 tick）
+    uint16_t viewAbs100;      ///< |申告 − 推定| の平均（0.01 tick）
+    uint16_t rewind[ADMIN_REWIND_BUCKETS];   ///< 判定した射撃の巻き戻しの量の分かれ方（65535 で頭打ち）
+    uint32_t guesses, holds;  ///< 入力を推測した・待った tick
+    uint32_t judged, moveMiss, fireMiss, aimMiss;   ///< 推測の採点（[GameSession] の行と同じ）
+    uint16_t aimErr100;       ///< 推測した向きの誤差の平均（0.01 度）
+    uint16_t pad2;
+};
+
+/// @brief 交戦した2人組の記録（[ATDSTAT] pair と同じ）
+struct AdminAtdPair
+{
+    uint8_t  a, b;            ///< 席（a < b）
+    uint16_t rawDiff10;       ///< 交戦中の、ATD の前の下りの遅延の差の平均（0.1ms）
+    uint16_t effDiff10;       ///< 同じく ATD の後（0.1ms）。小さいほど条件がそろっている
+    uint32_t ticks;           ///< 交戦していた tick
+};
+
+/// @brief AdminMatchSummary::endReason
+static constexpr uint8_t END_SCORE = 0;     ///< 先取かラウンドの上限で決着
+static constexpr uint8_t END_GRACE = 1;     ///< 切断の猶予が切れた
+static constexpr uint8_t END_OUT = 2;       ///< 外れた人が出て、残りが1チームになった
+static constexpr uint8_t END_CLOSED = 3;    ///< 結果を出さずに閉じた（全員いなくなった）
+/// @brief AdminMatchSummary::winnerTeam：勝ちが決まらずに閉じた（0xFF は引き分け＝MATCH_DRAW）
+static constexpr uint8_t WINNER_NONE = 0xFE;
+
+/// @brief 試合の要約（試合の終わりに1回）。ランクの R5 の試合結果に広げられる形（同じセッション・席・成績）
+struct AdminMatchSummary
+{
+    uint64_t sessionId;
+    int64_t  startedMs, endedMs;
+    uint8_t  mode, seats, endReason, winnerTeam;
+    uint8_t  rounds;          ///< 消化したラウンド（引き分けも含む）
+    uint8_t  atdOn;           ///< ATD を掛けていたか（--atd=off の計測で 0）
+    uint8_t  pairCount;       ///< pairs の前からこの数だけ使う
+    uint8_t  pad;
+    uint8_t  teamRounds[ADMIN_SEATS];
+    char     map[16];
+    AdminSeatSummary seat[ADMIN_SEATS];
+    AdminAtdPair pairs[ADMIN_PAIRS];
+};
+
+/// @brief AdminConnEvent::kind
+static constexpr uint8_t CONN_DROP = 1;      ///< 切れた（猶予が始まった）
+static constexpr uint8_t CONN_BACK = 2;      ///< A2 で戻った
+static constexpr uint8_t CONN_OUT = 3;       ///< 猶予が切れて外れた
+static constexpr uint8_t CONN_MIGRATE = 4;   ///< 引っ越し（N3）で住所が変わった
+/// @brief AdminConnEvent::flags の印
+static constexpr uint8_t CONN_PAUSED = 1;      ///< 切断で試合を止めた（1対1・2対2 で片方のチームが全員いない）
+static constexpr uint8_t CONN_IP_CHANGED = 2;  ///< 引っ越しで IP も変わった（ポートだけでなく）
+static constexpr uint8_t CONN_RELAY = 4;       ///< その席は中継の印を申告している
+
+/// @brief つながりの出来事1件。プレイヤーの IP は載せない
+struct AdminConnEvent
+{
+    int64_t  ts;
+    uint64_t sessionId;
+    uint8_t  seat, kind, flags, pad;
+    uint32_t valueMs;   ///< DROP は猶予・BACK は切れていた長さ・MIGRATE は止まっていた長さ（最後に届いてから）・OUT は 0
 };
 
 #pragma pack(pop)

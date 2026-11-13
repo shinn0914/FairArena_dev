@@ -188,6 +188,16 @@ void MetricsRecorder::AddEvent(EventRow e)
     events.push_back(std::move(e));
 }
 
+void MetricsRecorder::AddMatch(MatchDb::MatchRow m)
+{
+    matches.push_back(std::move(m));
+}
+
+void MetricsRecorder::AddConn(const MatchDb::ConnRow& c)
+{
+    conns.push_back(c);
+}
+
 void MetricsRecorder::Close(const std::pair<uint8_t, uint16_t>& key, int res, Bucket& b)
 {
     Row r;
@@ -219,7 +229,7 @@ void MetricsRecorder::Flush(int64_t now)
     }
     const bool purge = now >= nextPurgeMs;
     if (purge) nextPurgeMs = now + PURGE_INTERVAL_MS;
-    if (purge || !rows.empty() || !events.empty() || !waits.empty()) Submit(now, purge);
+    if (purge || !rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty()) Submit(now, purge);
 }
 
 void MetricsRecorder::FlushAll(int64_t now)
@@ -227,13 +237,14 @@ void MetricsRecorder::FlushAll(int64_t now)
     for (auto& [key, bs] : buckets)
         for (int i = 0; i < 2; ++i)
             if (bs[i].n > 0) Close(key, RES[i], bs[i]);
-    if (!rows.empty() || !events.empty() || !waits.empty()) Submit(now, false);
+    if (!rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty()) Submit(now, false);
 }
 
 void MetricsRecorder::Submit(int64_t now, bool purge)
 {
     // 今たまっている分を仕事に移して渡す（書くのは DB 係のスレッド。終わりは待たない）
-    worker.Run([rows = std::move(rows), events = std::move(events), waits = std::move(waits), now, purge](Db& db) {
+    worker.Run([rows = std::move(rows), events = std::move(events), waits = std::move(waits),
+        matches = std::move(matches), conns = std::move(conns), now, purge](Db& db) {
         try
         {
             Transaction tx(db);
@@ -271,12 +282,15 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
                     st.Reset();
                 }
             }
+            for (const MatchDb::MatchRow& m : matches) MatchDb::Insert(db, m);
+            for (const MatchDb::ConnRow& c : conns) MatchDb::InsertConn(db, c);
             if (purge)
             {
                 db.Prepare("DELETE FROM metrics WHERE res = 10 AND ts < ?").Bind(1, now - MetricsDb::KEEP_10S_MS).Run();
                 db.Prepare("DELETE FROM metrics WHERE res = 60 AND ts < ?").Bind(1, now - MetricsDb::KEEP_60S_MS).Run();
                 db.Prepare("DELETE FROM events WHERE ts < ?").Bind(1, now - MetricsDb::KEEP_60S_MS).Run();
                 db.Prepare("DELETE FROM lobby_waits WHERE ts < ?").Bind(1, now - MetricsDb::KEEP_60S_MS).Run();
+                MatchDb::Purge(db, now - MetricsDb::KEEP_60S_MS);   // 試合とつながりの出来事も30日（M3）
             }
             tx.Commit();
         }
@@ -288,4 +302,6 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
     rows.clear();
     events.clear();
     waits.clear();
+    matches.clear();
+    conns.clear();
 }

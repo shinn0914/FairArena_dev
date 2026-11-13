@@ -110,7 +110,7 @@ if ((GAME)); then
     g++ -std=c++17 -O2 -I../Shared GameServer.cpp GameSession.cpp ServerPlayer.cpp Rules/RoundRules.cpp Fps/ShotJudge.cpp -o GameServer.new -lenet -lsodium
     # 自己試験（ルール・弾の当たり判定・マップ・暗号化・接続診断・中継・引っ越し・表示の tick）。通らなければここで止まる。まだ何も入れ替えていない
     cd ~/GameServerTests
-    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp DiagTests.cpp RelayTests.cpp MigrateTests.cpp TickClockTests.cpp ClientStatsTests.cpp \
+    g++ -std=c++17 -O2 -I../Shared -I../GameServer main.cpp RulesTests.cpp ShotJudgeTests.cpp MapTests.cpp SecureTests.cpp DiagTests.cpp RelayTests.cpp MigrateTests.cpp TickClockTests.cpp ClientStatsTests.cpp MatchReportTests.cpp \
         ../GameServer/Rules/RoundRules.cpp ../GameServer/Fps/ShotJudge.cpp ../GameServer/ServerPlayer.cpp -o GameServerTests -lsodium
     if ! ./GameServerTests; then
         echo '  自己試験が通りませんでした。何も入れ替えていません'
@@ -158,7 +158,7 @@ if ((RANK)); then
     fi
     RS_CXX=(nice -n 10 g++ -std=c++17 -O2 --param ggc-min-expand=20 --param ggc-min-heapsize=32768)
     RS_INC=(-I../Shared -I"$TP/httplib" -I"$TP/sqlite" -I"$TP/json" -I"$TP/qrcodegen")
-    RS_SRC=(AdminAuth Collector Crypto Db DbWorker HostStats HttpApi LiveStore MetricsApi MetricsDb NginxStats Qr Schema)
+    RS_SRC=(AdminAuth Collector Crypto Db DbWorker HostStats HttpApi LiveStore MatchApi MatchDb MatchStore MetricsApi MetricsDb NginxStats Qr Schema)
     echo '  ランクサーバー'
     for f in "${RS_SRC[@]}" RankServer AdminCli; do
         "${RS_CXX[@]}" "${RS_INC[@]}" -c "$f.cpp" -o "build/$f.o"
@@ -171,7 +171,7 @@ if ((RANK)); then
     echo '  ランクサーバーの自己試験'
     cd ~/RankServerTests
     "${RS_CXX[@]}" "${RS_INC[@]}" -I../RankServer main.cpp DbTests.cpp DbWorkerTests.cpp HttpTests.cpp CryptoTests.cpp \
-        AdminTests.cpp MetricsTests.cpp HistoryTests.cpp ${RS_OBJ[@]/#/../RankServer/} -o RankServerTests -lsodium -pthread
+        AdminTests.cpp MetricsTests.cpp HistoryTests.cpp MatchTests.cpp ${RS_OBJ[@]/#/../RankServer/} -o RankServerTests -lsodium -pthread
     if ! ./RankServerTests; then
         echo '  ランクサーバーの自己試験が通りませんでした。何も入れ替えていません'
         exit 1

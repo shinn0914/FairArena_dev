@@ -2,6 +2,7 @@
 #include <cstdint>
 #include"Net/Packets.h"
 #include"Net/ClientStats.h"
+#include"Link/MatchReport.h"
 #include<deque>
 #include <enet/enet.h>
 #include "ServerPlayer.h"
@@ -135,6 +136,23 @@ public:
         out = clientStats[i];
         return true;
     }
+
+    // --- 管理ページへの試合の報告（M3。ランクサーバーの 127.0.0.1:7791、版2）---
+    /// @brief マッチメイカーが決めたセッション。作った直後に1回（報告の見分けに使う）
+    void SetSessionId(uint64_t id) { sessionId = id; }
+    /// @brief 毎秒呼ぶ：試合の様子を詰め、要約の平均に使う値も積む（ランクサーバーにつながっていなくても呼ぶ）
+    void SampleAdmin(AdminMatchLive& live);
+    /// @brief 試合の要約を詰める（終わった試合を消す前に呼ぶ）
+    void FillSummary(AdminMatchSummary& sum) const;
+    /// @brief たまったつながりの出来事を取り出す（毎ループ）
+    std::vector<AdminConnEvent> TakeConnEvents()
+    {
+        std::vector<AdminConnEvent> v;
+        v.swap(connEvents);
+        return v;
+    }
+    /// @brief 引っ越し（N3）で、その席の住所が変わった。stallMs は最後に届いてからの時間
+    void NoteMigrate(int slot, uint32_t stallMs, bool ipChanged);
 private:
     /// @brief 計測の窓口に渡された席番号を配列の範囲に収める。範囲外は席0として扱う
     static int SafeSlot(int slot) { return (slot >= 0 && slot < MAX_PLAYERS) ? slot : 0; }
@@ -454,6 +472,30 @@ private:
     // --- クライアントが送ってくる回線の数字（版6）。管理ページに出すだけで、判定には使わない ---
     ClientStatsValues clientStats[MAX_PLAYERS];
     double            clientStatsAtMs[MAX_PLAYERS] = {};   ///< 最後に受けた時刻（0 はまだ）。CLIENT_STATS_MIN_GAP_MS より早い分は捨てる
+
+    // --- 管理ページへの試合の報告（M3）---
+    uint64_t sessionId = 0;
+    int64_t  startedUnixMs = 0;            ///< 試合が始まった時刻（Start で入れる）
+    int64_t  endedUnixMs = 0;              ///< 閉じた時刻（CloseMatch で入れる）
+    uint8_t  endHint = END_SCORE;          ///< 次に試合が終わったときの理由。ルールを呼ぶ前に入れる
+    uint8_t  endReason = END_CLOSED;
+    uint8_t  winnerTeam = WINNER_NONE;
+    bool     resultSet = false;            ///< FinishMatch で勝ちが決まった
+    MatchReport::SeatAccum seatAccum[MAX_PLAYERS];   ///< 毎秒の値の積み上げ（要約の平均と最大）
+    uint16_t drops[MAX_PLAYERS] = {};       ///< 切れた回数
+    uint16_t reconnects[MAX_PLAYERS] = {};  ///< 戻った回数
+    uint16_t migrations[MAX_PLAYERS] = {};  ///< 引っ越しの回数
+    uint32_t stallMaxMs[MAX_PLAYERS] = {};  ///< 引っ越しで止まっていた長さの最大
+    double   dropAtMs[MAX_PLAYERS] = {};    ///< 切れた時刻（戻るまでの長さを出す）
+    uint32_t rewindHist[MAX_PLAYERS][ADMIN_REWIND_BUCKETS] = {};   ///< 判定した射撃の巻き戻しの量の分かれ方
+    uint32_t sampleStarve[MAX_PLAYERS] = {};   ///< 前の SampleAdmin のときの推測の数（毎秒の差を出す）
+    uint32_t sampleHold[MAX_PLAYERS] = {};     ///< 同じく待ちの数
+    uint8_t  everFlags[MAX_PLAYERS] = {};      ///< 試合中に一度でも立った印（ボット・中継・127.0.0.1）
+    std::vector<AdminConnEvent> connEvents;    ///< まだ取り出していないつながりの出来事
+    /// @brief つながりの出来事を足す（取り出されないまま溜まりすぎたら、古い物から捨てる）
+    void AddConnEvent(int slot, uint8_t kind, uint8_t flags, uint32_t valueMs);
+    /// @brief その席の今の印（SEAT_BOT・SEAT_RELAY・SEAT_LOOPBACK・SEAT_STATS）
+    uint8_t SeatFlags(int slot) const;
 
     static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< 巻き戻しの上限(1秒)。履歴は128tickある
 

@@ -5,6 +5,7 @@
 
 namespace httplib { class Server; struct Request; struct Response; }
 class LiveStore;
+class MatchStore;
 
 /**
  * @file HttpApi.h
@@ -27,7 +28,8 @@ namespace HttpApi
         std::string version;            ///< ランクサーバーの版（ビルドの印）
         std::string webDir;             ///< 管理ページのファイル（index.html など）のフォルダー。空なら出さない
         bool        devNoCert = false;  ///< 手元の開発だけ：機器の証明書を確かめない（nginx が無いため）
-        LiveStore* live = nullptr;     ///< 各サーバーと機械の今の数字（MetricsApi が読む）   
+        LiveStore* live = nullptr;     ///< 各サーバーと機械の今の数字（MetricsApi が読む） 
+        MatchStore* matches = nullptr;  ///< 今の試合（MatchApi が読む。M3）
     };
 
     /// @brief API の頭

@@ -144,6 +144,9 @@
     <ClCompile Include="..\RankServer\HostStats.cpp" />
     <ClCompile Include="..\RankServer\HttpApi.cpp" />
     <ClCompile Include="..\RankServer\LiveStore.cpp" />
+    <ClCompile Include="..\RankServer\MatchApi.cpp" />
+    <ClCompile Include="..\RankServer\MatchDb.cpp" />
+    <ClCompile Include="..\RankServer\MatchStore.cpp" />
     <ClCompile Include="..\RankServer\MetricsApi.cpp" />
     <ClCompile Include="..\RankServer\MetricsDb.cpp" />
     <ClCompile Include="..\RankServer\NginxStats.cpp" />
@@ -170,6 +173,7 @@
     <ClCompile Include="HistoryTests.cpp" />
     <ClCompile Include="HttpTests.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="MatchTests.cpp" />
     <ClCompile Include="MetricsTests.cpp" />
   </ItemGroup>
   <ItemGroup>

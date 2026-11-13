@@ -30,6 +30,7 @@
   <ItemGroup>
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\AdminLink.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\AdminMessages.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Link\MatchReport.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\ProcStats.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\ServiceMessages.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\StopSignal.h" />

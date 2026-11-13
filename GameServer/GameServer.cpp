@@ -273,6 +273,7 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
             if (full && !ps.session)
             {
                 ps.session = new GameSession(ps.mode, ps.peer);
+                ps.session->SetSessionId(ps.sessionID);   // 管理ページへの試合の報告の見分け（M3）
                 ps.session->Start();
                 sessions.push_back(ps.session);
                 std::cout << "[GameServer] セッション開始 sid=" << jp.sessionID << "\n";
@@ -348,6 +349,11 @@ static bool HandleMigrate(ENetHost* host)
     std::cout << "[GameServer] Migrate sid=" << p.sessionID << " slot=" << (int)p.slot
         << " IP=" << (from.host == peer->address.host ? "同じ" : "変わった")
         << " ポート " << peer->address.port << "→" << from.port << "\n";
+    // 管理ページ（M3）：止まっていた長さ（最後に届いてから）と、IP が変わったか。IP そのものは渡さない
+    const enet_uint32 nowEnet = enet_time_get();
+    const uint32_t stallMs = (nowEnet >= peer->lastReceiveTime) ? nowEnet - peer->lastReceiveTime : 0;
+    for (auto& ps : g_pending)
+        if (ps.sessionID == p.sessionID && ps.session) ps.session->NoteMigrate(p.slot, stallMs, from.host != peer->address.host);
     peer->address = from;
     KickReliableResends(host, peer);
     return true;
@@ -673,6 +679,10 @@ int main(int argc, char** argv)
         for (auto* session : sessions)
             session->Update(server);
 
+        // 管理ページ：つながりの出来事（切断・復帰・猶予切れ・引っ越し、M3）。ランクサーバーが止まっていれば溜める
+        for (auto* session : sessions)
+            for (const AdminConnEvent& e : session->TakeConnEvents()) admin.SendRecord(AdminType::ConnEvent, e);
+
         // --- マッチメイカーとの連絡 ---
         {
             double now = NowMs();
@@ -790,9 +800,14 @@ int main(int argc, char** argv)
 
         sessions.erase(
             std::remove_if(sessions.begin(), sessions.end(),
-                [](GameSession* s) {
-                    if (s->IsFinished()) { delete s; return true; }
-                    return false;
+                [&admin](GameSession* s) {
+                    if (!s->IsFinished()) return false;
+                    // 管理ページ：試合の要約（M3）。ランクサーバーが止まっていれば溜めて、つながったら送る
+                    AdminMatchSummary sum;
+                    s->FillSummary(sum);
+                    admin.SendRecord(AdminType::MatchSummary, sum);
+                    delete s;
+                    return true;
                 }),
             sessions.end());
 
@@ -946,6 +961,15 @@ int main(int argc, char** argv)
                 lastStarveAll = svAll;
                 lastHoldAll = hvAll;
                 admin.SendMetrics(am, NowMs());
+            }
+
+            // 試合ごとの様子（管理ページ、M3）。つながっていなくても、要約の平均のために毎秒積む
+            for (auto* s : sessions)
+            {
+                if (s->IsFinished()) continue;
+                AdminMatchLive ml;
+                s->SampleAdmin(ml);
+                admin.SendLive(AdminType::MatchLive, ml, NowMs());
             }
 
             statLast = clk::now();

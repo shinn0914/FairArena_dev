@@ -76,6 +76,8 @@ public:
     virtual uint16_t RoundRemainTicks() const = 0;
     /// @brief 復帰した人へ送る得点を詰める
     virtual void FillResume(ResumeSessionPacket& rp) const = 0;
+    /// @brief 消化したラウンドの数（引き分けも含む）。管理ページの試合の様子と要約に使う（M3）
+    virtual int RoundsPlayed() const = 0;
 };
 
 /// @brief モードに合うルールを作る（今はどのモードもラウンド制）

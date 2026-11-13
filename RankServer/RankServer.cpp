@@ -17,6 +17,8 @@
 #include "DbWorker.h"
 #include "HttpApi.h"
 #include "LiveStore.h"
+#include "MatchApi.h"
+#include "MatchStore.h"
 #include "MetricsApi.h"
 #include "MetricsDb.h"
 #include "Schema.h"
@@ -110,14 +112,16 @@ int main(int argc, char** argv)
     }
 
     // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
-    const char* version = "M2d";
+    const char* version = "M3b";
     LiveStore live;
+    MatchStore matches;   // 今の試合（M3）
     MetricsRecorder recorder(worker);
     recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
     std::string diskPath = std::filesystem::path(dbPath).parent_path().string();
     if (diskPath.empty()) diskPath = ".";
     Collector collector(live, &recorder, diskPath);
     collector.SetNginxStatus(nginxStatus);
+    collector.SetMatchStore(&matches);
     if (collector.Start((uint16_t)adminPort))
     {
         std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で、各サーバーの数字を待ちます\n", adminPort);
@@ -137,6 +141,7 @@ int main(int argc, char** argv)
     ctx.webDir = webDir;
     ctx.devNoCert = devNoCert;
     ctx.live = &live;
+    ctx.matches = &matches;
     if (devNoCert)
         std::printf("[Rank] 注意：--dev-no-cert で、機器の証明書を確かめません。手元の開発だけで使ってください\n");
 
@@ -144,6 +149,7 @@ int main(int argc, char** argv)
     HttpApi::Configure(svr, threads);
     HttpApi::Register(svr, ctx);
     MetricsApi::Register(svr, ctx);
+    MatchApi::Register(svr, ctx);
 
     g_server = &svr;
     std::signal(SIGINT, OnSignal);

@@ -1,0 +1,477 @@
+﻿#include "Link/AdminLink.h"   // winsock2.h を先に読む
+#include "AdminAuth.h"
+#include "Collector.h"
+#include "HttpApi.h"
+#include "MatchApi.h"
+#include "MatchDb.h"
+#include "MatchStore.h"
+#include "MetricsDb.h"
+#include "Schema.h"
+#include "TestDb.h"
+#include "httplib.h"
+#include "nlohmann/json.hpp"
+#include "../GameServerTests/TestCheck.h"
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <thread>
+
+/**
+ * @file MatchTests.cpp
+ * @brief 試合と回線と公平さの自己試験（管理と検知の段 M3）。
+ *        今の試合の置き場（MatchStore）、終わった試合とつながりの出来事の DB（MatchDb、表の版3）、
+ *        7791 の試合のメッセージ（版2。版1の名乗りも受ける）、API。
+ */
+namespace MatchTest
+{
+    using Test::Result;
+    using Test::Check;
+    using json = nlohmann::json;
+
+    bool Near(double a, double b) { return std::fabs(a - b) < 0.01; }
+
+    double SteadyMs()
+    {
+        using namespace std::chrono;
+        return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+    }
+
+    template<class Step, class Cond>
+    bool WaitFor(double ms, Step step, Cond cond)
+    {
+        const double until = SteadyMs() + ms;
+        while (SteadyMs() < until)
+        {
+            step();
+            if (cond()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return cond();
+    }
+
+    int64_t Count(DbWorker& w, const char* sql)
+    {
+        return w.Run([sql](Db& db) { Stmt st = db.Prepare(sql); st.Step(); return st.Int64(0); }).get();
+    }
+
+    /// @brief 2人の試合の様子（席0は人、席1はボット）
+    AdminMatchLive MakeLive(uint64_t sid, int64_t started, uint16_t rtt0)
+    {
+        AdminMatchLive m{};
+        m.sessionId = sid;
+        m.startedMs = started;
+        m.mode = 0;
+        m.seats = 2;
+        m.round = 2;
+        m.teamRounds[0] = 1;
+        m.roundRemainS = 40;
+        std::memcpy(m.map, "Ledge", 5);
+        m.seat[0].team = 0;
+        m.seat[0].alive = 1;
+        m.seat[0].rttMs = rtt0;
+        m.seat[0].flags = SEAT_STATS;
+        m.seat[0].cInLoss10 = 25;
+        m.seat[0].cFps10 = 1440;
+        m.seat[1].team = 1;
+        m.seat[1].alive = 1;
+        m.seat[1].rttMs = 30;
+        m.seat[1].flags = SEAT_BOT | SEAT_STATS;
+        return m;
+    }
+
+    /// @brief 2人の試合の要約。席0は人（申告あり）、席1はボット（申告なし）
+    AdminMatchSummary MakeSummary(uint64_t sid, int64_t ended, bool atdOn, uint16_t raw10, uint16_t eff10)
+    {
+        AdminMatchSummary s{};
+        s.sessionId = sid;
+        s.startedMs = ended - 300000;
+        s.endedMs = ended;
+        s.mode = 0;
+        s.seats = 2;
+        s.endReason = END_SCORE;
+        s.winnerTeam = 0;
+        s.rounds = 7;
+        s.atdOn = atdOn ? 1 : 0;
+        s.teamRounds[0] = 5;
+        s.teamRounds[1] = 2;
+        std::memcpy(s.map, "Ledge", 5);
+        AdminSeatSummary& h = s.seat[0];
+        h.team = 0;
+        h.kills = 5;
+        h.deaths = 2;
+        h.rttAvgMs = 40;
+        h.rttMaxMs = 90;
+        h.upLossAvg10 = 25;      // 2.5%
+        h.cInLossAvg10 = 10;     // 1.0%
+        h.cJitterAvg10 = 33;     // 3.3ms
+        h.cFpsAvg10 = 1440;
+        h.cFpsMin10 = 600;
+        h.statSeconds = 300;
+        h.shots = 100;
+        h.declared = 80;
+        h.clamped = 2;
+        h.viewDiff100 = 50;      // 0.5 tick
+        h.viewAbs100 = 150;
+        h.rewind[3] = 60;
+        h.rewind[ADMIN_REWIND_BUCKETS - 1] = 1;
+        h.judged = 10;
+        h.aimErr100 = 120;       // 1.2 度
+        h.drops = 1;
+        h.reconnects = 1;
+        AdminSeatSummary& b = s.seat[1];
+        b.team = 1;
+        b.flags = SEAT_BOT;
+        b.shots = 50;
+        b.rewind[5] = 50;
+        b.judged = 30;
+        b.aimErr100 = 200;
+        s.pairCount = 1;
+        s.pairs[0].a = 0;
+        s.pairs[0].b = 1;
+        s.pairs[0].ticks = 1000;
+        s.pairs[0].rawDiff10 = raw10;
+        s.pairs[0].effDiff10 = eff10;
+        return s;
+    }
+
+    void TestStore(Result& r)
+    {
+        MatchStore s;
+        const int64_t t0 = 1'000'000;
+        Check(r, s.OnLive(7800, MakeLive(11, t0 + 500, 40), t0 + 1000), "store: 新しい試合を足す");
+        s.OnLive(7800, MakeLive(11, t0 + 500, 50), t0 + 2000);
+        s.OnLive(7801, MakeLive(22, t0, 60), t0 + 2000);
+        const auto list = s.List();
+        Check(r, list.size() == 2 && list[0].live.sessionId == 22 && list[1].live.sessionId == 11,
+            "store: 一覧は試合が始まった順");
+        LiveMatchInfo info;
+        std::vector<LivePoint> pts;
+        Check(r, s.Detail(11, info, pts) && pts.size() == 2 && pts[1].seat[0].rttMs == 50 && info.live.seat[0].rttMs == 50 &&
+            info.port == 7800, "store: 試合1つの最新の様子と、毎秒の推移");
+        s.OnSummary(11);
+        Check(r, !s.Detail(11, info, pts) && s.List().size() == 1, "store: 要約が届いた試合は一覧から外す");
+        s.Tick(t0 + 2000 + MatchStore::STALE_MS + 1);
+        Check(r, s.List().empty(), "store: 様子が届かなくなった試合は外す");
+
+        MatchStore full;
+        for (uint64_t i = 1; i <= MatchStore::MAX_MATCHES; ++i) full.OnLive(7800, MakeLive(i, t0, 10), t0);
+        Check(r, !full.OnLive(7800, MakeLive(9999, t0, 10), t0) && full.List().size() == MatchStore::MAX_MATCHES,
+            "store: 試合の数は上限まで（壊れたサーバーが ID を変え続けても増えすぎない）");
+
+        MatchStore longer;
+        for (size_t k = 0; k < MatchStore::MAX_POINTS + 5; ++k) longer.OnLive(7800, MakeLive(5, t0, 10), t0 + (int64_t)k * 1000);
+        longer.Detail(5, info, pts);
+        Check(r, pts.size() == MatchStore::MAX_POINTS && pts[0].t == t0 + 5000, "store: 推移は上限の長さまで（古い点から捨てる）");
+    }
+
+    void TestDbRoundTrip(Result& r)
+    {
+        const std::string path = TestDb::NewPath("matches");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
+                "('matches', 'match_players', 'match_atd_pairs', 'conn_events')") == 4,
+                "schema: 版3 で matches・match_players・match_atd_pairs・conn_events の表ができる");
+
+            const uint64_t bigSid = 0xF000000000000001ULL;   // 符号つきでは負になる値
+            const MatchDb::MatchRow m = MatchDb::FromSummary(7800, MakeSummary(bigSid, 1'800'000'000'000, true, 300, 20));
+            Check(r, m.map == "Ledge" && m.players.size() == 2 && Near(m.players[0].upLossPct, 2.5) &&
+                Near(m.players[0].downLossPct, 1.0) && Near(m.players[0].jitterMs, 3.3) && Near(m.players[0].viewDiff, 0.5) &&
+                Near(m.players[0].aimErrDeg, 1.2) && m.pairs.size() == 1 && Near(m.pairs[0].rawDiffMs, 30.0),
+                "db: 要約の数を ms・%・tick・度に戻す");
+
+            MetricsRecorder rec(w);
+            rec.AddMatch(m);
+            rec.AddMatch(m);   // つながり直したときの送り直し
+            AdminConnEvent e{};
+            e.ts = 1'800'000'000'000 - 1000;
+            e.sessionId = bigSid;
+            e.seat = 0;
+            e.kind = CONN_MIGRATE;
+            e.flags = CONN_IP_CHANGED;
+            e.valueMs = 1200;
+            rec.AddConn(MatchDb::FromConn(7800, e));
+            rec.FlushAll(1'800'000'000'000);
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM matches") == 1 && Count(w, "SELECT count(*) FROM match_players") == 2,
+                "db: 同じ試合は2回書いても1つ");
+
+            w.Run([&](Db& db) {
+                const auto list = MatchDb::List(db, 0, 10);
+                Check(r, list.size() == 1 && list[0].sessionId == bigSid && list[0].players.size() == 2 &&
+                    list[0].teamRounds[0] == 5 && list[0].teamRounds[1] == 2, "db: 一覧で読める（64bit のセッション ID も戻る）");
+                MatchDb::MatchRow back;
+                Check(r, !list.empty() && MatchDb::Load(db, list[0].id, back) && back.pairs.size() == 1 &&
+                    back.players[0].rewind[3] == 60 && back.players[0].rewind[ADMIN_REWIND_BUCKETS - 1] == 1 &&
+                    back.players[1].flags == SEAT_BOT && back.players[0].kills == 5,
+                    "db: 試合1つを、人・巻き戻しの分かれ方・組まで読める");
+                const auto conns = MatchDb::LoadConnsOf(db, bigSid, 7800);
+                Check(r, conns.size() == 1 && conns[0].kind == CONN_MIGRATE && conns[0].valueMs == 1200 &&
+                    conns[0].sessionId == bigSid, "db: 試合1つのつながりの出来事");
+                Check(r, MatchDb::List(db, 1'800'000'000'001, 10).empty(), "db: 範囲より前に終わった試合は出さない");
+                }).get();
+
+                // 30日より前は消える（人と組も一緒に）
+                w.Run([](Db& db) {
+                    Transaction tx(db);
+                    MatchDb::Purge(db, 1'800'000'000'001);
+                    tx.Commit();
+                    }).get();
+                    Check(r, Count(w, "SELECT count(*) FROM matches") == 0 && Count(w, "SELECT count(*) FROM match_players") == 0 &&
+                        Count(w, "SELECT count(*) FROM match_atd_pairs") == 0 && Count(w, "SELECT count(*) FROM conn_events") == 0,
+                        "db: 古い試合を消すと、人・組・つながりの出来事も消える");
+        }
+        TestDb::Remove(path);
+    }
+
+    void TestFairness(Result& r)
+    {
+        const std::string path = TestDb::NewPath("fairness");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            MetricsRecorder rec(w);
+            const int64_t now = 1'800'000'000'000;
+            rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(1, now - 1000, true, 300, 20)));
+            rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(2, now - 2000, true, 100, 0)));
+            rec.AddMatch(MatchDb::FromSummary(7801, MakeSummary(3, now - 3000, false, 200, 200)));
+            auto conn = [&](uint8_t kind, uint8_t flags, uint32_t v) {
+                AdminConnEvent e{};
+                e.ts = now - 500;
+                e.sessionId = 1;
+                e.kind = kind;
+                e.flags = flags;
+                e.valueMs = v;
+                rec.AddConn(MatchDb::FromConn(7800, e));
+                };
+            conn(CONN_DROP, CONN_PAUSED, 45000);
+            conn(CONN_BACK, 0, 3000);
+            conn(CONN_BACK, 0, 9000);
+            conn(CONN_MIGRATE, 0, 800);
+            conn(CONN_OUT, 0, 0);
+            rec.FlushAll(now);
+            w.Run([](Db&) {}).get();
+
+            w.Run([&](Db& db) {
+                const MatchDb::Fairness f = MatchDb::LoadFairness(db, now - 10000);
+                Check(r, f.matches == 3, "fairness: 範囲の中の試合の数");
+                Check(r, f.atdOn.ticks == 2000 && Near(f.atdOn.rawDiffMs, 20.0) && Near(f.atdOn.effDiffMs, 1.0) &&
+                    f.atdOff.ticks == 1000 && Near(f.atdOff.rawDiffMs, 20.0),
+                    "fairness: ATD の前と後の差を、交戦 tick の重み付きで平均する（切った試合は別に数える）");
+                Check(r, f.humans.players == 3 && f.humans.declared == 240 && Near(f.humans.diffAvg, 0.5) &&
+                    f.humans.rewind[3] == 180 && f.bots.players == 3 && f.bots.declared == 0 && f.bots.rewind[5] == 150,
+                    "fairness: ラグ補償は人とボットを分けて足す");
+                Check(r, f.judged == 120 && Near(f.aimErrDeg, (1.2 * 30 + 2.0 * 90) / 120.0),
+                    "fairness: 推測の向きの誤差は、採点した数の重み付きの平均");
+                Check(r, f.netPlayers == 3 && Near(f.rttAvgMs, 40.0) && Near(f.upLossPct, 2.5) && Near(f.downLossPct, 1.0),
+                    "fairness: 回線は人だけの平均");
+                Check(r, MatchDb::LoadFairness(db, now - 1500).matches == 1, "fairness: 範囲で絞れる");
+
+                const MatchDb::ConnStats c = MatchDb::LoadConnStats(db, now - 10000);
+                Check(r, c.drops == 1 && c.dropsPaused == 1 && c.backs == 2 && c.outs == 1 && c.migrations == 1 &&
+                    c.backP50Ms == 3000 && c.backMaxMs == 9000 && c.stallMaxMs == 800 && c.seats == 6 && c.relaySeats == 0,
+                    "connections: 種類ごとの数・戻るまでの長さ・止まっていた長さ・中継の席");
+                }).get();
+        }
+        TestDb::Remove(path);
+    }
+
+    void TestLink(Result& r)
+    {
+        const std::string path = TestDb::NewPath("match_link");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            LiveStore live;
+            MatchStore matches;
+            MetricsRecorder rec(w);
+            Collector col(live, &rec, ".");
+            col.SetMatchStore(&matches);
+            uint16_t port = 0;
+            for (uint16_t p = 47950; p < 47970 && port == 0; ++p)
+                if (col.Start(p)) port = p;
+            Check(r, port != 0, "link: 集める係が空いているポートで待ち受けられる");
+            if (port == 0) return;
+
+            AdminLink gs;
+            gs.Configure("[Test]", ServiceKind::GameServer, 7800, 6, 3, 0, "test", port);
+            AdminConnEvent e{};
+            e.ts = NowMs();
+            e.sessionId = 77;
+            e.kind = CONN_DROP;
+            e.valueMs = 45000;
+            gs.SendRecord(AdminType::ConnEvent, e);   // まだつながっていないので溜める
+            Check(r, WaitFor(3000.0, [&] { gs.Update(SteadyMs()); }, [&] { return gs.IsOpen(); }), "link: ゲームサーバーがつながる");
+            gs.SendLive(AdminType::MatchLive, MakeLive(77, NowMs(), 40), SteadyMs());
+            Check(r, WaitFor(2000.0, [&] { gs.Update(SteadyMs()); }, [&] { return matches.List().size() == 1; }),
+                "link: 試合の様子が今の試合の置き場に入る");
+            gs.SendRecord(AdminType::MatchSummary, MakeSummary(77, NowMs(), true, 100, 10));
+            Check(r, WaitFor(2000.0, [&] { gs.Update(SteadyMs()); }, [&] { return matches.List().empty(); }),
+                "link: 要約が届いたら、今の試合の置き場から外れる");
+
+            // 試合のメッセージはゲームサーバーだけ。ロビーが送ったら切る
+            AdminLink lobby;
+            lobby.Configure("[Test]", ServiceKind::Lobby, 7778, 6, 3, 0, "test", port);
+            WaitFor(3000.0, [&] { lobby.Update(SteadyMs()); }, [&] { return lobby.IsOpen(); });
+            lobby.SendLive(AdminType::MatchLive, MakeLive(88, NowMs(), 40), SteadyMs());
+            Check(r, WaitFor(2000.0, [&] { lobby.Update(SteadyMs()); }, [&] { return !lobby.IsOpen(); }),
+                "link: ゲームサーバーでない接続が試合の様子を送ったら切る");
+
+            // 人数がありえない様子も切る
+            AdminLink broken;
+            broken.Configure("[Test]", ServiceKind::GameServer, 7801, 6, 3, 0, "test", port);
+            WaitFor(3000.0, [&] { broken.Update(SteadyMs()); }, [&] { return broken.IsOpen(); });
+            AdminMatchLive bad = MakeLive(99, NowMs(), 40);
+            bad.seats = 9;
+            broken.SendLive(AdminType::MatchLive, bad, SteadyMs());
+            Check(r, WaitFor(2000.0, [&] { broken.Update(SteadyMs()); }, [&] { return !broken.IsOpen(); }),
+                "link: 人数がありえない様子を送った接続は切る");
+
+            // 版1の名乗り（試合のメッセージを知らない古いサーバー）も受ける
+            TcpLink::Connector old;
+            old.SetTarget("127.0.0.1", port);
+            AdminHello h{};
+            h.linkVersion = 1;
+            h.kind = ServiceKind::Relay;
+            h.port = 7812;
+            h.instanceId = 3;
+            bool sent = false;
+            auto oldUp = [&] {
+                for (const ServiceInfo& s : live.Services(NowMs()))
+                    if (s.kind == Metrics::Kind::Relay && s.port == 7812) return true;
+                return false;
+                };
+            Check(r, WaitFor(2000.0, [&] {
+                const double now = SteadyMs();
+                if (old.Update(now)) { old.Link().SendMsg((uint8_t)AdminType::Hello, h, now); sent = true; }
+                if (sent) old.Link().Poll(now, [](uint8_t, const uint8_t*, size_t) {});
+                }, oldUp), "link: 版1の名乗りも受ける（青緑の入れ替えで残る古いサーバー）");
+
+            col.Stop();
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 77 AND port = 7800") == 1 &&
+                Count(w, "SELECT count(*) FROM match_players") == 2, "link: 要約が DB に残る");
+            Check(r, Count(w, "SELECT count(*) FROM conn_events WHERE session_id = 77 AND kind = 1 AND value_ms = 45000") == 1,
+                "link: つながる前に起きたつながりの出来事も、つながった後に届いて DB に残る");
+        }
+        TestDb::Remove(path);
+    }
+
+    void TestApi(Result& r)
+    {
+        const std::string path = TestDb::NewPath("match_api");
+        {
+            DbWorker w;
+            w.Start(path);
+            const std::string token = Crypto::ToHex(Crypto::RandomBytes(32));
+            w.Run([&](Db& db) {
+                Schema::Migrate(db);
+                std::string hash;
+                Crypto::PasswordHash("pw", hash, true);
+                AdminAuth::CreateAdmin(db, "admin", hash, Crypto::RandomBytes(Crypto::TOTP_SECRET_BYTES), NowMs());
+                AdminAuth::CreateToken(db, "tool", "admin", Crypto::Sha256(token), NowMs(), NowMs() + 86400000LL);
+                }).get();
+                const int64_t now = NowMs();
+                const uint64_t bigSid = 18446744073709551000ULL;   // JavaScript の数では正しく持てない大きさ
+                MetricsRecorder rec(w);
+                rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(bigSid, now - 1000, true, 300, 20)));
+                AdminConnEvent e{};
+                e.ts = now - 2000;
+                e.sessionId = bigSid;
+                e.kind = CONN_BACK;
+                e.valueMs = 4000;
+                rec.AddConn(MatchDb::FromConn(7800, e));
+                rec.FlushAll(now);
+                w.Run([](Db&) {}).get();
+
+                MatchStore matches;
+                matches.OnLive(7801, MakeLive(bigSid - 1, now - 60000, 40), now - 1000);
+                matches.OnLive(7801, MakeLive(bigSid - 1, now - 60000, 45), now);
+
+                DbReader reader(path);
+                LiveStore live;
+                HttpApi::Context ctx;
+                ctx.reader = &reader;
+                ctx.worker = &w;
+                ctx.startedMs = now;
+                ctx.version = "test";
+                ctx.devNoCert = true;
+                ctx.live = &live;
+                ctx.matches = &matches;
+
+                httplib::Server svr;
+                HttpApi::Configure(svr, 2);
+                HttpApi::Register(svr, ctx);
+                MatchApi::Register(svr, ctx);
+                const int port = svr.bind_to_any_port("127.0.0.1");
+                std::thread th([&] { svr.listen_after_bind(); });
+                svr.wait_until_ready();
+                httplib::Client cli("127.0.0.1", port);
+                cli.set_read_timeout(2, 0);
+                const std::string api = HttpApi::PREFIX;
+                const httplib::Headers auth{ { "Authorization", "Bearer " + token } };
+                auto get = [&](const std::string& p, int& status) {
+                    auto res = cli.Get(api + p, auth);
+                    status = res ? res->status : 0;
+                    return res ? json::parse(res->body, nullptr, false) : json();
+                    };
+                int st = 0;
+
+                auto noLogin = cli.Get(api + "/matches/live");
+                Check(r, noLogin && noLogin->status == 401, "api: 試合の API はログインが要る");
+
+                json j = get("/matches/live", st);
+                Check(r, st == 200 && j["matches"].size() == 1 && j["matches"][0]["session"] == std::to_string(bigSid - 1) &&
+                    j["matches"][0]["mode"] == "duel" && j["matches"][0]["map"] == "Ledge" && j["matches"][0]["team_rounds"].size() == 2 &&
+                    j["matches"][0]["seats"][1]["bot"] == true && j["matches"][0]["seats"][0]["client"]["down_loss_pct"] == 2.5,
+                    "api: 今の試合の一覧（セッションは文字列、ボットの印、申告の値）");
+
+                j = get("/matches/live/" + std::to_string(bigSid - 1), st);
+                Check(r, st == 200 && j["series"]["t"].size() == 2 && j["series"]["seats"][0]["rtt_ms"][1] == 45 &&
+                    j["series"]["seats"][1]["fps"][0] == 0.0, "api: 今の試合1つの推移");
+                get("/matches/live/123", st);
+                Check(r, st == 404, "api: 無い試合は 404");
+                get("/matches/live/12x", st);
+                Check(r, st == 400, "api: セッション ID が数字でなければ 400");
+
+                j = get("/matches?range=1h", st);
+                Check(r, st == 200 && j["matches"].size() == 1 && j["matches"][0]["session"] == std::to_string(bigSid) &&
+                    j["matches"][0]["winner_team"] == 0 && j["matches"][0]["end_reason"] == "score" &&
+                    j["matches"][0]["players"][0]["down_loss_pct"] == 1.0 && j["matches"][0]["players"][1]["fps_avg"].is_null(),
+                    "api: 終わった試合の一覧（申告の無い人は null）");
+                const int64_t id = j["matches"].size() == 1 ? j["matches"][0]["id"].get<int64_t>() : 0;
+                j = get("/matches/" + std::to_string(id), st);
+                Check(r, st == 200 && j["pairs"].size() == 1 && j["pairs"][0]["raw_diff_ms"] == 30.0 &&
+                    j["players"][0]["view"]["rewind"][3] == 60 && j["connections"].size() == 1 && j["connections"][0]["kind"] == "back",
+                    "api: 終わった試合1つ（組・巻き戻しの分かれ方・つながりの出来事）");
+                get("/matches/999999", st);
+                Check(r, st == 404, "api: 無い番号の試合は 404");
+
+                j = get("/fairness?range=24h", st);
+                Check(r, st == 200 && j["matches"] == 1 && j["atd"]["on"]["raw_diff_ms"] == 30.0 && j["atd"]["on"]["eff_diff_ms"] == 2.0 &&
+                    j["view"]["humans"]["declared"] == 80, "api: 回線と公平さのまとめ");
+                j = get("/connections?range=24h", st);
+                Check(r, st == 200 && j["stats"]["backs"] == 1 && j["stats"]["back_p50_ms"] == 4000 && j["events"].size() == 1 &&
+                    j["events"][0]["session"] == std::to_string(bigSid), "api: つながりの出来事のまとめと一覧");
+                get("/fairness?range=2y", st);
+                Check(r, st == 400, "api: 知らない範囲は 400");
+
+                svr.stop();
+                th.join();
+        }
+        TestDb::Remove(path);
+    }
+}
+
+void RunMatchTests(Test::Result& r)
+{
+    MatchTest::TestStore(r);
+    MatchTest::TestDbRoundTrip(r);
+    MatchTest::TestFairness(r);
+    MatchTest::TestLink(r);
+    MatchTest::TestApi(r);
+}

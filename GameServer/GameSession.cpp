@@ -38,6 +38,13 @@ static double NowMs()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+/// @brief 今の時刻（UNIX ミリ秒）。管理ページへの報告の時刻に使う
+static int64_t UnixMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+
 GameSession::GameSession(GameMode m, ENetPeer* const ps[MAX_PLAYERS])
     : mode(m), playerCount(RuleOf(m).players), rules(MakeRules(m))
 {
@@ -64,6 +71,7 @@ int GameSession::SlotOf(const ENetPeer* p) const
 
 void GameSession::Start()
 {
+    startedUnixMs = UnixMs();   // 管理ページの試合の始まり（M3）
     // このモードを遊べるマップから選ぶ（step2c）。パターン0(Open)は遮蔽が無く検証専用なので、
     // 通常の試合では選ばない。候補が無いときは Open にして、剰余のゼロ除算も塞いでおく
     uint8_t choices[256];
@@ -134,6 +142,7 @@ void GameSession::Update(ENetHost* host)
             if (graceTicks <= 0)
             {
                 // 猶予が切れた。誰の勝ちにするかはルールが決め、試合を閉じる
+                endHint = END_GRACE;   // 管理ページの要約に残す終わり方（M3）
                 rules->OnGraceExpired(*this);
                 return;
             }
@@ -436,12 +445,17 @@ void GameSession::OnDisconnect(ENetPeer* peer)
 
     // 試合を止めないときの、この人の猶予（step2c）。止めている間は減らない
     dropGrace[slot] = graceTicksSetting;
+    // 管理ページ：切れた回数と時刻（戻るまでの長さを出す。M3）
+    ++drops[slot];
+    dropAtMs[slot] = NowMs();
+
 
     if (!rules->ShouldPause(*this))
     {
         // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる
         std::cout << "[GameSession] player" << slot
             << " disconnected. playing on, grace " << (dropGrace[slot] * 1000 / 60) << "ms\n";
+        AddConnEvent(slot, CONN_DROP, 0, (uint32_t)(dropGrace[slot] * 1000 / 60));
         return;
     }
 
@@ -457,6 +471,7 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     std::cout << "[GameSession] player" << slot
         << " disconnected. grace " << (graceTicks * 1000 / 60)
         << "ms (budget " << (graceBudgetTicks * 1000 / 60) << "ms)\n";
+    AddConnEvent(slot, CONN_DROP, CONN_PAUSED, (uint32_t)(graceTicks > 0 ? graceTicks * 1000 / 60 : 0));
 }
 
 bool GameSession::TickDropGrace()
@@ -469,9 +484,15 @@ bool GameSession::TickDropGrace()
         out[i] = true;
         anyOut = true;
         std::cout << "[GameSession] player" << i << " grace expired. out of the match\n";
+        AddConnEvent(i, CONN_OUT, 0, 0);
     }
     // 残りで続けるか、決着させるかはルールが決める（4人戦なら最後の1人の勝ち）
-    if (anyOut) rules->OnPlayerOut(*this);
+    if (anyOut)
+    {
+        endHint = END_OUT;   // ここで終われば、管理ページの要約に「外れた人が出て決着」と残す（M3）
+        rules->OnPlayerOut(*this);
+        if (!finished) endHint = END_SCORE;
+    }
     return finished;
 }
 
@@ -505,6 +526,8 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
 {
     // 戻る前に、試合を止めていたか（止めていたなら、ほかの人の tick も進んでいない）
     const bool wasPaused = rules->ShouldPause(*this);
+    // 切れていたか（Alt+F4 ですぐ戻ると、サーバーが切断に気づく前に戻ってくる。管理ページ用、M3）
+    const bool wasDropped = dropped[slot];
 
     peers[slot] = newPeer;
     peerIds[slot] = newPeer->connectID;
@@ -557,6 +580,8 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     BroadcastMapData();
 
     std::cout << "[GameSession] player" << slot << " reconnected\n";
+    ++reconnects[slot];
+    AddConnEvent(slot, CONN_BACK, 0, wasDropped ? (uint32_t)(NowMs() - dropAtMs[slot]) : 0);
 }
 
 void GameSession::BroadcastGameState(ENetHost* host)
@@ -931,6 +956,7 @@ ShotHit GameSession::FindShotTarget(const PendingShot& shot)
     // 履歴の範囲に収める。新しい端は 1tick 前（この tick の位置は TickSim の最後に保存する）
     if (back < 1.0) back = 1.0;
     if (back > (double)MAX_REWIND_TICKS) back = (double)MAX_REWIND_TICKS;
+    ++rewindHist[shooter][MatchReport::RewindBucket(back)];   // 管理ページの「巻き戻しの量の分かれ方」（M3）
     double viewT = nowT - back;
     if (viewT < 0.0) viewT = 0.0;
 
@@ -1032,6 +1058,13 @@ void GameSession::SendToAll(const void* data, size_t size)
 
 void GameSession::SendToPresent(const void* data, size_t size)
 {
+    // 猶予が切れたときの決着は、ルールがここで GameEnd を送る。管理ページの要約に勝ちを残す（M3）
+    if (size >= sizeof(GameEndPacket) && ((const uint8_t*)data)[0] == (uint8_t)PacketType::GameEnd)
+    {
+        GameEndPacket gp{};
+        std::memcpy(&gp, data, sizeof(gp));
+        winnerTeam = gp.winnerTeam;
+    }
     for (int i = 0; i < playerCount; ++i)
     {
         if (dropped[i] || !peers[i]) continue;
@@ -1048,11 +1081,22 @@ void GameSession::CloseMatch()
     for (int i = 0; i < playerCount; ++i)
         if (peers[i] && !dropped[i] && peers[i]->state == ENET_PEER_STATE_CONNECTED)
             enet_peer_disconnect_later(peers[i], 0);
+    // 管理ページの要約：閉じた時刻と終わり方。FinishMatch を通らずに閉じたら、勝ちは決まっていない（M3）
+    if (!finished)
+    {
+        endedUnixMs = UnixMs();
+        if (!resultSet) endReason = (endHint == END_SCORE) ? END_CLOSED : endHint;
+    }
     finished = true;
 }
 
 void GameSession::FinishMatch(const GameEndPacket& gp)
 {
+    // 管理ページの要約に残す勝ちと終わり方（M3）
+    winnerTeam = gp.winnerTeam;
+    endReason = endHint;
+    resultSet = true;
+
     // 待つ・縮める・推測の回数と、推測の採点。
     for (int i = 0; i < playerCount; ++i)
     {
@@ -1088,6 +1132,171 @@ void GameSession::FinishMatch(const GameEndPacket& gp)
 
     SendToAll(&gp, sizeof(gp));
     CloseMatch();
+}
+
+uint8_t GameSession::SeatFlags(int i) const
+{
+    uint8_t f = 0;
+    if (clientStatsAtMs[i] != 0.0)
+    {
+        f |= SEAT_STATS;
+        if (clientStats[i].flags & CLIENT_STATS_BOT) f |= SEAT_BOT;
+        if (clientStats[i].flags & CLIENT_STATS_RELAY) f |= SEAT_RELAY;
+    }
+    // 中継（RelayServer）は同じ機械から送ってくる。IP はここで見るだけで、どこにも残さない
+    if (!dropped[i] && peers[i] && peers[i]->address.host == ENET_HOST_TO_NET_32(0x7F000001u)) f |= SEAT_LOOPBACK;
+    return f;
+}
+
+void GameSession::AddConnEvent(int slot, uint8_t kind, uint8_t flags, uint32_t valueMs)
+{
+    AdminConnEvent e{};
+    e.ts = UnixMs();
+    e.sessionId = sessionId;
+    e.seat = (uint8_t)slot;
+    e.kind = kind;
+    e.flags = (uint8_t)(flags | ((SeatFlags(slot) & SEAT_RELAY) ? CONN_RELAY : 0));
+    e.valueMs = valueMs;
+    connEvents.push_back(e);
+    if (connEvents.size() > 64) connEvents.erase(connEvents.begin());   // GameServer が毎ループ取り出すので、普通は溜まらない
+}
+
+void GameSession::NoteMigrate(int slot, uint32_t stallMs, bool ipChanged)
+{
+    if (slot < 0 || slot >= playerCount) return;
+    ++migrations[slot];
+    if (stallMs > stallMaxMs[slot]) stallMaxMs[slot] = stallMs;
+    AddConnEvent(slot, CONN_MIGRATE, ipChanged ? CONN_IP_CHANGED : 0, stallMs);
+}
+
+void GameSession::SampleAdmin(AdminMatchLive& live)
+{
+    using namespace MatchReport;
+    live = AdminMatchLive{};
+    live.sessionId = sessionId;
+    live.startedMs = startedUnixMs;
+    live.mode = (uint8_t)mode;
+    live.seats = (uint8_t)playerCount;
+    live.phase = rules->InInterval() ? MATCH_INTERVAL : (rules->ShouldPause(*this) ? MATCH_PAUSED : MATCH_ROUND);
+    live.round = Sat8(rules->RoundsPlayed() + 1.0);
+    ResumeSessionPacket rp{};
+    rules->FillResume(rp);   // チームごとの獲得ラウンド
+    for (int t = 0; t < ADMIN_SEATS && t < MAX_TEAMS; ++t) live.teamRounds[t] = rp.teamRounds[t];
+    live.roundRemainS = (uint16_t)(rules->RoundRemainTicks() / 60);
+    CopyName(live.map, GetMap(activePattern).name);
+
+    const double now = NowMs();
+    for (int i = 0; i < playerCount; ++i)
+    {
+        AdminSeatLive& s = live.seat[i];
+        s.state = out[i] ? SEAT_OUT : (dropped[i] ? SEAT_DROPPED : SEAT_PLAYING);
+        s.team = team[i];
+        s.flags = SeatFlags(i);
+        // 申告は 3秒以内に届いたものだけ使う（届かなくなったら空欄にする）
+        const bool fresh = clientStatsAtMs[i] != 0.0 && now - clientStatsAtMs[i] < 3000.0;
+        if (!fresh) s.flags = (uint8_t)(s.flags & ~SEAT_STATS);
+        s.alive = players[i].alive ? 1 : 0;
+        if (!dropped[i] && peers[i])
+        {
+            s.rttMs = Sat16(peers[i]->roundTripTime);
+            s.rttVarMs = Sat16(peers[i]->roundTripTimeVariance);
+            seatAccum[i].AddSecond(peers[i]->roundTripTime, outLossPct[i]);
+        }
+        s.upLossPct = outLossPct[i];
+        s.atdMs = Sat8(atdDelayMs[i]);
+        s.queue = Sat8((double)inputQueue[i].size());
+        s.starve = Sat16((double)(starveCount[i] - sampleStarve[i]));
+        s.hold = Sat16((double)(holdCount[i] - sampleHold[i]));
+        sampleStarve[i] = starveCount[i];
+        sampleHold[i] = holdCount[i];
+        s.kills = Sat16(statKills[i]);
+        s.deaths = Sat16(statDeaths[i]);
+        if (fresh)
+        {
+            const ClientStatsValues& c = clientStats[i];
+            s.cRttMs = Sat16(c.rttMs);
+            s.cInLoss10 = Sat16(c.inLossPct * 10.0);
+            s.cJitter10 = Sat16(c.arrivalJitterMs * 10.0);
+            s.cFps10 = Sat16(c.fps * 10.0);
+            s.cTickRate10 = Sat16(c.tickRate * 10.0);
+            seatAccum[i].AddClient(c.inLossPct, c.arrivalJitterMs, c.fps);
+        }
+        everFlags[i] = (uint8_t)(everFlags[i] | (s.flags & (SEAT_BOT | SEAT_RELAY | SEAT_LOOPBACK)));
+    }
+}
+
+void GameSession::FillSummary(AdminMatchSummary& sum) const
+{
+    using namespace MatchReport;
+    sum = AdminMatchSummary{};
+    sum.sessionId = sessionId;
+    sum.startedMs = startedUnixMs;
+    sum.endedMs = endedUnixMs != 0 ? endedUnixMs : UnixMs();
+    sum.mode = (uint8_t)mode;
+    sum.seats = (uint8_t)playerCount;
+    sum.endReason = endReason;
+    sum.winnerTeam = winnerTeam;
+    sum.rounds = Sat8(rules->RoundsPlayed());
+    sum.atdOn = atdEnabled ? 1 : 0;
+    ResumeSessionPacket rp{};
+    rules->FillResume(rp);
+    for (int t = 0; t < ADMIN_SEATS && t < MAX_TEAMS; ++t) sum.teamRounds[t] = rp.teamRounds[t];
+    CopyName(sum.map, GetMap(activePattern).name);
+
+    for (int i = 0; i < playerCount; ++i)
+    {
+        AdminSeatSummary& s = sum.seat[i];
+        s.team = team[i];
+        s.flags = everFlags[i];
+        s.outcome = out[i] ? OUTCOME_OUT : (dropped[i] ? OUTCOME_DROPPED : OUTCOME_PLAYED);
+        s.kills = Sat16(statKills[i]);
+        s.deaths = Sat16(statDeaths[i]);
+        s.drops = drops[i];
+        s.reconnects = reconnects[i];
+        s.migrations = migrations[i];
+        s.stallMaxMs = Sat16(stallMaxMs[i]);
+        seatAccum[i].Fill(s);
+        // ATD（[ATDSTAT] と同じ値）
+        s.downAvgMs = Sat16(statTicks ? statDownSum[i] / statTicks : 0.0);
+        s.atdAvgMs = Sat16(statEngagedTicks[i] ? statDelaySum[i] / statEngagedTicks[i] : 0.0);
+        s.engagedTicks = statEngagedTicks[i];
+        // ラグ補償（ViewStats）
+        const ViewStats& v = viewStats[i];
+        s.shots = v.shots;
+        s.declared = v.declared;
+        s.clamped = v.clamped;
+        if (v.declared > 0)
+        {
+            s.viewDiff100 = SatS16(v.sumDiff / v.declared * 100.0);
+            s.viewAbs100 = Sat16(v.sumAbs / v.declared * 100.0);
+        }
+        for (int b = 0; b < ADMIN_REWIND_BUCKETS; ++b) s.rewind[b] = Sat16(rewindHist[i][b]);
+        // 入力の推測（[GameSession] の行と同じ値。向きは本番の外挿の方）
+        const GuessStats& g = guessStats[i];
+        s.guesses = starveCount[i];
+        s.holds = holdCount[i];
+        s.judged = g.judged;
+        s.moveMiss = g.moveMiss;
+        s.fireMiss = g.fireMissMasked;
+        s.aimMiss = g.aimMissExtrap;
+        if (g.judged > 0) s.aimErr100 = Sat16((double)g.aimErrExtrap / g.judged * 360.0 / 65536.0 * 100.0);
+    }
+
+    // 交戦した2人組（[ATDSTAT] pair と同じ）
+    for (int a = 0; a < playerCount; ++a)
+    {
+        for (int b = a + 1; b < playerCount; ++b)
+        {
+            const uint32_t n = statPairTicks[a][b];
+            if (n == 0 || sum.pairCount >= ADMIN_PAIRS) continue;
+            AdminAtdPair& p = sum.pairs[sum.pairCount++];
+            p.a = (uint8_t)a;
+            p.b = (uint8_t)b;
+            p.rawDiff10 = Sat16(statRawDiffSum[a][b] / n * 10.0);
+            p.effDiff10 = Sat16(statEffDiffSum[a][b] / n * 10.0);
+            p.ticks = n;
+        }
+    }
 }
 
 void GameSession::DrainUplink(double nowMs)

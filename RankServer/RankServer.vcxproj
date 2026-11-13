@@ -159,6 +159,9 @@
     <ClCompile Include="HostStats.cpp" />
     <ClCompile Include="HttpApi.cpp" />
     <ClCompile Include="LiveStore.cpp" />
+    <ClCompile Include="MatchApi.cpp" />
+    <ClCompile Include="MatchDb.cpp" />
+    <ClCompile Include="MatchStore.cpp" />
     <ClCompile Include="MetricsApi.cpp" />
     <ClCompile Include="MetricsDb.cpp" />
     <ClCompile Include="NginxStats.cpp" />
@@ -176,6 +179,9 @@
     <ClInclude Include="HostStats.h" />
     <ClInclude Include="HttpApi.h" />
     <ClInclude Include="LiveStore.h" />
+    <ClInclude Include="MatchApi.h" />
+    <ClInclude Include="MatchDb.h" />
+    <ClInclude Include="MatchStore.h" />
     <ClInclude Include="MetricsApi.h" />
     <ClInclude Include="MetricsDb.h" />
     <ClInclude Include="NginxStats.h" />

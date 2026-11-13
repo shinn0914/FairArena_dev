@@ -389,6 +389,13 @@ namespace Relay
                         lastFail = std::chrono::steady_clock::now();
                         state = State::Failed;
                         Log("つながりません：" + err);
+                        // ためたものは捨てる。次に開けるのは早くても2秒後で、それまでに ENet が送り直している。
+                        // 長く切れた後に古いものをまとめて送ると、つなぎ直しで捨てた古い接続の申し込みにサーバーが返事をして、
+                        // 同じ番号で作り直した新しい接続が潰される（ENet は connectID の違う返事で接続を切る）
+                        {
+                            std::lock_guard<std::mutex> lock(wsMutex);
+                            pending.clear();
+                        }
                         continue;
                     }
                     {

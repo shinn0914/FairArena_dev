@@ -19,6 +19,8 @@
  *                       --mode=game を兼ねる。遮蔽の無いマップ（GameServer --allow-dev --map=0）と組む
  *   --demo              展示の相手役。試合が終わると並び直し、いつまでも続ける。人数は既定で1。
  *                       2対2・4人戦には --game-mode と --count=3 を付けて、人が1人入れば始まるようにする（step4d）
+ *                       試合の途中で切れたら、クライアントと同じく席の鍵で同じ試合へ戻りに行く（A2）。
+ *                       猶予のうちに戻れなければ並び直す
  *   --netsim-down=MS    試合が始まるたびに、自分の下りを MS だけ遅らせてもらう（ATD の計測用。
  *                       GameServer の --allow-dev が要る、step6）
  *   --force-relay       443番の中継（WebSocket）を通す（N2b、Windows だけ）。全員で1本の WebSocket を使うので、
@@ -63,6 +65,10 @@ static constexpr double   BOT_AIM_FOLLOW = 0.15;      ///< 1 tick で行き先�
 static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< 横移動の向きを変えるまでの tick 数
 static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< 次に撃つまでの tick 数
 static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待つ時間
+/// 試合の途中で切れたとき、つながらなければつなぎ直す間隔と、サーバーの猶予より長く粘る分。
+/// どちらもクライアントの RECONNECT_INTERVAL・RECONNECT_MARGIN と同じ（試合が終わったと決めるのはサーバー）
+static constexpr double   DEMO_RESUME_RETRY_MS = 3000.0;
+static constexpr double   DEMO_RESUME_MARGIN_MS = 5000.0;
 /// 壁の向こうの敵へ回り込むとき、同じ向きへ横に動き続ける tick 数。抜けられなければ向きを変える
 /// （外壁の角などで、片側へは回れないことがある）
 static constexpr uint32_t BOT_DETOUR_TICKS = 150;
@@ -79,7 +85,7 @@ static double NowMs()
 enum class Mode { Match, Game };
 
 /// @brief 仮想プレイヤーの進行状態。
-enum class St { Idle, MMConnecting, Queued, Matched, GameConnecting, InGame, Failed };
+enum class St { Idle, MMConnecting, Queued, Matched, GameConnecting, InGame, Resuming, Failed };
 
 /**
  * @struct NetMeter
@@ -164,6 +170,11 @@ struct Bot
     double   watchUntilMs = 0.0;      ///< 通信が戻ってから、止まりを数えるのをやめる時刻（0 は戻る前。ラウンドの合間を拾わない）
     NetMeter net;                     ///< サーバーへ送る回線の数字（版6）
     double   nextStatsMs = 0.0;       ///< 次に ClientStats を送る時刻（0 はまだ試合の状態が届いていない）
+    bool     started = false;         ///< GameStart を受け取った（切れたら戻りに行く。その前なら並び直す）
+    uint32_t graceMs = 0;             ///< サーバーが切れた席を空けておく時間（GameStart・ResumeSession）
+    double   resumeStartMs = 0.0;     ///< 戻りに行き始めた時刻
+    double   resumeNextMs = 0.0;      ///< 次につなぎに行く時刻
+    bool     resumeLinked = false;    ///< 戻る途中の接続がつながった（握手と ResumeSession を待っている）
 };
 
 /// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
@@ -213,6 +224,23 @@ static bool LineOfSight(const Bot& b)
     for (const Hitbox::Box& w : b.walls)
         if (Hitbox::RayHitsBox(ox, oy, oz, dx, dy, dz, dist, w)) return false;
     return true;
+}
+
+/// @brief デモ：試合の途中で切れた。席の鍵で同じ試合へ戻りに行く（A2、クライアントと同じ）。
+///        つなぎに行くのは下のループ。サーバーは JoinSession を見て、古い接続を差し替えて ResumeSession を返す
+static void BeginResume(Bot& b, double now)
+{
+    if (b.gamePeer) { enet_peer_reset(b.gamePeer); b.gamePeer = nullptr; }   // サーバーへは知らせない（届かない）
+    b.gameChannel.Reset();   // 鍵は接続ごと。つないだら握手し直す
+    b.migrate.Reset();
+    b.watchGap = false;
+    b.state = St::Resuming;
+    b.resumeStartMs = now;
+    b.resumeNextMs = now;    // 1回目はすぐ
+    b.resumeLinked = false;
+    printf("[DEMO] bot=%d slot=%u 試合から切れました。戻りに行きます（猶予 %.0f 秒）\n",
+        b.id, (unsigned)b.slot, b.graceMs / 1000.0);
+    fflush(stdout);
 }
 
 /// @brief 昇順ソート済み配列からパーセンタイルを取る。
@@ -472,8 +500,13 @@ int main(int argc, char** argv)
             Bot* b = ev.peer ? (Bot*)ev.peer->data : nullptr;
             if (ev.type == ENET_EVENT_TYPE_CONNECT && b)
             {
-                b->state = St::InGame;
-                b->tInGame = NowMs();
+                // 戻る途中なら、ResumeSession が届くまで試合の中には戻さない（入力を送らない）
+                if (b->state == St::Resuming) b->resumeLinked = true;
+                else
+                {
+                    b->state = St::InGame;
+                    b->tInGame = NowMs();
+                }
                 enet_peer_throttle_configure(b->gamePeer, ENET_PEER_PACKET_THROTTLE_INTERVAL, 0, 0);   // クライアントと同じく ENet の絞りを切る
                 SendHello(b->gamePeer, b->gameChannel);   // 名乗るのは握手が済んでから
             }
@@ -511,6 +544,8 @@ int main(int argc, char** argv)
                         std::memcpy(&gp, ev.packet->data, sizeof(gp));
                         b->slot = gp.playerID;
                         b->matchMode = gp.mode;
+                        b->started = true;          // ここから後に切れたら、戻りに行く（A2）
+                        b->graceMs = gp.graceMs;
                         b->migrate.Begin(b->gameChannel, b->sessionID, gp.playerID);   // 席が決まったので引っ越しができる（N3）
                         // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
                         printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
@@ -590,6 +625,35 @@ int main(int argc, char** argv)
                                 Fixed::FromRaw(o.cy + o.hy).ToFloat(), Fixed::FromRaw(o.cz + o.hz).ToFloat() });
                         }
                     }
+                    else if (pt == PacketType::ResumeSession && b->state == St::Resuming
+                        && ev.packet->dataLength >= sizeof(ResumeSessionPacket))
+                    {
+                        // 試合に戻れた。サーバーはこの席の入力を、次に届いた番号から組み直す
+                        ResumeSessionPacket rp{};
+                        std::memcpy(&rp, ev.packet->data, sizeof(rp));
+                        b->slot = rp.playerID;
+                        b->matchMode = rp.mode;
+                        b->graceMs = rp.graceMs;
+                        b->migrate.Begin(b->gameChannel, b->sessionID, rp.playerID);   // 新しい接続の鍵で（N3）
+                        for (int k = 0; k < 3; ++k) b->histBtn[k] = 0;   // 切れる前のボタンを重ねて送らない
+                        b->haveState = false;   // 古い位置を狙って撃たない。次の GameState から動く
+                        // 抜けていた間に進んだ連番を、下りのロスに数えない（版6）
+                        b->net = NetMeter{}; b->nextStatsMs = 0.0; b->lastGsMs = 0.0;
+                        b->state = St::InGame;
+                        printf("[DEMO] bot=%d slot=%u 試合に戻りました（%.1f 秒）\n",
+                            b->id, (unsigned)b->slot, (NowMs() - b->resumeStartMs) / 1000.0);
+                        fflush(stdout);
+                    }
+                    else if (pt == PacketType::MatchCancelled)
+                    {
+                        // 入ろうとした試合がもう無い（相手が来なかった・戻る前に終わった・猶予が切れた）。直後に切断が来る
+                        if (b->state == St::Resuming)
+                        {
+                            printf("[DEMO] bot=%d slot=%u 戻る前に試合が終わっていました。並び直します\n", b->id, (unsigned)b->slot);
+                            fflush(stdout);
+                        }
+                        b->state = St::Failed;
+                    }
                     else if (pt == PacketType::GameEnd)
                     {
                         b->state = St::Failed;   // デモ：並び直す合図
@@ -608,7 +672,15 @@ int main(int argc, char** argv)
             }
             else if (ev.type == ENET_EVENT_TYPE_DISCONNECT && b)
             {
-                if (ev.peer == b->gamePeer) b->state = St::Failed;
+                if (ev.peer != b->gamePeer) { /* もう取り替えたピア */ }
+                else if (demo && b->started && b->state == St::InGame) BeginResume(*b, NowMs());   // 試合の途中で切れた（A2）
+                else if (b->state == St::Resuming)
+                {
+                    // 戻る途中の接続が切れた。次の試行は下のループで
+                    b->gamePeer = nullptr;
+                    b->resumeLinked = false;
+                }
+                else b->state = St::Failed;
             }
         }
 
@@ -648,6 +720,14 @@ int main(int argc, char** argv)
             case MigrateClient::Event::GaveUp:
                 ++migGaveUp;
                 b.watchGap = false;
+                // デモは、クライアントと同じくつなぎ直して試合に戻りに行く（A2）。負荷試験は今までどおり抜ける
+                if (demo && b.started)
+                {
+                    printf("[MIGRATE] bot=%d slot=%u 3秒で戻りません。つなぎ直します\n", b.id, (unsigned)b.slot);
+                    fflush(stdout);
+                    BeginResume(b, now);
+                    break;
+                }
                 printf("[MIGRATE] bot=%d slot=%u 3秒で戻りません。試合から抜けます\n", b.id, (unsigned)b.slot);
                 fflush(stdout);
                 enet_peer_reset(b.gamePeer);   // サーバーへは知らせない（届かない）
@@ -694,6 +774,26 @@ int main(int argc, char** argv)
             }
         }
 
+        // --- デモ：試合の途中で切れたら、席の鍵で同じ試合へ戻りに行く（A2）。サーバーの猶予より少し長く粘り、
+        //     戻れなければ並び直す（試合はサーバーが畳んでいる）。会場の回線が一瞬切れても、来場者の相手が消えないように ---
+        for (auto& b : bots)
+        {
+            if (b.state != St::Resuming) continue;
+            if (now - b.resumeStartMs >= b.graceMs + DEMO_RESUME_MARGIN_MS)
+            {
+                printf("[DEMO] bot=%d slot=%u 猶予のうちに戻れませんでした。並び直します\n", b.id, (unsigned)b.slot);
+                fflush(stdout);
+                b.state = St::Failed;   // 下の並び直しへ
+                continue;
+            }
+            // つながった後は、握手と ResumeSession を待つ。つながらないまま時間が来たら、接続を作り直す
+            if (b.resumeLinked || now < b.resumeNextMs) continue;
+            if (b.gamePeer) { enet_peer_reset(b.gamePeer); b.gamePeer = nullptr; }
+            b.resumeNextMs = now + DEMO_RESUME_RETRY_MS;
+            b.gamePeer = enet_host_connect(gameHost, &b.gameAddr, 1, 0);
+            if (b.gamePeer) b.gamePeer->data = &b;
+        }
+
         // --- デモ：試合が終わったら並び直す。次の来場者のために、
         //     いつも相手が待っているようにする。2対2・4人戦の3体も1体ずつ並び直す（step4d）---
         for (auto& b : bots)
@@ -719,6 +819,7 @@ int main(int argc, char** argv)
                 b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
                 b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false; b.watchUntilMs = 0.0;
                 b.net = NetMeter{}; b.nextStatsMs = 0.0;   // 回線の数字は試合ごとに数え直す（版6）
+                b.started = false; b.resumeLinked = false;  // 次の試合の GameStart から、また戻れる（A2）
                 for (int k = 0; k < 3; ++k)
                 {
                     b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;
@@ -853,7 +954,8 @@ int main(int argc, char** argv)
         for (auto& b : bots)
         {
             if (b.state == St::Queued) ++nQueued;
-            else if (b.state == St::Matched || b.state == St::GameConnecting || b.state == St::InGame) ++nMatched;
+            else if (b.state == St::Matched || b.state == St::GameConnecting || b.state == St::InGame
+                || b.state == St::Resuming) ++nMatched;
             else if (b.state == St::Failed) ++nFailed;
         }
         if (burstDoneMs < 0.0 && nMatched >= count) burstDoneMs = NowMs();

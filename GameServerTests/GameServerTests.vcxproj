@@ -22,6 +22,7 @@
     <ClCompile Include="..\GameServer\Fps\ShotJudge.cpp" />
     <ClCompile Include="..\GameServer\Rules\RoundRules.cpp" />
     <ClCompile Include="..\GameServer\ServerPlayer.cpp" />
+    <ClCompile Include="ClientStatsTests.cpp" />
     <ClCompile Include="DiagTests.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MapTests.cpp" />

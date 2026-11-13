@@ -14,6 +14,7 @@
 #include"Network/SessionStore.h"
 #include"Network/RelayRoute.h"
 #include"Sim/Hitbox.h"
+#include"Net/TickClock.h"
 #include"UI/UiText.h"
 #include"App/GameSettings.h"
 #include<cmath>
@@ -620,6 +621,20 @@ void GameScene::SetNetworkCallbacks()
             // ここで network.Disconnect() は呼ばない。ENet のイベント処理の最中なので、
             // ホストを壊すと落ちる。接続はサーバーが切る
         };
+
+    // 不正な操作が見つかったので外された（版6）。直後に切断が来る。席の鍵はもう無効なので繋ぎ直さない
+    network.onKicked = [this](uint8_t reason)
+        {
+            if (finished) return;
+            Debug::Log(reason == KICK_INVALID_INPUT
+                ? "[GameScene] kicked: the server found an impossible input"
+                : "[GameScene] kicked: the server found repeated suspicious input");
+            SessionStore::Clear();   // 再起動しても、外された試合に戻ろうとしないように
+            reconnecting = false;
+            resulttype = ResultType::Kicked;
+            finished = true;
+            // MatchCancelled と同じく、ここで network.Disconnect() は呼ばない（ENet のイベント処理の最中）
+        };
 }
 
 void GameScene::Update(float dt, Graphics& g)
@@ -804,6 +819,9 @@ void GameScene::Update(float dt, Graphics& g)
         // 入力を取る時点で画面に出ているのは1つ前のフレームで補間した相手のため
         double viewDelayMs = (anyRemote ? anyRemote->GetBufferMs() : 50.0) + dt * 1000.0;
         uint16_t bufTicks = (uint16_t)(viewDelayMs / (1000.0 / 60.0) + 0.5);
+        // 上限で切る（版6）。フレームが止まった直後は dt が大きく、上限を超えて申告してしまう。
+        // サーバーも同じ上限で切るが、超えた申告は M4 で「ありえない入力」として数えるので、ここで止める
+        if (bufTicks > TickClock::MAX_BUFFER_TICKS) bufTicks = (uint16_t)TickClock::MAX_BUFFER_TICKS;
 
         if (gameStarted)
             network.SendPlayerInput(simTick, histBtn, histYaw, histPitch, bufTicks, histView);

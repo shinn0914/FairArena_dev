@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include <cstdint>
 #include"Net/Packets.h"
+#include"Net/ClientStats.h"
 #include<deque>
 #include <enet/enet.h>
 #include "ServerPlayer.h"
@@ -125,6 +126,15 @@ public:
     ///        待ったことで今バッファに上乗せされている tick 数。
     uint32_t GetHoldCount(int slot) const { return holdCount[SafeSlot(slot)]; }
     uint32_t GetHoldDebt(int slot) const { return holdDebt[SafeSlot(slot)]; }
+
+    /// @brief その席のクライアントが最後に送ってきた回線の数字（版6）。まだ届いていなければ false
+    bool GetClientStats(int slot, ClientStatsValues& out) const
+    {
+        const int i = SafeSlot(slot);
+        if (clientStatsAtMs[i] == 0.0) return false;
+        out = clientStats[i];
+        return true;
+    }
 private:
     /// @brief 計測の窓口に渡された席番号を配列の範囲に収める。範囲外は席0として扱う
     static int SafeSlot(int slot) { return (slot >= 0 && slot < MAX_PLAYERS) ? slot : 0; }
@@ -440,6 +450,10 @@ private:
     ViewStats viewStats[MAX_PLAYERS];
 
     uint32_t     queueWait[MAX_PLAYERS] = {};   ///< 直近に消費した入力がキューで待った tick 数
+
+    // --- クライアントが送ってくる回線の数字（版6）。管理ページに出すだけで、判定には使わない ---
+    ClientStatsValues clientStats[MAX_PLAYERS];
+    double            clientStatsAtMs[MAX_PLAYERS] = {};   ///< 最後に受けた時刻（0 はまだ）。CLIENT_STATS_MIN_GAP_MS より早い分は捨てる
 
     static constexpr uint32_t MAX_REWIND_TICKS = 60;  ///< 巻き戻しの上限(1秒)。履歴は128tickある
 

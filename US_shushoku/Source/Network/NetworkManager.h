@@ -105,6 +105,10 @@ public:
     /// @brief 相手の接続状態が変わった。第2引数は猶予の残り(ms)
     std::function<void(bool disconnected, uint16_t graceMs)> onPeerStatus;
 
+    /// @brief 不正な操作が見つかったので試合から外された（版6）。この後で接続が切られ、席の鍵も無効になる。
+    ///        繋ぎ直さずに結果へ進む。引数は理由（KICK_*、ログに残すだけ）
+    std::function<void(uint8_t reason)>            onKicked;
+
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 
@@ -174,6 +178,8 @@ private:
     void UpdateNetStats(const GameStatePacket& p);
     /// @brief 接続し直したら測り直す（連番も tick も続きではなくなる）
     void ResetNetStats();
+    /// @brief 回線とフレームの数字をサーバーへ送る（版6、1秒ごと。管理ページに出る）
+    void SendClientStats();
     /// @brief 接続が切れた（ENet の切断か、引っ越しが3秒で済まなかった）。GameScene が A2 の再接続へ進む
     void OnConnectionLost();
     /// @brief ENet が読む前に、引っ越し（N3）の問いを抜き出して答える

@@ -23,6 +23,7 @@ void RunDiagTests(Test::Result& r);
 void RunRelayTests(Test::Result& r);
 void RunMigrateTests(Test::Result& r);
 void RunTickClockTests(Test::Result& r);
+void RunClientStatsTests(Test::Result& r);
 
 int main()
 {
@@ -43,6 +44,7 @@ int main()
     RunRelayTests(r);
     RunMigrateTests(r);
     RunTickClockTests(r);
+    RunClientStatsTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

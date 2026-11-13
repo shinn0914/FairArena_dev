@@ -224,7 +224,19 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         return;
     }
 
-    if (rules->InInterval()) return; // NetSim 以外はインターバル中無視
+    // クライアントの回線の数字（版6）。合間と猶予の間も受ける（管理ページの数字が途切れないように）
+    if (type == PacketType::ClientStats && packet->dataLength >= sizeof(ClientStatsPacket))
+    {
+        const double now = NowMs();
+        if (clientStatsAtMs[senderID] != 0.0 && now - clientStatsAtMs[senderID] < CLIENT_STATS_MIN_GAP_MS) return;
+        ClientStatsPacket pkt{};
+        std::memcpy(&pkt, packet->data, sizeof(pkt));
+        clientStats[senderID] = UnpackClientStats(pkt);
+        clientStatsAtMs[senderID] = now;
+        return;
+    }
+
+    if (rules->InInterval()) return; // NetSim と ClientStats 以外はインターバル中無視
 
     // 試合を止めている間はシムが止まっているので溜めても消費されない。
     // 溜め続けると復帰後に猶予の長さぶんだけ入力が遅れて適用される

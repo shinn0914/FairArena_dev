@@ -34,6 +34,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\ServiceMessages.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\StopSignal.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Link\TcpLink.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\ClientStats.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Diag.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\DiagEnet.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\GameMode.h" />

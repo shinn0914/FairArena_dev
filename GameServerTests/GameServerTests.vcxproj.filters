@@ -24,6 +24,7 @@
     <ClCompile Include="RelayTests.cpp" />
     <ClCompile Include="MigrateTests.cpp" />
     <ClCompile Include="TickClockTests.cpp" />
+    <ClCompile Include="ClientStatsTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

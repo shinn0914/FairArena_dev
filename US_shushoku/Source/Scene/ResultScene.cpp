@@ -20,6 +20,7 @@ namespace
         case ResultType::Disconnect: return UiText::RESULT_CONNECTION_LOST;
         case ResultType::Draw:       return UiText::RESULT_DRAW;
         case ResultType::Cancelled:  return UiText::RESULT_CANCELLED;
+        case ResultType::Kicked:     return UiText::RESULT_KICKED;
         }
         return "";
     }
@@ -34,6 +35,7 @@ namespace
         case ResultType::Disconnect: return "CONNECTION_LOST";
         case ResultType::Draw:       return "DRAW";
         case ResultType::Cancelled:  return "CANCELLED";
+        case ResultType::Kicked:     return "KICKED";
         }
         return "UNKNOWN";
     }
@@ -46,6 +48,7 @@ namespace
         case ResultType::Clear:      return Rgba(1.0f, 0.85f, 0.4f, 1.0f);
         case ResultType::Gameover:   return Rgba(1.0f, 0.35f, 0.3f, 1.0f);
         case ResultType::Disconnect: return Rgba(1.0f, 0.6f, 0.3f, 1.0f);
+        case ResultType::Kicked:     return Rgba(1.0f, 0.35f, 0.3f, 1.0f);
         default:                     return Rgba(0.8f, 0.82f, 0.88f, 1.0f);
         }
     }
@@ -104,8 +107,13 @@ void ResultScene::Draw(Graphics& g)
 
     CenterText(g, Headline(summary.type), 200.0f, HeadlineColor(summary.type), 2.4f);
 
+    // 外されたときは、スコアの代わりに理由を出す（版6）
+    if (summary.type == ResultType::Kicked)
+    {
+        CenterText(g, UiText::RESULT_KICKED_REASON, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
+    }
     // 試合が始まらなかったときはスコアが無いので出さない
-    if (summary.type != ResultType::Cancelled)
+    else if (summary.type != ResultType::Cancelled)
     {
         if (summary.mode == GameMode::FreeForAll)
         {

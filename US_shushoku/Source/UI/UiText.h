@@ -217,6 +217,8 @@ namespace UiText
     constexpr const char* RESULT_DRAW = "DRAW";
     constexpr const char* RESULT_CONNECTION_LOST = "接続が切れました";
     constexpr const char* RESULT_CANCELLED = "試合中止";
+    constexpr const char* RESULT_KICKED = "試合から外されました";              // 版6：サーバーが不正な操作を見つけた
+    constexpr const char* RESULT_KICKED_REASON = "不正な操作が見つかったため、この試合には戻れません";
     /// @brief 4人戦の順位表の順位（同点は同じ順位）
     inline std::string Rank(int n) { return std::to_string(n) + "位"; }
     inline std::string BackToTitleIn(int sec) { return std::to_string(sec) + " 秒後にタイトルへ戻ります"; }

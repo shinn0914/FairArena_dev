@@ -44,6 +44,7 @@
 #include "Net/Packets.h"
 #include "Net/SecureEnet.h"   // ロビーとゲームサーバーとの暗号化（S）
 #include "Net/MigrateEnet.h"  // 外向きの住所が変わったときの引っ越し（N3）
+#include "Net/ClientStats.h"  // 1秒ごとの回線の数字（版6）
 #include "Net/SignKeys.h"
 #include "Sim/MoveSim.h"   // BTN_SHOOT などの入力ビット定義
 #include "Sim/Hitbox.h"    // 壁越しかどうかの判定（サーバーの遮蔽と同じ箱とレイ）
@@ -79,6 +80,46 @@ enum class Mode { Match, Game };
 
 /// @brief 仮想プレイヤーの進行状態。
 enum class St { Idle, MMConnecting, Queued, Matched, GameConnecting, InGame, Failed };
+
+/**
+ * @struct NetMeter
+ * @brief ボットの回線の数字（版6の ClientStats に載せる）。クライアントの NetworkManager と同じ数え方を小さくしたもの：
+ *        下りのロスは連番の抜け（60個ごと）、揺れは RFC 3550 の式、Server Tick Rate は続けて届いた間に進んだ tick。
+ */
+struct NetMeter
+{
+    bool     valid = false;
+    uint32_t lastSeq = 0, lastTick = 0;
+    double   lastRecvMs = 0.0;
+    int      recv = 0, lost = 0;
+    double   lossPct = 0.0, jitterMs = 0.0, tickRate = 0.0;
+    uint32_t tickSum = 0;
+    double   tickTimeMs = 0.0;
+
+    /// @brief 試合の状態が届いたとき
+    void OnState(uint32_t seq, uint32_t serverTick, double now)
+    {
+        if (valid && serverTick > lastTick)
+        {
+            const double gap = now - lastRecvMs;
+            if (gap <= 250.0)   // 合間と猶予の後の1つ目は数えない（クライアントの JITTER_GAP_MS と同じ）
+            {
+                const double d = gap - (double)(serverTick - lastTick) * (1000.0 / 60.0);
+                jitterMs += (std::fabs(d) - jitterMs) / 16.0;
+                tickSum += serverTick - lastTick;
+                tickTimeMs += gap;
+                if (tickTimeMs >= 1000.0) { tickRate = tickSum * 1000.0 / tickTimeMs; tickSum = 0; tickTimeMs = 0.0; }
+            }
+        }
+        if (!valid || serverTick > lastTick) { lastTick = serverTick; lastRecvMs = now; }
+
+        if (!valid) recv++;
+        else if (seq > lastSeq) { lost += (int)(seq - lastSeq - 1); recv++; }
+        if (!valid || seq > lastSeq) lastSeq = seq;
+        if (recv + lost >= 60) { lossPct = 100.0 * lost / (recv + lost); recv = 0; lost = 0; }
+        valid = true;
+    }
+};
 
 /// @brief 仮想プレイヤー1人分。実クライアントの通信手順だけを再現する。
 struct Bot
@@ -121,6 +162,8 @@ struct Bot
     double   lastGsMs = 0.0;          ///< 最後に GameState が届いた時刻
     bool     watchGap = false;        ///< 引っ越しを始めた。GameState の止まりの長さを1回だけ出す
     double   watchUntilMs = 0.0;      ///< 通信が戻ってから、止まりを数えるのをやめる時刻（0 は戻る前。ラウンドの合間を拾わない）
+    NetMeter net;                     ///< サーバーへ送る回線の数字（版6）
+    double   nextStatsMs = 0.0;       ///< 次に ClientStats を送る時刻（0 はまだ試合の状態が届いていない）
 };
 
 /// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
@@ -516,6 +559,8 @@ int main(int argc, char** argv)
 
                             // 引っ越しを始めた後、最初の長い間隔が「止まっていた長さ」（N3）
                             const double t = NowMs();
+                            b->net.OnState(gs.seq, gs.serverTick, t);   // 回線の数字（版6）
+                            if (b->nextStatsMs == 0.0) b->nextStatsMs = t + CLIENT_STATS_INTERVAL_MS;
                             if (b->watchGap && b->watchUntilMs > 0.0 && t > b->watchUntilMs) b->watchGap = false;   // 0.1 秒より短かった
                             if (b->watchGap && b->lastGsMs > 0.0 && t - b->lastGsMs > 100.0)
                             {
@@ -548,6 +593,15 @@ int main(int argc, char** argv)
                     else if (pt == PacketType::GameEnd)
                     {
                         b->state = St::Failed;   // デモ：並び直す合図
+                    }
+                    else if (pt == PacketType::Kicked && ev.packet->dataLength >= sizeof(KickedPacket))
+                    {
+                        // 外された（版6、M4 の検知の試験で使う）。サーバーが接続を切るので、デモは並び直す
+                        KickedPacket kp{};
+                        std::memcpy(&kp, ev.packet->data, sizeof(kp));
+                        printf("[DEMO] bot=%d slot=%u 試合から外されました 理由=%u\n", b->id, (unsigned)b->slot, (unsigned)kp.reason);
+                        fflush(stdout);
+                        b->state = St::Failed;
                     }
                 }
                 enet_packet_destroy(ev.packet);
@@ -606,6 +660,23 @@ int main(int argc, char** argv)
             }
         }
 
+        // --- 回線の数字を1秒ごとにサーバーへ（版6、管理ページに出る）。ボットの印を付ける ---
+        for (auto& b : bots)
+        {
+            if (b.state != St::InGame || !b.gamePeer || b.nextStatsMs == 0.0 || now < b.nextStatsMs) continue;
+            b.nextStatsMs = now + CLIENT_STATS_INTERVAL_MS;
+            ClientStatsValues v;
+            v.rttMs = (float)b.gamePeer->roundTripTime;
+            v.rttJitterMs = (float)b.gamePeer->roundTripTimeVariance;
+            v.arrivalJitterMs = (float)b.net.jitterMs;
+            v.inLossPct = (float)b.net.lossPct;
+            v.fps = 0.0f;   // ボットは画面を描かない
+            v.tickRate = (float)b.net.tickRate;
+            v.flags = (uint8_t)(CLIENT_STATS_BOT | (forceRelay ? CLIENT_STATS_RELAY : 0));
+            const ClientStatsPacket p = PackClientStats(v);
+            SecureSend(b.gamePeer, b.gameChannel, &p, sizeof(p), ENET_PACKET_FLAG_UNSEQUENCED);
+        }
+
         // --- 試験：試合が始まって --rebind-at 秒たったら、UDP の口を作り直す（1試合に1回。N3）---
         if (rebindAtSec > 0.0 && !bots.empty())
         {
@@ -647,6 +718,7 @@ int main(int argc, char** argv)
                 b.walls.clear(); b.blockedTicks = 0;   // 次の試合のマップは MapData で届き直す
                 b.sessionID = 0; std::memset(b.token, 0, SESSION_TOKEN_BYTES);
                 b.migrate.Reset(); b.lastGsMs = 0.0; b.watchGap = false; b.watchUntilMs = 0.0;
+                b.net = NetMeter{}; b.nextStatsMs = 0.0;   // 回線の数字は試合ごとに数え直す（版6）
                 for (int k = 0; k < 3; ++k)
                 {
                     b.histBtn[k] = 0; b.histYaw[k] = 0; b.histPitch[k] = 0;

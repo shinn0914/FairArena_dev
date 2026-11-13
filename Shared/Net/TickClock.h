@@ -28,6 +28,9 @@ public:
     static constexpr double MARGIN_MS = 8.0;             ///< バッファに足す余裕（届いた時刻はフレームの区切りでしか分からない分）
     static constexpr double MIN_BUFFER_MS = TICK_MS;     ///< 1 tick
     static constexpr double MAX_BUFFER_MS = 100.0;       ///< これより前の姿は出さない
+    /// @brief バッファの上限を tick にしたもの。クライアントが申告する補間の遅れ（bufferTicks）の上限で、
+    ///        サーバーの巻き戻しの上限にも使う。送るときにフレームの時間を足して丸めるので、1 tick 足してある（E part 2、版6）
+    static constexpr uint32_t MAX_BUFFER_TICKS = (uint32_t)(MAX_BUFFER_MS / TICK_MS + 0.5) + 1;
     static constexpr double MAX_RATE_ADJUST = 0.05;      ///< 進む速さを変える幅（±5%）
     static constexpr double RATE_GAIN = 0.02;            ///< ずれ 1 tick あたりに変える速さ
     static constexpr double RESYNC_TICKS = 30.0;         ///< これより大きくずれたら合わせ直す（0.5 秒）

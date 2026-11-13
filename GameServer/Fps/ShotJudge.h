@@ -56,9 +56,8 @@ struct LandedHit
 int ApplyHits(LandedHit* hits, int hitCount, ServerPlayer* players, int playerCount);
 
 /// @brief クライアントの補間のバッファの上限（TickClock::MAX_BUFFER_MS = 100ms）を tick にしたもの。
-///        送るときにフレームの時間を足して丸めるので、1 tick 足してある（E part 2）
-constexpr uint32_t MAX_VIEW_BUFFER_TICKS =
-(uint32_t)(TickClock::MAX_BUFFER_MS / TickClock::TICK_MS + 0.5) + 1;
+///        クライアントも同じ値で切って送る（版6。定義は TickClock::MAX_BUFFER_TICKS の1か所）
+constexpr uint32_t MAX_VIEW_BUFFER_TICKS = TickClock::MAX_BUFFER_TICKS;
 static_assert(MAX_VIEW_BUFFER_TICKS* TickClock::TICK_MS >= TickClock::MAX_BUFFER_MS,
     "補間のバッファの上限を、サーバーの巻き戻しの上限が覆っていない");
 

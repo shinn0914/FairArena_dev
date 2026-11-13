@@ -12,7 +12,9 @@
 ///        4：GameState に上りのロス、セッショントークンを 256bit に（H。H2 で上りのロスを
 ///           パケットのロスに変えたが、並びと大きさは同じなので版は上げていない）
 ///        5：ロビーとゲームサーバーとの通信を暗号化（S。握手のあとは全部 Net/SecureChannel.h で包む）
-static constexpr uint16_t PROTOCOL_VERSION = 5;
+///        6：ClientStats（クライアント → サーバー、1秒ごとの回線の数字）と Kicked（サーバー → クライアント、
+///           試合から外したこと）を足し、クライアントも申告するバッファを上限で切る（管理と検知の段 M3）
+static constexpr uint16_t PROTOCOL_VERSION = 6;
 
 #pragma pack(push,1)
 
@@ -33,6 +35,8 @@ enum class PacketType :uint8_t
 	JoinSession = 13, ///< client→server: セッションIDとトークンで本人確認
 	ResumeSession = 14, ///< server→client: 試合途中への復帰
 	MatchCancelled = 15,	///< サーバー→クライアント：入った試合は始まらない。この後で接続を切る
+	ClientStats = 16,	///< クライアント→サーバー：1秒ごとの回線とフレームの数字（管理ページに出すだけ。版6）
+	Kicked = 17,		///< サーバー→クライアント：不正な操作が見つかったので試合から外す。この後で接続を切る（版6）
 };
 
 /// @brief 障害物の AABB：中心と半分の大きさ。Q16.16 の生の値（決定論）。
@@ -253,6 +257,45 @@ static constexpr uint8_t CANCEL_VERSION = 2;          ///< JoinSession の版が
 struct MatchCancelledPacket
 {
 	PacketType type = PacketType::MatchCancelled;
+	uint8_t    reason;
+};
+
+/// @brief ClientStatsPacket::flags の印
+static constexpr uint8_t CLIENT_STATS_BOT = 1;     ///< 送り手はボット（LoadTestClient）
+static constexpr uint8_t CLIENT_STATS_RELAY = 2;   ///< 送り手は 443 番の中継を通っている（N2b）
+
+/**
+ * @struct ClientStatsPacket
+ * @brief クライアント → サーバー、1秒ごと（信頼しない送り方）。クライアントが測った回線とフレームの数字。
+ *        管理ページに出すだけで、判定には使わない（クライアントの申告なので）。
+ *        小数は 0.1 刻みの整数で送る（Net/ClientStats.h の PackClientStats・UnpackClientStats）。
+ */
+struct ClientStatsPacket
+{
+	PacketType type = PacketType::ClientStats;
+	uint16_t rttMs;               ///< ENet の往復時間(ms)
+	uint16_t rttJitter10;         ///< ENet の往復時間のばらつき（0.1ms）
+	uint16_t arrivalJitter10;     ///< 試合の状態の届き方の揺れ（0.1ms、RFC 3550 の式）
+	uint16_t inLoss10;            ///< 下りのパケットのロス（0.1%）
+	uint16_t fps10;               ///< クライアントの FPS（0.1）。ボットは 0
+	uint16_t tickRate10;          ///< 届いた試合の状態の Server Tick Rate（0.1）
+	uint8_t  flags;               ///< CLIENT_STATS_BOT・CLIENT_STATS_RELAY
+};
+static_assert(sizeof(ClientStatsPacket) == 14, "ClientStatsPacket layout changed");
+
+/// @brief KickedPacket::reason の値（外すのは M4 の検知から）
+static constexpr uint8_t KICK_INVALID_INPUT = 0;   ///< ありえない入力（段1）
+static constexpr uint8_t KICK_REPEATED = 1;        ///< 疑わしい操作が続いた（段2）
+
+/**
+ * @struct KickedPacket
+ * @brief サーバー → クライアント（信頼する送り方）：不正な操作が見つかったので、この試合から外す。
+ *        サーバーはこの後で接続を切り、その席の鍵も無効にする（A2 で戻れない）。
+ *        クライアントは繋ぎ直さず、案内を出してタイトルへ戻る。
+ */
+struct KickedPacket
+{
+	PacketType type = PacketType::Kicked;
 	uint8_t    reason;
 };
 

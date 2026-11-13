@@ -4,6 +4,7 @@
  */
 #include "Network/NetworkManager.h"
 #include "Net/SignKeys.h"
+#include "Net/ClientStats.h"
 #include "Network/RelayRoute.h"
 #include "App/Debug.h"
 #include <cstring>
@@ -222,6 +223,9 @@ void NetworkManager::Update()
         clientFps = frameAccum * 1000.0 / (now - bwWindowStartMs);
         bwBytesAccum = 0; pktAccum = 0; frameAccum = 0; bwWindowStartMs = now;
 
+        // 試合の状態が届いている間だけ、サーバーへも1秒ごとに送る（版6）
+        if (statValid) SendClientStats();
+
         // --netlog：試合中だけ1秒に1行
         if (netLog.is_open() && statValid)
         {
@@ -377,6 +381,21 @@ void NetworkManager::UpdateNetStats(const GameStatePacket& p)
     statValid = true;
 }
 
+void NetworkManager::SendClientStats()
+{
+    const NetStats s = GetNetStats();
+    ClientStatsValues v;
+    v.rttMs = (float)s.rttMs;
+    v.rttJitterMs = (float)s.rttJitterMs;
+    v.arrivalJitterMs = (float)s.arrivalJitterMs;
+    v.inLossPct = (float)s.inLossPct;
+    v.fps = (float)s.clientFps;
+    v.tickRate = (float)s.serverTickRate;
+    v.flags = RelayRoute::UseRelay(RelayRoute::Target::Game) ? CLIENT_STATS_RELAY : 0;
+    const ClientStatsPacket p = PackClientStats(v);
+    SendRaw(&p, sizeof(p), false);   // 信頼しない送り方。1つ落ちても次の秒に届く
+}
+
 void NetworkManager::SendNetSim(uint8_t targetID, bool enabled,
     uint32_t downLatencyMs, uint32_t downJitterMs, uint32_t downLossPct,
     uint32_t upLatencyMs, uint32_t upJitterMs, uint32_t upLossPct)
@@ -523,6 +542,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             MatchCancelledPacket p{};
             std::memcpy(&p, data, sizeof(p));
             onMatchCancelled(p.reason);
+        }
+        break;
+    case PacketType::Kicked:
+        if (size >= sizeof(KickedPacket) && onKicked)
+        {
+            KickedPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onKicked(p.reason);
         }
         break;
     default:

@@ -161,6 +161,15 @@ namespace DetectorTest
         Check(r, c.Hit(300) == 1, "検知: 長く空けば1から");
         c.Reset();
         Check(r, c.InWindow(300) == 0, "検知: 消せる");
+
+        // 古い申告：フレームが詰まって続いた3回（6 tick おき）は1回。ずっと続けば1秒ごとに1回
+        WindowCount o(OLDVIEW_WINDOW_TICKS, OLDVIEW_MERGE_TICKS);
+        Check(r, o.Hit(1000) == 1 && o.Hit(1006) == 1 && o.Hit(1012) == 1, "検知: 1秒の中の古い申告はまとめて1回");
+        Check(r, o.Hit(1100) == 2, "検知: 1秒空けば次の1回");
+        WindowCount keep(OLDVIEW_WINDOW_TICKS, OLDVIEW_MERGE_TICKS);
+        uint32_t n = 0;
+        for (uint32_t t = 0; t < 180; t += 6) n = keep.Hit(5000 + t);
+        Check(r, n == OLDVIEW_LIMIT, "検知: 古い申告をずっと続けると、3秒で外す線に届く");
     }
 
     void Line(Result& r)

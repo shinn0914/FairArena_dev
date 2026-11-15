@@ -113,6 +113,7 @@ namespace Detect
     uint32_t WindowCount::Hit(uint32_t nowTick)
     {
         Drop(nowTick);
+        if (merge > 0 && !hits.empty() && nowTick - hits.back() < merge) return (uint32_t)hits.size();   // 前の1回にまとめる
         hits.push_back(nowTick);
         return (uint32_t)hits.size();
     }

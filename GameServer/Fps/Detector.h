@@ -113,15 +113,19 @@ namespace Detect
 
     constexpr uint32_t OLDVIEW_WINDOW_TICKS = 1800;   ///< 古い申告を数える窓（30秒）
     constexpr uint32_t OLDVIEW_LIMIT = 3;             ///< 窓の中でこの回数になったら外す線（M4d で決める）
+    /// まとめて1回と数える長さ（1秒）。クライアントのフレームが詰まると、追いつく間（最大 250ms）は
+    /// 同じ表示の tick のまま何発も撃つので、正直な人でも古い申告が続けて出る（EC2 の本人の試合で3回続いた）
+    constexpr uint32_t OLDVIEW_MERGE_TICKS = 60;
 
     /**
      * @class WindowCount
-     * @brief 直近の windowTicks の間に何回あったかを数える
+     * @brief 直近の windowTicks の間に何回あったかを数える。mergeTicks を渡すと、前に数えた1回から
+     *        mergeTicks の間に起きた分は数えない（ずっと続けば mergeTicks ごとに1回ずつ数える）
      */
     class WindowCount
     {
     public:
-        explicit WindowCount(uint32_t windowTicks) : window(windowTicks) {}
+        explicit WindowCount(uint32_t windowTicks, uint32_t mergeTicks = 0) : window(windowTicks), merge(mergeTicks) {}
         /// @brief 1回あった。窓の中の回数（今の分を含む）を返す
         uint32_t Hit(uint32_t nowTick);
         /// @brief 窓の中の回数
@@ -131,6 +135,7 @@ namespace Detect
     private:
         void Drop(uint32_t nowTick);
         uint32_t window;
+        uint32_t merge;
         std::deque<uint32_t> hits;
     };
 
@@ -149,7 +154,7 @@ namespace Detect
         uint32_t    speedStrikes = 0;      ///< 続けて超えた窓の数
         double      speedMaxRatio = 0.0;   ///< いちばん速かった窓（0 はまだ比べていない）
         double      speedLastRatio = 0.0;  ///< いちばん新しい窓（管理ページの今の試合、M4b）
-        WindowCount oldView{ OLDVIEW_WINDOW_TICKS };
+        WindowCount oldView{ OLDVIEW_WINDOW_TICKS, OLDVIEW_MERGE_TICKS };
         uint32_t    oldViewInWindow = 0;   ///< 今の窓の中の古い申告の回数
         uint32_t    oldViewMax = 0;        ///< 窓の中の回数の最大
         bool        overLine = false;      ///< 外す線を越えた（記録だけのモードでは数えるだけ）

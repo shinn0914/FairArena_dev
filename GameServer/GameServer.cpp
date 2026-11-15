@@ -693,6 +693,19 @@ int main(int argc, char** argv)
         for (auto* session : sessions)
             for (const AdminConnEvent& e : session->TakeConnEvents()) admin.SendRecord(AdminType::ConnEvent, e);
 
+        // 管理ページ：検知（M4b）。外す線を越えたら、警告の出来事にもする（概要の警告の数と、出来事の一覧に出る）
+        for (auto* session : sessions)
+        {
+            for (const AdminDetection& d : session->TakeDetections())
+            {
+                admin.SendRecord(AdminType::Detection, d);
+                if (d.flags & DETECT_LINE)
+                    admin.SendEvent(2, "detect_line", "p" + std::to_string(d.seat) + " が外す線を越えました（" +
+                        AdminDetectKind(d.kind).name + "、" + Detect::ModeName(GameSession::detectMode) +
+                        "） session=" + std::to_string(d.sessionId));
+            }
+        }
+
         // --- マッチメイカーとの連絡 ---
         {
             double now = NowMs();

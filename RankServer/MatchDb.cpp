@@ -44,13 +44,38 @@ namespace
         return r;
     }
 
+    /// @brief 検知の数を BLOB（uint32 の並び）に（数えていない席は書くときに NULL にする）
+    std::vector<uint8_t> PackDetect(const MatchDb::PlayerRow& p)
+    {
+        uint32_t v[ADMIN_DETECT_KINDS];
+        for (int i = 0; i < ADMIN_DETECT_KINDS; ++i)
+            v[i] = (uint32_t)std::clamp<int64_t>(p.detect[i], 0, 0xFFFFFFFFLL);
+        std::vector<uint8_t> b(sizeof(v));
+        std::memcpy(b.data(), v, sizeof(v));
+        return b;
+    }
+
+    /// @brief BLOB から。NULL（空）なら数えていない
+    void UnpackDetect(const std::vector<uint8_t>& b, MatchDb::PlayerRow& p)
+    {
+        p.detected = !b.empty();
+        const size_t n = std::min<size_t>(b.size() / sizeof(uint32_t), ADMIN_DETECT_KINDS);
+        for (size_t i = 0; i < n; ++i)
+        {
+            uint32_t x;
+            std::memcpy(&x, b.data() + i * sizeof(uint32_t), sizeof(x));
+            p.detect[i] = x;
+        }
+    }
+
     /// @brief match_players の列（読むときと書くときで同じ並び。match_id は書くときだけ前に付ける）
     const char* const PLAYER_COLS =
         "seat, team, flags, outcome, kills, deaths, drops, reconnects, migrations, stall_max_ms, "
         "rtt_avg_ms, rtt_max_ms, up_loss_pct, down_loss_pct, jitter_ms, fps_avg, fps_min, stat_seconds, "
         "down_avg_ms, atd_avg_ms, engaged_ticks, shots, declared, clamped, view_diff, view_abs, rewind, "
-        "guesses, holds, judged, move_miss, fire_miss, aim_miss, aim_err_deg";
-    constexpr int PLAYER_COL_COUNT = 34;
+        "guesses, holds, judged, move_miss, fire_miss, aim_miss, aim_err_deg, "
+        "detect_counts, speed_max, old_view_max, detect_line";
+    constexpr int PLAYER_COL_COUNT = 38;
 
     /// @brief matches の列（id を先頭に読む）
     const char* const MATCH_COLS =
@@ -93,6 +118,10 @@ namespace
         p.fireMiss = st.Int64(c + 31);
         p.aimMiss = st.Int64(c + 32);
         p.aimErrDeg = st.Double(c + 33);
+        UnpackDetect(st.Blob(c + 34), p);
+        p.speedMax = st.Double(c + 35);
+        p.oldViewMax = (int)st.Int64(c + 36);
+        p.detectLine = (int)st.Int64(c + 37);
         return p;
     }
 
@@ -204,6 +233,16 @@ namespace MatchDb
             p.fireMiss = a.fireMiss;
             p.aimMiss = a.aimMiss;
             p.aimErrDeg = a.aimErr100 / 100.0;
+            // 検知（版3のゲームサーバーで、--detect が off でないときだけ。版2のサーバーからは 0 のまま届く）
+            if (s.detectRules.mode != DETECT_OFF)
+            {
+                const AdminSeatDetect& d = s.detect[i];
+                p.detected = true;
+                for (int k = 0; k < ADMIN_DETECT_KINDS; ++k) p.detect[k] = d.counts[k];
+                p.speedMax = d.speedMax1000 / 1000.0;
+                p.oldViewMax = d.oldViewMax;
+                p.detectLine = d.line;
+            }
             m.players.push_back(p);
         }
         for (int k = 0; k < s.pairCount && k < ADMIN_PAIRS; ++k)
@@ -233,6 +272,23 @@ namespace MatchDb
         return c;
     }
 
+    DetectRow FromDetection(uint16_t port, const AdminDetection& d)
+    {
+        DetectRow r;
+        r.ts = d.ts;
+        r.port = port;
+        r.sessionId = d.sessionId;
+        r.seat = d.seat;
+        r.kind = d.kind;
+        r.stage = d.stage;
+        r.flags = d.flags;
+        r.seatFlags = d.seatFlags;
+        r.mode = d.mode;
+        r.count = d.count;
+        r.detail = Ascii(d.detail, sizeof(d.detail));
+        return r;
+    }
+
     void Insert(Db& db, const MatchRow& m)
     {
         uint8_t tr[ADMIN_SEATS];
@@ -255,6 +311,7 @@ namespace MatchDb
         for (const PlayerRow& p : m.players)
         {
             const std::vector<uint8_t> rw = PackRewind(p.rewind);
+            const std::vector<uint8_t> dc = PackDetect(p);
             sp.Bind(1, id).Bind(2, p.seat).Bind(3, p.team).Bind(4, p.flags).Bind(5, p.outcome)
                 .Bind(6, p.kills).Bind(7, p.deaths).Bind(8, p.drops).Bind(9, p.reconnects).Bind(10, p.migrations)
                 .Bind(11, p.stallMaxMs).Bind(12, p.rttAvgMs).Bind(13, p.rttMaxMs).Bind(14, p.upLossPct)
@@ -262,7 +319,10 @@ namespace MatchDb
                 .Bind(19, p.statSeconds).Bind(20, p.downAvgMs).Bind(21, p.atdAvgMs).Bind(22, p.engagedTicks)
                 .Bind(23, p.shots).Bind(24, p.declared).Bind(25, p.clamped).Bind(26, p.viewDiff).Bind(27, p.viewAbs)
                 .BindBlob(28, rw.data(), rw.size()).Bind(29, p.guesses).Bind(30, p.holds).Bind(31, p.judged)
-                .Bind(32, p.moveMiss).Bind(33, p.fireMiss).Bind(34, p.aimMiss).Bind(35, p.aimErrDeg);
+                .Bind(32, p.moveMiss).Bind(33, p.fireMiss).Bind(34, p.aimMiss).Bind(35, p.aimErrDeg)
+                .Bind(37, p.speedMax).Bind(38, p.oldViewMax).Bind(39, p.detectLine);
+            if (p.detected) sp.BindBlob(36, dc.data(), dc.size());
+            else sp.BindNull(36);   // 数えていない
             sp.Run();
             sp.Reset();
         }
@@ -284,11 +344,20 @@ namespace MatchDb
             .Bind(7, c.valueMs).Run();
     }
 
+    void InsertDetection(Db& db, const DetectRow& d)
+    {
+        db.Prepare("INSERT INTO detections (ts, port, session_id, seat, kind, stage, flags, seat_flags, mode, count, detail) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .Bind(1, d.ts).Bind(2, d.port).Bind(3, ToDb(d.sessionId)).Bind(4, d.seat).Bind(5, d.kind).Bind(6, d.stage)
+            .Bind(7, d.flags).Bind(8, d.seatFlags).Bind(9, d.mode).Bind(10, d.count).Bind(11, d.detail).Run();
+    }
+
     void Purge(Db& db, int64_t before)
     {
         // 人と組は ON DELETE CASCADE で一緒に消える
         db.Prepare("DELETE FROM matches WHERE ended_at < ?").Bind(1, before).Run();
         db.Prepare("DELETE FROM conn_events WHERE ts < ?").Bind(1, before).Run();
+        db.Prepare("DELETE FROM detections WHERE ts < ?").Bind(1, before).Run();
     }
 
     std::vector<MatchRow> List(Db& db, int64_t sinceMs, int limit)
@@ -503,5 +572,98 @@ namespace MatchDb
             }
         }
         return c;
+    }
+
+    // ---- 検知（M4b）----
+
+    namespace
+    {
+        /// @brief 検知を読む SELECT（終わった試合の番号を後ろに付ける）
+        const char* const DETECT_SELECT =
+            "SELECT d.ts, d.port, d.session_id, d.seat, d.kind, d.stage, d.flags, d.seat_flags, d.mode, d.count, d.detail, "
+            "coalesce(m.id, 0) FROM detections d LEFT JOIN matches m ON m.session_id = d.session_id AND m.port = d.port ";
+
+        DetectRow ReadDetect(const Stmt& st)
+        {
+            DetectRow r;
+            r.ts = st.Int64(0);
+            r.port = (int)st.Int64(1);
+            r.sessionId = FromDb(st.Int64(2));
+            r.seat = (int)st.Int64(3);
+            r.kind = (int)st.Int64(4);
+            r.stage = (int)st.Int64(5);
+            r.flags = (int)st.Int64(6);
+            r.seatFlags = (int)st.Int64(7);
+            r.mode = (int)st.Int64(8);
+            r.count = st.Int64(9);
+            r.detail = st.Text(10);
+            r.matchId = st.Int64(11);
+            return r;
+        }
+    }
+
+    std::vector<DetectRow> LoadDetections(Db& db, int64_t sinceMs, int limit)
+    {
+        std::vector<DetectRow> out;
+        const std::string sql = std::string(DETECT_SELECT) + "WHERE d.ts >= ? ORDER BY d.ts DESC, d.id DESC LIMIT ?";
+        Stmt st = db.Prepare(sql.c_str());
+        st.Bind(1, sinceMs).Bind(2, limit);
+        while (st.Step()) out.push_back(ReadDetect(st));
+        return out;
+    }
+
+    std::vector<DetectRow> LoadDetectionsOf(Db& db, uint64_t sessionId, int seat)
+    {
+        std::vector<DetectRow> out;
+        const std::string sql = std::string(DETECT_SELECT) + "WHERE d.session_id = ? AND d.seat = ? ORDER BY d.ts, d.id";
+        Stmt st = db.Prepare(sql.c_str());
+        st.Bind(1, ToDb(sessionId)).Bind(2, seat);
+        while (st.Step()) out.push_back(ReadDetect(st));
+        return out;
+    }
+
+    bool LoadPlayerOf(Db& db, uint64_t sessionId, int seat, int64_t& matchId, PlayerRow& out)
+    {
+        const std::string sql = std::string("SELECT match_id, ") + PLAYER_COLS +
+            " FROM match_players WHERE seat = ? AND match_id = "
+            "(SELECT id FROM matches WHERE session_id = ? ORDER BY ended_at DESC LIMIT 1)";
+        Stmt st = db.Prepare(sql.c_str());
+        st.Bind(1, seat).Bind(2, ToDb(sessionId));
+        if (!st.Step()) return false;
+        matchId = st.Int64(0);
+        out = ReadPlayer(st, 1);
+        return true;
+    }
+
+    DetectStats LoadDetectStats(Db& db, int64_t sinceMs)
+    {
+        DetectStats s;
+        {
+            Stmt st = db.Prepare("SELECT count(*) FROM matches WHERE ended_at >= ?");
+            st.Bind(1, sinceMs);
+            if (st.Step()) s.matches = (int)st.Int64(0);
+        }
+        // 数えていない席は detect_counts が NULL なので入れない
+        Stmt st = db.Prepare(
+            "SELECT p.flags, p.detect_counts, p.speed_max, p.old_view_max, p.detect_line FROM match_players p "
+            "JOIN matches m ON m.id = p.match_id WHERE m.ended_at >= ? AND p.detect_counts IS NOT NULL");
+        st.Bind(1, sinceMs);
+        while (st.Step())
+        {
+            DetectStats::Side& side = (st.Int64(0) & SEAT_BOT) ? s.bots : s.humans;
+            PlayerRow p;
+            UnpackDetect(st.Blob(1), p);
+            ++side.seats;
+            for (int k = 0; k < ADMIN_DETECT_KINDS; ++k)
+            {
+                side.counts[k] += p.detect[k];
+                if (p.detect[k] > 0) ++side.seatsWith[k];
+            }
+            side.speedMax = std::max(side.speedMax, st.Double(2));
+            side.oldViewMax = std::max(side.oldViewMax, (int)st.Int64(3));
+            const int line = (int)st.Int64(4);
+            if (line >= 1 && line <= ADMIN_DETECT_KINDS) ++side.lines[line - 1];
+        }
+        return s;
     }
 }

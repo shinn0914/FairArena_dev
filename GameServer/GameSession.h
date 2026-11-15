@@ -156,6 +156,13 @@ public:
         v.swap(connEvents);
         return v;
     }
+    /// @brief たまった検知を取り出す（毎ループ。M4b）
+    std::vector<AdminDetection> TakeDetections()
+    {
+        std::vector<AdminDetection> v;
+        v.swap(detections);
+        return v;
+    }
     /// @brief 引っ越し（N3）で、その席の住所が変わった。stallMs は最後に届いてからの時間
     void NoteMigrate(int slot, uint32_t stallMs, bool ipChanged);
 private:
@@ -504,6 +511,7 @@ private:
     uint32_t sampleHold[MAX_PLAYERS] = {};     ///< 同じく待ちの数
     uint8_t  everFlags[MAX_PLAYERS] = {};      ///< 試合中に一度でも立った印（ボット・中継・127.0.0.1）
     std::vector<AdminConnEvent> connEvents;    ///< まだ取り出していないつながりの出来事
+    std::vector<AdminDetection> detections;    ///< まだ取り出していない検知（M4b）
     /// @brief つながりの出来事を足す（取り出されないまま溜まりすぎたら、古い物から捨てる）
     void AddConnEvent(int slot, uint8_t kind, uint8_t flags, uint32_t valueMs);
     /// @brief その席の今の印（SEAT_BOT・SEAT_RELAY・SEAT_LOOPBACK・SEAT_STATS）

@@ -80,6 +80,8 @@ public:
     void AddMatch(MatchDb::MatchRow m);
     /// @brief つながりの出来事を足す（M3）
     void AddConn(const MatchDb::ConnRow& c);
+    /// @brief 検知を足す（M4b）
+    void AddDetection(const MatchDb::DetectRow& d);
     /// @brief 区切りの過ぎた値と、出来事・待ち時間を DB 係に渡す。1時間ごとに古い行も消す。ループで毎回呼ぶ
     void Flush(int64_t now);
     /// @brief 途中の区切りも含めて、全部を DB 係に渡す（止めるとき）
@@ -122,5 +124,6 @@ private:
     std::vector<std::tuple<int64_t, uint16_t, uint32_t>> waits;   ///< 時刻・ポート・待ち時間
     std::vector<MatchDb::MatchRow> matches;   ///< 終わった試合（M3）
     std::vector<MatchDb::ConnRow> conns;      ///< つながりの出来事（M3）
+    std::vector<MatchDb::DetectRow> detections;   ///< 検知（M4b）
     int64_t nextPurgeMs = 0;
 };

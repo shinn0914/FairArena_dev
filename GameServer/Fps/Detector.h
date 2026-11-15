@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include "Link/AdminMessages.h"
 #include "Net/Packets.h"
 #include "Sim/MoveSim.h"
 
@@ -27,12 +28,15 @@ namespace Detect
         Count
     };
     constexpr int KIND_COUNT = (int)Kind::Count;
+    static_assert(KIND_COUNT <= ADMIN_DETECT_KINDS, "検知の種類が、管理ページの取り決め（ADMIN_DETECT_KINDS）に入りきらない");
 
     /// @brief 確かさの段。段1は1回で、段2は続いたら外す。数えるだけのものは外さない
     enum class Stage : uint8_t { Impossible = 1, Suspicious = 2, CountOnly = 3 };
 
     /// @brief GameServer の --detect。記録だけ（record）で誤検知を測ってから、外す（enforce、M4e）
     enum class Mode : uint8_t { Off = 0, Record = 1, Enforce = 2 };
+    static_assert((uint8_t)Mode::Off == DETECT_OFF && (uint8_t)Mode::Record == DETECT_RECORD && (uint8_t)Mode::Enforce == DETECT_ENFORCE,
+        "Mode の番号は、管理ページの取り決め（DETECT_*）と同じにする");
 
     /// @brief 種類ごとの名前（ログと管理ページ）と段
     struct KindInfo
@@ -133,6 +137,7 @@ namespace Detect
         SpeedWindow speed;
         uint32_t    speedStrikes = 0;      ///< 続けて超えた窓の数
         double      speedMaxRatio = 0.0;   ///< いちばん速かった窓（0 はまだ比べていない）
+        double      speedLastRatio = 0.0;  ///< いちばん新しい窓（管理ページの今の試合、M4b）
         WindowCount oldView{ OLDVIEW_WINDOW_TICKS };
         uint32_t    oldViewInWindow = 0;   ///< 今の窓の中の古い申告の回数
         uint32_t    oldViewMax = 0;        ///< 窓の中の回数の最大
@@ -147,4 +152,10 @@ namespace Detect
     /// @brief --detect= の値を読む（off・record・enforce）
     bool ParseMode(const std::string& s, Mode& out);
     const char* ModeName(Mode m);
+
+    /// @brief 1席分の記録を、管理ページへ送る形にする（試合の様子と要約の後ろ、7791 の版3。M4b）
+    /// @param oldViewInWindow 今の窓の中の古い申告の回数（試合の様子では今の値、要約では 0）
+    void FillAdmin(const Seat& s, uint32_t oldViewInWindow, AdminSeatDetect& out);
+    /// @brief モードと外す線を、管理ページへ送る形にする
+    void FillRules(Mode m, AdminDetectRules& out);
 }

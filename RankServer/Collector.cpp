@@ -36,6 +36,7 @@ namespace
         ServiceKind kind = ServiceKind::GameServer;
         uint16_t port = 0;
         uint64_t instanceId = 0;
+        uint16_t linkVersion = 0;     ///< 名乗った版（版2のサーバーは、試合の様子と要約の後ろの検知の分を送らない）
         double openedMs = 0.0;
         double eventWindowMs = 0.0;   ///< 出来事を数えている1秒の始まり
         int eventCount = 0;           ///< この1秒に受けた出来事
@@ -60,10 +61,12 @@ namespace
         return std::string(Metrics::KindName((Metrics::Kind)kind)) + ":" + std::to_string(port);
     }
 
-    /// @brief 試合のメッセージ（版2）を受けてよいか。名乗ったゲームサーバーから、大きさがぴったりのときだけ。違えば切る
-    bool MatchMessageOk(Peer& p, size_t size, size_t want, const char* what)
+    /// @brief 試合のメッセージ（版2）を受けてよいか。名乗ったゲームサーバーから、大きさがぴったりのときだけ。違えば切る。
+    ///        wantV2 は版2のサーバーが送る大きさ（版3で後ろに足した検知の分が無い。0 は版3で形を変えていないもの）
+    bool MatchMessageOk(Peer& p, size_t size, size_t want, const char* what, size_t wantV2 = 0)
     {
-        if (p.named && p.kind == ServiceKind::GameServer && size == want) return true;
+        const bool sizeOk = size == want || (wantV2 != 0 && p.linkVersion < 3 && size == wantV2);
+        if (p.named && p.kind == ServiceKind::GameServer && sizeOk) return true;
         std::printf("[Rank] 管理の連絡口：%s が形の違う%sを送ってきたので切りました（%u バイト）\n",
             p.named ? Name(p.kind, p.port).c_str() : "名乗っていない接続", what, (unsigned)size);
         p.conn->Close();
@@ -175,6 +178,7 @@ void Collector::Run()
                     p.kind = h.kind;
                     p.port = h.port;
                     p.instanceId = h.instanceId;
+                    p.linkVersion = h.linkVersion;
                     store.OnHello(h, now);
                     std::printf("[Rank] 管理の連絡口：%s がつながりました\n", Name(p.kind, p.port).c_str());
                     break;
@@ -223,18 +227,22 @@ void Collector::Run()
                 {
                     // 試合のメッセージは、名乗ったゲームサーバーだけ。形がおかしければ切る（版2、M3）
                     AdminMatchLive m{};
-                    if (!MatchMessageOk(p, size, sizeof(m), "試合の様子")) return;
-                    std::memcpy(&m, body, sizeof(m));
-                    if (m.seats == 0 || m.seats > ADMIN_SEATS || m.mode > 2) { BadMatch(p, "試合の様子"); return; }
+                    if (!MatchMessageOk(p, size, sizeof(m), "試合の様子", ADMIN_MATCH_LIVE_V2)) return;
+                    std::memcpy(&m, body, size);   // 版2なら、後ろの検知の分は 0 のまま
+                    if (m.seats == 0 || m.seats > ADMIN_SEATS || m.mode > 2 || m.detectRules.mode > DETECT_ENFORCE) { BadMatch(p, "試合の様子"); return; }
                     if (matches) matches->OnLive(p.port, m, now);
                     break;
                 }
                 case AdminType::MatchSummary:
                 {
                     AdminMatchSummary s{};
-                    if (!MatchMessageOk(p, size, sizeof(s), "試合の要約")) return;
-                    std::memcpy(&s, body, sizeof(s));
-                    if (s.seats == 0 || s.seats > ADMIN_SEATS || s.mode > 2 || s.pairCount > ADMIN_PAIRS) { BadMatch(p, "試合の要約"); return; }
+                    if (!MatchMessageOk(p, size, sizeof(s), "試合の要約", ADMIN_MATCH_SUMMARY_V2)) return;
+                    std::memcpy(&s, body, size);   // 版2なら、後ろの検知の分は 0 のまま
+                    if (s.seats == 0 || s.seats > ADMIN_SEATS || s.mode > 2 || s.pairCount > ADMIN_PAIRS || s.detectRules.mode > DETECT_ENFORCE)
+                    {
+                        BadMatch(p, "試合の要約");
+                        return;
+                    }
                     if (matches) matches->OnSummary(s.sessionId);   // 終わったので、今の試合の一覧から外す
                     if (recorder) recorder->AddMatch(MatchDb::FromSummary(p.port, s));
                     break;
@@ -249,6 +257,19 @@ void Collector::Run()
                     if (steady - p.eventWindowMs >= 1000.0) { p.eventWindowMs = steady; p.eventCount = 0; }
                     if (++p.eventCount > MAX_EVENTS_PER_SEC) { ++p.eventDropped; break; }
                     if (recorder) recorder->AddConn(MatchDb::FromConn(p.port, e));
+                    break;
+                }
+                case AdminType::Detection:
+                {
+                    // 検知（版3、M4b）。名乗ったゲームサーバーから、大きさがぴったりで、種類と席がありえる値のときだけ
+                    AdminDetection d{};
+                    if (!MatchMessageOk(p, size, sizeof(d), "検知")) return;
+                    std::memcpy(&d, body, sizeof(d));
+                    if (d.seat >= ADMIN_SEATS || d.kind >= ADMIN_DETECT_KINDS || d.stage < 1 || d.stage > 3) { BadMatch(p, "検知"); return; }
+                    // 出来事と同じ数え方で、1つのサーバーから1秒に MAX_EVENTS_PER_SEC 件まで
+                    if (steady - p.eventWindowMs >= 1000.0) { p.eventWindowMs = steady; p.eventCount = 0; }
+                    if (++p.eventCount > MAX_EVENTS_PER_SEC) { ++p.eventDropped; break; }
+                    if (recorder) recorder->AddDetection(MatchDb::FromDetection(p.port, d));
                     break;
                 }
                 case AdminType::Bye:

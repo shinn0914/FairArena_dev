@@ -9,6 +9,7 @@
  *
  *        つないだら最初に AdminHello を1回、その後は毎秒 Metrics と、起きたときの Event、停止の合図で終わるときに Bye を送る。
  *        ゲームサーバーは、試合ごとに毎秒の MatchLive、終わりの MatchSummary、つながりの ConnEvent も送る（版2、M3）。
+ *        ゲームサーバーは、検知の Detection と、試合の様子と要約の後ろに付けた検知の数も送る（版3、M4）。
  *        ランクサーバーからは何も返さない（版が違えば切るだけ）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
@@ -23,10 +24,12 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 /// @brief この連絡口の版。形を変えたら 1 つ上げる（マッチメイカーとの INTERNAL_VERSION とは別に数え、
 ///        ゲームの試合には関係しないので、ずれても管理ページに出ないだけ）
 ///        2：試合の様子（MatchLive）・試合の要約（MatchSummary）・つながりの出来事（ConnEvent）を足した（M3）
-static constexpr uint16_t ADMIN_LINK_VERSION = 2;
+///        3：検知（Detection）を足し、試合の様子と要約の後ろに検知のモードと席ごとの検知の数を足した（M4）
+static constexpr uint16_t ADMIN_LINK_VERSION = 3;
 
 /// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
 ///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
+///        版3で試合の様子と要約の後ろに足した検知の分は、版2のサーバーからは届かないので 0 のまま読む
 static constexpr uint16_t ADMIN_LINK_MIN_VERSION = 1;
 
 /// @brief サーバーの種類
@@ -48,6 +51,7 @@ enum class AdminType : uint8_t
     MatchLive = 5,      ///< ゲームサーバーだけ：試合ごとに毎秒（AdminMatchLive）。つながっていない間は捨てる（版2）
     MatchSummary = 6,   ///< ゲームサーバーだけ：試合の終わりに1回（AdminMatchSummary）。つながっていない間は溜める（版2）
     ConnEvent = 7,      ///< ゲームサーバーだけ：切断・復帰・猶予切れ・引っ越し（AdminConnEvent）。溜める（版2）
+    Detection = 8,      ///< ゲームサーバーだけ：検知（AdminDetection）。種類ごとに最初の数回と、外す線を越えたとき。溜める（版3）
 };
 
 /// @brief 出来事の文の長さの上限（バイト）
@@ -190,6 +194,40 @@ struct AdminSeatLive
     uint16_t cTickRate10;    ///< Server Tick Rate（0.1）
 };
 
+// ---- 検知（版3、ゲームサーバーだけが送る。M4）----
+
+/// @brief 検知の種類の数（ゲームサーバーの Detect::Kind。番号は管理ページとの取り決めで、後ろに足すだけ。空きを1つ持つ）
+static constexpr int ADMIN_DETECT_KINDS = 8;
+
+/// @brief AdminDetectRules::mode（GameServer の --detect）
+static constexpr uint8_t DETECT_OFF = 0;       ///< 数えていない（版2のサーバーも 0 になる）
+static constexpr uint8_t DETECT_RECORD = 1;    ///< 数えるだけ
+static constexpr uint8_t DETECT_ENFORCE = 2;   ///< 外す
+
+/// @brief 検知のモードと外す線（試合の様子と要約の後ろに付ける）。線は誤検知を測って変える（M4d）ので、
+///        ランクサーバーは決め打ちせず、届いた値で「線までの近さ」を出す
+struct AdminDetectRules
+{
+    uint8_t  mode;               ///< DETECT_OFF など
+    uint8_t  speedStrikeLimit;   ///< 速い窓がこの数だけ続いたら外す線
+    uint16_t speedLimit1000;     ///< これより速い窓を数える（1000 = 1倍）
+    uint8_t  oldViewLimit;       ///< 窓の中の古い申告がこの数になったら外す線
+    uint8_t  pad;
+    uint16_t oldViewWindowS;     ///< 古い申告を数える窓（秒）
+};
+
+/// @brief 1人分の検知の記録（試合の始めから）
+struct AdminSeatDetect
+{
+    uint16_t counts[ADMIN_DETECT_KINDS];   ///< 種類ごとの回数（65535 で頭打ち）
+    uint16_t speedLast1000;     ///< いちばん新しい窓の速さ（1000 = 1倍。0 はまだ比べていない）
+    uint16_t speedMax1000;      ///< いちばん速かった窓
+    uint8_t  speedStrikes;      ///< 続けて速かった窓の数
+    uint8_t  oldViewInWindow;   ///< 今の窓の中の古い申告の回数（要約では 0）
+    uint8_t  oldViewMax;        ///< 窓の中の回数の最大
+    uint8_t  line;              ///< 外す線を越えた種類 + 1（0 は越えていない）
+};
+
 /// @brief AdminMatchLive::phase
 static constexpr uint8_t MATCH_ROUND = 0;
 static constexpr uint8_t MATCH_INTERVAL = 1;  ///< ラウンドの合間
@@ -208,6 +246,9 @@ struct AdminMatchLive
     uint16_t roundRemainS;    ///< ラウンドの残り（秒）
     char     map[16];         ///< マップの名前（ASCII。終わりの 0 は無くてもよい）
     AdminSeatLive seat[ADMIN_SEATS];
+    // ---- ここから版3（M4）。版2のサーバーは送らないので、ランクサーバーは 0 のまま読む ----
+    AdminDetectRules detectRules;           ///< 検知のモードと外す線
+    AdminSeatDetect  detect[ADMIN_SEATS];   ///< 席ごとの検知の記録
 };
 
 /// @brief AdminSeatSummary::outcome
@@ -272,6 +313,9 @@ struct AdminMatchSummary
     char     map[16];
     AdminSeatSummary seat[ADMIN_SEATS];
     AdminAtdPair pairs[ADMIN_PAIRS];
+    // ---- ここから版3（M4）。版2のサーバーは送らないので、ランクサーバーは 0 のまま読む ----
+    AdminDetectRules detectRules;           ///< 検知のモードと外す線
+    AdminSeatDetect  detect[ADMIN_SEATS];   ///< 席ごとの、試合の終わりの検知の記録
 };
 
 /// @brief AdminConnEvent::kind
@@ -294,7 +338,53 @@ struct AdminConnEvent
     uint32_t valueMs;   ///< DROP は猶予・BACK は切れていた長さ・MIGRATE は止まっていた長さ（最後に届いてから）・OUT は 0
 };
 
+/// @brief AdminDetection::flags の印
+static constexpr uint8_t DETECT_LINE = 1;     ///< この回で外す線を越えた
+static constexpr uint8_t DETECT_KICKED = 2;   ///< 外した（M4e の enforce から）
+
+/// @brief 検知の中身の文の長さ（バイト）
+static constexpr size_t ADMIN_DETECT_DETAIL = 96;
+
+/// @brief 検知1件。種類ごとに最初の数回（ログに出すのと同じ）と、外す線を越えたときに送る。プレイヤーの IP は載せない
+struct AdminDetection
+{
+    int64_t  ts;
+    uint64_t sessionId;
+    uint8_t  seat;
+    uint8_t  kind;          ///< 種類（AdminDetectKind の番号）
+    uint8_t  stage;         ///< 1 ありえない・2 疑わしい・3 数えるだけ
+    uint8_t  flags;         ///< DETECT_LINE など
+    uint8_t  seatFlags;     ///< その時の SEAT_BOT など
+    uint8_t  mode;          ///< DETECT_RECORD など
+    uint16_t pad;
+    uint32_t count;         ///< この試合でのこの種類の回数（この回を含む）
+    char     detail[ADMIN_DETECT_DETAIL];   ///< 中身（ASCII。終わりの 0 は無くてもよい）
+};
+
 #pragma pack(pop)
+
+/// @brief 版2のサーバーが送る、試合の様子と要約の大きさ（版3で後ろに足した検知の分が無い）
+static constexpr size_t ADMIN_MATCH_LIVE_V2 = offsetof(AdminMatchLive, detectRules);
+static constexpr size_t ADMIN_MATCH_SUMMARY_V2 = offsetof(AdminMatchSummary, detectRules);
+
+/// @brief 検知の種類の名前と段（1 ありえない・2 疑わしい・3 数えるだけ）
+struct AdminDetectKindInfo
+{
+    const char* name;
+    uint8_t     stage;
+};
+
+/// @brief 番号から、検知の種類の名前と段。ゲームサーバーの Detect::Info と同じ並び（DetectorTests で突き合わせる）。
+///        知らない番号は "unknown"（段 0）
+inline AdminDetectKindInfo AdminDetectKind(int kind)
+{
+    static const AdminDetectKindInfo KINDS[] = {
+        { "pitch", 1 }, { "buttons", 1 }, { "buffer", 1 }, { "view_ahead", 1 },
+        { "speed", 2 }, { "old_view", 2 }, { "stuffing", 3 },
+    };
+    if (kind < 0 || kind >= (int)(sizeof(KINDS) / sizeof(KINDS[0]))) return { "unknown", 0 };
+    return KINDS[kind];
+}
 
 /// @brief kind ごとの Metrics の大きさ。知らない kind は 0
 inline size_t AdminMetricsSize(ServiceKind kind)

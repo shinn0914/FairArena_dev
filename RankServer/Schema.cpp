@@ -200,6 +200,33 @@ namespace
         CREATE INDEX conn_events_ts ON conn_events(ts);
         CREATE INDEX conn_events_session ON conn_events(session_id);
         )SQL",
+
+    // ---- 版4：検知（M4）----
+    R"SQL(
+        -- 検知（ゲームサーバーの Detection）。種類ごとに最初の数回と、外す線を越えたとき。30日残す。プレイヤーの IP は残さない
+        CREATE TABLE detections (
+            id         INTEGER PRIMARY KEY,
+            ts         INTEGER NOT NULL,
+            port       INTEGER NOT NULL,
+            session_id INTEGER NOT NULL,
+            seat       INTEGER NOT NULL,
+            kind       INTEGER NOT NULL,   -- 0 pitch・1 buttons・2 buffer・3 view_ahead・4 speed・5 old_view・6 stuffing
+            stage      INTEGER NOT NULL,   -- 1 ありえない・2 疑わしい・3 数えるだけ
+            flags      INTEGER NOT NULL,   -- 1 外す線を越えた・2 外した
+            seat_flags INTEGER NOT NULL,   -- 1 ボット・2 中継の印・4 送り元が 127.0.0.1
+            mode       INTEGER NOT NULL,   -- 1 記録だけ・2 外す
+            count      INTEGER NOT NULL,   -- その試合でのその種類の回数（この回を含む）
+            detail     TEXT    NOT NULL
+        ) STRICT;
+        CREATE INDEX detections_ts ON detections(ts);
+        CREATE INDEX detections_session ON detections(session_id);
+
+        -- 試合の終わりの、1人ずつの検知の記録。NULL は数えていない（版2のゲームサーバー・--detect=off・表の版3で書いた行）
+        ALTER TABLE match_players ADD COLUMN detect_counts BLOB;                        -- 種類ごとの回数（uint32 の並び）
+        ALTER TABLE match_players ADD COLUMN speed_max REAL NOT NULL DEFAULT 0;         -- いちばん速かった窓（倍）
+        ALTER TABLE match_players ADD COLUMN old_view_max INTEGER NOT NULL DEFAULT 0;   -- 窓の中の古い申告の回数の最大
+        ALTER TABLE match_players ADD COLUMN detect_line INTEGER NOT NULL DEFAULT 0;    -- 外す線を越えた種類 + 1（0 は越えていない）
+        )SQL",
     };
     static_assert(sizeof(STEPS) / sizeof(STEPS[0]) == Schema::CURRENT, "STEPS の数と CURRENT がずれている");
 }

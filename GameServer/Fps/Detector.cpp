@@ -1,4 +1,5 @@
 ﻿#include "Detector.h"
+#include "Link/MatchReport.h"
 
 namespace Detect
 {
@@ -134,5 +135,28 @@ namespace Detect
         case Mode::Enforce: return "enforce";
         }
         return "?";
+    }
+
+    void FillAdmin(const Seat& s, uint32_t oldViewInWindow, AdminSeatDetect& out)
+    {
+        using namespace MatchReport;
+        out = AdminSeatDetect{};
+        for (int k = 0; k < KIND_COUNT; ++k) out.counts[k] = Sat16((double)s.counts[k]);
+        out.speedLast1000 = Sat16(s.speedLastRatio * 1000.0);
+        out.speedMax1000 = Sat16(s.speedMaxRatio * 1000.0);
+        out.speedStrikes = Sat8((double)s.speedStrikes);
+        out.oldViewInWindow = Sat8((double)oldViewInWindow);
+        out.oldViewMax = Sat8((double)s.oldViewMax);
+        out.line = s.overLine ? (uint8_t)((int)s.overLineKind + 1) : (uint8_t)0;
+    }
+
+    void FillRules(Mode m, AdminDetectRules& out)
+    {
+        out = AdminDetectRules{};
+        out.mode = (uint8_t)m;
+        out.speedStrikeLimit = (uint8_t)SPEED_STRIKE_LIMIT;
+        out.speedLimit1000 = MatchReport::Sat16(SPEED_RATIO_LIMIT * 1000.0);
+        out.oldViewLimit = (uint8_t)OLDVIEW_LIMIT;
+        out.oldViewWindowS = (uint16_t)(OLDVIEW_WINDOW_TICKS / 60);
     }
 }

@@ -5,7 +5,7 @@
 /**
  * @file DetectorTests.cpp
  * @brief チートの検知（M4）の部品の自己試験：ありえない入力の見分け方、時間の改造の窓、
- *        窓の中の回数、外す線、ラグ補償の引き戻しの向き、モードの読み方。
+ *        窓の中の回数、外す線、ラグ補償の引き戻しの向き、モードの読み方、管理ページへ送る形（M4b）。
  *        どの種類も「正直なクライアントが出す値は通し、出せない値だけを数える」ことを確かめる。
  */
 namespace DetectorTest
@@ -180,6 +180,36 @@ namespace DetectorTest
         Check(r, std::string(Info(Kind::Speed).name) == "speed" && Info(Kind::Speed).stage == Stage::Suspicious, "種類: 名前と段");
         Check(r, std::string(Info(Kind::Count).name) == "unknown", "種類: 範囲の外は unknown");
     }
+
+    void Admin(Result& r)
+    {
+        bool same = true;
+        for (int k = 0; k < KIND_COUNT; ++k)
+            same = same && std::string(Info((Kind)k).name) == AdminDetectKind(k).name && (int)Info((Kind)k).stage == AdminDetectKind(k).stage;
+        Check(r, same && std::string(AdminDetectKind(KIND_COUNT).name) == "unknown",
+            "管理ページ: 種類の名前と段は、ランクサーバーが読む表（AdminDetectKind）と同じ");
+
+        Seat s;
+        s.counts[(int)Kind::Pitch] = 70000;   // 16bit を超えても頭打ち
+        s.speedLastRatio = 1.0234;
+        s.speedMaxRatio = 1.102;
+        s.speedStrikes = 2;
+        s.oldViewMax = 4;
+        s.overLine = true;
+        s.overLineKind = Kind::Speed;
+        AdminSeatDetect a{};
+        FillAdmin(s, 2, a);
+        Check(r, a.counts[(int)Kind::Pitch] == 65535 && a.speedLast1000 == 1023 && a.speedMax1000 == 1102 && a.speedStrikes == 2 &&
+            a.oldViewInWindow == 2 && a.oldViewMax == 4 && a.line == (int)Kind::Speed + 1,
+            "管理ページ: 1席分の記録を送る形にする（線は種類 + 1）");
+        FillAdmin(Seat{}, 0, a);
+        Check(r, a.line == 0 && a.speedMax1000 == 0 && a.counts[(int)Kind::Pitch] == 0, "管理ページ: 何も無ければ 0（線の 0 は越えていない）");
+
+        AdminDetectRules rules{};
+        FillRules(Mode::Record, rules);
+        Check(r, rules.mode == DETECT_RECORD && rules.speedLimit1000 == 1050 && rules.speedStrikeLimit == SPEED_STRIKE_LIMIT &&
+            rules.oldViewLimit == OLDVIEW_LIMIT && rules.oldViewWindowS == 30, "管理ページ: モードと外す線を送る形にする");
+    }
 }
 
 void RunDetectorTests(Test::Result& r)
@@ -190,4 +220,5 @@ void RunDetectorTests(Test::Result& r)
     DetectorTest::Line(r);
     DetectorTest::RewindSide(r);
     DetectorTest::Modes(r);
+    DetectorTest::Admin(r);
 }

@@ -308,6 +308,7 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
         double ratio = 0.0;
         if (d.speed.Feed(pkt.tick, NowMs(), ratio))
         {
+            d.speedLastRatio = ratio;
             if (ratio > d.speedMaxRatio) d.speedMaxRatio = ratio;
             if (ratio > Detect::SPEED_RATIO_LIMIT)
             {
@@ -848,12 +849,31 @@ void GameSession::NoteDetect(int slot, Detect::Kind kind, const std::string& det
     if (n <= Detect::LOG_FIRST)
         std::cout << "[Detect] p" << i << " " << Detect::Info(kind).name << " #" << n << " " << detail << "\n";
     // 外す線を越えたら1回だけ残す。外すのは M4e の enforce から（今は記録だけ）
+    bool line = false;
     if (!d.overLine && Detect::CrossesLine(kind, d))
     {
         d.overLine = true;
         d.overLineKind = kind;
+        line = true;
         std::cout << "[Detect] p" << i << " 外す線を越えました（" << Detect::Info(kind).name
             << "、" << Detect::ModeName(detectMode) << "：まだ外しません）\n";
+    }
+    // 管理ページへ（ログに出すのと同じとき。M4b）。GameServer が毎ループ取り出して送る
+    if (n <= Detect::LOG_FIRST || line)
+    {
+        AdminDetection e{};
+        e.ts = UnixMs();
+        e.sessionId = sessionId;
+        e.seat = (uint8_t)i;
+        e.kind = (uint8_t)kind;
+        e.stage = (uint8_t)Detect::Info(kind).stage;
+        e.flags = line ? DETECT_LINE : 0;
+        e.seatFlags = SeatFlags(i);
+        e.mode = (uint8_t)detectMode;
+        e.count = n;
+        MatchReport::CopyName(e.detail, detail.c_str());
+        detections.push_back(e);
+        if (detections.size() > 64) detections.erase(detections.begin());   // 普通は毎ループ取り出されるので溜まらない
     }
 }
 
@@ -1283,6 +1303,7 @@ void GameSession::SampleAdmin(AdminMatchLive& live)
     for (int t = 0; t < ADMIN_SEATS && t < MAX_TEAMS; ++t) live.teamRounds[t] = rp.teamRounds[t];
     live.roundRemainS = (uint16_t)(rules->RoundRemainTicks() / 60);
     CopyName(live.map, GetMap(activePattern).name);
+    Detect::FillRules(detectMode, live.detectRules);   // 検知のモードと外す線（M4b）
 
     const double now = NowMs();
     for (int i = 0; i < playerCount; ++i)
@@ -1321,6 +1342,7 @@ void GameSession::SampleAdmin(AdminMatchLive& live)
             seatAccum[i].AddClient(c.inLossPct, c.arrivalJitterMs, c.fps);
         }
         everFlags[i] = (uint8_t)(everFlags[i] | (s.flags & (SEAT_BOT | SEAT_RELAY | SEAT_LOOPBACK)));
+        Detect::FillAdmin(detect[i], detect[i].oldView.InWindow(serverSimTick), live.detect[i]);   // 検知の数と線までの近さ（M4b）
     }
 }
 
@@ -1341,6 +1363,7 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
     rules->FillResume(rp);
     for (int t = 0; t < ADMIN_SEATS && t < MAX_TEAMS; ++t) sum.teamRounds[t] = rp.teamRounds[t];
     CopyName(sum.map, GetMap(activePattern).name);
+    Detect::FillRules(detectMode, sum.detectRules);   // 検知のモードと外す線（M4b）
 
     for (int i = 0; i < playerCount; ++i)
     {
@@ -1355,6 +1378,7 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
         s.migrations = migrations[i];
         s.stallMaxMs = Sat16(stallMaxMs[i]);
         seatAccum[i].Fill(s);
+        Detect::FillAdmin(detect[i], 0, sum.detect[i]);   // 試合の終わりの検知の記録（M4b）
         // ATD（[ATDSTAT] と同じ値）
         s.downAvgMs = Sat16(statTicks ? statDownSum[i] / statTicks : 0.0);
         s.atdAvgMs = Sat16(statEngagedTicks[i] ? statDelaySum[i] / statEngagedTicks[i] : 0.0);

@@ -77,11 +77,18 @@ namespace Detect
      *        回線の遅れや止まりは入力を遅らせるだけなので最大は伸びず、止まった後にまとめて届いても
      *        本当の速さを超えない。クライアントが自分のシムを速く回したときだけ、最大が伸び続ける。
      *        サーバーのシムの tick ではなく壁時計で比べるので、サーバーが止まった分も入らない。
+     *        ラウンドの合間と試合を止めている間は、Hold で時計を止める（人のクライアントはその間 tick を進めない）。
      */
     class SpeedWindow
     {
     public:
-        void Reset() { haveCur = havePrev = false; }
+        void Reset() { *this = SpeedWindow{}; }
+
+        /**
+         * @brief ラウンドの合間と試合を止めている間は時計を止める（on = true）。人のクライアントはその間 tick を進めず、
+         *        ボットは進めるので、明けた（on = false）次の入力で、止める前の最後の入力と続くように番号の段差を消す
+         */
+        void Hold(bool on, double nowMs);
 
         /**
          * @brief 入力が届いた
@@ -96,6 +103,10 @@ namespace Detect
         bool   haveCur = false, havePrev = false;
         double curStartMs = 0.0, curMax = 0.0;
         double prevStartMs = 0.0, prevMax = 0.0;
+        bool   held = false, rebase = false, haveLast = false;
+        double heldAtMs = 0.0, heldMs = 0.0;   ///< 止めた時刻と、止めていた長さの合計
+        double shift = 0.0;                    ///< 段差を消すために足す tick
+        double lastOffset = 0.0;               ///< 最後の入力の「tick − 時計」（段差を消した後）
     };
 
     // ===== 段2：窓の中の回数 =====

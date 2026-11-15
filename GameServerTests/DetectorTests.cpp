@@ -118,6 +118,39 @@ namespace DetectorTest
             if (w2.Feed(tick, startMs + t, ratio) && ratio > worst) worst = ratio;
         }
         Check(r, worst < 1.01, "検知: 番号を振り直しても、速いとは見ない");
+
+        // ラウンドの合間（8秒動いて3秒止まる）。人のクライアントは合間に tick を進めず、ボットは進める。
+        // サーバーは合間の入力を受け取らず、時計を止める（Hold）
+        auto rounds = [](double speed, bool tickInInterval, uint32_t& strikesMax) {
+            SpeedWindow w;
+            double best = 0.0, clientTick = 1000.0;
+            uint32_t strikes = 0;
+            bool held = false;
+            strikesMax = 0;
+            for (int k = 0; k < 3600; ++k)   // 60秒
+            {
+                const double t = 200000.0 + k * TICK_MS;
+                const bool interval = (k % 660) >= 480;
+                if (interval != held) { held = interval; w.Hold(interval, t); }
+                if (!interval || tickInInterval) clientTick += speed;
+                if (interval) continue;
+                double ratio = 0.0;
+                if (w.Feed((uint32_t)clientTick, t, ratio))
+                {
+                    if (ratio > best) best = ratio;
+                    strikes = ratio > SPEED_RATIO_LIMIT ? strikes + 1 : 0;
+                    if (strikes > strikesMax) strikesMax = strikes;
+                }
+            }
+            return best;
+            };
+        uint32_t sm = 0;
+        const double human = rounds(1.0, false, sm);
+        Check(r, human > 0.99 && human < 1.01 && sm == 0, "検知: ラウンドの合間に tick を止める人のクライアントも 1倍に見える");
+        const double bot = rounds(1.0, true, sm);
+        Check(r, bot > 0.99 && bot < 1.01 && sm == 0, "検知: 合間にも tick を進めるボットも 1倍に見える");
+        const double cheat = rounds(1.1, false, sm);
+        Check(r, cheat > 1.09 && sm >= SPEED_STRIKE_LIMIT, "検知: 短いラウンドでも、1.1倍の改造は続けて速いと見える");
     }
 
     void Window(Result& r)

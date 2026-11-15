@@ -120,6 +120,14 @@ void GameSession::Update(ENetHost* host)
         // 切断で試合を止めるかはルールが決める（1対1 で誰か落ちた、2対2 で片方のチームが全員いない）
         const bool paused = rules->ShouldPause(*this);
 
+        // チートの検知（M4）：合間と止めている間は、時間の改造を見る時計も止める（人のクライアントはその間 tick を進めない）
+        const bool hold = paused || rules->InInterval();
+        if (hold != speedHold)
+        {
+            speedHold = hold;
+            for (int i = 0; i < playerCount; ++i) detect[i].speed.Hold(hold, now);
+        }
+
         // 止めていないときは、落ちた人ごとの猶予を減らす。合間も時間は進むので、ここで数える（step2c）
         if (!paused && TickDropGrace()) return;   // 外れた人が出て、試合が決着した
 

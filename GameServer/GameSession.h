@@ -267,6 +267,7 @@ private:
 
     // --- チートの検知（M4）---
     Detect::Seat detect[MAX_PLAYERS];   ///< 席ごとの検知の記録（試合ごと）
+    bool speedHold = false;              ///< 時間の改造を見る時計を止めているか（ラウンドの合間・試合を止めている間）
     /// @brief 検知を1回数える。種類ごとに最初の数回だけログに出し、外す線を越えたら1回だけ残す
     void NoteDetect(int slot, Detect::Kind kind, const std::string& detail);
     /// @brief 試合全体の検知の数をログへ出す（FinishMatch で呼ぶ）

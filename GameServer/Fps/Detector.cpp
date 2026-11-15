@@ -48,18 +48,42 @@ namespace Detect
         return found;
     }
 
+    void SpeedWindow::Hold(bool on, double nowMs)
+    {
+        if (on == held) return;
+        held = on;
+        if (on)
+        {
+            heldAtMs = nowMs;
+            return;
+        }
+        heldMs += nowMs - heldAtMs;
+        rebase = haveLast;   // 止める前に入力があれば、明けた次の入力で段差を消す
+    }
+
     bool SpeedWindow::Feed(uint32_t tick, double nowMs, double& ratio)
     {
-        const double offset = (double)tick - nowMs / TICK_MS;
+        if (held) return false;   // 止めている間の入力は見ない（サーバーもそもそも受け取らない）
+        const double clockMs = nowMs - heldMs;   // 止めていた間を除いた時計
+        double offset = (double)tick - clockMs / TICK_MS + shift;
+        if (rebase)
+        {
+            // 明けた最初の入力：止める前の最後の入力と同じ高さにそろえる
+            shift += lastOffset - offset;
+            offset = lastOffset;
+            rebase = false;
+        }
+        lastOffset = offset;
+        haveLast = true;
         if (!haveCur)
         {
             haveCur = true;
-            curStartMs = nowMs;
+            curStartMs = clockMs;
             curMax = offset;
             return false;
         }
         if (offset > curMax) curMax = offset;
-        if (nowMs - curStartMs < SPEED_WINDOW_MS) return false;
+        if (clockMs - curStartMs < SPEED_WINDOW_MS) return false;
 
         // 窓が閉じた。前の窓の最大からの伸びが、窓の間に余分に進んだ tick
         bool judged = false;
@@ -76,7 +100,7 @@ namespace Detect
         prevStartMs = curStartMs;
         prevMax = curMax;
         // 次の窓はこの入力から
-        curStartMs = nowMs;
+        curStartMs = clockMs;
         curMax = offset;
         return judged;
     }

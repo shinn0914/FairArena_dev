@@ -21,6 +21,7 @@
  * @brief 試合と回線と公平さの自己試験（管理と検知の段 M3）。
  *        今の試合の置き場（MatchStore）、終わった試合とつながりの出来事の DB（MatchDb、表の版3）、
  *        7791 の試合のメッセージ（版2。版1の名乗りも受ける）、API。
+ *        検知（M4b）：表の版4、7791 の版3（版2の短い様子も受ける）、/detections。
  */
 namespace MatchTest
 {
@@ -132,6 +133,38 @@ namespace MatchTest
         s.pairs[0].rawDiff10 = raw10;
         s.pairs[0].effDiff10 = eff10;
         return s;
+    }
+
+    /// @brief 要約に検知を付ける（席0の人が pitch を3回で線を越え、詰め込み2回・速さの最大 1.102。席1のボットは詰め込み1回）
+    void AddDetect(AdminMatchSummary& s)
+    {
+        s.detectRules.mode = DETECT_RECORD;
+        s.detectRules.speedLimit1000 = 1050;
+        s.detectRules.speedStrikeLimit = 2;
+        s.detectRules.oldViewLimit = 3;
+        s.detectRules.oldViewWindowS = 30;
+        s.detect[0].counts[0] = 3;   // pitch
+        s.detect[0].counts[6] = 2;   // stuffing
+        s.detect[0].speedMax1000 = 1102;
+        s.detect[0].oldViewMax = 1;
+        s.detect[0].line = 1;        // pitch で越えた
+        s.detect[1].counts[6] = 1;
+        s.detect[1].speedMax1000 = 1001;
+    }
+
+    AdminDetection MakeDetection(uint64_t sid, int64_t ts, uint8_t seat, uint8_t kind, uint32_t count, uint8_t flags)
+    {
+        AdminDetection d{};
+        d.ts = ts;
+        d.sessionId = sid;
+        d.seat = seat;
+        d.kind = kind;
+        d.stage = AdminDetectKind(kind).stage;
+        d.flags = flags;
+        d.mode = DETECT_RECORD;
+        d.count = count;
+        std::memcpy(d.detail, "tick=5 pitch=20000", 18);
+        return d;
     }
 
     void TestStore(Result& r)
@@ -367,6 +400,150 @@ namespace MatchTest
         TestDb::Remove(path);
     }
 
+    void TestDetectDb(Result& r)
+    {
+        const std::string path = TestDb::NewPath("detect");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'detections'") == 1 &&
+                Count(w, "SELECT count(*) FROM pragma_table_info('match_players') WHERE name IN "
+                    "('detect_counts', 'speed_max', 'old_view_max', 'detect_line')") == 4,
+                "schema: 版4 で detections の表と、match_players の検知の列ができる");
+
+            const int64_t now = 1'800'000'000'000;
+            AdminMatchSummary on = MakeSummary(1, now - 1000, true, 100, 10);
+            AddDetect(on);
+            const MatchDb::MatchRow m = MatchDb::FromSummary(7800, on);
+            Check(r, m.players[0].detected && m.players[0].detect[0] == 3 && Near(m.players[0].speedMax, 1.102) &&
+                m.players[0].detectLine == 1 && m.players[1].detected, "detect db: 要約の検知を読む（速さは倍に戻す）");
+            Check(r, !MatchDb::FromSummary(7800, MakeSummary(2, now, true, 100, 10)).players[0].detected,
+                "detect db: 検知のモードが off（版2のサーバーも）なら、数えていない扱い");
+
+            MetricsRecorder rec(w);
+            rec.AddMatch(m);
+            rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(2, now - 2000, true, 100, 10)));   // 数えていない試合
+            rec.AddDetection(MatchDb::FromDetection(7800, MakeDetection(1, now - 5000, 0, 0, 1, 0)));
+            rec.AddDetection(MatchDb::FromDetection(7800, MakeDetection(1, now - 4000, 0, 0, 2, DETECT_LINE)));
+            rec.AddDetection(MatchDb::FromDetection(7801, MakeDetection(9, now - 3000, 1, 4, 1, 0)));   // まだ終わっていない試合
+            rec.FlushAll(now);
+            w.Run([](Db&) {}).get();
+
+            w.Run([&](Db& db) {
+                const auto all = MatchDb::LoadDetections(db, 0, 10);
+                Check(r, all.size() == 3 && all[0].sessionId == 9 && all[0].matchId == 0 && all[0].kind == 4 && all[0].stage == 2 &&
+                    all[2].matchId > 0 && all[2].detail == "tick=5 pitch=20000", "detect db: 一覧は新しい順（終わった試合なら番号も付く）");
+                const auto of = MatchDb::LoadDetectionsOf(db, 1, 0);
+                Check(r, of.size() == 2 && of[0].count == 1 && (of[1].flags & DETECT_LINE) != 0, "detect db: 1人の検知は古い順");
+                int64_t mid = 0;
+                MatchDb::PlayerRow p;
+                Check(r, MatchDb::LoadPlayerOf(db, 1, 0, mid, p) && mid > 0 && p.detected && p.detect[6] == 2 && p.detectLine == 1 &&
+                    p.oldViewMax == 1 && Near(p.speedMax, 1.102), "detect db: 終わった試合の1人の検知を、セッションと席で読める");
+                Check(r, MatchDb::LoadPlayerOf(db, 2, 0, mid, p) && !p.detected, "detect db: 数えていない席は NULL のまま、数えていない扱いで読める");
+                Check(r, !MatchDb::LoadPlayerOf(db, 9, 1, mid, p), "detect db: 終わっていない試合の席は無い");
+                const MatchDb::DetectStats s = MatchDb::LoadDetectStats(db, 0);
+                Check(r, s.matches == 2 && s.humans.seats == 1 && s.humans.seatsWith[0] == 1 && s.humans.counts[0] == 3 &&
+                    s.humans.lines[0] == 1 && s.bots.seats == 1 && s.bots.seatsWith[0] == 0 && s.bots.seatsWith[6] == 1 &&
+                    Near(s.humans.speedMax, 1.102) && s.humans.oldViewMax == 1, "detect db: まとめは人とボットを分け、数えていない席は入れない");
+                }).get();
+
+                w.Run([](Db& db) {
+                    Transaction tx(db);
+                    MatchDb::Purge(db, 1'800'000'000'001);
+                    tx.Commit();
+                    }).get();
+                    Check(r, Count(w, "SELECT count(*) FROM detections") == 0, "detect db: 古い検知も消える");
+        }
+        TestDb::Remove(path);
+    }
+
+    void TestDetectLink(Result& r)
+    {
+        const std::string path = TestDb::NewPath("detect_link");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            LiveStore live;
+            MatchStore matches;
+            MetricsRecorder rec(w);
+            Collector col(live, &rec, ".");
+            col.SetMatchStore(&matches);
+            uint16_t port = 0;
+            for (uint16_t p = 47970; p < 47990 && port == 0; ++p)
+                if (col.Start(p)) port = p;
+            Check(r, port != 0, "detect link: 集める係が空いているポートで待ち受けられる");
+            if (port == 0) return;
+
+            // 版3のゲームサーバー：つながる前に起きた検知も溜めて送り、試合の様子の後ろの検知の数も届く
+            AdminLink gs;
+            gs.Configure("[Test]", ServiceKind::GameServer, 7800, 6, 3, 0, "test", port);
+            gs.SendRecord(AdminType::Detection, MakeDetection(55, NowMs(), 0, 0, 1, DETECT_LINE));
+            Check(r, WaitFor(3000.0, [&] { gs.Update(SteadyMs()); }, [&] { return gs.IsOpen(); }), "detect link: ゲームサーバーがつながる");
+            AdminMatchLive m = MakeLive(55, NowMs(), 40);
+            m.detectRules.mode = DETECT_RECORD;
+            m.detect[0].counts[0] = 7;
+            gs.SendLive(AdminType::MatchLive, m, SteadyMs());
+            LiveMatchInfo info;
+            std::vector<LivePoint> pts;
+            Check(r, WaitFor(2000.0, [&] { gs.Update(SteadyMs()); }, [&] { return matches.Detail(55, info, pts); }) &&
+                info.live.detect[0].counts[0] == 7 && info.live.detectRules.mode == DETECT_RECORD,
+                "detect link: 試合の様子の後ろの検知の数が届く");
+
+            // 種類がありえない検知を送った接続は切る
+            AdminDetection bad = MakeDetection(55, NowMs(), 0, 0, 1, 0);
+            bad.kind = ADMIN_DETECT_KINDS;
+            gs.SendRecord(AdminType::Detection, bad);
+            Check(r, WaitFor(2000.0, [&] { gs.Update(SteadyMs()); }, [&] { return !gs.IsOpen(); }),
+                "detect link: 種類がありえない検知を送った接続は切る");
+
+            // 版2のゲームサーバー（青緑の入れ替えで残る古い組）は、検知の分の無い短い様子を送る。版3と名乗って短いのは切る
+            TcpLink::Connector v2, v3;
+            AdminHello h2{};
+            h2.linkVersion = 2;
+            h2.kind = ServiceKind::GameServer;
+            h2.port = 7802;
+            h2.instanceId = 2;
+            AdminHello h3 = h2;
+            h3.linkVersion = 3;
+            h3.port = 7803;
+            h3.instanceId = 3;
+            const AdminMatchLive l2 = MakeLive(66, NowMs(), 40), l3 = MakeLive(77, NowMs(), 40);
+            v2.SetTarget("127.0.0.1", port);
+            v3.SetTarget("127.0.0.1", port);
+            bool sent2 = false, sent3 = false;
+            auto step = [&] {
+                const double now = SteadyMs();
+                if (!sent2 && v2.Update(now))
+                {
+                    v2.Link().SendMsg((uint8_t)AdminType::Hello, h2, now);
+                    v2.Link().Send((uint8_t)AdminType::MatchLive, &l2, ADMIN_MATCH_LIVE_V2, now);
+                    sent2 = true;
+                }
+                if (!sent3 && v3.Update(now))
+                {
+                    v3.Link().SendMsg((uint8_t)AdminType::Hello, h3, now);
+                    v3.Link().Send((uint8_t)AdminType::MatchLive, &l3, ADMIN_MATCH_LIVE_V2, now);
+                    sent3 = true;
+                }
+                if (sent2) v2.Link().Poll(now, [](uint8_t, const uint8_t*, size_t) {});
+                if (sent3) v3.Link().Poll(now, [](uint8_t, const uint8_t*, size_t) {});
+                };
+            Check(r, WaitFor(3000.0, step, [&] { return matches.Detail(66, info, pts); }) &&
+                info.live.detectRules.mode == DETECT_OFF && info.live.seat[0].rttMs == 40,
+                "detect link: 版2のゲームサーバーの、検知の分の無い様子も受ける（検知は数えていない扱い）");
+            Check(r, WaitFor(3000.0, step, [&] { return sent3 && !v3.Link().IsOpen(); }) && !matches.Detail(77, info, pts),
+                "detect link: 版3と名乗って、検知の分の無い様子を送ったら切る");
+
+            col.Stop();
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM detections WHERE session_id = 55 AND flags = 1 AND kind = 0") == 1 &&
+                Count(w, "SELECT count(*) FROM detections") == 1, "detect link: 検知が DB に残る（ありえない物は残さない）");
+        }
+        TestDb::Remove(path);
+    }
+
     void TestApi(Result& r)
     {
         const std::string path = TestDb::NewPath("match_api");
@@ -384,7 +561,10 @@ namespace MatchTest
                 const int64_t now = NowMs();
                 const uint64_t bigSid = 18446744073709551000ULL;   // JavaScript の数では正しく持てない大きさ
                 MetricsRecorder rec(w);
-                rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(bigSid, now - 1000, true, 300, 20)));
+                AdminMatchSummary sum = MakeSummary(bigSid, now - 1000, true, 300, 20);
+                AddDetect(sum);
+                rec.AddMatch(MatchDb::FromSummary(7800, sum));
+                rec.AddDetection(MatchDb::FromDetection(7800, MakeDetection(bigSid, now - 3000, 0, 0, 2, DETECT_LINE)));
                 AdminConnEvent e{};
                 e.ts = now - 2000;
                 e.sessionId = bigSid;
@@ -397,7 +577,12 @@ namespace MatchTest
 
                 MatchStore matches;
                 matches.OnLive(7801, MakeLive(bigSid - 1, now - 60000, 40), now - 1000);
-                matches.OnLive(7801, MakeLive(bigSid - 1, now - 60000, 45), now);
+                AdminMatchLive lv = MakeLive(bigSid - 1, now - 60000, 45);
+                lv.detectRules.mode = DETECT_RECORD;
+                lv.detectRules.speedStrikeLimit = 2;
+                lv.detect[0].speedStrikes = 1;
+                lv.detect[0].speedLast1000 = 1080;
+                matches.OnLive(7801, lv, now);
 
                 DbReader reader(path);
                 LiveStore live;
@@ -469,6 +654,32 @@ namespace MatchTest
                 get("/fairness?range=2y", st);
                 Check(r, st == 400, "api: 知らない範囲は 400");
 
+                // 検知（M4b）
+                j = get("/detections?range=24h", st);
+                Check(r, st == 200 && j["stats"]["matches"] == 1 && j["stats"]["humans"]["seats"] == 1 &&
+                    j["stats"]["humans"]["kinds"][0]["kind"] == "pitch" && j["stats"]["humans"]["kinds"][0]["lines"] == 1 &&
+                    j["stats"]["bots"]["kinds"][6]["seats"] == 1 && j["detections"].size() == 1 &&
+                    j["detections"][0]["session"] == std::to_string(bigSid) && j["detections"][0]["line"] == true &&
+                    j["detections"][0]["match"] == id && j["detections"][0]["kind"] == "pitch", "api: 検知のまとめと一覧");
+                j = get("/detections/" + std::to_string(bigSid) + "/0", st);
+                Check(r, st == 200 && j["match"]["id"] == id && j["match"]["detect"]["counts"]["pitch"] == 3 &&
+                    j["match"]["detect"]["line"] == "pitch" && j["match"]["detect"]["speed_max"] == 1.102 && j["live"].is_null() &&
+                    j["detections"].size() == 1, "api: 終わった試合の1人の検知");
+                j = get("/detections/" + std::to_string(bigSid - 1) + "/0", st);
+                Check(r, st == 200 && j["live"]["rules"]["mode"] == "record" && j["live"]["rules"]["speed_strike_limit"] == 2 &&
+                    j["live"]["detect"]["speed_strikes"] == 1 && j["live"]["detect"]["speed_last"] == 1.08 && j["match"].is_null(),
+                    "api: 今の試合の1人の検知（線までの近さ）");
+                get("/detections/" + std::to_string(bigSid) + "/9", st);
+                Check(r, st == 400, "api: ありえない席は 400");
+                get("/detections/123/0", st);
+                Check(r, st == 404, "api: 何も無い試合は 404");
+                j = get("/matches/live", st);
+                Check(r, j["matches"][0]["detect"]["mode"] == "record" && j["matches"][0]["seats"][0]["detect"]["speed_strikes"] == 1 &&
+                    j["matches"][0]["seats"][1]["detect"]["line"].is_null(), "api: 今の試合の一覧にも検知が出る");
+                j = get("/matches/" + std::to_string(id), st);
+                Check(r, j["players"][0]["detect"]["counts"]["stuffing"] == 2 && j["players"][1]["detect"]["line"].is_null(),
+                    "api: 終わった試合にも検知が出る");
+
                 svr.stop();
                 th.join();
         }
@@ -483,4 +694,6 @@ void RunMatchTests(Test::Result& r)
     MatchTest::TestFairness(r);
     MatchTest::TestLink(r);
     MatchTest::TestApi(r);
+    MatchTest::TestDetectDb(r);
+    MatchTest::TestDetectLink(r);
 }

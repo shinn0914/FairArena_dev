@@ -102,6 +102,116 @@ namespace
         }
     }
 
+    const char* DetectModeName(int mode)
+    {
+        switch (mode)
+        {
+        case DETECT_RECORD:  return "record";
+        case DETECT_ENFORCE: return "enforce";
+        default:             return "off";
+        }
+    }
+
+    /// @brief 種類ごとの回数（{"pitch": 0, ...}。空きの番号は出さない）
+    json DetectCounts(const std::array<int64_t, ADMIN_DETECT_KINDS>& counts)
+    {
+        json j = json::object();
+        for (int k = 0; k < ADMIN_DETECT_KINDS; ++k)
+        {
+            const AdminDetectKindInfo info = AdminDetectKind(k);
+            if (info.stage != 0) j[info.name] = counts[k];
+        }
+        return j;
+    }
+
+    /// @brief 外す線を越えた種類（越えていなければ null）。line は種類 + 1
+    json LineName(int line)
+    {
+        return line >= 1 ? json(AdminDetectKind(line - 1).name) : json(nullptr);
+    }
+
+    /// @brief 検知のモードと外す線（数えていなければ null）
+    json DetectRulesJson(const AdminDetectRules& r)
+    {
+        if (r.mode == DETECT_OFF) return nullptr;
+        return {
+            { "mode", DetectModeName(r.mode) },
+            { "speed_limit", r.speedLimit1000 / 1000.0 },
+            { "speed_strike_limit", r.speedStrikeLimit },
+            { "old_view_limit", r.oldViewLimit },
+            { "old_view_window_s", r.oldViewWindowS },
+        };
+    }
+
+    /// @brief 今の試合の1人分の検知（速さは比べる前なら null）
+    json SeatDetectJson(const AdminSeatDetect& d)
+    {
+        // 詰めた構造体の並びは参照で渡せない（g++）ので、1つずつ写す
+        std::array<int64_t, ADMIN_DETECT_KINDS> counts{};
+        for (int k = 0; k < ADMIN_DETECT_KINDS; ++k) counts[k] = d.counts[k];
+        return {
+            { "counts", DetectCounts(counts) },
+            { "speed_last", d.speedLast1000 ? json(d.speedLast1000 / 1000.0) : json(nullptr) },
+            { "speed_max", d.speedMax1000 ? json(d.speedMax1000 / 1000.0) : json(nullptr) },
+            { "speed_strikes", d.speedStrikes },
+            { "old_view_in_window", d.oldViewInWindow },
+            { "old_view_max", d.oldViewMax },
+            { "line", LineName(d.line) },
+        };
+    }
+
+    /// @brief 終わった試合の1人分の検知（数えていなければ null）
+    json PlayerDetectJson(const MatchDb::PlayerRow& p)
+    {
+        if (!p.detected) return nullptr;
+        return {
+            { "counts", DetectCounts(p.detect) },
+            { "speed_max", p.speedMax > 0 ? json(p.speedMax) : json(nullptr) },
+            { "old_view_max", p.oldViewMax },
+            { "line", LineName(p.detectLine) },
+        };
+    }
+
+    /// @brief 検知1件
+    json DetectJson(const MatchDb::DetectRow& d)
+    {
+        return {
+            { "ts", d.ts },
+            { "port", d.port },
+            { "session", std::to_string(d.sessionId) },
+            { "match", d.matchId > 0 ? json(d.matchId) : json(nullptr) },
+            { "seat", d.seat },
+            { "kind", AdminDetectKind(d.kind).name },
+            { "stage", d.stage },
+            { "line", (d.flags & DETECT_LINE) != 0 },
+            { "kicked", (d.flags & DETECT_KICKED) != 0 },
+            { "mode", DetectModeName(d.mode) },
+            { "bot", (d.seatFlags & SEAT_BOT) != 0 },
+            { "relay", (d.seatFlags & SEAT_RELAY) != 0 },
+            { "count", d.count },
+            { "detail", d.detail },
+        };
+    }
+
+    /// @brief 検知のまとめの、人かボットの側
+    json DetectSideJson(const MatchDb::DetectStats::Side& s)
+    {
+        json kinds = json::array();
+        for (int k = 0; k < ADMIN_DETECT_KINDS; ++k)
+        {
+            const AdminDetectKindInfo info = AdminDetectKind(k);
+            if (info.stage == 0) continue;
+            kinds.push_back({ { "kind", info.name }, { "stage", info.stage }, { "count", s.counts[k] },
+                              { "seats", s.seatsWith[k] }, { "lines", s.lines[k] } });
+        }
+        return {
+            { "seats", s.seats },
+            { "speed_max", s.speedMax > 0 ? json(s.speedMax) : json(nullptr) },
+            { "old_view_max", s.oldViewMax },
+            { "kinds", kinds },
+        };
+    }
+
     /// @brief セッション ID（10進の文字列）を読む。数字だけで 20 けた以内でなければ false
     bool ParseSession(const std::string& s, uint64_t& out)
     {
@@ -156,8 +266,8 @@ namespace
         return w;
     }
 
-    /// @brief 今の試合の1人分
-    json SeatLiveJson(int seat, const AdminSeatLive& s)
+    /// @brief 今の試合の1人分。d は検知（数えていなければ nullptr）
+    json SeatLiveJson(int seat, const AdminSeatLive& s, const AdminSeatDetect* d)
     {
         json c = nullptr;
         if (s.flags & SEAT_STATS)
@@ -188,6 +298,7 @@ namespace
             { "kills", s.kills },
             { "deaths", s.deaths },
             { "client", c },
+            { "detect", d ? SeatDetectJson(*d) : json(nullptr) },
         };
     }
 
@@ -196,7 +307,8 @@ namespace
     {
         const AdminMatchLive& l = m.live;
         json seats = json::array();
-        for (int i = 0; i < l.seats && i < ADMIN_SEATS; ++i) seats.push_back(SeatLiveJson(i, l.seat[i]));
+        const bool detecting = l.detectRules.mode != DETECT_OFF;
+        for (int i = 0; i < l.seats && i < ADMIN_SEATS; ++i) seats.push_back(SeatLiveJson(i, l.seat[i], detecting ? &l.detect[i] : nullptr));
         std::string map(l.map, strnlen(l.map, sizeof(l.map)));
         return {
             { "session", std::to_string(l.sessionId) },
@@ -210,6 +322,7 @@ namespace
             { "round", l.round },
             { "team_rounds", TeamRounds(l.mode, l.teamRounds) },
             { "round_remain_s", l.roundRemainS },
+            { "detect", DetectRulesJson(l.detectRules) },
             { "seats", seats },
         };
     }
@@ -232,6 +345,7 @@ namespace
             { "drops", p.drops },
             { "reconnects", p.reconnects },
             { "migrations", p.migrations },
+            { "detect", PlayerDetectJson(p) },
         };
         if (brief) return j;
         j["loopback"] = (p.flags & SEAT_LOOPBACK) != 0;
@@ -450,5 +564,58 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
                 { "seats", s.seats }, { "relay_seats", s.relaySeats } } },
             { "events", events },
             });
+        });
+
+    // 検知のまとめと一覧（新しい順、M4b）。?range=（無ければ 24h）・?limit=（1〜1000、無ければ 200）
+    svr.Get(api + "/detections", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        int64_t span = 0;
+        if (!ParseSpan(req, res, span)) return;
+        const int limit = ParseLimit(req, 200, 1000);
+        const int64_t since = NowMs() - span;
+        const MatchDb::DetectStats s = MatchDb::LoadDetectStats(c->reader->Get(), since);
+        json list = json::array();
+        for (const MatchDb::DetectRow& d : MatchDb::LoadDetections(c->reader->Get(), since, limit)) list.push_back(DetectJson(d));
+        Send(res, 200, {
+            { "span_ms", span },
+            { "stats", { { "matches", s.matches }, { "humans", DetectSideJson(s.humans) }, { "bots", DetectSideJson(s.bots) } } },
+            { "detections", list },
+            });
+        });
+
+    // 試合1つの1人の検知：記録（古い順）と、今の試合なら今の数と線までの近さ、終わった試合なら終わりの数
+    svr.Get(api + "/detections/:sid/:seat", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        uint64_t sid = 0;
+        const auto is = req.path_params.find("sid");
+        const auto it = req.path_params.find("seat");
+        const int seat = (it != req.path_params.end() && it->second.size() == 1) ? it->second[0] - '0' : -1;
+        if (is == req.path_params.end() || !ParseSession(is->second, sid) || seat < 0 || seat >= ADMIN_SEATS)
+        {
+            Send(res, 400, { { "error", "bad_request" } });
+            return;
+        }
+        json j = { { "session", std::to_string(sid) }, { "seat", seat }, { "live", nullptr }, { "match", nullptr } };
+        LiveMatchInfo info;
+        std::vector<LivePoint> points;
+        if (c->matches->Detail(sid, info, points) && seat < info.live.seats)
+        {
+            const bool detecting = info.live.detectRules.mode != DETECT_OFF;
+            j["live"] = { { "port", info.port }, { "rules", DetectRulesJson(info.live.detectRules) },
+                          { "detect", detecting ? SeatDetectJson(info.live.detect[seat]) : json(nullptr) } };
+        }
+        int64_t matchId = 0;
+        MatchDb::PlayerRow p;
+        if (MatchDb::LoadPlayerOf(c->reader->Get(), sid, seat, matchId, p))
+            j["match"] = { { "id", matchId }, { "bot", (p.flags & SEAT_BOT) != 0 }, { "detect", PlayerDetectJson(p) } };
+        json list = json::array();
+        for (const MatchDb::DetectRow& d : MatchDb::LoadDetectionsOf(c->reader->Get(), sid, seat)) list.push_back(DetectJson(d));
+        if (j["live"].is_null() && j["match"].is_null() && list.empty())
+        {
+            Send(res, 404, { { "error", "not_found" } });
+            return;
+        }
+        j["detections"] = list;
+        Send(res, 200, j);
         });
 }

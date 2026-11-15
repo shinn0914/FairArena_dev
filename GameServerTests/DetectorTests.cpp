@@ -1,0 +1,193 @@
+﻿#include "Fps/Detector.h"
+#include "Fps/ShotJudge.h"
+#include "TestCheck.h"
+
+/**
+ * @file DetectorTests.cpp
+ * @brief チートの検知（M4）の部品の自己試験：ありえない入力の見分け方、時間の改造の窓、
+ *        窓の中の回数、外す線、ラグ補償の引き戻しの向き、モードの読み方。
+ *        どの種類も「正直なクライアントが出す値は通し、出せない値だけを数える」ことを確かめる。
+ */
+namespace DetectorTest
+{
+    using Test::Result;
+    using Test::Check;
+    using namespace Detect;
+
+    constexpr double TICK_MS = 1000.0 / 60.0;
+
+    /// @brief 符号つきの角度（Angle16 の単位）を、送るときと同じく uint16 に入れる
+    uint16_t Pitch16(int v) { return (uint16_t)(int16_t)v; }
+
+    PlayerInputPacket HonestInput()
+    {
+        PlayerInputPacket p{};
+        p.tick = 100;
+        p.bufferTicks = 4;
+        for (int k = 0; k < 3; ++k)
+        {
+            p.buttons[k] = BTN_FWD | BTN_SHOOT;
+            p.yaw[k] = 12345;
+            p.pitch[k] = Pitch16(-16275);   // クライアントが止める下の端（-89.4°）
+        }
+        return p;
+    }
+
+    void Stage1(Result& r)
+    {
+        Check(r, !PitchOutOfRange(Pitch16(16275)) && !PitchOutOfRange(Pitch16(-16275)), "検知: クライアントが止める ±89.4° は通す");
+        Check(r, !PitchOutOfRange(Pitch16(16384)) && !PitchOutOfRange(Pitch16(-16384)), "検知: ちょうど ±90° も通す");
+        Check(r, PitchOutOfRange(Pitch16(16385)) && PitchOutOfRange(Pitch16(-16385)), "検知: ±90° を超えたら数える");
+        Check(r, PitchOutOfRange(Pitch16(32767)) && PitchOutOfRange(Pitch16(-32768)), "検知: 真後ろ向きも数える");
+
+        Check(r, !UnusedButtons(BUTTONS_USED) && !UnusedButtons(0), "検知: 使っているボタンは全部押しても通す");
+        Check(r, UnusedButtons(128) && UnusedButtons(BTN_FWD | 128), "検知: 使っていないビット（128）は数える");
+        Check(r, BUTTONS_USED == 127, "検知: 使っているボタンは下の7ビット");
+
+        Check(r, CheckInput(HonestInput(), 7) == 0, "検知: 正直な入力は何も数えない");
+
+        PlayerInputPacket p = HonestInput();
+        p.pitch[2] = Pitch16(20000);   // 重ねて送る古い分だけ書き換えても
+        Check(r, CheckInput(p, 7) == (1u << (uint32_t)Kind::Pitch), "検知: 重ねて送る古い分の向きも見る");
+
+        p = HonestInput();
+        p.buttons[1] = 0xFF;
+        Check(r, Has(CheckInput(p, 7), Kind::Buttons) && !Has(CheckInput(p, 7), Kind::Pitch), "検知: ボタンだけなら、ボタンだけ数える");
+
+        p = HonestInput();
+        p.bufferTicks = 7;
+        Check(r, CheckInput(p, 7) == 0, "検知: バッファの申告は上限ちょうど（7）なら通す");
+        p.bufferTicks = 8;
+        Check(r, CheckInput(p, 7) == (1u << (uint32_t)Kind::Buffer), "検知: 上限を超えたら数える");
+    }
+
+    /// @brief 一定の速さで入力を届けて、何倍に見えるか。jitterTicks だけ遅れる入力を混ぜる
+    double FeedSteady(double speed, double seconds, int jitterTicks, bool* judgedOut = nullptr)
+    {
+        SpeedWindow w;
+        double last = 0.0;
+        bool judged = false;
+        const double base = 5000.0;   // クライアントの番号は、サーバーの時計とは関係ない所から始まる
+        for (double t = 0.0; t <= seconds * 1000.0; t += TICK_MS)
+        {
+            const uint32_t tick = (uint32_t)(base + t / TICK_MS * speed);
+            // 3つに1つは回線で遅れて届く（番号は古い）
+            const int late = ((int)(t / TICK_MS) % 3 == 0) ? jitterTicks : 0;
+            double ratio = 0.0;
+            if (w.Feed(tick - late, 100000.0 + t, ratio)) { last = ratio; judged = true; }
+        }
+        if (judgedOut) *judgedOut = judged;
+        return last;
+    }
+
+    void Speed(Result& r)
+    {
+        bool judged = false;
+        const double honest = FeedSteady(1.0, 35.0, 4, &judged);
+        Check(r, judged && honest > 0.99 && honest < 1.01, "検知: 正直な速さ（遅れが混ざっても）は 1倍に見える");
+        Check(r, FeedSteady(1.1, 35.0, 4) > 1.09, "検知: 1.1倍速く回すと 1.1倍に見える");
+        Check(r, FeedSteady(1.03, 35.0, 0) < SPEED_RATIO_LIMIT, "検知: 3% 速いだけなら線の下");
+
+        // 最初の窓は比べる相手が無いので、10秒では何も言わない
+        FeedSteady(1.5, 9.0, 0, &judged);
+        Check(r, !judged, "検知: 窓が2つ閉じるまでは比べない");
+
+        // 回線が2秒止まって、止まっていた分がまとめて届いても、速いとは見ない
+        SpeedWindow w;
+        double worst = 0.0;
+        const double startMs = 50000.0;
+        uint32_t sent = 0;
+        for (double t = 0.0; t <= 40000.0; t += TICK_MS)
+        {
+            sent = (uint32_t)(t / TICK_MS);
+            const bool stalled = (t >= 12000.0 && t < 14000.0);   // この間はサーバーに何も届かない
+            if (stalled) continue;
+            double ratio = 0.0;
+            if (w.Feed(sent, startMs + t, ratio) && ratio > worst) worst = ratio;
+        }
+        Check(r, worst > 0.0 && worst < 1.01, "検知: 回線が止まった後にまとめて届いても、速いとは見ない");
+
+        // 起動し直して番号が小さくなっても（A2 の復帰）、速いとは見ない
+        SpeedWindow w2;
+        worst = 0.0;
+        for (double t = 0.0; t <= 40000.0; t += TICK_MS)
+        {
+            uint32_t tick = (uint32_t)(t / TICK_MS) + 90000;
+            if (t >= 15000.0) tick = (uint32_t)((t - 15000.0) / TICK_MS);   // 0 から振り直し
+            double ratio = 0.0;
+            if (w2.Feed(tick, startMs + t, ratio) && ratio > worst) worst = ratio;
+        }
+        Check(r, worst < 1.01, "検知: 番号を振り直しても、速いとは見ない");
+    }
+
+    void Window(Result& r)
+    {
+        WindowCount c(100);
+        Check(r, c.Hit(10) == 1 && c.Hit(50) == 2 && c.Hit(109) == 3, "検知: 窓の中の回数を数える");
+        Check(r, c.InWindow(110) == 2, "検知: 窓から出た分は数えない");
+        Check(r, c.Hit(300) == 1, "検知: 長く空けば1から");
+        c.Reset();
+        Check(r, c.InWindow(300) == 0, "検知: 消せる");
+    }
+
+    void Line(Result& r)
+    {
+        Seat s;
+        Check(r, !CrossesLine(Kind::Pitch, s), "外す線: 0回なら越えない");
+        s.counts[(int)Kind::Pitch] = 1;
+        Check(r, CrossesLine(Kind::Pitch, s), "外す線: ありえない向きは1回で越える");
+        s.counts[(int)Kind::Buttons] = 1;
+        s.counts[(int)Kind::Buffer] = 1;
+        Check(r, CrossesLine(Kind::Buttons, s) && CrossesLine(Kind::Buffer, s), "外す線: ボタンとバッファも1回で");
+
+        s.counts[(int)Kind::ViewAhead] = 100;
+        s.counts[(int)Kind::Stuffing] = 100;
+        Check(r, !CrossesLine(Kind::ViewAhead, s), "外す線: 届く前の tick は、確かめるまで越えない");
+        Check(r, !CrossesLine(Kind::Stuffing, s), "外す線: 詰め込みは数えるだけ");
+
+        s.speedStrikes = SPEED_STRIKE_LIMIT - 1;
+        Check(r, !CrossesLine(Kind::Speed, s), "外す線: 速い窓が1つだけなら越えない");
+        s.speedStrikes = SPEED_STRIKE_LIMIT;
+        Check(r, CrossesLine(Kind::Speed, s), "外す線: 続けて速かったら越える");
+
+        s.oldViewInWindow = OLDVIEW_LIMIT - 1;
+        Check(r, !CrossesLine(Kind::OldView, s), "外す線: 古い申告が窓の中で少しなら越えない");
+        s.oldViewInWindow = OLDVIEW_LIMIT;
+        Check(r, CrossesLine(Kind::OldView, s), "外す線: 窓の中で続いたら越える");
+    }
+
+    void RewindSide(Result& r)
+    {
+        bool clamped = false;
+        RewindClamp side = RewindClamp::TooOld;
+        LimitDeclaredRewind(10.0, 6.0, 2, clamped, &side);
+        Check(r, !clamped && side == RewindClamp::None, "引き戻し: 範囲の中なら None");
+        LimitDeclaredRewind(1.0, 6.0, 2, clamped, &side);
+        Check(r, clamped && side == RewindClamp::TooNew, "引き戻し: 届くより新しい申告は TooNew");
+        LimitDeclaredRewind(100.0, 6.0, 2, clamped, &side);
+        Check(r, clamped && side == RewindClamp::TooOld, "引き戻し: 古すぎる申告は TooOld");
+        Check(r, LimitDeclaredRewind(100.0, 6.0, 2, clamped) == LimitDeclaredRewind(100.0, 6.0, 2, clamped, &side),
+            "引き戻し: 向きを聞いても、聞かなくても同じ値");
+    }
+
+    void Modes(Result& r)
+    {
+        Mode m = Mode::Off;
+        Check(r, ParseMode("record", m) && m == Mode::Record, "モード: record");
+        Check(r, ParseMode("enforce", m) && m == Mode::Enforce, "モード: enforce");
+        Check(r, ParseMode("off", m) && m == Mode::Off, "モード: off");
+        Check(r, !ParseMode("kick", m) && m == Mode::Off, "モード: 知らない値は読まず、元のまま");
+        Check(r, std::string(Info(Kind::Speed).name) == "speed" && Info(Kind::Speed).stage == Stage::Suspicious, "種類: 名前と段");
+        Check(r, std::string(Info(Kind::Count).name) == "unknown", "種類: 範囲の外は unknown");
+    }
+}
+
+void RunDetectorTests(Test::Result& r)
+{
+    DetectorTest::Stage1(r);
+    DetectorTest::Speed(r);
+    DetectorTest::Window(r);
+    DetectorTest::Line(r);
+    DetectorTest::RewindSide(r);
+    DetectorTest::Modes(r);
+}

@@ -88,6 +88,7 @@ int GameSession::graceTicksSetting = 2700;   ///< 45秒
 bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
 int GameSession::forcedPattern = -1;         ///< --map=N（--allow-dev のときだけ）
 bool GameSession::atdEnabled = true;         ///< --atd=off で止める（--allow-dev のときだけ、step6）
+Detect::Mode GameSession::detectMode = Detect::Mode::Record;   ///< --detect=off|record|enforce（M4。既定は記録だけ）
 
 static double NowMs()
 {
@@ -439,7 +440,16 @@ int main(int argc, char** argv)
         {
             signKeyPath = a.substr(11);
         }
+        else if (a.rfind("--detect=", 0) == 0)
+        {
+            // チートの検知（M4）。off＝数えない、record＝数えるだけ（既定）、enforce＝外す（M4e から）
+            Detect::Mode m{};
+            if (Detect::ParseMode(a.substr(9), m)) GameSession::detectMode = m;
+            else std::cout << "[GameServer] --detect は off・record・enforce のどれかです（記録だけのままにしました）\n";
+        }
     }
+    std::cout << "[GameServer] 検知: " << Detect::ModeName(GameSession::detectMode)
+        << (GameSession::detectMode == Detect::Mode::Enforce ? "（外すのは M4e から。今は記録だけ）" : "") << "\n";
 
     // 握手で署名する鍵。読めなければ起動しない（クライアントが誰もつなげなくなるので、黙って続けない）
     SignKeyPair signKey;

@@ -1,0 +1,150 @@
+﻿#pragma once
+#include <cstdint>
+#include <deque>
+#include <string>
+#include "Net/Packets.h"
+#include "Sim/MoveSim.h"
+
+/**
+ * @file Detector.h
+ * @brief チートの検知（管理と検知の段 M4）。ゲームサーバーが、暗号をほどけた入力と、判定の途中で
+ *        分かったことから、ありえない操作と疑わしい操作を数える。
+ *        外すと決める材料は、その席の鍵を持つ人しか作れない入力の中身だけ（改ざんしたパケットは送り元を偽れるので数えない）。
+ *        判定は試験できるよう、GameSession から切り離した関数と小さな入れ物にしてある。
+ */
+namespace Detect
+{
+    /// @brief 検知の種類。数字は管理ページとの取り決めにも使うので、後ろに足すだけにする
+    enum class Kind : uint8_t
+    {
+        Pitch = 0,      ///< 段1：上下の向きが ±90° を超える
+        Buttons = 1,    ///< 段1：使っていないボタンのビットが立っている
+        Buffer = 2,     ///< 段1：申告した補間のバッファが上限（7 tick）を超える（版6のクライアントは上限で切る）
+        ViewAhead = 3,  ///< 段1（確かめてから）：入力が届くより新しい tick を見ていたと申告した
+        Speed = 4,      ///< 段2：入力の tick が、サーバーの時計より速く進む（時間の改造）
+        OldView = 5,    ///< 段2：古い側へ引き戻した申告が続く（隠れる前の相手を撃とうとしている）
+        Stuffing = 6,   ///< 数えるだけ：入力が溜まりすぎてキューを組み直した（回線の詰まりでも起きる）
+        Count
+    };
+    constexpr int KIND_COUNT = (int)Kind::Count;
+
+    /// @brief 確かさの段。段1は1回で、段2は続いたら外す。数えるだけのものは外さない
+    enum class Stage : uint8_t { Impossible = 1, Suspicious = 2, CountOnly = 3 };
+
+    /// @brief GameServer の --detect。記録だけ（record）で誤検知を測ってから、外す（enforce、M4e）
+    enum class Mode : uint8_t { Off = 0, Record = 1, Enforce = 2 };
+
+    /// @brief 種類ごとの名前（ログと管理ページ）と段
+    struct KindInfo
+    {
+        const char* name;
+        Stage       stage;
+    };
+    const KindInfo& Info(Kind k);
+
+    // ===== 段1：1つの入力パケットで分かるもの =====
+
+    /// 上下の向きの上限。Angle16 は 65536 で1周なので 16384 が 90°。クライアントは ±89.4°（約 ±16275）で止める
+    constexpr int32_t PITCH_LIMIT = 16384;
+    /// 使っているボタンのビット（Sim/MoveSim.h の BTN_*）。ほかのビットはクライアントが立てない
+    constexpr uint8_t BUTTONS_USED = BTN_FWD | BTN_BACK | BTN_LEFT | BTN_RIGHT | BTN_JUMP | BTN_SHOOT | BTN_RELOAD;
+
+    /// @brief 上下の向きが範囲外か。Angle16 の pitch は符号つきの値を uint16 に入れて送られる
+    bool PitchOutOfRange(uint16_t pitch);
+    /// @brief 使っていないボタンのビットが立っているか
+    bool UnusedButtons(uint8_t buttons);
+    /// @brief 入力パケット1つを確かめる。重ねて送る3つ分（今と1つ前と2つ前）のどれか1つでも当たれば数える
+    ///        （数はパケットの数。同じ入力を3回重ねて送るので、1つの入力が最大3回数えられる）
+    /// @param maxBufferTicks 申告してよい補間のバッファの上限（tick）
+    /// @return 見つけた種類のビット（1 << Kind）
+    uint32_t CheckInput(const PlayerInputPacket& p, uint32_t maxBufferTicks);
+    inline bool Has(uint32_t mask, Kind k) { return (mask & (1u << (uint32_t)k)) != 0; }
+
+    // ===== 段2：時間の改造 =====
+
+    constexpr double SPEED_WINDOW_MS = 10000.0;   ///< 比べる窓（10秒）
+    constexpr double SPEED_RATIO_LIMIT = 1.05;    ///< これより速く進んだ窓を数える（M4d で測って決める）
+    constexpr uint32_t SPEED_STRIKE_LIMIT = 2;    ///< 続けて超えた窓がこの数になったら外す線
+
+    /**
+     * @class SpeedWindow
+     * @brief 入力の tick がサーバーの時計（壁時計）より速く進んでいないかを、窓ごとに比べる。
+     *        届いた入力ごとに「入力の tick − 今の時刻（tick）」を取り、窓の中の最大を前の窓の最大と比べる。
+     *        回線の遅れや止まりは入力を遅らせるだけなので最大は伸びず、止まった後にまとめて届いても
+     *        本当の速さを超えない。クライアントが自分のシムを速く回したときだけ、最大が伸び続ける。
+     *        サーバーのシムの tick ではなく壁時計で比べるので、サーバーが止まった分も入らない。
+     */
+    class SpeedWindow
+    {
+    public:
+        void Reset() { haveCur = havePrev = false; }
+
+        /**
+         * @brief 入力が届いた
+         * @param tick  その入力の番号（パケットのいちばん新しい tick）
+         * @param nowMs サーバーの時計（ミリ秒）
+         * @param ratio 窓が閉じて前の窓と比べられたら、入力の tick がサーバーの時計の何倍の速さで進んだかを書く
+         * @return 比べたら true
+         */
+        bool Feed(uint32_t tick, double nowMs, double& ratio);
+
+    private:
+        bool   haveCur = false, havePrev = false;
+        double curStartMs = 0.0, curMax = 0.0;
+        double prevStartMs = 0.0, prevMax = 0.0;
+    };
+
+    // ===== 段2：窓の中の回数 =====
+
+    constexpr uint32_t OLDVIEW_WINDOW_TICKS = 1800;   ///< 古い申告を数える窓（30秒）
+    constexpr uint32_t OLDVIEW_LIMIT = 3;             ///< 窓の中でこの回数になったら外す線（M4d で決める）
+
+    /**
+     * @class WindowCount
+     * @brief 直近の windowTicks の間に何回あったかを数える
+     */
+    class WindowCount
+    {
+    public:
+        explicit WindowCount(uint32_t windowTicks) : window(windowTicks) {}
+        /// @brief 1回あった。窓の中の回数（今の分を含む）を返す
+        uint32_t Hit(uint32_t nowTick);
+        /// @brief 窓の中の回数
+        uint32_t InWindow(uint32_t nowTick);
+        void Reset() { hits.clear(); }
+
+    private:
+        void Drop(uint32_t nowTick);
+        uint32_t window;
+        std::deque<uint32_t> hits;
+    };
+
+    // ===== 1席分 =====
+
+    constexpr uint32_t LOG_FIRST = 3;   ///< 種類ごとに、最初のこの回数だけ1行ずつログに出す（あとは試合の終わりにまとめて）
+
+    /**
+     * @struct Seat
+     * @brief 1席分の検知の記録（試合ごと）
+     */
+    struct Seat
+    {
+        uint32_t    counts[KIND_COUNT] = {};
+        SpeedWindow speed;
+        uint32_t    speedStrikes = 0;      ///< 続けて超えた窓の数
+        double      speedMaxRatio = 0.0;   ///< いちばん速かった窓（0 はまだ比べていない）
+        WindowCount oldView{ OLDVIEW_WINDOW_TICKS };
+        uint32_t    oldViewInWindow = 0;   ///< 今の窓の中の古い申告の回数
+        uint32_t    oldViewMax = 0;        ///< 窓の中の回数の最大
+        bool        overLine = false;      ///< 外す線を越えた（記録だけのモードでは数えるだけ）
+        Kind        overLineKind = Kind::Count;
+    };
+
+    /// @brief この種類で、今の記録が外す線を越えているか（M4e で enforce のときに外す）。
+    ///        届く前の tick の申告は、記録だけのモードで0回と確かめるまで越えない。数えるだけのものも越えない
+    bool CrossesLine(Kind k, const Seat& s);
+
+    /// @brief --detect= の値を読む（off・record・enforce）
+    bool ParseMode(const std::string& s, Mode& out);
+    const char* ModeName(Mode m);
+}

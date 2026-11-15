@@ -289,6 +289,37 @@ void GameSession::ApplyPlayerInput(int senderID, const PlayerInputPacket& pkt)
     // （巻き戻しでは RewindRttMs で1回だけ数える）、追い越しの判定も
     // 遅れて届いた現実どおりの状態を見る
 
+    // --- チートの検知（M4）。ほどけた入力の中身だけで決める（送り元を偽ったパケットはここまで来ない）---
+    if (detectMode != Detect::Mode::Off)
+    {
+        // 段1：ありえない値（上下の向き・使っていないボタン・バッファの申告）
+        const uint32_t found = Detect::CheckInput(pkt, MAX_VIEW_BUFFER_TICKS);
+        if (found != 0)
+        {
+            char b[96];
+            std::snprintf(b, sizeof(b), "tick=%u pitch=%d/%d/%d buttons=0x%02X/0x%02X/0x%02X buffer=%u",
+                pkt.tick, (int)(int16_t)pkt.pitch[0], (int)(int16_t)pkt.pitch[1], (int)(int16_t)pkt.pitch[2],
+                (unsigned)pkt.buttons[0], (unsigned)pkt.buttons[1], (unsigned)pkt.buttons[2], (unsigned)pkt.bufferTicks);
+            for (Detect::Kind k : { Detect::Kind::Pitch, Detect::Kind::Buttons, Detect::Kind::Buffer })
+                if (Detect::Has(found, k)) NoteDetect(senderID, k, b);
+        }
+        // 段2：時間の改造。入力の tick がサーバーの時計より速く進む窓が続くか
+        Detect::Seat& d = detect[senderID];
+        double ratio = 0.0;
+        if (d.speed.Feed(pkt.tick, NowMs(), ratio))
+        {
+            if (ratio > d.speedMaxRatio) d.speedMaxRatio = ratio;
+            if (ratio > Detect::SPEED_RATIO_LIMIT)
+            {
+                ++d.speedStrikes;
+                char b[48];
+                std::snprintf(b, sizeof(b), "ratio=%.3f strikes=%u", ratio, d.speedStrikes);
+                NoteDetect(senderID, Detect::Kind::Speed, b);
+            }
+            else d.speedStrikes = 0;
+        }
+    }
+
     // クライアント申告値なので上限を設ける（大きく申告するほど過去へ巻き戻せて有利になるため）
     // 上限はクライアントの補間のバッファの上限と同じ（E part 2。以前は 20 tick）
     bufferTicks[senderID] = (pkt.bufferTicks > MAX_VIEW_BUFFER_TICKS)
@@ -807,6 +838,41 @@ void GameSession::PrintAtdStats() const
     }
 }
 
+void GameSession::NoteDetect(int slot, Detect::Kind kind, const std::string& detail)
+{
+    if (detectMode == Detect::Mode::Off) return;
+    const int i = SafeSlot(slot);
+    Detect::Seat& d = detect[i];
+    const uint32_t n = ++d.counts[(int)kind];
+    // ずっと続く人がいてもログを埋めないよう、種類ごとに最初の数回だけ1行ずつ出す（残りは試合の終わりにまとめて）
+    if (n <= Detect::LOG_FIRST)
+        std::cout << "[Detect] p" << i << " " << Detect::Info(kind).name << " #" << n << " " << detail << "\n";
+    // 外す線を越えたら1回だけ残す。外すのは M4e の enforce から（今は記録だけ）
+    if (!d.overLine && Detect::CrossesLine(kind, d))
+    {
+        d.overLine = true;
+        d.overLineKind = kind;
+        std::cout << "[Detect] p" << i << " 外す線を越えました（" << Detect::Info(kind).name
+            << "、" << Detect::ModeName(detectMode) << "：まだ外しません）\n";
+    }
+}
+
+void GameSession::PrintDetectStats() const
+{
+    // 1人1行。計測の台本（M4d）が、この行を集めて誤検知を数える
+    if (detectMode == Detect::Mode::Off) return;
+    for (int i = 0; i < playerCount; ++i)
+    {
+        const Detect::Seat& d = detect[i];
+        std::cout << "[DETECTSTAT] p" << i;
+        for (int k = 0; k < Detect::KIND_COUNT; ++k)
+            std::cout << " " << Detect::Info((Detect::Kind)k).name << "=" << d.counts[k];
+        std::cout << " speedMax=" << std::round(d.speedMaxRatio * 1000.0) / 1000.0
+            << " oldViewMax=" << d.oldViewMax
+            << " line=" << (d.overLine ? Detect::Info(d.overLineKind).name : "-") << "\n";
+    }
+}
+
 bool GameSession::Sees(int a, int b) const
 {
     // 目の高さで見る。胸の高さだと、上端が胸より高く目より低い障害物
@@ -964,8 +1030,25 @@ ShotHit GameSession::FindShotTarget(const PendingShot& shot)
 
         // 申告値なので、信用する範囲に収める（Fps/ShotJudge）
         bool clamped = false;
-        back = LimitDeclaredRewind(back, RewindRttMs(shooter) / TICK_MS, shot.queueWait, clamped);
+        RewindClamp side = RewindClamp::None;
+        const double declaredBack = back;
+        back = LimitDeclaredRewind(back, RewindRttMs(shooter) / TICK_MS, shot.queueWait, clamped, &side);
         if (clamped) vs.clamped++;
+
+        // チートの検知（M4）：届くより新しい tick を見ていた（記録だけ）、古い側への引き戻しが続く（段2）
+        if (side != RewindClamp::None && detectMode != Detect::Mode::Off)
+        {
+            char b[80];
+            std::snprintf(b, sizeof(b), "back=%.1f limit=%.1f qw=%u", declaredBack, back, shot.queueWait);
+            if (side == RewindClamp::TooNew) NoteDetect(shooter, Detect::Kind::ViewAhead, b);
+            else
+            {
+                Detect::Seat& d = detect[shooter];
+                d.oldViewInWindow = d.oldView.Hit(serverSimTick);
+                if (d.oldViewInWindow > d.oldViewMax) d.oldViewMax = d.oldViewInWindow;
+                NoteDetect(shooter, Detect::Kind::OldView, b);
+            }
+        }
     }
 
     // 履歴の範囲に収める。新しい端は 1tick 前（この tick の位置は TickSim の最後に保存する）
@@ -1140,6 +1223,7 @@ void GameSession::FinishMatch(const GameEndPacket& gp)
             << "/" << std::round(v.sumAbs / vn * 100.0) / 100.0 << "tick\n";
     }
     PrintAtdStats();   // ATD の計測（step6b）
+    PrintDetectStats();   // チートの検知の数（M4）
 
     // 試合終了は直接送り、直後に接続を切る。キューに残した分（最後のヒット結果と
     // ラウンド終了）は二度と送れなくなるので、遅延を待たずにここで全部出す
@@ -1356,6 +1440,8 @@ void GameSession::TickSim()
         // 最新側で組み直して捨てる
         if (q.size() > QUEUE_RESYNC)
         {
+            // チートの検知（M4）：入力の詰め込みの疑い。回線の詰まりの後でも起きるので、数えるだけ（本人の答え）
+            NoteDetect(i, Detect::Kind::Stuffing, "queue=" + std::to_string(q.size()));
             q.clear();
             simStarted[i] = false;
             starveRun[i] = 0;

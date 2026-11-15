@@ -8,6 +8,7 @@
       <Filter>Rules</Filter>
     </ClCompile>
     <ClCompile Include="Fps\ShotJudge.cpp" />
+    <ClCompile Include="Fps\Detector.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameSession.h" />
@@ -20,6 +21,7 @@
       <Filter>Rules</Filter>
     </ClInclude>
     <ClInclude Include="Fps\ShotJudge.h" />
+    <ClInclude Include="Fps\Detector.h" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Rules">

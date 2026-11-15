@@ -67,6 +67,9 @@ static_assert(MAX_VIEW_BUFFER_TICKS* TickClock::TICK_MS >= TickClock::MAX_BUFFER
 ///        申告は回線とキュー待ちより最大 8.7 tick 古かった（バッファ＋まとめて届いた分）
 constexpr uint32_t VIEW_SLACK_TICKS = 3;
 
+/// @brief 申告をどちら側へ引き戻したか。TooNew＝届くより新しい tick を見ていたと申告、TooOld＝信用する範囲より古い（M4 の検知）
+enum class RewindClamp : uint8_t { None, TooNew, TooOld };
+
 /// @brief ラグ補償で、撃った人が申告した「画面に出していた tick」までの巻き戻しを、信用する範囲に収める（E part 2）。
 ///        申告は書き換えられるので、不正に使えるのは古い側（隠れる前の相手を撃てる）。
 ///        古い側の上限は、サーバーが測った回線（往復＋ATD）とキュー待ちに、補間のバッファの上限と
@@ -76,5 +79,7 @@ constexpr uint32_t VIEW_SLACK_TICKS = 3;
 /// @param measuredBack サーバーが測った回線の往復と ATD（tick）
 /// @param queueWait    この入力がキューで待った tick
 /// @param clamped      範囲へ引き戻したら true を書く
+/// @param side         どちら側へ引き戻したか（検知に使う。M4）。要らなければ nullptr
 /// @return 使う巻き戻し（tick）
-double LimitDeclaredRewind(double declaredBack, double measuredBack, uint32_t queueWait, bool& clamped);
+double LimitDeclaredRewind(double declaredBack, double measuredBack, uint32_t queueWait, bool& clamped,
+    RewindClamp* side = nullptr);

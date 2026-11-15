@@ -15,6 +15,7 @@
 #include <memory>
 #include "Rules/MatchRules.h"
 #include "Fps/ShotJudge.h"
+#include "Fps/Detector.h"
 
 /**
  * @class GameSession
@@ -107,6 +108,10 @@ public:
     /// @brief ATD を掛けるか。開発用の --atd=off（--allow-dev のときだけ）で止め、
     ///        あり・なしを同じ条件で比べる（step6 の計測用）
     static bool atdEnabled;
+
+    /// @brief チートの検知のモード（M4）。GameServer の --detect=off|record|enforce。
+    ///        既定は記録だけ（数えてログと管理ページに出す。外すのは M4e の enforce から）
+    static Detect::Mode detectMode;
 
     /// @brief その tick の入力がキューに無く、前の入力を使い回した tick 数。
     ///        回線でどれだけ入力が失われているかを直接表す。
@@ -252,6 +257,13 @@ private:
     void CountAtdStats();
     /// @brief 試合全体の集計をログへ出す（FinishMatch で呼ぶ）
     void PrintAtdStats() const;
+
+    // --- チートの検知（M4）---
+    Detect::Seat detect[MAX_PLAYERS];   ///< 席ごとの検知の記録（試合ごと）
+    /// @brief 検知を1回数える。種類ごとに最初の数回だけログに出し、外す線を越えたら1回だけ残す
+    void NoteDetect(int slot, Detect::Kind kind, const std::string& detail);
+    /// @brief 試合全体の検知の数をログへ出す（FinishMatch で呼ぶ）
+    void PrintDetectStats() const;
 
     /// @brief 1人のプレイヤーへ下りで送る途中のパケット。sendAtMs まで持っておく。
     ///        試合中に送るものはすべて順番どおりにここを通るので、NetSim と ATD は

@@ -128,3 +128,36 @@ export function fmtDuration(sec) {
 
 /// セッション ID は長いので、後ろの 6 けただけ出す（全部は title に入れる）
 export const shortSession = (sid) => (sid.length > 6 ? '…' + sid.slice(-6) : sid);
+
+// ---- 検知（M4c）----
+
+/// 検知の種類（ゲームサーバーの Detect::Kind と同じ並び）
+export const DETECT_KINDS = ['pitch', 'buttons', 'buffer', 'view_ahead', 'speed', 'old_view', 'stuffing'];
+export const DETECT_NAMES = {
+  pitch: '上下の向きが範囲外', buttons: '使っていないボタン', buffer: 'バッファの申告が上限を超える',
+  view_ahead: '届く前の tick を申告', speed: '時間の改造', old_view: '古い tick の申告', stuffing: '入力の詰め込み',
+};
+/// 表の欄に入れる短い名前
+export const DETECT_SHORT = {
+  pitch: '向き', buttons: 'ボタン', buffer: 'バッファ', view_ahead: '届く前', speed: '時間', old_view: '古い申告', stuffing: '詰め込み',
+};
+/// 段（1 ありえない・2 疑わしい・3 数えるだけ）
+export const DETECT_STAGES = { pitch: 1, buttons: 1, buffer: 1, view_ahead: 1, speed: 2, old_view: 2, stuffing: 3 };
+export const STAGE_NAMES = { 1: 'ありえない', 2: '疑わしい', 3: '数えるだけ' };
+/// 外す線（窓や回数の数はゲームサーバーが決めて送る。設計書 6節）
+export const DETECT_LINES = {
+  pitch: '1回で', buttons: '1回で', buffer: '1回で', view_ahead: '越えない（記録だけで0回か確かめる）',
+  speed: '速い窓が続いたら', old_view: '窓の中で続いたら', stuffing: '越えない（数えるだけ）',
+};
+export const DETECT_MODE_NAMES = { record: '記録だけ', enforce: '外す', off: '数えていない' };
+
+/// 席の検知を表の1欄にまとめる（{ text, cls, title }）。詰め込みは数えるだけなので、回数には入れない。
+/// cls の detect は、表の一番右に置いても折り返さないための印（app.css）
+export function detectCell(d) {
+  if (!d) return { text: '-', cls: 'detect muted', title: '検知を数えていない' };
+  const title = DETECT_KINDS.map((k) => `${DETECT_SHORT[k]} ${d.counts[k] || 0}`).join('・') +
+    (typeof d.speed_strikes === 'number' ? `・速い窓が ${d.speed_strikes} 回続いた` : '');
+  if (d.line) return { text: `線を越えた（${DETECT_SHORT[d.line] || d.line}）`, cls: 'detect alert', title };
+  const n = DETECT_KINDS.filter((k) => k !== 'stuffing').reduce((a, k) => a + (d.counts[k] || 0), 0);
+  return n ? { text: `${n} 回`, cls: 'detect warn', title } : { text: '0', cls: 'detect', title };
+}

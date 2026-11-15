@@ -60,7 +60,7 @@ button { font: inherit; padding: 6px 14px; border: 1px solid var(--accent); bord
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 0; }
 .facts.wide { grid-template-columns: repeat(auto-fill, minmax(150px, max-content) minmax(120px, 1fr)); }
 .facts dt { color: var(--muted); font-size: 13px; }
-.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }   /* 長い番号は欄の中で折り返す */
 
 .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; }
 .controls .note { flex-basis: 100%; }
@@ -100,7 +100,16 @@ tr.open td { box-shadow: inset 0 -2px 0 var(--accent); }
 .kpi .value { font-size: 24px; font-variant-numeric: tabular-nums; }
 .kpi .sub { color: var(--muted); font-size: 13px; }
 
+/* 検知（M4c） */
+.meters { display: grid; grid-template-columns: max-content minmax(120px, 200px) 1fr; gap: 6px 12px; align-items: center; margin: 8px 0; }
+.meters:empty { display: none; }
+progress { width: 100%; height: 12px; accent-color: var(--accent); }
+progress.full { accent-color: var(--bad); }
+td.detect { white-space: nowrap; }
+
 @media (max-width: 520px) {
   .row.two, .charts, .charts.small, .matches { grid-template-columns: 1fr; }
   .facts.wide { grid-template-columns: max-content 1fr; }
+  .meters { grid-template-columns: max-content 1fr; }
+  .meters span:not(.muted) { grid-column: 1 / -1; }  
 }

@@ -1,7 +1,7 @@
-// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、機械の1時間のグラフ、最近の出来事。
-// 2秒ごとに /summary/live と /host/live、10秒ごとに /events を読む。
+// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、検知、機械の1時間のグラフ、最近の出来事。
+// 2秒ごとに /summary/live と /host/live、10秒ごとに /events、30秒ごとに /detections（24時間）を読む。
 import { getJson, el, setFacts, fmtTime, fmtAgo, fmtNum, fmtMb, serviceName, sourceName, sortServices,
-         STATE_NAMES, LEVEL_NAMES } from './api.js';
+         STATE_NAMES, LEVEL_NAMES, DETECT_SHORT, seatName } from './api.js';
 import { LineChart, toPoints } from './charts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,7 @@ export async function start(ctx) {
   } catch (e) { ctx.onError(e); }
   repeat(my, () => refresh(ctx, my), 2000);
   repeat(my, () => refreshEvents(ctx, my), 10000);
+  repeat(my, () => refreshDetect(ctx, my), 30000);  
 }
 
 export function stop() {
@@ -110,6 +111,22 @@ function renderCost(avg, baseline) {
   }
   p.textContent = `${fmtNum(avg, 1)}%（ベースライン ${fmtNum(baseline)}%）`;
   p.className = 'big ' + (avg >= baseline ? 'alert' : avg >= COST_WARN ? 'warn' : 'ok');
+}
+
+/// 検知（24時間に終わった試合のまとめと、いちばん新しい検知）
+async function refreshDetect(ctx, my) {
+  try {
+    const r = await getJson('/detections?range=24h&limit=1');
+    if (my !== gen) return;
+    const h = r.stats.humans, b = r.stats.bots;
+    const lines = (side) => side.kinds.reduce((a, k) => a + k.lines, 0);
+    const hl = lines(h), bl = lines(b), d = r.detections[0];
+    setFacts($('ov-detect'), [
+      ['線を越えた人の席', `${hl} 席（数えた ${h.seats} 席）`, hl ? 'alert' : h.seats ? 'ok' : ''],
+      ['線を越えたボットの席', `${bl} 席（数えた ${b.seats} 席）`, bl ? 'warn' : ''],
+      ['いちばん新しい検知', d ? `${fmtTime(d.ts)}・${DETECT_SHORT[d.kind] || d.kind}・${seatName(d.seat, d.bot)}` : 'なし'],
+    ]);
+  } catch (e) { ctx.onError(e); }
 }
 
 async function refreshEvents(ctx, my) {

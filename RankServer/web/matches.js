@@ -2,8 +2,10 @@
 // 今の試合は2秒ごとに /matches/live を読む。1試合1枚の札（試合が多いときは1試合1行の表）の「推移」を押すと、
 // 下にその試合の1人ずつの推移のグラフを開く（開いている試合の分だけ /matches/live/{セッション} を読む）。
 // 終わった試合とつながりの出来事は、範囲（1時間〜30日）を変えたときと30秒ごとに読み直す。終わった試合の行を押すと、下に詳しい中身を開く。
+// 席ごとの検知（M4c）も出す（詳しくは「検知」の画面）。
 import { api, getJson, AuthError, el, setFacts, fmtTime, fmtNum, fmtDuration, serviceName, MODE_NAMES, END_NAMES,
-         OUTCOME_NAMES, SEAT_STATE_NAMES, PHASE_NAMES, CONN_NAMES, LIMITS, level, seatName, teamName, shortSession } from './api.js';
+         OUTCOME_NAMES, SEAT_STATE_NAMES, PHASE_NAMES, CONN_NAMES, LIMITS, level, seatName, teamName, shortSession,
+         detectCell } from './api.js';
 import { LineChart, BarChart, toPoints } from './charts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -229,7 +231,7 @@ function makeCard(m) {
   const title = el('strong'), place = el('span', { class: 'muted' }), info = el('div');
   const tbody = el('tbody');
   const seats = m.seats.map(() => {
-    const tds = Array.from({ length: 10 }, () => el('td'));
+    const tds = Array.from({ length: 11 }, () => el('td'));
     const tr = el('tr', {}, tds);
     tbody.appendChild(tr);
     return { tr, tds };
@@ -238,7 +240,7 @@ function makeCard(m) {
   const root = el('div', { class: 'match' }, [
     el('div', { class: 'match-head' }, [title, place]),
     info,
-    el('div', { class: 'table' }, [el('table', {}, [headRow(['席', 'チーム', '状態', 'RTT', 'ロス 上/下', '揺れ', 'FPS', 'ATD', '倒/倒され', '経路']), tbody])]),
+    el('div', { class: 'table' }, [el('table', {}, [headRow(['席', 'チーム', '状態', 'RTT', 'ロス 上/下', '揺れ', 'FPS', 'ATD', '倒/倒され', '経路', '検知']), tbody])]),
     button,
   ]);
   return {
@@ -266,6 +268,8 @@ function makeCard(m) {
         setCell(tds[7], String(s.atd_ms));
         setCell(tds[8], `${s.kills} / ${s.deaths}`);
         setCell(tds[9], s.relay ? '中継' : 'UDP');
+        const dc = detectCell(s.detect);
+        setCell(tds[10], dc.text, dc.cls, dc.title);        
       });
       button.textContent = openLive === m.session ? '推移を閉じる' : '推移を見る';
     },
@@ -275,14 +279,14 @@ function makeCard(m) {
 /// 試合が多いときの、1試合1行の表の入れ物
 function liveTableShell() {
   return el('div', { class: 'table' }, [el('table', {}, [
-    headRow(['試合', 'ゲームサーバー', '進み', '経過', '人・ボット', '最大 RTT', '最大ロス（%）', '切れている', '']),
+    headRow(['試合', 'ゲームサーバー', '進み', '経過', '人・ボット', '最大 RTT', '最大ロス（%）', '切れている', '検知（線）', '']),
     el('tbody'),
   ])]);
 }
 
 /// 1試合1行
 function makeRow(m) {
-  const tds = Array.from({ length: 8 }, () => el('td'));
+  const tds = Array.from({ length: 9 }, () => el('td'));
   const button = seriesButton(m.session);
   const root = el('tr', {}, [...tds, el('td', {}, [button])]);
   return {
@@ -302,6 +306,8 @@ function makeRow(m) {
       setCell(tds[5], String(maxRtt), level(maxRtt, LIMITS.pingWarn, LIMITS.pingCrit));
       setCell(tds[6], fmtNum(maxLoss, 1), level(maxLoss, LIMITS.lossWarn, LIMITS.lossCrit));
       setCell(tds[7], away ? `${away} 人` : '-', away ? 'warn' : '');
+      const lined = m.seats.filter((s) => s.detect && s.detect.line).length;
+      setCell(tds[8], lined ? `${lined} 人` : '-', lined ? 'alert' : '');      
       button.textContent = openLive === m.session ? '推移を閉じる' : '推移を見る';
     },
   };
@@ -387,13 +393,14 @@ function renderEnded() {
   const tbody = $('mt-ended-rows');
   tbody.replaceChildren();
   if (!list.length) {
-    tbody.appendChild(el('tr', {}, [el('td', { colspan: '10', class: 'muted',
+    tbody.appendChild(el('tr', {}, [el('td', { colspan: '11', class: 'muted',
       text: r.matches.length ? '絞り込みに合う試合はありません。' : 'この範囲に終わった試合はありません。' })]));
     return;
   }
   for (const m of list) {
     const humans = m.players.filter((p) => !p.bot);
     const rtt = humans.length ? humans.reduce((a, p) => a + p.rtt_avg_ms, 0) / humans.length : null;
+    const lined = m.players.filter((p) => p.detect && p.detect.line).length;    
     const tr = el('tr', { class: 'clickable' + (openEnded === m.id ? ' open' : '') }, [
       el('td', { text: fmtTime(m.ended) }),
       el('td', { text: MODE_NAMES[m.mode] || m.mode }),
@@ -405,6 +412,7 @@ function renderEnded() {
       el('td', { text: `人 ${humans.length}・ボット ${m.players.length - humans.length}` }),
       el('td', { text: rtt === null ? '-' : `${fmtNum(rtt)} ms`, class: level(rtt, LIMITS.pingWarn, LIMITS.pingCrit) }),
       el('td', { text: String(m.port) }),
+      el('td', { text: lined ? `${lined} 人` : '-', class: lined ? 'alert' : '' }),      
     ]);
     tr.addEventListener('click', () => openEndedDetail(m.id));
     tbody.appendChild(tr);
@@ -447,6 +455,12 @@ function connMarks(c) {
           c.quick ? 'サーバーが気づく前に戻った' : ''].filter(Boolean).join('・');
 }
 
+/// 検知の欄（文字・色・種類ごとの回数の説明）
+function detectTd(d) {
+  const c = detectCell(d);
+  return el('td', { text: c.text, class: c.cls, title: c.title });
+}
+
 function renderEndedDetail(m) {
   const bot = (seat) => { const p = m.players.find((x) => x.seat === seat); return p ? p.bot : false; };
   $('mt-ed-title').textContent = `${MODE_NAMES[m.mode] || m.mode}・${m.map}（${fmtTime(m.started)} から）`;
@@ -476,6 +490,7 @@ function renderEndedDetail(m) {
       el('td', { text: `${v.shots}・${v.declared}・${v.clamped}` }),
       el('td', { text: v.declared ? `${fmtNum(v.diff_avg_ticks, 2)} / ${fmtNum(v.abs_avg_ticks, 2)} tick` : '申告なし' }),
       el('td', { text: `${g.guesses} 回・${g.judged ? fmtNum(g.aim_err_deg, 2) + '°' : '-'}` }),
+      detectTd(p.detect),      
     ]));
   }
 

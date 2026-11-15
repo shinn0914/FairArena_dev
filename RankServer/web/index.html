@@ -16,7 +16,8 @@
     <button type="button" data-tab="overview">概要</button>
     <button type="button" data-tab="servers">サーバー</button>
     <button type="button" data-tab="matches">試合</button>
-    <button type="button" data-tab="fairness">回線と公平さ</button>    
+    <button type="button" data-tab="fairness">回線と公平さ</button> 
+    <button type="button" data-tab="detections">検知</button>       
     <button type="button" data-tab="logins">ログインの記録</button>
   </nav>
   <span id="who"></span>
@@ -53,7 +54,12 @@
         <h2>CPU の費用（24時間の平均）</h2>
         <p id="ov-cost" class="big"></p>
         <p class="note">t3.micro は、24時間の平均がベースライン（10%）を超えると追加料金。7% で注意、10% で警告の色にします。</p>
-      </section>
+      </section>        
+      <section>
+        <h2>検知（24時間に終わった試合）</h2>
+        <dl id="ov-detect" class="facts"></dl>
+        <p class="note">詳しくは「検知」の画面。</p>
+      </section>      
     </div>
     <div class="row two">
       <section><h2>機械の CPU（1時間）</h2><div class="chart"><canvas id="ov-cpu"></canvas></div></section>
@@ -126,7 +132,7 @@
       <h2>終わった試合<span id="mt-ended-count" class="counts"></span></h2>
       <div class="table">
         <table>
-          <thead><tr><th>終わった時刻</th><th>モード</th><th>マップ</th><th>長さ</th><th>得点</th><th>勝ち</th><th>終わり方</th><th>人・ボット</th><th>平均 RTT（人）</th><th>ゲームサーバー</th></tr></thead>
+          <thead><tr><th>終わった時刻</th><th>モード</th><th>マップ</th><th>長さ</th><th>得点</th><th>勝ち</th><th>終わり方</th><th>人・ボット</th><th>平均 RTT（人）</th><th>ゲームサーバー</th><th>検知（線）</th></tr></thead>
           <tbody id="mt-ended-rows"></tbody>
         </table>
       </div>
@@ -138,7 +144,7 @@
       <div class="table">
         <table>
           <thead><tr><th>席</th><th>チーム</th><th>結果</th><th>倒した/倒された</th><th>RTT 平均/最大</th><th>ロス 上/下</th><th>揺れ</th><th>FPS 平均/最低</th>
-            <th>ATD</th><th>切断・復帰・引っ越し</th><th>射撃・申告・引き戻し</th><th>申告−推定</th><th>推測・向きの誤差</th></tr></thead>
+            <th>ATD</th><th>切断・復帰・引っ越し</th><th>射撃・申告・引き戻し</th><th>申告−推定</th><th>推測・向きの誤差</th><th>検知</th></tr></thead>
           <tbody id="mt-ed-players"></tbody>
         </table>
       </div>
@@ -218,6 +224,63 @@
         <dl id="fa-net" class="facts"></dl>
       </section>
     </div>
+  </div>
+
+    <div id="detections" class="screen" hidden>
+    <section class="controls">
+      <div id="dt-ranges" class="segmented">
+        <button type="button" data-range="1h">1時間</button>
+        <button type="button" data-range="6h">6時間</button>
+        <button type="button" data-range="24h">24時間</button>
+        <button type="button" data-range="7d">7日</button>
+        <button type="button" data-range="30d">30日</button>
+      </div>
+      <label>種類<select id="dt-kind"></select></label>
+      <label class="check"><input type="checkbox" id="dt-hide-bots">ボットを隠す</label>
+      <p id="dt-note" class="note"></p>
+    </section>
+    <div id="dt-kpis" class="kpis"></div>
+    <section>
+      <h2>種類ごとのまとめ（範囲の中に終わった試合）</h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>種類</th><th>段</th><th>人：出た席</th><th>人：回数</th><th>人：線を越えた</th>
+            <th>ボット：出た席</th><th>ボット：回数</th><th>ボット：線を越えた</th><th>外す線</th></tr></thead>
+          <tbody id="dt-kinds"></tbody>
+        </table>
+      </div>
+      <p class="note">段1（ありえない）は正規のクライアントでは出ない値、段2（疑わしい）は続いたら外す値、数えるだけのものは回線の詰まりでも出るので外さない。今は記録だけで、まだ誰も外しません。回数はパケットの数（同じ入力を3回重ねて送るので、ありえない入力は1つで最大3回）。</p>
+    </section>
+    <section>
+      <h2>検知の一覧<span id="dt-count" class="counts"></span></h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>ゲームサーバー</th><th>試合</th><th>席</th><th>種類</th><th>回</th><th>モード</th><th>中身</th></tr></thead>
+          <tbody id="dt-rows"></tbody>
+        </table>
+      </div>
+      <p class="note">種類ごとに最初の3回と、外す線を越えたときだけ残します。行を押すと、その人の記録と回数を開きます。</p>
+    </section>
+    <section id="dt-detail" hidden>
+      <h2 id="dt-d-title"></h2>
+      <dl id="dt-d-facts" class="facts wide"></dl>
+      <div id="dt-d-meters" class="meters"></div>
+      <h3>種類ごとの回数</h3>
+      <div class="table">
+        <table>
+          <thead id="dt-d-kinds"></thead>
+          <tbody id="dt-d-counts"></tbody>
+        </table>
+      </div>
+      <h3>記録</h3>
+      <div class="table">
+        <table>
+          <thead><tr><th>時刻</th><th>種類</th><th>回</th><th>中身</th></tr></thead>
+          <tbody id="dt-d-rows"></tbody>
+        </table>
+      </div>
+      <button id="dt-d-close" type="button" class="quiet">閉じる</button>
+    </section>
   </div>
 
   <div id="logins" class="screen" hidden>

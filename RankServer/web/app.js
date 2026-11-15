@@ -1,14 +1,15 @@
-// FAIR ARENA 管理ページ（M2c、M3c）：ログインと、画面（概要・サーバー・試合・回線と公平さ・ログインの記録）の切り替え。
+// FAIR ARENA 管理ページ（M2c、M3c、M4c）：ログインと、画面（概要・サーバー・試合・回線と公平さ・検知・ログインの記録）の切り替え。
 // データは全部 /admin/api/v1 の API から読む（専用の道具も同じ API を読む）。画面ごとの中身は overview.js などにある。
 import { api, AuthError } from './api.js';
 import * as overview from './overview.js';
 import * as servers from './servers.js';
 import * as matches from './matches.js';
 import * as fairness from './fairness.js';
+import * as detections from './detections.js';
 import * as logins from './logins.js';
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = { overview, servers, matches, fairness, logins };
+const SCREENS = { overview, servers, matches, fairness, detections, logins };
 const ERRORS = {
   login_failed: '管理者名・パスワード・コードのどれかが違います。',
   locked: '失敗が続いたので、この場所からのログインを5分止めています。',

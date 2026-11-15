@@ -184,7 +184,7 @@ namespace DetectorTest
 
         s.counts[(int)Kind::ViewAhead] = 100;
         s.counts[(int)Kind::Stuffing] = 100;
-        Check(r, !CrossesLine(Kind::ViewAhead, s), "外す線: 届く前の tick は、確かめるまで越えない");
+        Check(r, CrossesLine(Kind::ViewAhead, s), "外す線: 届く前の tick も1回で越える（M4d で段1に上げた）");
         Check(r, !CrossesLine(Kind::Stuffing, s), "外す線: 詰め込みは数えるだけ");
 
         s.speedStrikes = SPEED_STRIKE_LIMIT - 1;
@@ -210,6 +210,11 @@ namespace DetectorTest
         Check(r, clamped && side == RewindClamp::TooOld, "引き戻し: 古すぎる申告は TooOld");
         Check(r, LimitDeclaredRewind(100.0, 6.0, 2, clamped) == LimitDeclaredRewind(100.0, 6.0, 2, clamped, &side),
             "引き戻し: 向きを聞いても、聞かなくても同じ値");
+
+        // 数えるのは大きく超えたときだけ（M4d の計測の値。フレームの詰まり 32/16.6・clumsy 36/29.6・改造のまね 45/16.6）
+        Check(r, !CountsAsOldView(32.0, 16.6) && !CountsAsOldView(36.0, 29.6), "検知: フレームの詰まりと回線の揺れで少し古いだけなら数えない");
+        Check(r, CountsAsOldView(45.0, 16.6), "検知: 信用する範囲を大きく超えた古い申告は数える");
+        Check(r, !CountsAsViewAhead(1.0, 2.0) && CountsAsViewAhead(-17.0, 2.0), "検知: 届く前の申告は、端数を超えて新しいときだけ数える");
     }
 
     void Modes(Result& r)

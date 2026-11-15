@@ -28,6 +28,12 @@
  *   --proxy=HOST:PORT   中継の WebSocket をこのプロキシだけに通す（tools/test_proxy.ps1 と組む）。無ければ Windows の設定
  *   --rebind-at=S       試合が始まって S 秒たったら、ゲームサーバーとの UDP の口を作り直す（1試合に1回。N3 の引っ越しの試験。
  *                       NAT の外向きのポートが変わったまね）。引っ越しの結果は [MIGRATE] の行と、最後の集計に出る
+ *   --netsim=DL,DJ,DP,UL,UJ,UP  試合が始まるたびに、自分の回線を悪くしてもらう（下りの遅延 ms・揺れ ms・ロス %、
+ *                       上りの遅延 ms・揺れ ms・ロス %。後ろは省ける）。検知の誤検知の計測用（M4d。GameServer の --allow-dev が要る）
+ *   --cheat=LIST        改造したクライアントのまね（M4d、検知の試験）。カンマ区切りで pitch・buttons・buffer
+ *                       （10秒に1回ありえない値）、speed（シムを速く回す）、old-view・view-ahead（古い・届く前の tick を
+ *                       見ていたと申告）。Debug ビルドで、手元のサーバー（127.x）相手のときだけ効く
+ *   --cheat-speed=R     speed のときの速さ（既定 1.1 倍）
  */
 #include <enet/enet.h>
 #include <cstddef>
@@ -143,6 +149,8 @@ struct Bot
     uint8_t   histBtn[3]{};
     uint16_t  histYaw[3]{};
     uint16_t  histPitch[3]{};
+    uint32_t  histView[3]{};      ///< 申告する「見ていた tick」（1/256 tick。0 は申告なし。改造のまねのときだけ使う、M4d）
+    uint32_t  lastServerTick = 0; ///< 届いたいちばん新しい GameState の tick
     uint32_t  rng = 1;        ///< 入力生成用の xorshift 状態
     uint64_t sessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
     uint8_t  token[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵
@@ -251,6 +259,39 @@ static double Pct(const std::vector<double>& v, double p)
     return v[i];
 }
 
+/// @brief 改造したクライアントのまね（M4d、検知の試験）。Debug ビルドで、手元のサーバー（127.x）相手のときだけ効く
+struct Cheat
+{
+    bool   pitch = false;      ///< 10秒に1回、上下の向きを範囲外（20000）にする
+    bool   buttons = false;    ///< 10秒に1回、使っていないボタンのビット（128）を立てる
+    bool   buffer = false;     ///< 10秒に1回、バッファの申告を上限より大きく（12）する
+    bool   oldView = false;    ///< 届いた GameState より 40 tick 古い tick を見ていたと申告する
+    bool   viewAhead = false;  ///< 届いた GameState より 20 tick 新しい tick を見ていたと申告する
+    double speed = 1.0;        ///< シムを回す速さ（1.1 なら1割速い）
+    bool Any() const { return pitch || buttons || buffer || oldView || viewAhead || speed != 1.0; }
+};
+
+/// @brief --cheat= の値（カンマ区切り）を読む。知らない名前があれば false
+static bool ParseCheat(const std::string& list, double speed, Cheat& out)
+{
+    size_t pos = 0;
+    while (pos <= list.size())
+    {
+        size_t end = list.find(',', pos);
+        if (end == std::string::npos) end = list.size();
+        const std::string k = list.substr(pos, end - pos);
+        if (k == "pitch") out.pitch = true;
+        else if (k == "buttons") out.buttons = true;
+        else if (k == "buffer") out.buffer = true;
+        else if (k == "old-view") out.oldView = true;
+        else if (k == "view-ahead") out.viewAhead = true;
+        else if (k == "speed") out.speed = speed;
+        else if (!k.empty()) return false;
+        pos = end + 1;
+    }
+    return true;
+}
+
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
@@ -269,7 +310,9 @@ int main(int argc, char** argv)
     double duration = 30.0;
     double joinDelayMs = 0.0;   ///< 試験専用：MatchFound の後、この時間だけ待ってからゲームサーバーに入る
     GameMode gameMode = GameMode::Duel;   ///< 並ぶモード
-    uint32_t netsimDownMs = 0;   ///< 自分の下りを遅らせる(ms)。ATD の計測用（サーバーに --allow-dev が要る、step6）
+    uint32_t netsim[6] = {};     ///< 自分の回線を悪くしてもらう：下りの遅延・揺れ・ロス%、上りの遅延・揺れ・ロス%（サーバーに --allow-dev が要る、step6・M4d）
+    std::string cheatList;       ///< --cheat=（M4d）
+    double cheatSpeed = 1.1;     ///< --cheat-speed=（M4d）
     bool forceRelay = false;     ///< 443番の中継を通す（N2b）
     std::string proxy;           ///< 中継の WebSocket を通すプロキシ（空なら Windows の設定）
     double rebindAtSec = 0.0;    ///< 試合が始まってこの秒数で UDP の口を作り直す（N3 の試験。0 ならしない）
@@ -286,7 +329,19 @@ int main(int argc, char** argv)
         else if (a.rfind("--rate=", 0) == 0)     rate = atof(a.c_str() + 7);
         else if (a.rfind("--duration=", 0) == 0) duration = atof(a.c_str() + 11);
         else if (a.rfind("--join-delay-ms=", 0) == 0) joinDelayMs = atof(a.c_str() + 16);
-        else if (a.rfind("--netsim-down=", 0) == 0)   netsimDownMs = (uint32_t)atoi(a.c_str() + 14);
+        else if (a.rfind("--netsim-down=", 0) == 0)   netsim[0] = (uint32_t)atoi(a.c_str() + 14);
+        else if (a.rfind("--netsim=", 0) == 0)
+        {
+            const char* s = a.c_str() + 9;
+            for (int k = 0; k < 6 && *s; ++k)
+            {
+                char* end = nullptr;
+                netsim[k] = (uint32_t)strtoul(s, &end, 10);
+                s = (*end == ',') ? end + 1 : end;
+            }
+        }
+        else if (a.rfind("--cheat=", 0) == 0)      cheatList = a.substr(8);
+        else if (a.rfind("--cheat-speed=", 0) == 0) cheatSpeed = atof(a.c_str() + 14);
         else if (a == "--force-relay")           forceRelay = true;
         else if (a.rfind("--proxy=", 0) == 0)    proxy = a.substr(8);
         else if (a.rfind("--rebind-at=", 0) == 0) rebindAtSec = atof(a.c_str() + 12);
@@ -300,6 +355,12 @@ int main(int argc, char** argv)
     // 展示の相手役は止まらないボットなので、対戦まで進み、終わりの時間は決め打ちにする。
     // 人数は既定で1（1対1 の相手）。2対2・4人戦には --count=3 を付ける（step4d）
     if (demo) { mode = Mode::Game; duration = 1e9; if (!countSet) count = 1; }
+    Cheat cheat;
+    if (!ParseCheat(cheatList, cheatSpeed, cheat) || cheat.speed <= 0.0)
+    {
+        printf("--cheat は pitch・buttons・buffer・speed・old-view・view-ahead のカンマ区切り、--cheat-speed は正の数です\n");
+        return 1;
+    }
     if (fight) mode = Mode::Game;
 
     if (enet_initialize() != 0) { printf("enet_initialize failed\n"); return 1; }
@@ -310,6 +371,25 @@ int main(int argc, char** argv)
     enet_address_set_host(&mmAddr, host.c_str());   mmAddr.port = MATCH_PORT;
     // 開発用の鍵を信じてよいかは、本当のサーバーの住所で決める（中継のときは、つなぐ先が手元の橋になる）
     const bool trustDevKey = IsLoopbackHost(mmAddr.host);
+    // 改造のまね（M4d）は、Debug ビルドで手元のサーバー（127.x）相手のときだけ。本番のサーバーへは送らない
+    if (cheat.Any())
+    {
+#ifdef NDEBUG
+        printf("[LOAD] --cheat は Debug ビルドだけです（無視しました）\n");
+        cheat = Cheat{};
+#else
+        if (!trustDevKey)
+        {
+            printf("[LOAD] --cheat は手元のサーバー（127.x）相手のときだけです（無視しました）\n");
+            cheat = Cheat{};
+        }
+        else
+        {
+            printf("[LOAD] 改造のまね：%s%s%s%s%s速さ %.2f 倍\n", cheat.pitch ? "pitch " : "", cheat.buttons ? "buttons " : "",
+                cheat.buffer ? "buffer " : "", cheat.oldView ? "old-view " : "", cheat.viewAhead ? "view-ahead " : "", cheat.speed);
+        }
+#endif
+    }
 #ifdef _WIN32
     Relay::Bridge relay;
     uint32_t relayOpens = 1;   ///< 前に見た、中継の WebSocket を開いた回数（増えたら引っ越しで知らせる。N3）
@@ -546,17 +626,24 @@ int main(int argc, char** argv)
                         b->matchMode = gp.mode;
                         b->started = true;          // ここから後に切れたら、戻りに行く（A2）
                         b->graceMs = gp.graceMs;
+                        b->lastServerTick = 0;      // tick は試合ごとに 0 から数え直す（改造のまねの申告に使う、M4d）
+                        b->histView[0] = b->histView[1] = b->histView[2] = 0;
                         b->migrate.Begin(b->gameChannel, b->sessionID, gp.playerID);   // 席が決まったので引っ越しができる（N3）
                         // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
                         printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
                         fflush(stdout);
-                        // ATD の計測用：自分の下りを遅らせてもらう。ほかの人の設定は消えない（step6）
-                        if (netsimDownMs > 0)
+                        // 自分の回線を悪くしてもらう（ATD と誤検知の計測用）。ほかの人の設定は消えない（step6・M4d）
+                        if (netsim[0] || netsim[1] || netsim[2] || netsim[3] || netsim[4] || netsim[5])
                         {
                             NetSimPacket ns{};
                             ns.targetID = gp.playerID;
                             ns.enabled = 1;
-                            ns.downLatencyMs = netsimDownMs;
+                            ns.downLatencyMs = netsim[0];
+                            ns.downJitterMs = netsim[1];
+                            ns.downLossPct = netsim[2];
+                            ns.upLatencyMs = netsim[3];
+                            ns.upJitterMs = netsim[4];
+                            ns.upLossPct = netsim[5];
                             SecureSend(b->gamePeer, b->gameChannel, &ns, sizeof(ns), ENET_PACKET_FLAG_RELIABLE);
                         }
                     }
@@ -589,6 +676,7 @@ int main(int argc, char** argv)
                                 }
                             }
                             b->myAmmo = gs.auth.wAmmo;   // auth は自分の武器の状態
+                            if (gs.serverTick > b->lastServerTick) b->lastServerTick = gs.serverTick;   // 改造のまねの申告に使う（M4d）
                             b->haveState = true;
                             ++b->gsRecv;
 
@@ -841,9 +929,10 @@ int main(int argc, char** argv)
             // 一度に全部送り、サーバーは追いつきに上限があるので吸い出せない。
             // クライアントと同じ上限。
             if (inputAccum > 250.0) inputAccum = 250.0;
-            while (inputAccum >= TICK_MS)
+            const double tickMs = TICK_MS / cheat.speed;   // 改造のまね：シムを速く回す（M4d）
+            while (inputAccum >= tickMs)
             {
-                inputAccum -= TICK_MS;
+                inputAccum -= tickMs;
                 for (auto& b : bots)
                 {
                     if (b.state != St::InGame || !b.gamePeer) continue;
@@ -929,20 +1018,29 @@ int main(int argc, char** argv)
                     }
 
                     ++b.tick;
+                    // 改造のまね（M4d）：10秒に1回、ありえない値を入れる（重ねて送るので、続く3つのパケットに載る）
+                    const bool odd = (b.tick % 600) == 300;
+                    if (cheat.buttons && odd) buttons |= 0x80;
+                    uint32_t view = 0;
+                    if (cheat.oldView && b.lastServerTick > 40) view = (b.lastServerTick - 40) * VIEW_TICK_ONE;
+                    else if (cheat.viewAhead && b.lastServerTick > 0) view = (b.lastServerTick + 20) * VIEW_TICK_ONE;
                     b.histBtn[2] = b.histBtn[1]; b.histBtn[1] = b.histBtn[0]; b.histBtn[0] = buttons;
                     b.histYaw[2] = b.histYaw[1]; b.histYaw[1] = b.histYaw[0];
                     b.histYaw[0] = yaw;
                     b.histPitch[2] = b.histPitch[1]; b.histPitch[1] = b.histPitch[0];
-                    b.histPitch[0] = 0;
+                    b.histPitch[0] = (cheat.pitch && odd) ? 20000 : 0;
+                    b.histView[2] = b.histView[1]; b.histView[1] = b.histView[0];
+                    b.histView[0] = view;
 
                     PlayerInputPacket p{};
                     p.tick = b.tick;
-                    p.bufferTicks = 2;
+                    p.bufferTicks = (cheat.buffer && odd) ? 12 : 2;
                     for (int k = 0; k < 3; ++k)
                     {
                         p.buttons[k] = b.histBtn[k];
                         p.yaw[k] = b.histYaw[k];
                         p.pitch[k] = b.histPitch[k];
+                        p.viewTick[k] = b.histView[k];
                     }
                     SecureSend(b.gamePeer, b.gameChannel, &p, sizeof(p), ENET_PACKET_FLAG_UNSEQUENCED);   // 握手の前は送られない
                 }

@@ -146,7 +146,7 @@ export const DETECT_STAGES = { pitch: 1, buttons: 1, buffer: 1, view_ahead: 1, s
 export const STAGE_NAMES = { 1: 'ありえない', 2: '疑わしい', 3: '数えるだけ' };
 /// 外す線（窓や回数の数はゲームサーバーが決めて送る。設計書 6節）
 export const DETECT_LINES = {
-  pitch: '1回で', buttons: '1回で', buffer: '1回で', view_ahead: '越えない（記録だけで0回か確かめる）',
+  pitch: '1回で', buttons: '1回で', buffer: '1回で', view_ahead: '1回で',
   speed: '速い窓が続いたら', old_view: '窓の中で続いたら', stuffing: '越えない（数えるだけ）',
 };
 export const DETECT_MODE_NAMES = { record: '記録だけ', enforce: '外す', off: '数えていない' };

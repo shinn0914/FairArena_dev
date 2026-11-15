@@ -1063,12 +1063,15 @@ ShotHit GameSession::FindShotTarget(const PendingShot& shot)
         back = LimitDeclaredRewind(back, RewindRttMs(shooter) / TICK_MS, shot.queueWait, clamped, &side);
         if (clamped) vs.clamped++;
 
-        // チートの検知（M4）：届くより新しい tick を見ていた（記録だけ）、古い側への引き戻しが続く（段2）
-        if (side != RewindClamp::None && detectMode != Detect::Mode::Off)
+        // チートの検知（M4）：届くより新しい tick を見ていた（段1）、古い側へ大きく超えた申告が続く（段2）。
+        // 少しだけ超えたものは数えない（回線の揺れとフレームの詰まりで、正直な人も少し超える。M4d の計測）
+        const bool ahead = side == RewindClamp::TooNew && Detect::CountsAsViewAhead(declaredBack, back);
+        const bool old = side == RewindClamp::TooOld && Detect::CountsAsOldView(declaredBack, back);
+        if ((ahead || old) && detectMode != Detect::Mode::Off)
         {
             char b[80];
             std::snprintf(b, sizeof(b), "back=%.1f limit=%.1f qw=%u", declaredBack, back, shot.queueWait);
-            if (side == RewindClamp::TooNew) NoteDetect(shooter, Detect::Kind::ViewAhead, b);
+            if (ahead) NoteDetect(shooter, Detect::Kind::ViewAhead, b);
             else
             {
                 Detect::Seat& d = detect[shooter];

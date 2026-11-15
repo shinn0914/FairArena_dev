@@ -131,12 +131,12 @@ namespace Detect
         case Kind::Pitch:
         case Kind::Buttons:
         case Kind::Buffer:
+        case Kind::ViewAhead:                                // 届く前の申告も、M4d の計測で正直な人は0回だったので段1に上げた
             return s.counts[(int)k] > 0;                     // ありえない入力は1回で
         case Kind::Speed:
             return s.speedStrikes >= SPEED_STRIKE_LIMIT;     // 続けて速かった
         case Kind::OldView:
             return s.oldViewInWindow >= OLDVIEW_LIMIT;       // 窓の中で続いた
-        case Kind::ViewAhead:                                // 0回と確かめるまでは記録だけ
         case Kind::Stuffing:                                 // 回線の詰まりでも起きるので数えるだけ（本人の答え）
         default:
             return false;

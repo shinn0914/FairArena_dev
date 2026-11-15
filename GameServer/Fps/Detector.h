@@ -21,7 +21,7 @@ namespace Detect
         Pitch = 0,      ///< 段1：上下の向きが ±90° を超える
         Buttons = 1,    ///< 段1：使っていないボタンのビットが立っている
         Buffer = 2,     ///< 段1：申告した補間のバッファが上限（7 tick）を超える（版6のクライアントは上限で切る）
-        ViewAhead = 3,  ///< 段1（確かめてから）：入力が届くより新しい tick を見ていたと申告した
+        ViewAhead = 3,  ///< 段1：入力が届くより新しい tick を見ていたと申告した（M4d の計測で、正直な人は荒れた回線でも0回）
         Speed = 4,      ///< 段2：入力の tick が、サーバーの時計より速く進む（時間の改造）
         OldView = 5,    ///< 段2：古い側へ引き戻した申告が続く（隠れる前の相手を撃とうとしている）
         Stuffing = 6,   ///< 数えるだけ：入力が溜まりすぎてキューを組み直した（回線の詰まりでも起きる）
@@ -117,6 +117,20 @@ namespace Detect
     /// 同じ表示の tick のまま何発も撃つので、正直な人でも古い申告が続けて出る（EC2 の本人の試合で3回続いた）
     constexpr uint32_t OLDVIEW_MERGE_TICKS = 60;
 
+    /// 古い申告として数えるのは、信用する範囲（LimitDeclaredRewind の古い端）をこれより大きく超えたときだけ（20 tick＝約333ms）。
+    /// 正直な人も、回線の揺れ（clumsy で最大 6.4 tick）とフレームの詰まりの追いつき（最大 15.5 tick）で少し超える（M4d の計測）。
+    /// 少し超えるだけの申告は判定の側で範囲まで引き戻すので、改造していても得にならない
+    constexpr double OLDVIEW_MARGIN_TICKS = 20.0;
+    /// 届く前の tick の申告として数えるのは、新しい側の端（入力がキューで待った分）をこれより大きく下回ったときだけ（端数の丸めの分）
+    constexpr double VIEWAHEAD_MARGIN_TICKS = 2.0;
+
+    /// @brief 古い側へ引き戻した申告を、古い申告として数えるか
+    /// @param declaredBack 申告した巻き戻し（tick）
+    /// @param limit        引き戻した先（信用する範囲の古い端）
+    inline bool CountsAsOldView(double declaredBack, double limit) { return declaredBack - limit > OLDVIEW_MARGIN_TICKS; }
+    /// @brief 新しい側へ引き戻した申告を、届く前の tick の申告として数えるか（limit は新しい側の端）
+    inline bool CountsAsViewAhead(double declaredBack, double limit) { return limit - declaredBack > VIEWAHEAD_MARGIN_TICKS; }
+
     /**
      * @class WindowCount
      * @brief 直近の windowTicks の間に何回あったかを数える。mergeTicks を渡すと、前に数えた1回から
@@ -162,7 +176,7 @@ namespace Detect
     };
 
     /// @brief この種類で、今の記録が外す線を越えているか（M4e で enforce のときに外す）。
-    ///        届く前の tick の申告は、記録だけのモードで0回と確かめるまで越えない。数えるだけのものも越えない
+    ///        数えるだけのもの（入力の詰め込み）は越えない
     bool CrossesLine(Kind k, const Seat& s);
 
     /// @brief --detect= の値を読む（off・record・enforce）

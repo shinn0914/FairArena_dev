@@ -8,7 +8,7 @@ After=network.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/home/ec2-user/GameServer/GameServer --port=%i
+ExecStart=/home/ec2-user/GameServer/GameServer --port=%i --detect=enforce
 WorkingDirectory=/home/ec2-user/GameServer
 Restart=always
 RestartSec=1

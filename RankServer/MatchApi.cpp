@@ -75,6 +75,7 @@ namespace
         {
         case OUTCOME_DROPPED: return "dropped";
         case OUTCOME_OUT:     return "out";
+        case OUTCOME_KICKED:  return "kicked";
         default:              return "played";
         }
     }
@@ -412,6 +413,7 @@ namespace
             { "ip_changed", (c.flags & CONN_IP_CHANGED) != 0 },
             { "relay", (c.flags & CONN_RELAY) != 0 },
             { "quick", (c.flags & CONN_QUICK) != 0 },
+            { "kicked", (c.flags & CONN_KICKED) != 0 },
             { "value_ms", c.valueMs },
         };
     }

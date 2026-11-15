@@ -102,6 +102,8 @@ void GameSession::Start()
 void GameSession::Update(ENetHost* host)
 {
     if (finished) return;
+    ApplyKicks();   // 外す線を越えた人を外す（M4e）。それで試合が決着することもある
+    if (finished) return;
 
     double now = NowMs();
     if (lastUpdateMs == 0.0) lastUpdateMs = now;
@@ -536,6 +538,43 @@ bool GameSession::TickDropGrace()
     return finished;
 }
 
+void GameSession::ApplyKicks()
+{
+    bool anyOut = false;
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (!kickPending[i]) continue;
+        kickPending[i] = false;
+        if (out[i]) continue;   // もう外れている
+        // 理由を伝えてから切る（信頼する送り方。disconnect_later なので、Kicked が届いてから切れる）
+        if (!dropped[i] && peers[i])
+        {
+            KickedPacket kp{};
+            kp.reason = kickReason[i];
+            SendTo(peers[i], &kp, sizeof(kp), ENET_PACKET_FLAG_RELIABLE);
+            enet_peer_disconnect_later(peers[i], 0);
+        }
+        // 猶予切れと同じく試合から外す（本人の答え）。JoinSession は IsSlotOut で断るので、A2 でも戻れない。
+        // この接続から届くものはもうこの席として扱わず、後で届く切断の知らせも dropped なので数えない
+        dropped[i] = true;
+        out[i] = true;
+        kicked[i] = true;
+        peerIds[i] = 0;
+        players[i].alive = false;
+        players[i].hp = 0;
+        anyOut = true;
+        std::cout << "[Detect] p" << i << " を試合から外しました（理由 " << (int)kickReason[i] << "）\n";
+        AddConnEvent(i, CONN_OUT, CONN_KICKED, 0);
+    }
+    // 残りで続けるか、決着させるかはルールが決める（猶予切れと同じ）
+    if (anyOut)
+    {
+        endHint = END_OUT;
+        rules->OnPlayerOut(*this);
+        if (!finished) endHint = END_SCORE;
+    }
+}
+
 bool GameSession::DownAbsentPlayers()
 {
     bool any = false;
@@ -856,15 +895,21 @@ void GameSession::NoteDetect(int slot, Detect::Kind kind, const std::string& det
     // ずっと続く人がいてもログを埋めないよう、種類ごとに最初の数回だけ1行ずつ出す（残りは試合の終わりにまとめて）
     if (n <= Detect::LOG_FIRST)
         std::cout << "[Detect] p" << i << " " << Detect::Info(kind).name << " #" << n << " " << detail << "\n";
-    // 外す線を越えたら1回だけ残す。外すのは M4e の enforce から（今は記録だけ）
+    // 外す線を越えたら1回だけ残す。enforce なら、次の Update の頭で外す（M4e。数えている途中で席を消さない）
     bool line = false;
     if (!d.overLine && Detect::CrossesLine(kind, d))
     {
         d.overLine = true;
         d.overLineKind = kind;
         line = true;
+        const bool enforce = detectMode == Detect::Mode::Enforce;
         std::cout << "[Detect] p" << i << " 外す線を越えました（" << Detect::Info(kind).name
-            << "、" << Detect::ModeName(detectMode) << "：まだ外しません）\n";
+            << "、" << Detect::ModeName(detectMode) << (enforce ? "：外します）\n" : "：まだ外しません）\n");
+        if (enforce)
+        {
+            kickPending[i] = true;
+            kickReason[i] = Detect::Info(kind).stage == Detect::Stage::Impossible ? KICK_INVALID_INPUT : KICK_REPEATED;
+        }
     }
     // 管理ページへ（ログに出すのと同じとき。M4b）。GameServer が毎ループ取り出して送る
     if (n <= Detect::LOG_FIRST || line)
@@ -875,7 +920,7 @@ void GameSession::NoteDetect(int slot, Detect::Kind kind, const std::string& det
         e.seat = (uint8_t)i;
         e.kind = (uint8_t)kind;
         e.stage = (uint8_t)Detect::Info(kind).stage;
-        e.flags = line ? DETECT_LINE : 0;
+        e.flags = line ? (uint8_t)(DETECT_LINE | (kickPending[i] ? DETECT_KICKED : 0)) : (uint8_t)0;
         e.seatFlags = SeatFlags(i);
         e.mode = (uint8_t)detectMode;
         e.count = n;
@@ -1381,7 +1426,7 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
         AdminSeatSummary& s = sum.seat[i];
         s.team = team[i];
         s.flags = everFlags[i];
-        s.outcome = out[i] ? OUTCOME_OUT : (dropped[i] ? OUTCOME_DROPPED : OUTCOME_PLAYED);
+        s.outcome = kicked[i] ? OUTCOME_KICKED : out[i] ? OUTCOME_OUT : (dropped[i] ? OUTCOME_DROPPED : OUTCOME_PLAYED);
         s.kills = Sat16(statKills[i]);
         s.deaths = Sat16(statDeaths[i]);
         s.drops = drops[i];

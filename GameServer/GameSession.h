@@ -110,7 +110,7 @@ public:
     static bool atdEnabled;
 
     /// @brief チートの検知のモード（M4）。GameServer の --detect=off|record|enforce。
-    ///        既定は記録だけ（数えてログと管理ページに出す。外すのは M4e の enforce から）
+    ///        既定は記録だけ（数えてログと管理ページに出す）。enforce は外す線を越えた人を試合から外す（M4e）
     static Detect::Mode detectMode;
 
     /// @brief その tick の入力がキューに無く、前の入力を使い回した tick 数。
@@ -268,6 +268,11 @@ private:
     // --- チートの検知（M4）---
     Detect::Seat detect[MAX_PLAYERS];   ///< 席ごとの検知の記録（試合ごと）
     bool speedHold = false;              ///< 時間の改造を見る時計を止めているか（ラウンドの合間・試合を止めている間）
+    bool    kickPending[MAX_PLAYERS] = {};   ///< enforce で外す線を越えた。次の Update の頭で外す（M4e）
+    uint8_t kickReason[MAX_PLAYERS] = {};    ///< 送る KickedPacket の理由（KICK_INVALID_INPUT・KICK_REPEATED）
+    bool    kicked[MAX_PLAYERS] = {};        ///< 検知で外した（要約の終わり方に残す）
+    /// @brief 外す線を越えた人を外す。Kicked を送って切り、猶予切れと同じく試合から外す（戻れない。本人の答え）
+    void ApplyKicks();
     /// @brief 検知を1回数える。種類ごとに最初の数回だけログに出し、外す線を越えたら1回だけ残す
     void NoteDetect(int slot, Detect::Kind kind, const std::string& detail);
     /// @brief 試合全体の検知の数をログへ出す（FinishMatch で呼ぶ）

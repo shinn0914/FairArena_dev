@@ -99,7 +99,7 @@ export function sortServices(list) {
 
 export const MODE_NAMES = { duel: '1対1', team: '2対2', ffa: '4人戦' };
 export const END_NAMES = { score: '決着', grace: '切断の猶予切れ', out: '外れた人が出て決着', closed: '結果なしで閉じた' };
-export const OUTCOME_NAMES = { played: '最後まで', dropped: '切れたまま', out: '猶予切れで外れた' };
+export const OUTCOME_NAMES = { played: '最後まで', dropped: '切れたまま', out: '猶予切れで外れた', kicked: '検知で外した' };
 export const SEAT_STATE_NAMES = { playing: '遊んでいる', dropped: '切れている（猶予中）', out: '外れた' };
 export const PHASE_NAMES = { round: 'ラウンド中', interval: '合間', paused: '切断で止めている' };
 export const CONN_NAMES = { drop: '切れた', back: '戻った', out: '猶予切れで外れた', migrate: '引っ越し' };

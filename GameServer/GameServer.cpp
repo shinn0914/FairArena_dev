@@ -442,14 +442,14 @@ int main(int argc, char** argv)
         }
         else if (a.rfind("--detect=", 0) == 0)
         {
-            // チートの検知（M4）。off＝数えない、record＝数えるだけ（既定）、enforce＝外す（M4e から）
+            // チートの検知（M4）。off＝数えない、record＝数えるだけ（既定）、enforce＝外す線を越えた人を外す（M4e）
             Detect::Mode m{};
             if (Detect::ParseMode(a.substr(9), m)) GameSession::detectMode = m;
             else std::cout << "[GameServer] --detect は off・record・enforce のどれかです（記録だけのままにしました）\n";
         }
     }
     std::cout << "[GameServer] 検知: " << Detect::ModeName(GameSession::detectMode)
-        << (GameSession::detectMode == Detect::Mode::Enforce ? "（外すのは M4e から。今は記録だけ）" : "") << "\n";
+        << (GameSession::detectMode == Detect::Mode::Enforce ? "（外す線を越えた人を外す）" : "") << "\n";
 
     // 握手で署名する鍵。読めなければ起動しない（クライアントが誰もつなげなくなるので、黙って続けない）
     SignKeyPair signKey;
@@ -700,9 +700,12 @@ int main(int argc, char** argv)
             {
                 admin.SendRecord(AdminType::Detection, d);
                 if (d.flags & DETECT_LINE)
-                    admin.SendEvent(2, "detect_line", "p" + std::to_string(d.seat) + " が外す線を越えました（" +
-                        AdminDetectKind(d.kind).name + "、" + Detect::ModeName(GameSession::detectMode) +
-                        "） session=" + std::to_string(d.sessionId));
+                {
+                    const bool kick = (d.flags & DETECT_KICKED) != 0;   // enforce で外した（M4e）
+                    admin.SendEvent(2, kick ? "detect_kick" : "detect_line", "p" + std::to_string(d.seat) +
+                        (kick ? " を外しました（" : " が外す線を越えました（") + AdminDetectKind(d.kind).name + "、" +
+                        Detect::ModeName(GameSession::detectMode) + "） session=" + std::to_string(d.sessionId));
+                }
             }
         }
 

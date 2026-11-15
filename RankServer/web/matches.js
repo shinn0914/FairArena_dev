@@ -450,6 +450,9 @@ function connValue(c) {
   }
 }
 
+/// つながりの出来事の名前（外れたのが検知で外したためなら、そう書く。M4e）
+const connName = (c) => (c.kicked ? '検知で外した' : (CONN_NAMES[c.kind] || c.kind));
+
 function connMarks(c) {
   return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '中継' : '',
           c.quick ? 'サーバーが気づく前に戻った' : ''].filter(Boolean).join('・');
@@ -517,7 +520,7 @@ function renderEndedDetail(m) {
     conns.appendChild(el('tr', {}, [
       el('td', { text: fmtTime(c.ts) }),
       el('td', { text: seatName(c.seat, bot(c.seat)) }),
-      el('td', { text: CONN_NAMES[c.kind] || c.kind }),
+      el('td', { text: connName(c) }),
       el('td', { text: connValue(c) }),
       el('td', { text: connMarks(c) }),
     ]));
@@ -542,12 +545,12 @@ async function refreshConns(my) {
     tbody.replaceChildren();
     if (!r.events.length) tbody.appendChild(el('tr', {}, [el('td', { colspan: '7', class: 'muted', text: 'この範囲につながりの出来事はありません。' })]));
     for (const c of r.events) {
-      tbody.appendChild(el('tr', { class: c.kind === 'out' ? 'level-1' : '' }, [
+      tbody.appendChild(el('tr', { class: c.kicked ? 'level-2' : c.kind === 'out' ? 'level-1' : '' }, [
         el('td', { text: fmtTime(c.ts) }),
         el('td', { text: serviceName('gameserver', c.port) }),
         el('td', { text: shortSession(c.session), title: c.session }),
         el('td', { text: `席${c.seat + 1}` }),
-        el('td', { text: CONN_NAMES[c.kind] || c.kind }),
+        el('td', { text: connName(c) }),
         el('td', { text: connValue(c) }),
         el('td', { text: connMarks(c) }),
       ]));

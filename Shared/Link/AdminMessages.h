@@ -255,6 +255,7 @@ struct AdminMatchLive
 static constexpr uint8_t OUTCOME_PLAYED = 0;   ///< 最後までいた
 static constexpr uint8_t OUTCOME_DROPPED = 1;  ///< 切れたまま試合が終わった
 static constexpr uint8_t OUTCOME_OUT = 2;      ///< 猶予が切れて外れた
+static constexpr uint8_t OUTCOME_KICKED = 3;   ///< 検知で外した（M4e）
 
 /// @brief 試合の要約の、1人分。平均は試合中の毎秒の値から
 struct AdminSeatSummary
@@ -328,6 +329,7 @@ static constexpr uint8_t CONN_PAUSED = 1;      ///< 切断で試合を止めた�
 static constexpr uint8_t CONN_IP_CHANGED = 2;  ///< 引っ越しで IP も変わった（ポートだけでなく）
 static constexpr uint8_t CONN_RELAY = 4;       ///< その席は中継の印を申告している
 static constexpr uint8_t CONN_QUICK = 8;       ///< BACK：サーバーが切断に気づく前に戻った（古い接続を差し替えた。長さは古い接続から最後に届いてから）
+static constexpr uint8_t CONN_KICKED = 16;     ///< OUT：猶予切れではなく、検知で外した（M4e）
 
 /// @brief つながりの出来事1件。プレイヤーの IP は載せない
 struct AdminConnEvent

@@ -450,12 +450,12 @@ function connValue(c) {
   }
 }
 
-/// つながりの出来事の名前（外れたのが検知で外したためなら、そう書く。M4e）
-const connName = (c) => (c.kicked ? '検知で外した' : (CONN_NAMES[c.kind] || c.kind));
+/// つながりの出来事の名前（外れたのが検知で外したため・自分で抜けたためなら、そう書く。M4e・版7）
+const connName = (c) => (c.kicked ? '検知で外した' : c.left ? '自分で抜けた' : (CONN_NAMES[c.kind] || c.kind));
 
 function connMarks(c) {
   return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '中継' : '',
-          c.quick ? 'サーバーが気づく前に戻った' : ''].filter(Boolean).join('・');
+          c.quick ? 'サーバーが気づく前に戻った' : '', c.until_end ? '席は試合の終わりまで' : ''].filter(Boolean).join('・');
 }
 
 /// 検知の欄（文字・色・種類ごとの回数の説明）

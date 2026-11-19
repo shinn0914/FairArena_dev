@@ -640,8 +640,9 @@ namespace MatchTest
                 j = get("/matches/" + std::to_string(id), st);
                 Check(r, st == 200 && j["pairs"].size() == 1 && j["pairs"][0]["raw_diff_ms"] == 30.0 &&
                     j["players"][0]["view"]["rewind"][3] == 60 && j["connections"].size() == 1 && j["connections"][0]["kind"] == "back" &&
-                    j["connections"][0]["quick"] == true && j["connections"][0]["paused"] == false,
-                    "api: 終わった試合1つ（組・巻き戻しの分かれ方・つながりの出来事）");
+                    j["connections"][0]["quick"] == true && j["connections"][0]["paused"] == false &&
+                    j["connections"][0]["left"] == false && j["connections"][0]["until_end"] == false,
+                    "api: 終わった試合1つ（組・巻き戻しの分かれ方・つながりの出来事。版7の印もある）");
                 get("/matches/999999", st);
                 Check(r, st == 404, "api: 無い番号の試合は 404");
 

@@ -88,7 +88,7 @@ label.check { display: flex; flex-direction: row; gap: 6px; align-items: center;
 .match table { font-size: 13px; margin: 6px 0; }
 .match th, .match td { padding: 3px 6px; }
 tr.dropped td { background: var(--warn-soft); }
-tr.out td { color: var(--muted); }
+tr.out td, tr.left td { color: var(--muted); }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--bg); }
 tr.open td { box-shadow: inset 0 -2px 0 var(--accent); }

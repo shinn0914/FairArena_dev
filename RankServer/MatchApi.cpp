@@ -65,6 +65,7 @@ namespace
         {
         case SEAT_DROPPED: return "dropped";
         case SEAT_OUT:     return "out";
+        case SEAT_LEFT:    return "left";
         default:           return "playing";
         }
     }
@@ -76,6 +77,7 @@ namespace
         case OUTCOME_DROPPED: return "dropped";
         case OUTCOME_OUT:     return "out";
         case OUTCOME_KICKED:  return "kicked";
+        case OUTCOME_LEFT:    return "left";
         default:              return "played";
         }
     }
@@ -414,6 +416,8 @@ namespace
             { "relay", (c.flags & CONN_RELAY) != 0 },
             { "quick", (c.flags & CONN_QUICK) != 0 },
             { "kicked", (c.flags & CONN_KICKED) != 0 },
+            { "left", (c.flags & CONN_LEFT) != 0 },              // 自分で抜けた（版7）
+            { "until_end", (c.flags & CONN_UNTIL_END) != 0 },    // 席を試合の終わりまで空けておく（版7）
             { "value_ms", c.valueMs },
         };
     }
@@ -478,7 +482,7 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
             for (const LivePoint& p : points)
             {
                 const AdminSeatLive& s = p.seat[i];
-                const bool on = s.state != SEAT_DROPPED && s.state != SEAT_OUT;
+                const bool on = s.state == SEAT_PLAYING;   // 切れている・外れた・抜けた席は線を切る
                 rtt.push_back(on ? json(s.rttMs) : json(nullptr));
                 up.push_back(s.upLossPct);
                 atd.push_back(s.atdMs);

@@ -102,6 +102,7 @@ void NetworkManager::SetSessionKey(uint64_t sessionID, const uint8_t* token,
     std::memcpy(joinToken, token, SESSION_TOKEN_BYTES);
     gameHost = host_;
     gamePort = port_;
+    leaveOnJoin = false;   // 新しい試合（または復帰）では、まず戻る形で名乗る
 }
 
 void NetworkManager::Disconnect()
@@ -396,6 +397,15 @@ void NetworkManager::SendClientStats()
     SendRaw(&p, sizeof(p), false);   // 信頼しない送り方。1つ落ちても次の秒に届く
 }
 
+void NetworkManager::SendLeaveMatch(uint8_t reason)
+{
+    LeaveMatchPacket p{};
+    p.reason = reason;
+    SendRaw(&p, sizeof(p), true);
+    // 届いてから切る（サーバーも受け取ったら切る）。切れたら onPeerDisconnected が来る
+    if (peer && connected) enet_peer_disconnect_later(peer, 0);
+}
+
 void NetworkManager::SendNetSim(uint8_t targetID, bool enabled,
     uint32_t downLatencyMs, uint32_t downJitterMs, uint32_t downLossPct,
     uint32_t upLatencyMs, uint32_t upJitterMs, uint32_t upLossPct)
@@ -429,6 +439,7 @@ void NetworkManager::HandleHello(const uint8_t* data, size_t size)
             JoinSessionPacket jp{};
             jp.sessionID = joinSessionID;
             std::memcpy(jp.token, joinToken, SESSION_TOKEN_BYTES);
+            jp.leave = leaveOnJoin ? 1 : 0;   // 切れた後に「抜ける」を選んだなら、戻らずに抜ける（版7）
             SendRaw(&jp, sizeof(jp), true);   // 信頼パケットで送る
             Debug::Log("[NetworkManager] GameServer と握手しました（暗号化）");
             if (onPeerConnected) onPeerConnected();

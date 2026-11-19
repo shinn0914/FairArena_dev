@@ -28,6 +28,10 @@ public:
 
     /// @brief 開いている間は移動・射撃の入力を止めるために使う。
     bool IsOpen() const { return open; }
+    /// @brief 「試合から抜ける」のボタンを出す（試合中だけ。版7）
+    void EnableLeave(bool on) { leaveEnabled = on; }
+    /// @brief 「試合から抜ける」が2回押された（1回目は確かめるだけ）。読んだら戻す
+    bool TakeLeaveRequest() { const bool r = leaveRequested; leaveRequested = false; return r; }
 
 private:
     /// @brief スライダーの値を 0〜1 で取得する（0=感度, 1=音量）。
@@ -40,4 +44,7 @@ private:
     bool prevEsc = true;        ///< ESC の立ち上がり検出用。作った時点で押していた ESC（マッチングを ESC でやめた直後）では開かない
     bool prevLButton = false;   ///< 左ボタンの立ち上がり検出用
     int  dragging = -1;         ///< つかんでいるスライダー番号。-1 でなし
+    bool leaveEnabled = false;  ///< 「試合から抜ける」を出すか（試合中だけ）
+    bool leaveRequested = false;///< 2回目が押された（GameScene が読む）
+    unsigned long long leaveArmedUntil = 0;   ///< 1回目を押してから、2回目を受け付ける間（GetTickCount64 の ms）。0 なら押されていない
 };

@@ -36,6 +36,9 @@ namespace
     constexpr float MODE_X = 980.0f, MODE_W = 200.0f, MODE_H = 36.0f;   ///< ボタン
     constexpr float DISPLAY_ROW_Y = 84.0f;    ///< 右の列のいちばん上：表示（ウィンドウ／全画面）のボタンの上端
     constexpr float ROUTE_ROW_Y = 130.0f;     ///< その下：通信の経路のボタンの上端（N2b）
+    // 左の列のいちばん下（「ESC で閉じる」の右）：試合から抜けるボタン（試合中だけ、版7）。右の列は数字の行で埋まっている
+    constexpr float LEAVE_X = 330.0f, LEAVE_Y = 596.0f, LEAVE_W = 230.0f, LEAVE_H = 40.0f;
+    constexpr unsigned long long LEAVE_CONFIRM_MS = 3000;   ///< 1回目を押してから、2回目を受け付ける間
 
     /// @brief SpriteBatch 既定は乗算済みアルファ。rgb に a を掛けて渡す。
     DirectX::XMVECTORF32 RGBA(float r, float g, float b, float a)
@@ -97,6 +100,20 @@ void OptionsOverlay::Update(AudioManager& audio)
     // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
+        // 試合から抜ける（版7）。うっかり押さないよう、3秒の間にもう一度押したときだけ抜ける
+        if (leaveEnabled && mx >= LEAVE_X && mx <= LEAVE_X + LEAVE_W && my >= LEAVE_Y && my <= LEAVE_Y + LEAVE_H)
+        {
+            const unsigned long long now = GetTickCount64();
+            if (leaveArmedUntil != 0 && now <= leaveArmedUntil)
+            {
+                leaveRequested = true;
+                leaveArmedUntil = 0;
+                open = false;   // 閉じる。この後は GameScene が「抜けています」を出す
+                dragging = -1;
+                GameSettings::Get().Save();
+            }
+            else leaveArmedUntil = now + LEAVE_CONFIRM_MS;
+        }
         // 表示は押すたびに ウィンドウ ↔ 全画面（ボーダーレス）。窓を変えるのは次のフレームの Window::SyncDisplayMode
         if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= DISPLAY_ROW_Y && my <= DISPLAY_ROW_Y + MODE_H)
         {
@@ -156,6 +173,19 @@ void OptionsOverlay::Draw(Graphics& g)
     g.HudText(UiText::OPTIONS, PANEL_X + 30, PANEL_Y + 26, RGBA(1, 1, 1, 1), 1.3f);
     g.HudText(UiText::OPTIONS_CLOSE, PANEL_X + 30, PANEL_Y + PANEL_H - 70,
         RGBA(0.6f, 0.65f, 0.7f, 1.0f), 0.8f);
+
+    // 試合から抜ける（試合中だけ、版7）。1回押すと赤くなり、文字が確かめる文に変わる
+    if (leaveEnabled)
+    {
+        const bool armed = leaveArmedUntil != 0 && GetTickCount64() <= leaveArmedUntil;
+        g.HudRect(LEAVE_X, LEAVE_Y, LEAVE_W, LEAVE_H, armed ? RGBA(0.70f, 0.18f, 0.16f, 1.0f) : RGBA(0.30f, 0.16f, 0.16f, 1.0f));
+        const char* label = armed ? UiText::OPT_LEAVE_CONFIRM : UiText::OPT_LEAVE;
+        float scale = 0.6f;
+        float w = g.HudMeasure(label, scale).x;
+        if (w > LEAVE_W - 12.0f) { scale *= (LEAVE_W - 12.0f) / w; w = LEAVE_W - 12.0f; }
+        // 字の上下の真ん中は y から 倍率×33 下（表示のボタンと同じ置き方）
+        g.HudText(label, LEAVE_X + (LEAVE_W - w) * 0.5f, LEAVE_Y + LEAVE_H * 0.5f - 33.0f * scale, RGBA(1, 1, 1, 1), scale);
+    }
 
     const char* labels[3] = { UiText::OPT_SENSITIVITY, UiText::OPT_VOLUME, UiText::OPT_FOV };
 

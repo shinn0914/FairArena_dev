@@ -153,7 +153,7 @@ void MatchmakingScene::Update(float dt, Graphics& g)
 
             // 落ちても次の起動で戻れるように、鍵を取っておく
             SessionStore::Save(foundPacket.sessionID, foundPacket.sessionToken,
-                gameHost, foundPacket.gamePort);
+                gameHost, foundPacket.gamePort, mode);
 
             if (!network.ConnectToGameServer())
             {

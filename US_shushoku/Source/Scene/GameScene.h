@@ -34,8 +34,10 @@ public:
      * @param graphics グラフィクス参照
      * @param net      NetworkManager 参照
      */
+     /// @param resume     起動し直して、進行中の試合が残っていた（戻るか抜けるかを先に聞く。版7）
+     /// @param resumeMode その試合のモード（聞く画面に出す）
     GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audio,
-        const std::string& serverIp, bool resume = false);
+        const std::string& serverIp, bool resume = false, GameMode resumeMode = GameMode::Duel);
 
     ~GameScene();
 
@@ -78,6 +80,26 @@ private:
     ///        先に諦めると、サーバーがまだ受け入れる状態で復帰を捨ててしまう
     static constexpr float RECONNECT_MARGIN = 5.0f;
     float reconnectGiveup = RECONNECT_GIVEUP_DEFAULT;
+    /// @brief 席が試合の終わりまで空いているとき（2対2・4人戦、版7）に、繋ぎ直し続ける上限(s)。
+    ///        戻れないと分かるのは、サーバーが「試合は無い」と返したとき
+    static constexpr float RECONNECT_GIVEUP_KEPT = 3600.0f;
+    bool  seatKept = false;      ///< 席が試合の終わりまで空いている（GameStart・ResumeSession の猶予が 0。版7）
+
+    // 切れた側が戻るか選ぶ（版7）
+    bool  askResume = false;     ///< 起動し直したとき、戻るか抜けるかを聞いている（まだ繋がない）
+    bool  leaving = false;       ///< 自分で抜けている途中。サーバーに伝えて、切れるのを待つ
+    uint8_t leaveReason = 0;     ///< LEAVE_MENU・LEAVE_NOT_RETURNING
+    bool  leaveSent = false;     ///< 今の接続で LeaveMatch を送った（この後に切れたら、サーバーは受け取っている）
+    float leaveElapsed = 0.0f;   ///< 抜け始めてからの時間(s)
+    static constexpr float LEAVE_TIMEOUT = 5.0f;   ///< 伝わらなくても、これだけ待ったら抜けたことにする（サーバーは試合の終わりに気づく）
+    bool  prevEnter = true;      ///< Enter・Esc の立ち上がり検出用。作った時点で押していたもの（タイトルの Enter）では反応しない
+    bool  prevEsc = true;
+    /// @brief 抜け始める。試合の中にいれば今の接続で LeaveMatch を送り、繋がっていなければ次の JoinSession で伝える
+    void BeginLeave(uint8_t reason);
+    /// @brief 抜け終えた（サーバーが受け付けた・切れた・待ちきった）。記録を消して結果の画面へ
+    void FinishLeave();
+    /// @brief サーバーが知らせた猶予から、繋ぎ直しを諦めるまでの時間を決める
+    void SetGrace(uint32_t graceMs);
     static constexpr float SESSION_TOUCH_INTERVAL = 5.0f; ///< 復帰記録の時刻を更新する間隔(s)
     float sessionTouchTimer = 0.0f;                       ///< 次の更新までの残り(s)
 

@@ -21,6 +21,7 @@ namespace
         case ResultType::Draw:       return UiText::RESULT_DRAW;
         case ResultType::Cancelled:  return UiText::RESULT_CANCELLED;
         case ResultType::Kicked:     return UiText::RESULT_KICKED;
+        case ResultType::Left:       return UiText::RESULT_LEFT;
         }
         return "";
     }
@@ -36,6 +37,7 @@ namespace
         case ResultType::Draw:       return "DRAW";
         case ResultType::Cancelled:  return "CANCELLED";
         case ResultType::Kicked:     return "KICKED";
+        case ResultType::Left:       return "LEFT";
         }
         return "UNKNOWN";
     }
@@ -111,6 +113,11 @@ void ResultScene::Draw(Graphics& g)
     if (summary.type == ResultType::Kicked)
     {
         CenterText(g, UiText::RESULT_KICKED_REASON, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
+    }
+    // 自分で抜けたときも、スコアの代わりに戻れないことを出す（版7）
+    else if (summary.type == ResultType::Left)
+    {
+        CenterText(g, UiText::RESULT_LEFT_REASON, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
     }
     // 試合が始まらなかったときはスコアが無いので出さない
     else if (summary.type != ResultType::Cancelled)

@@ -33,7 +33,7 @@ namespace
 }
 
 GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audioRef,
-    const std::string& ip,bool resume)
+    const std::string& ip, bool resume, GameMode resumeMode)
     : network(net), audio(audioRef), serverIp(ip)
 {
     world.Initialize(graphics);
@@ -43,19 +43,59 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
 
     WeaponInit(weaponSim, 0);   // 武器0で初期化
     SetNetworkCallbacks();
+    options.EnableLeave(true);     // 試合中のメニューには「試合から抜ける」を出す（版7）
     Input::SetWantCapture(true);   // 試合中はカーソルを画面内に固定して隠す
     if (resume)
     {
-        // 起動直後の復帰。既存の再接続ループにそのまま乗せる。
+        // 起動直後に、進行中の試合が残っていた。先に戻るか抜けるかを聞く（版7）。
         // 試合は既に始まっているので、開始待ちのタイムアウトは掛けない
-        reconnecting = true;
-        reconnectTimer = 0.0f;
-        reconnectElapsed = 0.0f;
+        askResume = true;
+        mode = resumeMode;
         gameStarted = false;
         matchBegun = true;
     }
 }
 
+void GameScene::SetGrace(uint32_t graceMs)
+{
+    // 2対2・4人戦は席が試合の終わりまで空いている（版7）。戻れないと分かるのは、サーバーが「試合は無い」と返したとき
+    seatKept = (graceMs == GRACE_UNTIL_END);
+    reconnectGiveup = seatKept ? RECONNECT_GIVEUP_KEPT : graceMs / 1000.0f + RECONNECT_MARGIN;
+}
+
+void GameScene::BeginLeave(uint8_t reason)
+{
+    if (leaving || finished) return;
+    leaving = true;
+    leaveReason = reason;
+    leaveElapsed = 0.0f;
+    askResume = false;
+    network.SetLeaveOnJoin(true);   // 繋がっていなければ、繋いだときの JoinSession で伝える
+    // 試合の中にいる（繋がって、席に戻っている）なら、今の接続で伝える。届いてからサーバーが切る
+    if (gameStarted && !reconnecting)
+    {
+        network.SendLeaveMatch(reason);
+        leaveSent = true;
+        reconnectTimer = LEAVE_TIMEOUT;   // 切れるのを待つ間は繋ぎ直さない
+    }
+    else
+    {
+        reconnectTimer = 0.0f;            // すぐ繋ぎに行く（JoinSession で抜けると伝える）
+    }
+    gameStarted = false;   // もう入力は送らない
+    reconnecting = true;   // 繋ぎ直しのループで、伝わるのを待つ
+    reconnectElapsed = 0.0f;
+}
+
+void GameScene::FinishLeave()
+{
+    SessionStore::Clear();   // 抜けた試合には、起動し直しても戻らない
+    leaving = false;
+    reconnecting = false;
+    resulttype = ResultType::Left;
+    finished = true;
+    // ここで network.Disconnect() は呼ばない（ENet のイベント処理の最中のことがある。MatchCancelled と同じ）
+}
 
 GameScene::~GameScene()
 {
@@ -182,8 +222,7 @@ void GameScene::SetNetworkCallbacks()
             playerID = id;
             mode = m;
             matchBegun = true;   // 開始待ちのタイムアウトを止める
-            // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
-            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
+            SetGrace(graceMs);   // サーバーの猶予より長く粘る。決着を決めるのはサーバー側
             char b[64];
             sprintf_s(b, "[GameScene] GameStart playerID=%u mode=%u", id, (unsigned)m);
             Debug::Log(b);
@@ -561,6 +600,12 @@ void GameScene::SetNetworkCallbacks()
     network.onPeerDisconnected = [this]()
         {
             if (finished) return;
+            // LeaveMatch を送った後に切れた（届いてから切る形なので、サーバーは受け取っている）。繋ぎ直さない（版7）
+            if (leaving && leaveSent)
+            {
+                FinishLeave();
+                return;
+            }
 
             // すぐリザルトへ行かず、猶予の間サーバーへ繋ぎ直しに行く。
             // 既に再接続中なら計時を巻き戻さない。戻すと諦める条件に
@@ -598,12 +643,19 @@ void GameScene::SetNetworkCallbacks()
         };
     network.onResumeSession = [this](uint8_t id, GameMode m, const uint8_t* rounds, uint32_t graceMs)
         {
+            // 「抜ける」を選んだ後に、戻る形の JoinSession が先に届いていた。戻ったところで抜けると伝える（版7）
+            if (leaving)
+            {
+                network.SendLeaveMatch(leaveReason);
+                leaveSent = true;
+                return;
+            }
             playerID = id;
             mode = m;
             // 起動し直して戻ったときは、まだ誰も割り当てていない。位置は次の GameState で入る
             world.AssignRemotePlayers(playerID, mode);
             for (int t = 0; t < MAX_TEAMS; ++t) teamRounds[t] = rounds[t];
-            reconnectGiveup = graceMs / 1000.0f + RECONNECT_MARGIN;
+            SetGrace(graceMs);
             resyncPending = true;
             peerDropped = false;
             matchBegun = true;
@@ -619,6 +671,13 @@ void GameScene::SetNetworkCallbacks()
     network.onMatchCancelled = [this](uint8_t reason)
         {
             if (finished) return;
+            // 「抜ける」をサーバーが受け付けた。抜けている途中なら、試合がもう無い・席が外れていたときも抜け終えたことにする（版7）
+            if (reason == CANCEL_LEFT || leaving)
+            {
+                Debug::Log("[GameScene] left the match");
+                FinishLeave();
+                return;
+            }
             Debug::Log(reason == CANCEL_UNKNOWN_SESSION
                 ? "[GameScene] match cancelled: the server has no such session"
                 : reason == CANCEL_VERSION
@@ -651,6 +710,28 @@ void GameScene::SetNetworkCallbacks()
 
 void GameScene::Update(float dt, Graphics& g)
 {
+    // 起動し直したとき、進行中の試合に戻るか抜けるかを聞いている（版7）。まだ繋がない
+    if (askResume)
+    {
+        const bool enter = Input::KeyDown(VK_RETURN);
+        const bool esc = Input::KeyDown(VK_ESCAPE);
+        if (enter && !prevEnter)
+        {
+            // 戻る：今までの繋ぎ直しのループに乗せる
+            askResume = false;
+            reconnecting = true;
+            reconnectTimer = 0.0f;
+            reconnectElapsed = 0.0f;
+        }
+        else if (esc && !prevEsc)
+        {
+            BeginLeave(LEAVE_NOT_RETURNING);   // 抜ける：繋いで、JoinSession で戻らずに抜けると伝える
+        }
+        prevEnter = enter;
+        prevEsc = esc;
+        return;
+    }
+
     // 試合が始まる前（最初の GameStart まで）の保険。普通はサーバーが 15秒で
     // 取り消しを送ってくるので、ここで諦めるのはサーバーが何も伝えられない時
     // （止まっている、届かない）だけ。開始前の繋ぎ直しも、この時間の中でだけ試す
@@ -688,7 +769,22 @@ void GameScene::Update(float dt, Graphics& g)
         reconnectElapsed += dt;
         reconnectTimer -= dt;
 
-        if (reconnectElapsed >= reconnectGiveup)
+        // 抜けている途中（版7）。サーバーが受け付けたら上の network.Update の中で終わる。
+        // 伝わらないまま時間が来たら、抜けたことにする（サーバーは試合の終わりか猶予切れで気づく）
+        if (leaving)
+        {
+            leaveElapsed += dt;
+            if (leaveElapsed >= LEAVE_TIMEOUT) { FinishLeave(); return; }
+        }
+        else
+        {
+            // 繋ぎ直している間も、戻らずに抜けられる（Esc の立ち上がり）
+            const bool esc = Input::KeyDown(VK_ESCAPE);
+            if (esc && !prevEsc) { prevEsc = esc; BeginLeave(LEAVE_NOT_RETURNING); return; }
+            prevEsc = esc;
+        }
+
+        if (!leaving && reconnectElapsed >= reconnectGiveup)
         {
             // 猶予切れ。サーバーは既に相手の勝ちで畳んでいる
             SessionStore::Clear();   // 戻れなかったので記録を破棄
@@ -729,6 +825,12 @@ void GameScene::Update(float dt, Graphics& g)
     if (intervalRemain > 0.0f) intervalRemain -= dt;
 
     options.Update(audio);
+    // メニューの「試合から抜ける」が2回押された（版7）。今の接続で伝え、切れるのを待つ
+    if (options.TakeLeaveRequest())
+    {
+        BeginLeave(LEAVE_MENU);
+        return;
+    }
     network.Update();
 #if DEV_TOOLS
     // N3 の試験：F9 でゲームサーバーとの UDP の口を作り直す（NAT の外向きのポートが変わったまね）。
@@ -1409,18 +1511,42 @@ void GameScene::Draw(Graphics& g)
             g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
         }
 
-        // 試合中の切断から繋ぎ直している。開始前の繋ぎ直しは上の表示にまとめる
-        if (reconnecting && matchBegun)
+        // 起動し直したとき：進行中の試合に戻るか抜けるかを聞く（版7）
+        if (askResume)
+        {
+            g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.65f));
+            const std::string ask = UiText::ResumeAsk(mode);
+            DirectX::XMFLOAT2 sz = g.HudMeasure(ask, 1.2f);
+            g.HudText(ask, 640 - sz.x * 0.5f, 290, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
+            DirectX::XMFLOAT2 ksz = g.HudMeasure(UiText::RESUME_ASK_KEYS, 0.9f);
+            g.HudText(UiText::RESUME_ASK_KEYS, 640 - ksz.x * 0.5f, 380, RGBA(1, 1, 1, 1), 0.9f);
+        }
+        // 試合中の切断から繋ぎ直している（または抜けている途中）。開始前の繋ぎ直しは上の表示にまとめる
+        else if (reconnecting && matchBegun)
         {
             g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.55f));
-            const char* msg = UiText::RECONNECTING;
+            const char* msg = leaving ? UiText::LEAVING : UiText::RECONNECTING;
             DirectX::XMFLOAT2 sz = g.HudMeasure(msg, 1.2f);
             g.HudText(msg, 640 - sz.x * 0.5f, 320, RGBA(1.0f, 0.8f, 0.2f, 1.0f), 1.2f);
 
-            char b[32];
-            sprintf_s(b, "%d", (int)(reconnectGiveup - reconnectElapsed));
-            DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
-            g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
+            if (!leaving)
+            {
+                // 2対2・4人戦は席が試合の終わりまで空いているので、残り秒数の代わりにそう出す（版7）
+                if (seatKept)
+                {
+                    DirectX::XMFLOAT2 usz = g.HudMeasure(UiText::RECONNECT_UNTIL_END, 0.9f);
+                    g.HudText(UiText::RECONNECT_UNTIL_END, 640 - usz.x * 0.5f, 385, RGBA(1, 1, 1, 1), 0.9f);
+                }
+                else
+                {
+                    char b[32];
+                    sprintf_s(b, "%d", (int)(reconnectGiveup - reconnectElapsed));
+                    DirectX::XMFLOAT2 nsz = g.HudMeasure(b, 1.6f);
+                    g.HudText(b, 640 - nsz.x * 0.5f, 370, RGBA(1, 1, 1, 1), 1.6f);
+                }
+                DirectX::XMFLOAT2 hsz = g.HudMeasure(UiText::RECONNECT_LEAVE_HINT, 0.8f);
+                g.HudText(UiText::RECONNECT_LEAVE_HINT, 640 - hsz.x * 0.5f, 470, RGBA(0.7f, 0.72f, 0.78f, 1.0f), 0.8f);
+            }
         }
 
         g.EndHUD();

@@ -38,7 +38,7 @@ void SessionStore::SetProfile(const std::string& profile)
     g_profile = profile;
 }
 
-void SessionStore::Save(uint64_t sessionID, const uint8_t* token, const std::string& gameHost, uint16_t gamePort)
+void SessionStore::Save(uint64_t sessionID, const uint8_t* token, const std::string& gameHost, uint16_t gamePort, GameMode mode)
 {
     std::ofstream fs(StorePath());
     if (!fs) { Debug::Log("[SessionStore] 保存に失敗しました"); return; }
@@ -47,6 +47,7 @@ void SessionStore::Save(uint64_t sessionID, const uint8_t* token, const std::str
     fs << "token " << SessionTokenToHex(token) << "\n";   // 16進64文字（版3までは10進の64bit）
     fs << "ip " << gameHost << "\n";     // ロビーではなく、繋いでいたゲームサーバーの住所
     fs << "port " << gamePort << "\n";
+    fs << "mode " << (unsigned)mode << "\n";   // 戻れる長さがモードで違う（版7）。起動し直したときの案内にも使う
     // プロセスをまたぐので壁時計を使う。steady_clock は再起動で基準が変わる
     fs << "time " << (long long)std::time(nullptr) << "\n";
 }
@@ -62,13 +63,14 @@ void SessionStore::Touch()
     uint8_t     tok[SESSION_TOKEN_BYTES] = {};
     std::string ip;
     uint16_t    port = 0;
+    GameMode    mode = GameMode::Duel;
     // 古さで消されないよう上限を最大にして読み、同じ鍵で書き直す（時刻だけが新しくなる）
-    if (Load(sid, tok, ip, port, (std::numeric_limits<int>::max)()))
-        Save(sid, tok, ip, port);
+    if (Load(sid, tok, ip, port, mode, (std::numeric_limits<int>::max)()))
+        Save(sid, tok, ip, port, mode);
 }
 
 bool SessionStore::Load(uint64_t& sessionID, uint8_t* token, std::string& gameHost,
-    uint16_t& gamePort, int maxAgeSec)
+    uint16_t& gamePort, GameMode& mode, int maxAgeSec)
 {
     std::ifstream fs(StorePath());
     if (!fs) return false;
@@ -78,6 +80,7 @@ bool SessionStore::Load(uint64_t& sessionID, uint8_t* token, std::string& gameHo
     std::string ip;
     unsigned    port = 0;    // 65535 を超える壊れた値を見分けるため、いったん unsigned で読む
     long long   saved = 0;
+    unsigned    modeNum = 0;  // 版7より前の記録には無い（1対1 として読む）
 
     std::string key;
     while (fs >> key)
@@ -87,6 +90,7 @@ bool SessionStore::Load(uint64_t& sessionID, uint8_t* token, std::string& gameHo
         else if (key == "ip")    fs >> ip;
         else if (key == "port")  fs >> port;
         else if (key == "time")  fs >> saved;
+        else if (key == "mode")  fs >> modeNum;
         else { std::string skip; fs >> skip; }
     }
 
@@ -105,8 +109,11 @@ bool SessionStore::Load(uint64_t& sessionID, uint8_t* token, std::string& gameHo
         return false;
     }
 
+    // 2対2・4人戦は、席が試合の終わりまで空いている（版7）。長く待って、終わっていればサーバーが「試合は無い」と返す
+    const GameMode m = (modeNum < 3) ? (GameMode)modeNum : GameMode::Duel;
+    const long long limit = KeepsSeatUntilEnd(m) ? (std::max)((long long)maxAgeSec, (long long)MAX_AGE_KEPT_SEC) : maxAgeSec;
     long long age = (long long)std::time(nullptr) - saved;
-    if (age < 0 || age > maxAgeSec)
+    if (age < 0 || age > limit)
     {
         // 古い記録は使わない。残すと毎回の起動で無駄に復帰を試みる
         Clear();
@@ -117,5 +124,6 @@ bool SessionStore::Load(uint64_t& sessionID, uint8_t* token, std::string& gameHo
     std::memcpy(token, tok, SESSION_TOKEN_BYTES);
     gameHost = ip;
     gamePort = (uint16_t)port;
+    mode = m;
     return true;
 }

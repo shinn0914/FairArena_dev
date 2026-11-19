@@ -40,6 +40,12 @@ public:
     void SetSessionKey(uint64_t sessionID, const uint8_t* token,
         const std::string& gameHost, uint16_t gamePort);
 
+    /// @brief 次の JoinSession で「戻らずに抜ける」を伝えるか（版7）。SetSessionKey で戻す
+    void SetLeaveOnJoin(bool on) { leaveOnJoin = on; }
+    /// @brief 自分で試合から抜ける（版7）。今の接続で LeaveMatch を送り、届いてから切る。
+    ///        すぐ切ると、サーバーの ENet が同じ受け取りの中で切断を処理するときに LeaveMatch を捨ててしまう
+    void SendLeaveMatch(uint8_t reason);
+
     /// @brief 接続を切断し ENetHost を解放する。
     void Disconnect();
 
@@ -196,6 +202,7 @@ private:
     bool          trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のゲームサーバーが 127.x のときだけ。中継の橋では決めない）
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）
+    bool        leaveOnJoin = false; ///< 次の JoinSession で「戻らずに抜ける」を伝える（版7）
     uint8_t     joinToken[SESSION_TOKEN_BYTES] = {};   ///< 同スロットの鍵
     std::string gameHost;            ///< 繋ぐゲームサーバーの住所（繋ぎ直しもここへ）
     uint16_t    gamePort = 0;        ///< 同じくポート

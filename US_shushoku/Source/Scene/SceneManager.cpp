@@ -92,7 +92,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);
         break;
     case SceneType::Game:
-        currentScene = std::make_unique<GameScene>(g, *network, audio, serverIp, resumeNextGame);
+        currentScene = std::make_unique<GameScene>(g, *network, audio, serverIp, resumeNextGame, selectedMode);
         resumeNextGame = false;
         break;
     case SceneType::Result:

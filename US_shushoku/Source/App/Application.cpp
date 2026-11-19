@@ -83,12 +83,14 @@ bool Application::Initialize(HINSTANCE hInstance)
     uint8_t     resumeTok[SESSION_TOKEN_BYTES] = {};
     std::string resumeHost;
     uint16_t    resumePort = 0;
-    if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, 60))
+    GameMode    resumeMode = GameMode::Duel;
+    if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, resumeMode, 60))
     {
-        // 進行中の試合が残っている。タイトルを飛ばして復帰へ。
+        // 進行中の試合が残っている。タイトルを飛ばして、戻るか抜けるかを聞く画面へ（版7）。
         // 繋ぎ直す先は記録したゲームサーバー。serverIp（ロビー）は変えない
-        Debug::Log("[Application] 進行中の試合を検出。復帰を試みます");
+        Debug::Log("[Application] 進行中の試合を検出。戻るかを聞きます");
         network.SetSessionKey(resumeSid, resumeTok, resumeHost, resumePort);
+        sceneManager.SetSelectedMode(resumeMode);   // 聞く画面にモードを出す
         sceneManager.SetResumeNextGame(true);
         sceneManager.ChangeScene(SceneType::Game, graphics, network, serverIp);
     }

@@ -154,6 +154,13 @@ namespace UiText
     constexpr const char* WAITING_OPPONENT = "対戦相手を待っています...";
     constexpr const char* RECONNECTING = "再接続しています...";
     constexpr const char* OPPONENT_DISCONNECTED = "対戦相手の接続が切れました";
+    // 切れた側が戻るか選ぶ（版7）
+    constexpr const char* RECONNECT_UNTIL_END = "試合が終わるまで戻れます";   // 2対2・4人戦は席が試合の終わりまで空いている
+    constexpr const char* RECONNECT_LEAVE_HINT = "Esc：試合から抜ける";
+    constexpr const char* LEAVING = "試合から抜けています...";
+    constexpr const char* RESUME_ASK_KEYS = "Enter：試合に戻る　　Esc：試合から抜ける";
+    /// @brief 起動し直したときの問い（「2対2：進行中の試合があります」）
+    inline std::string ResumeAsk(GameMode m) { return std::string(ModeName(m)) + "：進行中の試合があります"; }
     constexpr const char* ELIMINATED = "ELIMINATED";
     inline std::string NextRound(int sec) { return "NEXT " + std::to_string(sec); }
     inline std::string DrawNextRound(int sec) { return "DRAW - NEXT " + std::to_string(sec); }
@@ -169,6 +176,8 @@ namespace UiText
     // --- オプション ---
     constexpr const char* OPTIONS = "オプション";
     constexpr const char* OPTIONS_CLOSE = "ESC で閉じる";
+    constexpr const char* OPT_LEAVE = "試合から抜ける";              // 試合中だけ出す（版7）
+    constexpr const char* OPT_LEAVE_CONFIRM = "もう一度押すと抜けます";
     constexpr const char* OPT_SENSITIVITY = "マウス感度";
     constexpr const char* OPT_VOLUME = "音量";
     constexpr const char* OPT_FOV = "視野角";
@@ -219,6 +228,8 @@ namespace UiText
     constexpr const char* RESULT_CANCELLED = "試合中止";
     constexpr const char* RESULT_KICKED = "試合から外されました";              // 版6：サーバーが不正な操作を見つけた
     constexpr const char* RESULT_KICKED_REASON = "不正な操作が見つかったため、この試合には戻れません";
+    constexpr const char* RESULT_LEFT = "試合から抜けました";                  // 版7：自分で抜けた
+    constexpr const char* RESULT_LEFT_REASON = "この試合には戻れません（試合はほかの人で続きます）";
     /// @brief 4人戦の順位表の順位（同点は同じ順位）
     inline std::string Rank(int n) { return std::to_string(n) + "位"; }
     inline std::string BackToTitleIn(int sec) { return std::to_string(sec) + " 秒後にタイトルへ戻ります"; }

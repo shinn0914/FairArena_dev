@@ -164,6 +164,7 @@ static constexpr int ADMIN_REWIND_BUCKETS = 16;
 static constexpr uint8_t SEAT_PLAYING = 0;
 static constexpr uint8_t SEAT_DROPPED = 1;    ///< 切れていて、猶予の間
 static constexpr uint8_t SEAT_OUT = 2;        ///< 猶予が切れて、試合から外れた
+static constexpr uint8_t SEAT_LEFT = 3;       ///< 自分で抜けた（戻れない。毎ラウンド倒れた扱い、版7）
 
 /// @brief AdminSeatLive::flags・AdminSeatSummary::flags の印
 static constexpr uint8_t SEAT_BOT = 1;        ///< ClientStats にボットの印（申告）
@@ -256,6 +257,7 @@ static constexpr uint8_t OUTCOME_PLAYED = 0;   ///< 最後までいた
 static constexpr uint8_t OUTCOME_DROPPED = 1;  ///< 切れたまま試合が終わった
 static constexpr uint8_t OUTCOME_OUT = 2;      ///< 猶予が切れて外れた
 static constexpr uint8_t OUTCOME_KICKED = 3;   ///< 検知で外した（M4e）
+static constexpr uint8_t OUTCOME_LEFT = 4;     ///< 自分で抜けた（版7）
 
 /// @brief 試合の要約の、1人分。平均は試合中の毎秒の値から
 struct AdminSeatSummary
@@ -330,6 +332,8 @@ static constexpr uint8_t CONN_IP_CHANGED = 2;  ///< 引っ越しで IP も変わ
 static constexpr uint8_t CONN_RELAY = 4;       ///< その席は中継の印を申告している
 static constexpr uint8_t CONN_QUICK = 8;       ///< BACK：サーバーが切断に気づく前に戻った（古い接続を差し替えた。長さは古い接続から最後に届いてから）
 static constexpr uint8_t CONN_KICKED = 16;     ///< OUT：猶予切れではなく、検知で外した（M4e）
+static constexpr uint8_t CONN_LEFT = 32;       ///< OUT：本人が自分で抜けた（メニュー、または切れた後に「戻らない」。版7）
+static constexpr uint8_t CONN_UNTIL_END = 64;  ///< DROP：試合を止めず、席を試合の終わりまで空けておく（2対2・4人戦。版7）
 
 /// @brief つながりの出来事1件。プレイヤーの IP は載せない
 struct AdminConnEvent

@@ -58,14 +58,24 @@ void RoundRules::OnKilled(MatchContext& m)
 
 bool RoundRules::ShouldPause(const MatchContext& m) const
 {
-    // 2チーム制（1対1・2対2）で、どちらかのチームが全員いなくなったら止める。
-    // 相手がいないまま進めても試合にならないので、1対1の切断と同じく猶予を待つ。
-    // 1対1は1人落ちれば止まる（今までと同じ）。2対2の1人だけ、4人戦は止めない
-    if (RuleOf(mode).teams != 2) return false;
-    bool present[MAX_TEAMS] = {};
+    // 止めて待つのは、戻ってくるかもしれない人（切断中で、自分で抜けていない・外れていない）がいるときだけ。
+    // 自分で抜けた人は戻らないので待たない。その人は毎ラウンド倒れた扱いになり、試合は決着がつくまで続く（版7）
+    bool present[MAX_TEAMS] = {};     // チームに、つながっている人がいる
+    bool mayReturn[MAX_TEAMS] = {};   // チームに、戻ってくるかもしれない人がいる
+    bool anyPresent = false, anyMayReturn = false;
     for (int i = 0; i < m.PlayerCount(); ++i)
-        if (!m.IsDropped(i)) present[m.SlotTeam(i)] = true;
-    return !present[0] || !present[1];
+    {
+        const uint8_t t = m.SlotTeam(i);
+        if (!m.IsDropped(i)) { present[t] = true; anyPresent = true; }
+        else if (!m.IsLeft(i) && !m.IsOut(i)) { mayReturn[t] = true; anyMayReturn = true; }
+    }
+    // 2チーム制（1対1・2対2）：どちらかのチームが全員いなくなったら止める。相手がいないまま
+    // 進めても試合にならないので、猶予を待つ。1対1は1人落ちれば止まる。2対2の1人だけなら止めない
+    if (RuleOf(mode).teams == 2)
+        return (!present[0] && mayReturn[0]) || (!present[1] && mayReturn[1]);
+    // 4人戦：1人ずつ落ちても止めない（席は試合の終わりまで空けておく）。全員いなくなったときだけ止める。
+    // これが無いと、誰もいないまま全員が倒れた扱いになり、引き分けのラウンドがいつまでも続く
+    return !anyPresent && anyMayReturn;
 }
 
 void RoundRules::OnGraceExpired(MatchContext& m)

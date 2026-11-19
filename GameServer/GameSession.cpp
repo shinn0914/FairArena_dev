@@ -93,7 +93,7 @@ void GameSession::Start()
         GameStartPacket pkt{};
         pkt.playerID = i;
         pkt.mode = mode;
-        pkt.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
+        pkt.graceMs = GraceMsForClient();
         SendTo(peers[i], &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
@@ -129,9 +129,6 @@ void GameSession::Update(ENetHost* host)
             speedHold = hold;
             for (int i = 0; i < playerCount; ++i) detect[i].speed.Hold(hold, now);
         }
-
-        // 止めていないときは、落ちた人ごとの猶予を減らす。合間も時間は進むので、ここで数える（step2c）
-        if (!paused && TickDropGrace()) return;   // 外れた人が出て、試合が決着した
 
         // ラウンドの合間。数えるのも、明けたら次のラウンドを始めるのもルールの仕事
         if (rules->InInterval())
@@ -240,6 +237,15 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
         if (!MapSupports(pkt.patternID, mode)) return;   // このモードの出現地点が無いマップ（step2c）
         ApplyMapPattern(pkt.patternID);
         BroadcastMapData();
+        return;
+    }
+
+    // 自分で抜ける（版7）。合間でも止めている間でも受ける
+    if (type == PacketType::LeaveMatch && packet->dataLength >= sizeof(LeaveMatchPacket))
+    {
+        LeaveMatchPacket pkt{};
+        std::memcpy(&pkt, packet->data, sizeof(pkt));
+        Leave(senderID, pkt.reason);
         return;
     }
 
@@ -485,19 +491,16 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     // 振り分けで別人と一致しないよう識別子を落としておく
     peerIds[slot] = 0;
 
-    // 試合を止めないときの、この人の猶予（step2c）。止めている間は減らない
-    dropGrace[slot] = graceTicksSetting;
     // 管理ページ：切れた回数と時刻（戻るまでの長さを出す。M3）
     ++drops[slot];
     dropAtMs[slot] = NowMs();
 
-
     if (!rules->ShouldPause(*this))
     {
-        // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる
-        std::cout << "[GameSession] player" << slot
-            << " disconnected. playing on, grace " << (dropGrace[slot] * 1000 / 60) << "ms\n";
-        AddConnEvent(slot, CONN_DROP, 0, (uint32_t)(dropGrace[slot] * 1000 / 60));
+        // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる。
+        // 席は試合の終わりまで空けておく（版7。本人の答え。前は 45秒で外していた）
+        std::cout << "[GameSession] player" << slot << " disconnected. playing on, seat kept until the match ends\n";
+        AddConnEvent(slot, CONN_DROP, CONN_UNTIL_END, 0);
         return;
     }
 
@@ -516,26 +519,55 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     AddConnEvent(slot, CONN_DROP, CONN_PAUSED, (uint32_t)(graceTicks > 0 ? graceTicks * 1000 / 60 : 0));
 }
 
-bool GameSession::TickDropGrace()
+void GameSession::Leave(int slot, uint8_t reason)
 {
-    bool anyOut = false;
+    if (finished || slot < 0 || slot >= playerCount) return;
+    if (left[slot] || out[slot]) return;   // もう抜けている・外れている
+    left[slot] = true;
+
+    // つながったまま抜けた（メニュー）なら、ここから切断中と同じ扱い（毎ラウンド倒れる）。
+    // この接続から届くものは、もうこの席として扱わない。先に積んだものが届いてから切る
+    if (!dropped[slot])
+    {
+        dropped[slot] = true;
+        dropAtMs[slot] = NowMs();
+        peerIds[slot] = 0;
+        if (peers[slot] && peers[slot]->state == ENET_PEER_STATE_CONNECTED) enet_peer_disconnect_later(peers[slot], 0);
+    }
+    std::cout << "[GameSession] player" << slot << " left the match (reason " << (int)reason << "). playing on\n";
+    AddConnEvent(slot, CONN_OUT, CONN_LEFT, 0);
+
+    // 試合を止めていたなら、抜けたことで止める理由（戻ってくるかもしれない人）が無くなったかもしれない。
+    // 無くなったら猶予を解いて再開する（Reconnect と同じく、止めていた間の入力は組み直す）
+    if (graceTicks > 0 && !rules->ShouldPause(*this))
+    {
+        graceTicks = 0;
+        PeerStatusPacket sp{};
+        sp.disconnected = 0;
+        sp.graceRemainMs = 0;
+        for (int i = 0; i < playerCount; ++i)
+        {
+            RestartInputs(i);
+            if (!dropped[i]) SendTo(peers[i], &sp, sizeof(sp), ENET_PACKET_FLAG_RELIABLE);
+        }
+    }
+
+    // つながっている人も、戻ってくるかもしれない人もいなければ、続けても意味が無い。結果を出さずに閉じる。
+    // ほかの人が残っていれば、決着がつくまで続ける（抜けた席は毎ラウンド倒れるので、残った側がラウンドを取る）
     for (int i = 0; i < playerCount; ++i)
-    {
-        if (!dropped[i] || out[i]) continue;
-        if (--dropGrace[i] > 0) continue;
-        out[i] = true;
-        anyOut = true;
-        std::cout << "[GameSession] player" << i << " grace expired. out of the match\n";
-        AddConnEvent(i, CONN_OUT, 0, 0);
-    }
-    // 残りで続けるか、決着させるかはルールが決める（4人戦なら最後の1人の勝ち）
-    if (anyOut)
-    {
-        endHint = END_OUT;   // ここで終われば、管理ページの要約に「外れた人が出て決着」と残す（M3）
-        rules->OnPlayerOut(*this);
-        if (!finished) endHint = END_SCORE;
-    }
-    return finished;
+        if (!dropped[i] || (!left[i] && !out[i])) return;
+    std::cout << "[GameSession] everyone has left\n";
+    CloseMatch();
+}
+
+void GameSession::RestartInputs(int i)
+{
+    inputQueue[i].clear();
+    inDelayQueue[i].clear();   // 模擬回線（上り）で止めていた分も古い番号なので捨てる
+    simStarted[i] = false;
+    tickBudget[i] = BURST_MAX;
+    queueWait[i] = 0;
+    starveRun[i] = 0;
 }
 
 void GameSession::ApplyKicks()
@@ -626,7 +658,6 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     peers[slot] = newPeer;
     peerIds[slot] = newPeer->connectID;
     dropped[slot] = false;
-    dropGrace[slot] = 0;
 
     // 止めるほどの切断が無くなったら、猶予を解除して再開。まだ止めるなら計時を続ける
     const bool paused = rules->ShouldPause(*this);
@@ -638,22 +669,14 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     // ここを復帰した側だけにすると、残った側の入力が猶予の長さぶん遅れ続ける。
     // 止めていなければ（2対2の1人・4人戦）、ほかの人は進み続けていたので触らない
     for (int i = 0; i < playerCount; ++i)
-    {
-        if (!wasPaused && i != slot) continue;
-        inputQueue[i].clear();
-        inDelayQueue[i].clear();   // 模擬回線（上り）で止めていた分も古い番号なので捨てる
-        simStarted[i] = false;
-        tickBudget[i] = BURST_MAX;
-        queueWait[i] = 0;
-        starveRun[i] = 0;
-    }
+        if (wasPaused || i == slot) RestartInputs(i);
 
     // 本人へ: playerID とラウンド数。GameStart と違いスポーンへは戻さない
     ResumeSessionPacket rp{};
     rp.playerID = (uint8_t)slot;
     rp.mode = mode;
     rules->FillResume(rp);
-    rp.graceMs = (uint32_t)(graceTicksSetting * 1000 / 60);
+    rp.graceMs = GraceMsForClient();
     SendTo(newPeer, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
 
     // 止めていたのが解けたら、ほかの全員へ再開を知らせる。
@@ -1365,7 +1388,7 @@ void GameSession::SampleAdmin(AdminMatchLive& live)
     for (int i = 0; i < playerCount; ++i)
     {
         AdminSeatLive& s = live.seat[i];
-        s.state = out[i] ? SEAT_OUT : (dropped[i] ? SEAT_DROPPED : SEAT_PLAYING);
+        s.state = out[i] ? SEAT_OUT : left[i] ? SEAT_LEFT : (dropped[i] ? SEAT_DROPPED : SEAT_PLAYING);
         s.team = team[i];
         s.flags = SeatFlags(i);
         // 申告は 3秒以内に届いたものだけ使う（届かなくなったら空欄にする）
@@ -1426,7 +1449,8 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
         AdminSeatSummary& s = sum.seat[i];
         s.team = team[i];
         s.flags = everFlags[i];
-        s.outcome = kicked[i] ? OUTCOME_KICKED : out[i] ? OUTCOME_OUT : (dropped[i] ? OUTCOME_DROPPED : OUTCOME_PLAYED);
+        s.outcome = kicked[i] ? OUTCOME_KICKED : out[i] ? OUTCOME_OUT : left[i] ? OUTCOME_LEFT
+            : (dropped[i] ? OUTCOME_DROPPED : OUTCOME_PLAYED);
         s.kills = Sat16(statKills[i]);
         s.deaths = Sat16(statDeaths[i]);
         s.drops = drops[i];

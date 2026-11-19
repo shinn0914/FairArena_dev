@@ -83,10 +83,13 @@ public:
     bool IsFinished() const;
     /// @brief そのスロットが切断中か。再接続の受け入れ判定に使う。
     bool IsSlotDropped(int slot) const { return dropped[slot]; }
-    /// @brief そのスロットが猶予切れで試合から外れたか。外れた人は戻れない（step2c）
-    bool IsSlotOut(int slot) const { return out[SafeSlot(slot)]; }
+    /// @brief そのスロットが試合から外れたか（検知で外した・自分で抜けた）。外れた人は戻れない（step2c）
+    bool IsSlotOut(int slot) const { return out[SafeSlot(slot)] || left[SafeSlot(slot)]; }
     /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
     void Reconnect(int slot, ENetPeer* newPeer);
+    /// @brief 自分で試合から抜けた（LeaveMatch、または JoinSession の leave。版7）。席は戻れなくなり、
+    ///        毎ラウンド倒れた扱いになる。試合はほかの人で決着がつくまで続ける（本人の答え）
+    void Leave(int slot, uint8_t reason);
 
     /// @brief 切断から試合を畳むまでの猶予(tick)。既定は30秒。
     ///        検証時は GameServer の --grace-ms で変更できる。
@@ -181,6 +184,7 @@ private:
     int     Hp(int slot) const override { return players[slot].hp; }
     bool    IsDropped(int slot) const override { return dropped[slot]; }
     bool    IsOut(int slot) const override { return out[slot]; }
+    bool    IsLeft(int slot) const override { return left[slot]; }
     void    RespawnAll() override { ResetRound(); }
     void    QueueToAll(const void* data, size_t size) override;
     void    SendToAll(const void* data, size_t size) override;
@@ -216,11 +220,16 @@ private:
     int  graceTicks = 0;                 ///< 試合を止めている間の猶予の残り tick（ルールが止めると決めたとき）
 
     // 止めないときの切断（2対2の1人・4人戦、step2c）。いない人はそのラウンドは倒れた扱いにし、
-    // 1人ずつ猶予を数える。切れたら外れる
-    int  dropGrace[MAX_PLAYERS] = {};    ///< 落ちた人ごとの猶予の残り tick。止めていない間だけ減る
-    bool out[MAX_PLAYERS] = {};          ///< 猶予が切れて試合から外れた。戻れないし、出現もしない
-    /// @brief 落ちた人ごとの猶予を1 tick 減らし、切れた人を外す。試合が終わったら true
-    bool TickDropGrace();
+    // 席は試合の終わりまで空けておく（版7。前は1人ずつ猶予を数えて、切れたら外していた）
+    bool out[MAX_PLAYERS] = {};          ///< 検知で試合から外した。戻れないし、出現もしない
+    bool left[MAX_PLAYERS] = {};         ///< 自分で抜けた（版7）。戻れない。出現はするが、いないので毎ラウンド倒れる
+    /// @brief その席の入力の流れを、次に届いたものから組み直す（復帰・止めていたのを解いたとき）
+    void RestartInputs(int i);
+    /// @brief GameStart・ResumeSession で知らせる猶予。2対2・4人戦は GRACE_UNTIL_END（試合が終わるまで、版7）
+    uint32_t GraceMsForClient() const
+    {
+        return KeepsSeatUntilEnd(mode) ? GRACE_UNTIL_END : (uint32_t)(graceTicksSetting * 1000 / 60);
+    }
     /// @brief いない人を倒れた扱いにする。止めていない間は毎 tick 呼ぶ
     ///        （ラウンドの始めに戻された人も、ここで倒れる）。倒れた人がいれば true
     bool DownAbsentPlayers();

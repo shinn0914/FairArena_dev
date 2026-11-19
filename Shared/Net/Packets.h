@@ -14,7 +14,9 @@
 ///        5：ロビーとゲームサーバーとの通信を暗号化（S。握手のあとは全部 Net/SecureChannel.h で包む）
 ///        6：ClientStats（クライアント → サーバー、1秒ごとの回線の数字）と Kicked（サーバー → クライアント、
 ///           試合から外したこと）を足し、クライアントも申告するバッファを上限で切る（管理と検知の段 M3）
-static constexpr uint16_t PROTOCOL_VERSION = 6;
+///        7：LeaveMatch（クライアント → サーバー、自分で試合から抜ける）と JoinSession の leave を足し、
+///           2対2・4人戦は切れた人の席を試合の終わりまで空けておく（GameStart の graceMs が 0）
+static constexpr uint16_t PROTOCOL_VERSION = 7;
 
 #pragma pack(push,1)
 
@@ -37,6 +39,7 @@ enum class PacketType :uint8_t
 	MatchCancelled = 15,	///< サーバー→クライアント：入った試合は始まらない。この後で接続を切る
 	ClientStats = 16,	///< クライアント→サーバー：1秒ごとの回線とフレームの数字（管理ページに出すだけ。版6）
 	Kicked = 17,		///< サーバー→クライアント：不正な操作が見つかったので試合から外す。この後で接続を切る（版6）
+	LeaveMatch = 18,	///< クライアント→サーバー：自分で試合から抜ける。席は戻れなくなり、試合は決着がつくまで続く（版7）
 };
 
 /// @brief 障害物の AABB：中心と半分の大きさ。Q16.16 の生の値（決定論）。
@@ -54,7 +57,11 @@ struct GameStartPacket
 	uint32_t graceMs;	///< 切断した席をサーバーが空けておく時間。
 	///< クライアントはこれより長く待つこと。試合が終わったと
 	///< 決めるのを、サーバーの側にするため。
+	///< GRACE_UNTIL_END（0）なら試合が終わるまで（2対2・4人戦、版7）
 };
+
+/// @brief GameStart・ResumeSession の graceMs：切れた人の席を、試合が終わるまで空けておく（2対2・4人戦、版7）
+static constexpr uint32_t GRACE_UNTIL_END = 0;
 
 /**
  * @struct PlayerInputPacket
@@ -229,6 +236,7 @@ struct JoinSessionPacket
 	uint16_t   version = PROTOCOL_VERSION;   ///< 違えばサーバーは CANCEL_VERSION で断る
 	uint64_t   sessionID;   ///< 64bit。マッチングを再起動しても前の試合と重ならない
 	uint8_t    token[SESSION_TOKEN_BYTES];   ///< 席の鍵（256bit、版4から）
+	uint8_t    leave = 0;   ///< 1 なら戻らずに抜ける（切れた後に「抜ける」を選んだ。サーバーは CANCEL_LEFT を返して切る。版7）
 };
 
 /**
@@ -250,6 +258,7 @@ struct ResumeSessionPacket
 static constexpr uint8_t CANCEL_NO_OPPONENT = 0;      ///< 相手が時間内に入ってこなかった
 static constexpr uint8_t CANCEL_UNKNOWN_SESSION = 1;  ///< そのセッションは無い（サーバーが起動し直したか、試合が終わった）
 static constexpr uint8_t CANCEL_VERSION = 2;          ///< JoinSession の版が違う（古いクライアント）
+static constexpr uint8_t CANCEL_LEFT = 3;             ///< JoinSession の leave を受け付けた。その席は抜けた扱いになった（版7）
 
 /// @brief サーバー→クライアント：このクライアントが入った試合は始まらない、またはもう無い。
 ///        サーバーが接続を切る直前に送る。クライアントは回線が切れたと思って
@@ -297,6 +306,22 @@ struct KickedPacket
 {
 	PacketType type = PacketType::Kicked;
 	uint8_t    reason;
+};
+
+/// @brief LeaveMatchPacket::reason の値（管理ページに出すだけ）
+static constexpr uint8_t LEAVE_MENU = 0;           ///< 試合中のメニューから抜けた
+static constexpr uint8_t LEAVE_NOT_RETURNING = 1;  ///< 切れた後に「戻らない」を選んだ
+
+/**
+ * @struct LeaveMatchPacket
+ * @brief クライアント → サーバー（信頼する送り方）：自分で試合から抜ける（版7）。
+ *        サーバーはその席を「抜けた」にして接続を切る。席は戻れなくなり、毎ラウンド倒れた扱いになる。
+ *        試合はほかの人で決着がつくまで続ける（本人の答え）。つながっていないときは JoinSession の leave で伝える
+ */
+struct LeaveMatchPacket
+{
+	PacketType type = PacketType::LeaveMatch;
+	uint8_t    reason = LEAVE_MENU;
 };
 
 #pragma pack(pop)

@@ -244,6 +244,16 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
                     return;
                 }
 
+                // 切れた後に「戻らない」を選んだ（版7）。戻さずに抜けた扱いにして、受け付けたことを伝えて切る。
+                // 試合はほかの人で続く。サーバーがまだ切断に気づいていなければ、古い接続も Leave が切る
+                if (jp.leave)
+                {
+                    ps.session->Leave(s, LEAVE_NOT_RETURNING);
+                    std::cout << "[GameServer] JoinSession leave sid=" << jp.sessionID << " slot=" << s << "\n";
+                    CancelPeer(peer, CANCEL_LEFT);
+                    return;
+                }
+
                 ENetPeer* old = ps.peer[s];
                 if (old && old != peer && old->state == ENET_PEER_STATE_CONNECTED)
                     enet_peer_disconnect_later(old, 0);
@@ -252,6 +262,13 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
                 ps.session->Reconnect(s, peer);
                 std::cout << "[GameServer] Reconnect sid=" << jp.sessionID
                     << " slot=" << s << "\n";
+                return;
+            }
+
+            // 始まる前に「抜ける」が届いた（版7）。席に座らせない。そろわないので、ほかの人の予約は期限で取り消される
+            if (jp.leave)
+            {
+                CancelPeer(peer, CANCEL_LEFT);
                 return;
             }
 

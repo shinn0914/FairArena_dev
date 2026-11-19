@@ -34,6 +34,8 @@
  *                       （10秒に1回ありえない値）、speed（シムを速く回す）、old-view・view-ahead（古い・届く前の tick を
  *                       見ていたと申告）。Debug ビルドで、手元のサーバー（127.x）相手のときだけ効く
  *   --cheat-speed=R     speed のときの速さ（既定 1.1 倍）
+ *   --leave-at=S        試合が始まって S 秒たったら、自分で試合から抜ける（LeaveMatch。版7の試験。--demo なら並び直す）
+ *   --resume-leave      試合の途中で切れたら、戻らずに抜ける（JoinSession の leave。版7の試験。--demo と一緒に使う）
  */
 #include <enet/enet.h>
 #include <cstddef>
@@ -75,6 +77,7 @@ static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待�
 /// どちらもクライアントの RECONNECT_INTERVAL・RECONNECT_MARGIN と同じ（試合が終わったと決めるのはサーバー）
 static constexpr double   DEMO_RESUME_RETRY_MS = 3000.0;
 static constexpr double   DEMO_RESUME_MARGIN_MS = 5000.0;
+static constexpr double   DEMO_RESUME_CAP_MS = 3600000.0;   ///< 席が試合の終わりまで空いているとき（版7）に、戻りに行き続ける上限
 /// 壁の向こうの敵へ回り込むとき、同じ向きへ横に動き続ける tick 数。抜けられなければ向きを変える
 /// （外壁の角などで、片側へは回れないことがある）
 static constexpr uint32_t BOT_DETOUR_TICKS = 150;
@@ -183,6 +186,7 @@ struct Bot
     double   resumeStartMs = 0.0;     ///< 戻りに行き始めた時刻
     double   resumeNextMs = 0.0;      ///< 次につなぎに行く時刻
     bool     resumeLinked = false;    ///< 戻る途中の接続がつながった（握手と ResumeSession を待っている）
+    double   leaveAtMs = 0.0;         ///< --leave-at：この時刻に自分で抜ける（0 は予定なし。版7の試験）
 };
 
 /// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
@@ -246,8 +250,11 @@ static void BeginResume(Bot& b, double now)
     b.resumeStartMs = now;
     b.resumeNextMs = now;    // 1回目はすぐ
     b.resumeLinked = false;
-    printf("[DEMO] bot=%d slot=%u 試合から切れました。戻りに行きます（猶予 %.0f 秒）\n",
-        b.id, (unsigned)b.slot, b.graceMs / 1000.0);
+    if (b.graceMs == GRACE_UNTIL_END)
+        printf("[DEMO] bot=%d slot=%u 試合から切れました。戻りに行きます（席は試合の終わりまで空いている）\n", b.id, (unsigned)b.slot);
+    else
+        printf("[DEMO] bot=%d slot=%u 試合から切れました。戻りに行きます（猶予 %.0f 秒）\n",
+            b.id, (unsigned)b.slot, b.graceMs / 1000.0);
     fflush(stdout);
 }
 
@@ -316,6 +323,8 @@ int main(int argc, char** argv)
     bool forceRelay = false;     ///< 443番の中継を通す（N2b）
     std::string proxy;           ///< 中継の WebSocket を通すプロキシ（空なら Windows の設定）
     double rebindAtSec = 0.0;    ///< 試合が始まってこの秒数で UDP の口を作り直す（N3 の試験。0 ならしない）
+    double leaveAtSec = 0.0;     ///< 試合が始まってこの秒数で自分で抜ける（版7の試験。0 なら抜けない）
+    bool   resumeLeave = false;  ///< 切れたら戻らずに抜ける（版7の試験）
 
     for (int i = 1; i < argc; ++i)
     {
@@ -345,6 +354,8 @@ int main(int argc, char** argv)
         else if (a == "--force-relay")           forceRelay = true;
         else if (a.rfind("--proxy=", 0) == 0)    proxy = a.substr(8);
         else if (a.rfind("--rebind-at=", 0) == 0) rebindAtSec = atof(a.c_str() + 12);
+        else if (a.rfind("--leave-at=", 0) == 0)  leaveAtSec = atof(a.c_str() + 11);
+        else if (a == "--resume-leave")          resumeLeave = true;
         else if (a.rfind("--game-mode=", 0) == 0)
         {
             std::string m = a.substr(12);
@@ -601,6 +612,7 @@ int main(int argc, char** argv)
                         JoinSessionPacket jp{};
                         jp.sessionID = b->sessionID;
                         std::memcpy(jp.token, b->token, SESSION_TOKEN_BYTES);
+                        jp.leave = (resumeLeave && b->state == St::Resuming) ? 1 : 0;   // 戻らずに抜ける（版7の試験）
                         SecureSend(b->gamePeer, b->gameChannel, &jp, sizeof(jp), ENET_PACKET_FLAG_RELIABLE);
                     }
                     else b->state = St::Failed;
@@ -625,6 +637,7 @@ int main(int argc, char** argv)
                         b->slot = gp.playerID;
                         b->matchMode = gp.mode;
                         b->started = true;          // ここから後に切れたら、戻りに行く（A2）
+                        b->leaveAtMs = (leaveAtSec > 0.0) ? NowMs() + leaveAtSec * 1000.0 : 0.0;   // 版7の試験
                         b->graceMs = gp.graceMs;
                         b->lastServerTick = 0;      // tick は試合ごとに 0 から数え直す（改造のまねの申告に使う、M4d）
                         b->histView[0] = b->histView[1] = b->histView[2] = 0;
@@ -734,8 +747,16 @@ int main(int argc, char** argv)
                     }
                     else if (pt == PacketType::MatchCancelled)
                     {
-                        // 入ろうとした試合がもう無い（相手が来なかった・戻る前に終わった・猶予が切れた）。直後に切断が来る
-                        if (b->state == St::Resuming)
+                        // 入ろうとした試合がもう無い（相手が来なかった・戻る前に終わった・猶予が切れた）、
+                        // または「抜ける」を受け付けた（版7）。直後に切断が来る
+                        MatchCancelledPacket cp{};
+                        if (ev.packet->dataLength >= sizeof(cp)) std::memcpy(&cp, ev.packet->data, sizeof(cp));
+                        if (cp.reason == CANCEL_LEFT)
+                        {
+                            printf("[DEMO] bot=%d slot=%u 戻らずに試合から抜けました\n", b->id, (unsigned)b->slot);
+                            fflush(stdout);
+                        }
+                        else if (b->state == St::Resuming)
                         {
                             printf("[DEMO] bot=%d slot=%u 戻る前に試合が終わっていました。並び直します\n", b->id, (unsigned)b->slot);
                             fflush(stdout);
@@ -845,6 +866,23 @@ int main(int argc, char** argv)
             SecureSend(b.gamePeer, b.gameChannel, &p, sizeof(p), ENET_PACKET_FLAG_UNSEQUENCED);
         }
 
+        // --- 試験：試合が始まって --leave-at 秒たったら、自分で抜ける（版7）---
+        for (auto& b : bots)
+        {
+            if (b.state != St::InGame || !b.gamePeer || b.leaveAtMs == 0.0 || now < b.leaveAtMs) continue;
+            b.leaveAtMs = 0.0;
+            LeaveMatchPacket lp{};
+            lp.reason = LEAVE_MENU;
+            SecureSend(b.gamePeer, b.gameChannel, &lp, sizeof(lp), ENET_PACKET_FLAG_RELIABLE);
+            // 届いてから切る。すぐ切ると（disconnect_now）、サーバーの ENet は同じ受け取りの中で切断を処理するときに、
+            // まだ渡していない LeaveMatch を捨ててしまう（ただの切断になる）。このピアはもう使わないので手放す
+            enet_peer_disconnect_later(b.gamePeer, 0);
+            b.gamePeer = nullptr;
+            printf("[DEMO] bot=%d slot=%u 自分で試合から抜けました\n", b.id, (unsigned)b.slot);
+            fflush(stdout);
+            b.state = St::Failed;
+        }
+
         // --- 試験：試合が始まって --rebind-at 秒たったら、UDP の口を作り直す（1試合に1回。N3）---
         if (rebindAtSec > 0.0 && !bots.empty())
         {
@@ -867,7 +905,10 @@ int main(int argc, char** argv)
         for (auto& b : bots)
         {
             if (b.state != St::Resuming) continue;
-            if (now - b.resumeStartMs >= b.graceMs + DEMO_RESUME_MARGIN_MS)
+            // 2対2・4人戦は席が試合の終わりまで空いている（版7）。戻れないと分かるのはサーバーが「試合は無い」と返したとき。
+            // 届かない回線で試し続けないよう、上限は1時間にする
+            const double giveupMs = (b.graceMs == GRACE_UNTIL_END) ? DEMO_RESUME_CAP_MS : b.graceMs + DEMO_RESUME_MARGIN_MS;
+            if (now - b.resumeStartMs >= giveupMs)
             {
                 printf("[DEMO] bot=%d slot=%u 猶予のうちに戻れませんでした。並び直します\n", b.id, (unsigned)b.slot);
                 fflush(stdout);

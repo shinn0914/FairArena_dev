@@ -29,7 +29,8 @@ public:
     virtual bool    IsAlive(int slot) const = 0;    ///< このラウンドで倒れていない
     virtual int     Hp(int slot) const = 0;
     virtual bool    IsDropped(int slot) const = 0;  ///< 切断中（猶予の間）
-    virtual bool    IsOut(int slot) const = 0;      ///< 猶予が切れて、試合から外れた（戻れない）
+    virtual bool    IsOut(int slot) const = 0;      ///< 試合から外された（検知、M4e。戻れないし、出現もしない）
+    virtual bool    IsLeft(int slot) const = 0;     ///< 自分で抜けた（戻れない。切断中と同じく毎ラウンド倒れた扱い。版7）
 
     /// @brief 外れた人を除く全員を出現地点（マップが決める）へ戻し、シム・入力・武器を初期化する
     virtual void RespawnAll() = 0;
@@ -64,12 +65,13 @@ public:
     virtual void OnKilled(MatchContext& m) = 0;
     /// @brief 切断で試合を止めるか（step2c）。止めている間はシムも入力も進めず、
     ///        試合全体の猶予（OnGraceExpired）を数える。止めないときは、いない人は
-    ///        そのラウンドは倒れた扱いになり、1人ずつの猶予（OnPlayerOut）を数える
+    ///        そのラウンドは倒れた扱いになり、席は試合の終わりまで空けておく（版7）。
+    ///        自分で抜けた人は戻らないので、その人のためには止めない
     virtual bool ShouldPause(const MatchContext& m) const = 0;
     /// @brief 止めている間の猶予が切れた。勝敗を決めて、試合を閉じる
     virtual void OnGraceExpired(MatchContext& m) = 0;
-    /// @brief 止めていないときに、1人の猶予が切れて試合から外れた（step2c）。
-    ///        残りで試合を続けるか、決着させるかを決める
+    /// @brief 止めていないときに、誰かが試合から外れた（検知で外した、M4e）。
+    ///        残りで試合を続けるか、決着させるかを決める（自分で抜けた人では呼ばない。試合は決着がつくまで続ける）
     virtual void OnPlayerOut(MatchContext& m) = 0;
 
     /// @brief GameState に載せる、ラウンドの残り tick

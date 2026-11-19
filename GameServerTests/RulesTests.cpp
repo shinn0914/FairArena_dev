@@ -23,7 +23,7 @@ namespace RulesTest
     public:
         explicit FakeMatch(GameMode m) : mode(m), count(RuleOf(m).players)
         {
-            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = true; hp[i] = 100; dropped[i] = false; out[i] = false; }
+            for (int i = 0; i < MAX_PLAYERS; ++i) { alive[i] = true; hp[i] = 100; dropped[i] = false; out[i] = false; left[i] = false; }
         }
 
         int     PlayerCount() const override { return count; }
@@ -32,6 +32,7 @@ namespace RulesTest
         int     Hp(int slot) const override { return hp[slot]; }
         bool    IsDropped(int slot) const override { return dropped[slot]; }
         bool    IsOut(int slot) const override { return out[slot]; }
+        bool    IsLeft(int slot) const override { return left[slot]; }
 
         void RespawnAll() override
         {
@@ -55,6 +56,7 @@ namespace RulesTest
         int  hp[MAX_PLAYERS];
         bool dropped[MAX_PLAYERS];
         bool out[MAX_PLAYERS];
+        bool left[MAX_PLAYERS];
 
         // ルールから届いたもの
         int  respawns = 0;       ///< RespawnAll の回数
@@ -320,7 +322,49 @@ namespace RulesTest
             FakeMatch m(GameMode::FreeForAll);
             auto rules = MakeRules(GameMode::FreeForAll);
             m.dropped[0] = m.dropped[1] = m.dropped[2] = true;
-            Check(r, !rules->ShouldPause(m), "pause: 4人戦は何人落ちても止めない");
+            Check(r, !rules->ShouldPause(m), "pause: 4人戦は1人でも残っていれば止めない");
+            m.dropped[3] = true;
+            Check(r, rules->ShouldPause(m), "pause: 4人戦で全員いなくなったら止める（版7）");
+            m.left[0] = m.left[1] = m.left[2] = m.left[3] = true;
+            Check(r, !rules->ShouldPause(m), "pause: 4人戦で全員が自分で抜けたら止めない（戻ってくる人がいない）");
+        }
+    }
+
+    /// @brief 自分で抜けた人のためには止めない（版7）。抜けた人は戻らないので、試合は決着がつくまで続ける
+    inline void TestLeftPause(Result& r)
+    {
+        {
+            FakeMatch m(GameMode::Duel);
+            auto rules = MakeRules(GameMode::Duel);
+            m.dropped[1] = true;
+            m.left[1] = true;
+            Check(r, !rules->ShouldPause(m), "left: 1対1 で相手が抜けたら止めずに続ける");
+            m.dropped[0] = true;
+            Check(r, rules->ShouldPause(m), "left: 抜けた相手の残った方も落ちたら、戻ってくるのを待って止める");
+        }
+        {
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.dropped[1] = m.dropped[3] = true;
+            m.left[1] = true;
+            Check(r, rules->ShouldPause(m), "left: 2対2 で1人が抜け、もう1人が落ちたら、戻るのを待って止める");
+            m.left[3] = true;
+            Check(r, !rules->ShouldPause(m), "left: 2対2 で片方のチームが2人とも抜けたら止めずに続ける");
+        }
+        {
+            // 抜けた人は出現するが、いないので倒れる。残ったチームがラウンドを取り、先取数で決着する
+            FakeMatch m(GameMode::Team);
+            auto rules = MakeRules(GameMode::Team);
+            m.dropped[1] = m.dropped[3] = true;
+            m.left[1] = m.left[3] = true;
+            const int toWin = RuleOf(GameMode::Team).roundsToWin;
+            for (int k = 0; k < toWin && !m.finished; ++k)
+            {
+                Kill(m, *rules, 1);
+                Kill(m, *rules, 3);
+                if (!m.finished) FinishInterval(m, *rules);
+            }
+            Check(r, m.finished && m.lastGameEnd.winnerTeam == 0, "left: 抜けたチームは毎ラウンド倒れ、残ったチーム0が先取数で勝つ");
         }
     }
 
@@ -379,6 +423,7 @@ void RunRulesTests(Test::Result& r)
     RulesTest::TestFfaRounds(r);
     RulesTest::TestFfaTimeUp(r);
     RulesTest::TestPauseRule(r);
+    RulesTest::TestLeftPause(r);
     RulesTest::TestTeamGraceExpired(r);
     RulesTest::TestPlayerOut(r);
 }

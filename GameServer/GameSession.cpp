@@ -143,8 +143,9 @@ void GameSession::Update(ENetHost* host)
         {
             --graceTicks;
             // 予算も同時に減らす。復帰で余った分は予算に残るので、
-            // 「実際に試合を止めた合計時間」で上限が掛かる
-            if (graceBudgetTicks > 0) --graceBudgetTicks;
+            // 「実際に試合を止めた合計時間」で上限が掛かる。
+            // 減らすのは待たされている人がいる間だけ（全員いない間は、誰も待たされていない）
+            if (graceBudgetTicks > 0 && AnyonePresent()) --graceBudgetTicks;
 
             if (graceTicks <= 0)
             {
@@ -512,6 +513,13 @@ void GameSession::OnDisconnect(ENetPeer* peer)
         graceTicks = (graceBudgetTicks < graceTicksSetting)
             ? graceBudgetTicks : graceTicksSetting;
     }
+    // 2対2・4人戦で全員いなくなった（展示の PC で回線が落ちて、同じ PC のボットも一緒に切れたときなど）。
+    // 待たされている人はいないので、長く待つ（ふだんの猶予の4倍＝3分、本人の答え）。予算には縛られない
+    if (KeepsSeatUntilEnd(mode) && !AnyonePresent())
+    {
+        const int allGone = graceTicksSetting * ALL_GONE_GRACE_MULT;
+        if (graceTicks < allGone) graceTicks = allGone;
+    }
 
     std::cout << "[GameSession] player" << slot
         << " disconnected. grace " << (graceTicks * 1000 / 60)
@@ -662,6 +670,9 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     // 止めるほどの切断が無くなったら、猶予を解除して再開。まだ止めるなら計時を続ける
     const bool paused = rules->ShouldPause(*this);
     if (!paused) graceTicks = 0;
+    // 全員いなかった間の長い猶予（3分）のまま、戻った人を待たせない。誰かが戻ったら、ふだんの猶予に戻す
+    else if (graceTicks > graceTicksSetting && AnyonePresent())
+        graceTicks = (graceBudgetTicks < graceTicksSetting) ? graceBudgetTicks : graceTicksSetting;
 
     // 復帰した側は tick を権威状態に貼り替えるので、サーバーも
     // このスロットの入力を次に届いたものから組み直す。

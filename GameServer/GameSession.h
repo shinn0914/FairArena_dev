@@ -239,6 +239,16 @@ private:
     ///        試合をいつまでも止めておくことはできない。
     static constexpr int GRACE_BUDGET_MULT = 2;
     int graceBudgetTicks = graceTicksSetting * GRACE_BUDGET_MULT;
+    /// @brief 2対2・4人戦で全員いなくなったときに待つ時間を、1回の切断の猶予の何倍にするか（45秒 × 4 ＝ 3分、本人の答え）。
+    ///        展示の PC のようにボットも同じ PC で動かしていると、回線が落ちたときに全員が一緒に切れる
+    static constexpr int ALL_GONE_GRACE_MULT = 4;
+    /// @brief つながっている人が1人でもいるか（切断中・自分で抜けた人は数えない）
+    bool AnyonePresent() const
+    {
+        for (int i = 0; i < playerCount; ++i)
+            if (!dropped[i]) return true;
+        return false;
+    }
 
     bool firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか
 

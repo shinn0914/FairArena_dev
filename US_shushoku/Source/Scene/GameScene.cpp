@@ -658,6 +658,8 @@ void GameScene::SetNetworkCallbacks()
             SetGrace(graceMs);
             resyncPending = true;
             peerDropped = false;
+            // いない人の印は、この後にサーバーが今の分をまとめて送ってくる（PlayerConn。A2）
+            for (int s = 0; s < MAX_PLAYERS; ++s) away[s] = false;
             matchBegun = true;
             // 抜けている間の RoundEnd・RoundStart は届いていない。合間のまま止まっていると
             // GameState を見ずに同期できないので、ラウンド中として待つ（合間ならサーバーは
@@ -688,6 +690,10 @@ void GameScene::SetNetworkCallbacks()
             // 始まる前なら取り消し。試合の途中から復帰しようとして「無い」と言われたなら、
             // その試合はもう終わっている。50秒繋ぎ直しを続けず、切断として結果へ進む
             resulttype = matchBegun ? ResultType::Disconnect : ResultType::Cancelled;
+            // 結果の画面に出す理由（A2）
+            resultReason = (reason == CANCEL_VERSION) ? ResultReason::Version
+                : (reason == CANCEL_NO_OPPONENT) ? ResultReason::NoOpponent
+                : matchBegun ? ResultReason::MatchOver : ResultReason::NoSession;
             finished = true;
             // ここで network.Disconnect() は呼ばない。ENet のイベント処理の最中なので、
             // ホストを壊すと落ちる。接続はサーバーが切る
@@ -705,6 +711,15 @@ void GameScene::SetNetworkCallbacks()
             resulttype = ResultType::Kicked;
             finished = true;
             // MatchCancelled と同じく、ここで network.Disconnect() は呼ばない（ENet のイベント処理の最中）
+        };
+
+    // ほかの人の接続が切れた・戻った・抜けた・外された（A2）。キルログに1行出し、得点の印を変える
+    network.onPlayerConn = [this](uint8_t slot, uint8_t state)
+        {
+            if (slot >= MAX_PLAYERS || slot == playerID || state > PCONN_KICKED) return;
+            away[slot] = (state != PCONN_BACK);
+            awayState[slot] = state;
+            AddConnLine(slot, state);
         };
 }
 
@@ -745,6 +760,7 @@ void GameScene::Update(float dt, Graphics& g)
             network.Disconnect();    // サーバーの予約の枠を握ったままにしない
             reconnecting = false;
             resulttype = ResultType::Cancelled;
+            resultReason = ResultReason::NoStart;
             finished = true;
             return;
         }
@@ -790,6 +806,7 @@ void GameScene::Update(float dt, Graphics& g)
             SessionStore::Clear();   // 戻れなかったので記録を破棄
             reconnecting = false;
             resulttype = ResultType::Disconnect;
+            resultReason = ResultReason::GaveUp;
             finished = true;
             return;
         }
@@ -1581,6 +1598,15 @@ void GameScene::AddKill(int killer, int victim, bool head)
     killFeed[0] = { killer, victim, head, 0.0f };
 }
 
+void GameScene::AddConnLine(int slot, uint8_t state)
+{
+    if (slot < 0 || slot >= MAX_PLAYERS) return;
+    // キルの行と同じく、いちばん古い行を押し出して先頭に入れる。誰のかは killer に入れる
+    if (killFeedCount < KILL_FEED_MAX) ++killFeedCount;
+    for (int i = killFeedCount - 1; i > 0; --i) killFeed[i] = killFeed[i - 1];
+    killFeed[0] = { slot, -1, false, 0.0f, (int)state };
+}
+
 void GameScene::DrawKillFeed(Graphics& g)
 {
     const float w = 280.0f, h = 30.0f, right = 1260.0f, scale = 0.5f;
@@ -1591,6 +1617,17 @@ void GameScene::DrawKillFeed(Graphics& g)
         const float a = (k.age > KILL_FEED_TIME - 0.5f) ? (KILL_FEED_TIME - k.age) / 0.5f : 1.0f;
         const float x = right - w;
         const float y = 16.0f + i * (h + 6.0f);
+
+        // 接続の知らせの行（A2）：灰色の帯に「P2 の接続が切れました」など。文が長ければ帯を左へ伸ばす
+        if (k.conn >= 0)
+        {
+            const std::string text = UiText::ConnLine(NameOf(k.killer), k.conn);
+            const float tw = g.HudMeasure(text, scale).x + 24.0f;
+            const float cw = (tw > w) ? tw : w;
+            g.HudRect(right - cw, y, cw, h, HudColor(0.24f, 0.26f, 0.31f, a));
+            g.HudText(text, right - cw + 12.0f, y + 1.0f, HudColor(1.0f, 1.0f, 1.0f, a), scale);
+            continue;
+        }
 
         // 行全体を倒した側の色で塗る（自分と味方は青、敵は赤）。自分が絡む行は金の枠で囲む
         const bool allyKill = (TeamOf(mode, (uint8_t)k.killer) == MyTeam());
@@ -1638,6 +1675,13 @@ void GameScene::DrawScore(Graphics& g)
             const std::string num = std::to_string(teamRounds[TeamOf(mode, (uint8_t)s)]);
             g.HudText(name, x + (w - g.HudMeasure(name, 0.42f).x) * 0.5f, 8.0f, tc, 0.42f);
             g.HudText(num, x + (w - g.HudMeasure(num, 0.62f).x) * 0.5f, 20.0f, tc, 0.62f);
+            // いない人は、箱の下に「切断中」「抜けた」「外された」を出す（A2）
+            if (away[s])
+            {
+                const char* tag = UiText::AwayTag(awayState[s]);
+                g.HudText(tag, x + (w - g.HudMeasure(tag, 0.34f).x) * 0.5f, 8.0f + h + 2.0f,
+                    HudColor(0.75f, 0.77f, 0.82f, 1.0f), 0.34f);
+            }
         }
         return;
     }
@@ -1673,6 +1717,16 @@ void GameScene::DrawScore(Graphics& g)
         float x;
         if (ally) { x = ax; ax -= size + gap; }
         else { x = ex; ex += size + gap; }
+        // いない人（接続が切れた・抜けた・外された）は、中を塗らずに灰色の枠だけにする（A2）
+        if (away[s])
+        {
+            const auto gray = HudColor(0.6f, 0.62f, 0.68f, 1.0f);
+            g.HudRect(x, y, size, 2.0f, gray);
+            g.HudRect(x, y + size - 2.0f, size, 2.0f, gray);
+            g.HudRect(x, y, 2.0f, size, gray);
+            g.HudRect(x + size - 2.0f, y, 2.0f, size, gray);
+            continue;
+        }
         g.HudRect(x, y, size, size, ally ? HudColor(0.18f, 0.5f, 0.84f, a) : HudColor(0.84f, 0.27f, 0.23f, a));
         if (s == playerID) g.HudRect(x, y + size + 3.0f, size, 3.0f, HudColor(0.94f, 0.75f, 0.25f, 1.0f));
     }
@@ -1727,6 +1781,7 @@ MatchSummary GameScene::GetMatchSummary() const
 {
     MatchSummary s;
     s.type = resulttype;
+    s.reason = resultReason;
     // スコアは自分から見た向きに直す。teamRounds はサーバーのチーム番号の順
     s.myRounds = (uint8_t)MyRounds();
     s.oppRounds = (uint8_t)EnemyRounds();

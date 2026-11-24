@@ -563,6 +563,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             onKicked(p.reason);
         }
         break;
+    case PacketType::PlayerConn:
+        if (size >= sizeof(PlayerConnPacket) && onPlayerConn)
+        {
+            PlayerConnPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onPlayerConn(p.slot, p.state);
+        }
+        break;
     default:
         break;
     }

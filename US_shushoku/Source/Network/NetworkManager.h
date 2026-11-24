@@ -115,6 +115,9 @@ public:
     ///        繋ぎ直さずに結果へ進む。引数は理由（KICK_*、ログに残すだけ）
     std::function<void(uint8_t reason)>            onKicked;
 
+    /// @brief ほかの人の接続が切れた・戻った・抜けた・外された（A2）。引数は席と PCONN_*
+    std::function<void(uint8_t slot, uint8_t state)> onPlayerConn;
+
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 

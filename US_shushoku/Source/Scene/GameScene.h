@@ -130,6 +130,7 @@ private:
     static constexpr float BULLET_SPEED = 250.0f;  ///< 見た目の弾速(units/s)。判定はヒットスキャンなので飾り
 
     ResultType resulttype = ResultType::Clear;
+    ResultReason resultReason = ResultReason::None;   ///< 接続が切れた・試合中止のときの理由（結果の画面に出す。A2）
     uint8_t    playerID = 0; ///< サーバーから割り当てられた自分の席
     GameMode   mode = GameMode::Duel;          ///< 試合のモード（GameStart / ResumeSession で受け取る）
     uint8_t    teamRounds[MAX_TEAMS] = {};     ///< チームごとの獲得ラウンド数
@@ -199,6 +200,7 @@ private:
         int   victim = -1;     ///< 倒された人の席
         bool  head = false;    ///< ヘッドショットか
         float age = 0.0f;      ///< 出してからの時間(s)
+        int   conn = -1;       ///< 接続の知らせの行なら PCONN_*（誰のかは killer）。-1 ならキルの行（A2）
     };
     static constexpr int   KILL_FEED_MAX = 5;      ///< 一度に出す行数
     static constexpr float KILL_FEED_TIME = 5.0f;  ///< 1行を出しておく時間(s)
@@ -206,6 +208,10 @@ private:
     int       killFeedCount = 0;
     /// @brief キルログに1行足す。いちばん古い行は押し出される
     void AddKill(int killer, int victim, bool head);
+    /// @brief キルログに、ほかの人の接続の知らせ（「P2 の接続が切れました」など）を1行足す（A2）
+    void AddConnLine(int slot, uint8_t state);
+    bool    away[MAX_PLAYERS] = {};        ///< その席の人がいない（接続が切れた・抜けた・外された）。得点の印を変える（A2）
+    uint8_t awayState[MAX_PLAYERS] = {};   ///< いない理由（PCONN_*。away が立っているときだけ）
     /// @brief キルログを描く（右上）
     void DrawKillFeed(Graphics& g);
     /// @brief 上部の得点。2対2 は生存マーカー付き、4人戦は4人分の得点を並べる

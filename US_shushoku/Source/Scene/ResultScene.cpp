@@ -55,6 +55,21 @@ namespace
         }
     }
 
+    /// 「接続が切れました」「試合中止」の理由の1行（A2）。理由が無ければ nullptr
+    const char* ReasonText(ResultReason r)
+    {
+        switch (r)
+        {
+        case ResultReason::GaveUp:     return UiText::REASON_GAVE_UP;
+        case ResultReason::MatchOver:  return UiText::REASON_MATCH_OVER;
+        case ResultReason::NoOpponent: return UiText::REASON_NO_OPPONENT;
+        case ResultReason::NoStart:    return UiText::REASON_NO_START;
+        case ResultReason::NoSession:  return UiText::REASON_NO_SESSION;
+        case ResultReason::Version:    return UiText::REASON_VERSION;
+        default:                       return nullptr;
+        }
+    }
+
     /// 4人戦の順位表（step4c）。取ったラウンドの多い順に並べ、同点は同じ順位にする。自分の行は金
     void DrawRanking(Graphics& g, const MatchSummary& s)
     {
@@ -90,7 +105,8 @@ ResultScene::ResultScene(Graphics& graphics, const MatchSummary& result)
 {
     // 展示中に何が起きたかを後から追えるよう、結果をコンソールにも残す
     Debug::Log(std::string("[Result] ") + LogName(summary.type) + " "
-        + std::to_string(summary.myRounds) + "-" + std::to_string(summary.oppRounds));
+        + std::to_string(summary.myRounds) + "-" + std::to_string(summary.oppRounds)
+        + " reason=" + std::to_string((int)summary.reason));   // 理由の番号は ResultReason の並び（A2）
 }
 
 void ResultScene::Update(float dt, Graphics& g)
@@ -132,6 +148,14 @@ void ResultScene::Draw(Graphics& g)
                 + std::to_string(summary.oppRounds);
             CenterText(g, score, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 1.6f);
         }
+    }
+    // 「接続が切れました」「試合中止」には理由を1行出す（A2）。試合中止はスコアの代わりに、
+    // 接続が切れたときはスコアの下に（4人戦は順位表の下に。見出しとスコアの間には入らない）
+    if (const char* why = ReasonText(summary.reason))
+    {
+        const float y = (summary.type == ResultType::Cancelled) ? 330.0f
+            : (summary.mode == GameMode::FreeForAll) ? 508.0f : 420.0f;
+        CenterText(g, why, y, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
     }
     // 成績（G3）はこの間（y=400〜520）に入れる
 

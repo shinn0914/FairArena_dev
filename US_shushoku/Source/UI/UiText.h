@@ -11,6 +11,7 @@
 #pragma once
 #include <string>
 #include "Net/GameMode.h"
+#include "Net/Packets.h"
 
 namespace UiText
 {
@@ -172,6 +173,22 @@ namespace UiText
     constexpr const char* SPECTATE_HINT = "左クリックで次の人 / 右クリックで前の人";
     constexpr const char* YOU = "あなた";        // キルログ・4人戦の得点・順位表での自分の呼び方
     constexpr const char* HEADSHOT = "HS";       // キルログのヘッドショットの印
+    /// @brief キルログに出す、ほかの人の接続の知らせ（A2）。state は PCONN_*
+    inline std::string ConnLine(const std::string& name, int state)
+    {
+        switch (state)
+        {
+        case PCONN_DROPPED: return name + " の接続が切れました";
+        case PCONN_BACK:    return name + " が戻りました";
+        case PCONN_LEFT:    return name + " が試合から抜けました";
+        default:            return name + " が試合から外されました";
+        }
+    }
+    /// @brief 4人戦の得点の箱の下に出す、いない理由（A2）
+    inline const char* AwayTag(int state)
+    {
+        return state == PCONN_LEFT ? "抜けた" : state == PCONN_KICKED ? "外された" : "切断中";
+    }
 
     // --- オプション ---
     constexpr const char* OPTIONS = "オプション";
@@ -230,6 +247,13 @@ namespace UiText
     constexpr const char* RESULT_KICKED_REASON = "不正な操作が見つかったため、この試合には戻れません";
     constexpr const char* RESULT_LEFT = "試合から抜けました";                  // 版7：自分で抜けた
     constexpr const char* RESULT_LEFT_REASON = "この試合には戻れません（試合はほかの人で続きます）";
+    // 「接続が切れました」「試合中止」の理由（A2）
+    constexpr const char* REASON_GAVE_UP = "時間内にサーバーへ戻れませんでした";
+    constexpr const char* REASON_MATCH_OVER = "戻ろうとしたときには、試合はもう終わっていました";
+    constexpr const char* REASON_NO_OPPONENT = "ほかのプレイヤーが時間内に入ってきませんでした";
+    constexpr const char* REASON_NO_START = "サーバーから試合の始まりが届きませんでした";
+    constexpr const char* REASON_NO_SESSION = "サーバーにこの試合がありませんでした";
+    constexpr const char* REASON_VERSION = "サーバーとこのゲームの ver が違います";
     /// @brief 4人戦の順位表の順位（同点は同じ順位）
     inline std::string Rank(int n) { return std::to_string(n) + "位"; }
     inline std::string BackToTitleIn(int sec) { return std::to_string(sec) + " 秒後にタイトルへ戻ります"; }

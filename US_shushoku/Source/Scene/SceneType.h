@@ -36,6 +36,21 @@ enum class ResultType
 };
 
 /**
+ * @enum ResultReason
+ * @brief 「接続が切れました」「試合中止」の理由。結果の画面に1行出す（A2）
+ */
+enum class ResultReason
+{
+    None,
+    GaveUp,      ///< 繋ぎ直しを続けたが、時間内にサーバーへ戻れなかった
+    MatchOver,   ///< 戻ろうとしたら、試合はもう終わっていた（サーバーが「試合は無い」と返した）
+    NoOpponent,  ///< ほかの人が時間内に入ってこなかった（サーバーが 15秒で取り消した）
+    NoStart,     ///< サーバーから試合の始まりが届かなかった（20秒）
+    NoSession,   ///< 始まる前に、サーバーが「この試合は無い」と返した（サーバーが起動し直したなど）
+    Version      ///< サーバーとこのゲームの ver が違う
+};
+
+/**
  * @struct MatchSummary
  * @brief 結果の画面に出すもの。試合が終わったら GameScene が埋め、
  *        SceneManager が ResultScene へ渡す。試合の記録もここに足す。
@@ -43,6 +58,7 @@ enum class ResultType
 struct MatchSummary
 {
     ResultType type = ResultType::Clear;
+    ResultReason reason = ResultReason::None;   ///< 接続が切れた・試合中止のときの理由（A2）
     uint8_t    myRounds = 0;    ///< このプレイヤーが取ったラウンド数
     uint8_t    oppRounds = 0;   ///< 相手が取ったラウンド数
     // 4人戦の順位表に使う（step4c）

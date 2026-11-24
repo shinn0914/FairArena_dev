@@ -25,10 +25,15 @@ static constexpr int HEAD_DAMAGE = 30;
 static_assert(sizeof(HitResultPacket) <= sizeof(GameStatePacket), "HitResultPacket must fit DelayedPacket");
 static_assert(sizeof(RoundEndPacket) <= sizeof(GameStatePacket), "RoundEndPacket must fit DelayedPacket");
 
-/// @brief 包んで送る（S、通信の版5）。接続ごとの暗号化の状態は、GameServer が peer->data に付けている
-static void SendTo(ENetPeer* peer, const void* data, size_t size, uint32_t flags)
+/// @brief 包んで送る（S、通信の版5）。接続ごとの暗号化の状態は、GameServer が peer->data に付けている。
+///        送った分は、その接続の席の通信量に数える（A1。暗号化の前の中身の大きさ）
+void GameSession::SendTo(ENetPeer* peer, const void* data, size_t size, uint32_t flags)
 {
-    if (SecureChannel* ch = (SecureChannel*)peer->data) SecureSend(peer, *ch, data, size, flags);
+    SecureChannel* ch = (SecureChannel*)peer->data;
+    if (!ch) return;
+    SecureSend(peer, *ch, data, size, flags);
+    for (int i = 0; i < playerCount; ++i)
+        if (peers[i] == peer) { CountTraffic(i, 1, data, size); break; }
 }
 
 /// @brief サーバーの単調時計の現在時刻(ms)。ラグ補償の基準時刻。
@@ -72,6 +77,7 @@ int GameSession::SlotOf(const ENetPeer* p) const
 void GameSession::Start()
 {
     startedUnixMs = UnixMs();   // 管理ページの試合の始まり（M3）
+    for (int i = 0; i < playerCount; ++i) CountJoin(i);   // 全員の握手と JoinSession（A1）
     // このモードを遊べるマップから選ぶ（step2c）。パターン0(Open)は遮蔽が無く検証専用なので、
     // 通常の試合では選ばない。候補が無いときは Open にして、剰余のゼロ除算も塞いでおく
     uint8_t choices[256];
@@ -206,6 +212,7 @@ void GameSession::OnReceive(ENetPeer* peer, ENetPacket* packet)
     // どの席でもない接続は無視する（GameServer が HasPeer で振り分けているので普通は来ない）
     int senderID = SlotOf(peer);
     if (senderID < 0) return;
+    CountTraffic(senderID, 0, packet->data, packet->dataLength);   // 届いた分（A1。ほどいた後の中身の大きさ）
 
     if (type == PacketType::NetSim
         && packet->dataLength >= sizeof(NetSimPacket))
@@ -684,6 +691,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     peers[slot] = newPeer;
     peerIds[slot] = newPeer->connectID;
     dropped[slot] = false;
+    CountJoin(slot);   // 新しい接続の握手と JoinSession（A1）
 
     // 止めるほどの切断が無くなったら、猶予を解除して再開。まだ止めるなら計時を続ける
     const bool paused = rules->ShouldPause(*this);
@@ -1406,6 +1414,60 @@ void GameSession::NoteMigrate(int slot, uint32_t stallMs, bool ipChanged)
     ++migrations[slot];
     if (stallMs > stallMaxMs[slot]) stallMaxMs[slot] = stallMs;
     AddConnEvent(slot, CONN_MIGRATE, ipChanged ? CONN_IP_CHANGED : 0, stallMs);
+}
+
+void GameSession::CountTraffic(int slot, int dir, const void* data, size_t size)
+{
+    if (slot < 0 || slot >= playerCount || size < 1) return;
+    const uint8_t type = *(const uint8_t*)data;
+    const int kind = (type < TRAFFIC_HANDSHAKE) ? type : 0;   // 知らない種類は 0 にまとめる
+    AdminTrafficCell& c = (dir == 0) ? traffic[slot].up[kind] : traffic[slot].down[kind];
+    ++c.count;
+    c.bytes += (uint32_t)size;
+}
+
+void GameSession::CountJoin(int slot)
+{
+    if (slot < 0 || slot >= playerCount) return;
+    AdminSeatTraffic& t = traffic[slot];
+    const int join = (int)PacketType::JoinSession;
+    ++t.up[TRAFFIC_HANDSHAKE].count;
+    t.up[TRAFFIC_HANDSHAKE].bytes += sizeof(ClientHelloPacket);
+    ++t.down[TRAFFIC_HANDSHAKE].count;
+    t.down[TRAFFIC_HANDSHAKE].bytes += sizeof(ServerHelloPacket);
+    ++t.up[join].count;
+    t.up[join].bytes += sizeof(JoinSessionPacket);
+}
+
+void GameSession::CountMigrate(int slot, int dir, size_t size)
+{
+    if (slot < 0 || slot >= playerCount) return;
+    AdminTrafficCell& c = (dir == 0) ? traffic[slot].up[TRAFFIC_MIGRATE] : traffic[slot].down[TRAFFIC_MIGRATE];
+    ++c.count;
+    c.bytes += (uint32_t)size;
+}
+
+void GameSession::TakeUdpIn(ENetHost* host, std::vector<AdminTrafficCell>& udpIn)
+{
+    // 切れている席の接続は、もうその席のものではない（番号は次の接続に使い回される）
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (dropped[i] || !peers[i]) continue;
+        const size_t k = (size_t)(peers[i] - host->peers);
+        if (k >= udpIn.size()) continue;
+        traffic[i].udpInDatagrams += udpIn[k].count;
+        traffic[i].udpInBytes += udpIn[k].bytes;
+        udpIn[k] = AdminTrafficCell{};
+    }
+}
+
+bool GameSession::FillTraffic(int slot, AdminSeatTraffic& t) const
+{
+    if (slot < 0 || slot >= playerCount) return false;
+    t = traffic[slot];
+    t.sessionId = sessionId;
+    t.seat = (uint8_t)slot;
+    return true;
 }
 
 void GameSession::SampleAdmin(AdminMatchLive& live)

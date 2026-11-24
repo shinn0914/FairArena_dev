@@ -81,6 +81,9 @@ static std::vector<MigratePeerState> g_migrate;
 /// @brief 引っ越しの数（1秒ごとにまとめてログに出す）
 static MigrateStats g_migrateStats;
 
+/// @brief 接続ごとの、届いた UDP の数と大きさ（A1）。ENet のピアの並びと同じ番号で持ち、intercept で数えて、毎ループ試合の席へ移す
+static std::vector<AdminTrafficCell> g_udpIn;
+
 /// @brief 1秒に扱う引っ越しのパケットの上限。印を確かめる手間を、偽のパケットの山で使わせない
 static constexpr uint32_t MAX_MIGRATE_PER_SEC = 1000;
 
@@ -315,6 +318,13 @@ static ENetPeer* FindSeatPeer(uint64_t sessionID, uint8_t slot)
     return nullptr;
 }
 
+/// @brief 引っ越しのパケットを、その席の通信量に数える（A1）。dir は 0 上り・1 下り
+static void CountMigrate(uint64_t sessionID, uint8_t slot, int dir, size_t size)
+{
+    for (auto& ps : g_pending)
+        if (ps.sessionID == sessionID && ps.session) ps.session->CountMigrate(slot, dir, size);
+}
+
 /**
  * @brief 届いた UDP が引っ越し（N3）のパケットなら扱う。申し出なら問いを新しい住所へ送り、
  *        答えが合えば ENet の peer->address を新しい住所に書き換えて、止まっていた信頼パケットをすぐ送り直させる。
@@ -348,7 +358,13 @@ static bool HandleMigrate(ENetHost* host)
         MigrateChallengePacket challenge{};
         const MigrateVerdict v = OnMigrateRequest(st, p, from.host, from.port,
             peer->address.host, peer->address.port, NowMs(), challenge);
-        if (v == MigrateVerdict::SendChallenge) SendMigrate(host, from, challenge);
+        // 印の合った申し出と、返した問いを数える（A1。印の合わない偽の申し出は数えない）
+        if (v == MigrateVerdict::SendChallenge || v == MigrateVerdict::SameAddress) CountMigrate(head.sessionID, head.slot, 0, sizeof(p));
+        if (v == MigrateVerdict::SendChallenge)
+        {
+            SendMigrate(host, from, challenge);
+            CountMigrate(head.sessionID, head.slot, 1, sizeof(challenge));
+        }
         else
         {
             // 住所は同じ（ただの途切れ）なら、戻った通信をすぐ流すため、送り直しの待ちだけ縮める
@@ -362,6 +378,7 @@ static bool HandleMigrate(ENetHost* host)
     std::memcpy(&p, host->receivedData, sizeof(p));
     const MigrateVerdict v = OnMigrateResponse(st, p, from.host, from.port, NowMs());
     if (v != MigrateVerdict::Switch) { g_migrateStats.Count(v); return true; }
+    CountMigrate(head.sessionID, head.slot, 0, sizeof(p));   // 合っていた答え（A1）
 
     // プレイヤーの IP はログに残さない。IP が変わったかとポートだけを出す
     std::cout << "[GameServer] Migrate sid=" << p.sessionID << " slot=" << (int)p.slot
@@ -377,11 +394,28 @@ static bool HandleMigrate(ENetHost* host)
     return true;
 }
 
-/// @brief ENet が読む前に、接続診断（N1）と引っ越し（N3）のパケットを抜き出す
+/// @brief 届いた UDP を、送り元の接続ごとに数える（A1）。ENet の頭の最初の2バイトは、こちらでのその接続の番号
+///        （上の4ビットは印）。番号の接続の住所と、届いた住所が同じときだけ数える
+static void CountUdpIn(ENetHost* host)
+{
+    if (host->receivedDataLength < sizeof(enet_uint16)) return;
+    enet_uint16 head = 0;
+    std::memcpy(&head, host->receivedData, sizeof(head));
+    const size_t id = ENET_NET_TO_HOST_16(head) & ~(ENET_PROTOCOL_HEADER_FLAG_MASK | ENET_PROTOCOL_HEADER_SESSION_MASK);
+    if (id >= host->peerCount || id >= g_udpIn.size()) return;   // 接続の前（番号がまだ無い）など
+    const ENetPeer& peer = host->peers[id];
+    if (peer.address.host != host->receivedAddress.host || peer.address.port != host->receivedAddress.port) return;
+    ++g_udpIn[id].count;
+    g_udpIn[id].bytes += (uint32_t)host->receivedDataLength;
+}
+
+/// @brief ENet が読む前に、接続診断（N1）と引っ越し（N3）のパケットを抜き出す。ほかは数えてから ENet に渡す（A1）
 static int ENET_CALLBACK GameIntercept(ENetHost* host, ENetEvent*)
 {
     if (DiagEnet::Answer(host, DiagService::Game)) return 1;
-    return HandleMigrate(host) ? 1 : 0;
+    if (HandleMigrate(host)) return 1;
+    CountUdpIn(host);
+    return 0;
 }
 
 int main(int argc, char** argv)
@@ -530,6 +564,7 @@ int main(int argc, char** argv)
     }
     // 接続診断の問い合わせ（N1）と引っ越し（N3）を、ENet より先に扱う
     g_migrate.assign(server->peerCount, MigratePeerState{});
+    g_udpIn.assign(server->peerCount, AdminTrafficCell{});   // 届いた UDP を接続ごとに数える（A1）
     server->intercept = GameIntercept;
 #ifdef _WIN32
     // Windows では、落ちたクライアントへ送った UDP の「ポートが閉じている」という返事が、
@@ -608,6 +643,7 @@ int main(int argc, char** argv)
                 ch.Reset();
                 event.peer->data = &ch;
                 g_migrate[event.peer - server->peers].Reset();
+                g_udpIn[event.peer - server->peers] = AdminTrafficCell{};   // 前にこの番号を使った接続の分を消す（A1）
             }
             else if (event.type == ENET_EVENT_TYPE_RECEIVE)
             {
@@ -705,6 +741,10 @@ int main(int argc, char** argv)
 
         for (auto* session : sessions)
             session->Update(server);
+
+        // 通信量（A1）：接続ごとに数えた届いた UDP を、試合の席へ移す
+        for (auto* session : sessions)
+            session->TakeUdpIn(server, g_udpIn);
 
         // 管理ページ：つながりの出来事（切断・復帰・猶予切れ・引っ越し、M3）。ランクサーバーが止まっていれば溜める
         for (auto* session : sessions)
@@ -849,6 +889,22 @@ int main(int argc, char** argv)
                     AdminMatchSummary sum;
                     s->FillSummary(sum);
                     admin.SendRecord(AdminType::MatchSummary, sum);
+                    // 1人ずつの通信量（A1）。要約の後に、席ごとに1つずつ。ログにも合計を出す（計測で ENet の全体の数字と比べる）
+                    AdminSeatTraffic t;
+                    for (int seat = 0; s->FillTraffic(seat, t); ++seat)
+                    {
+                        admin.SendRecord(AdminType::MatchTraffic, t);
+                        uint64_t upBytes = 0, downBytes = 0;
+                        uint32_t upCount = 0, downCount = 0;
+                        for (int k = 0; k < ADMIN_TRAFFIC_KINDS; ++k)
+                        {
+                            upCount += t.up[k].count;     upBytes += t.up[k].bytes;
+                            downCount += t.down[k].count; downBytes += t.down[k].bytes;
+                        }
+                        std::cout << "[Traffic] sid=" << t.sessionId << " seat=" << seat
+                            << " up=" << upCount << "pkt/" << upBytes << "B down=" << downCount << "pkt/" << downBytes
+                            << "B udpIn=" << t.udpInDatagrams << "/" << t.udpInBytes << "B\n";
+                    }
                     delete s;
                     return true;
                 }),

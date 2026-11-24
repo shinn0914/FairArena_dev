@@ -168,7 +168,22 @@ public:
     }
     /// @brief 引っ越し（N3）で、その席の住所が変わった。stallMs は最後に届いてからの時間
     void NoteMigrate(int slot, uint32_t stallMs, bool ipChanged);
+
+    // ---- 通信量（A1）----
+    /// @brief 接続ごとに数えた届いた UDP の数と大きさ（GameServer の intercept が数える）を、今の接続の席へ移す。毎ループ呼ぶ
+    void TakeUdpIn(ENetHost* host, std::vector<AdminTrafficCell>& udpIn);
+    /// @brief 引っ越し（ENet の外の UDP）を、その席の通信量に数える。dir は 0 上り・1 下り
+    void CountMigrate(int slot, int dir, size_t size);
+    /// @brief 試合の終わりに、その席の通信量を詰める。その席が無ければ false
+    bool FillTraffic(int slot, AdminSeatTraffic& t) const;
 private:
+    /// @brief 包んで送る（S）。送った分は、その接続の席の通信量に数える（A1）
+    void SendTo(ENetPeer* peer, const void* data, size_t size, uint32_t flags);
+    /// @brief 通信量（A1）：パケット1つを、種類（先頭の1バイト）ごとに数える。dir は 0 上り・1 下り
+    void CountTraffic(int slot, int dir, const void* data, size_t size);
+    /// @brief 通信量（A1）：席が決まる前に届く握手と JoinSession を、席に入った（戻った）ときに1回ずつ数える
+    void CountJoin(int slot);
+
     /// @brief 計測の窓口に渡された席番号を配列の範囲に収める。範囲外は席0として扱う
     static int SafeSlot(int slot) { return (slot >= 0 && slot < MAX_PLAYERS) ? slot : 0; }
 
@@ -539,6 +554,7 @@ private:
     uint8_t  everFlags[MAX_PLAYERS] = {};      ///< 試合中に一度でも立った印（ボット・中継・127.0.0.1）
     std::vector<AdminConnEvent> connEvents;    ///< まだ取り出していないつながりの出来事
     std::vector<AdminDetection> detections;    ///< まだ取り出していない検知（M4b）
+    AdminSeatTraffic traffic[MAX_PLAYERS] = {};   ///< 席ごとの通信量（A1）
     /// @brief つながりの出来事を足す（取り出されないまま溜まりすぎたら、古い物から捨てる）
     void AddConnEvent(int slot, uint8_t kind, uint8_t flags, uint32_t valueMs);
     /// @brief その席の今の印（SEAT_BOT・SEAT_RELAY・SEAT_LOOPBACK・SEAT_STATS）

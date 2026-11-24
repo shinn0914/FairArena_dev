@@ -99,10 +99,11 @@ export function sortServices(list) {
 
 export const MODE_NAMES = { duel: '1対1', team: '2対2', ffa: '4人戦' };
 export const END_NAMES = { score: '決着', grace: '切断の猶予切れ', out: '外れた人が出て決着', closed: '結果なしで閉じた' };
-export const OUTCOME_NAMES = { played: '最後まで', dropped: '切れたまま', out: '猶予切れで外れた', kicked: '検知で外した', left: '自分で抜けた' };
-export const SEAT_STATE_NAMES = { playing: '遊んでいる', dropped: '切れている（戻れる）', out: '外れた', left: '自分で抜けた' };
-export const PHASE_NAMES = { round: 'ラウンド中', interval: '合間', paused: '切断で止めている' };
-export const CONN_NAMES = { drop: '切れた', back: '戻った', out: '猶予切れで外れた', migrate: '引っ越し' };
+// 接続の言葉は、ゲームの画面とエラーフローの図にそろえる（A2：接続が切れた・引っ越し・再接続・猶予・443番の中継）
+export const OUTCOME_NAMES = { played: '最後まで', dropped: '接続が切れたまま', out: '猶予切れで外れた', kicked: '検知で外した', left: '自分で抜けた' };
+export const SEAT_STATE_NAMES = { playing: '遊んでいる', dropped: '接続が切れている（戻れる）', out: '外れた', left: '自分で抜けた' };
+export const PHASE_NAMES = { round: 'ラウンド中', interval: '合間', paused: '切断で止めている（猶予）' };
+export const CONN_NAMES = { drop: '接続が切れた', back: '再接続で戻った', out: '猶予切れで外れた', migrate: '引っ越し' };
 
 /// 回線の目安（クライアントの左上の警告と同じ値。UI/NetStatusHud.h）
 export const LIMITS = { pingWarn: 100, pingCrit: 200, lossWarn: 2, lossCrit: 10, fpsWarn: 60, fpsCrit: 30 };

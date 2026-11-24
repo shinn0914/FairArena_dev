@@ -225,6 +225,8 @@ private:
     bool left[MAX_PLAYERS] = {};         ///< 自分で抜けた（版7）。戻れない。出現はするが、いないので毎ラウンド倒れる
     /// @brief その席の入力の流れを、次に届いたものから組み直す（復帰・止めていたのを解いたとき）
     void RestartInputs(int i);
+    /// @brief その席の接続の変化（PCONN_*）を、つながっているほかの人へ知らせる（キルログと得点の印に出す。A2）
+    void SendPlayerConn(int slot, uint8_t state);
     /// @brief GameStart・ResumeSession で知らせる猶予。2対2・4人戦は GRACE_UNTIL_END（試合が終わるまで、版7）
     uint32_t GraceMsForClient() const
     {

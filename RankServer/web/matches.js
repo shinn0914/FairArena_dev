@@ -454,7 +454,7 @@ function connValue(c) {
 const connName = (c) => (c.kicked ? '検知で外した' : c.left ? '自分で抜けた' : (CONN_NAMES[c.kind] || c.kind));
 
 function connMarks(c) {
-  return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '中継' : '',
+  return [c.paused ? '試合を止めた' : '', c.ip_changed ? 'IP も変わった' : '', c.relay ? '443番の中継' : '',
           c.quick ? 'サーバーが気づく前に戻った' : '', c.until_end ? '席は試合の終わりまで' : ''].filter(Boolean).join('・');
 }
 
@@ -515,7 +515,7 @@ function renderEndedDetail(m) {
 
   const conns = $('mt-ed-conns');
   conns.replaceChildren();
-  if (!m.connections.length) conns.appendChild(el('tr', {}, [el('td', { colspan: '5', class: 'muted', text: '切断・復帰・引っ越しはありませんでした。' })]));
+  if (!m.connections.length) conns.appendChild(el('tr', {}, [el('td', { colspan: '5', class: 'muted', text: '接続が切れた・再接続・引っ越しはありませんでした。' })]));
   for (const c of m.connections) {
     conns.appendChild(el('tr', {}, [
       el('td', { text: fmtTime(c.ts) }),
@@ -535,8 +535,8 @@ async function refreshConns(my) {
     if (my !== loopGen) return;
     const s = r.stats;
     setFacts($('mt-conn-stats'), [
-      ['切れた', `${s.drops} 回（試合を止めた ${s.drops_paused}）`],
-      ['戻った', `${s.backs} 回（中央値 ${fmtNum(s.back_p50_ms / 1000, 1)}秒・最長 ${fmtNum(s.back_max_ms / 1000, 1)}秒）`],
+      ['接続が切れた', `${s.drops} 回（試合を止めた ${s.drops_paused}）`],
+      ['再接続で戻った', `${s.backs} 回（中央値 ${fmtNum(s.back_p50_ms / 1000, 1)}秒・最長 ${fmtNum(s.back_max_ms / 1000, 1)}秒）`],
       ['猶予切れで外れた', `${s.outs} 回`, s.outs ? 'warn' : ''],
       ['引っ越し', `${s.migrations} 回（IP も変わった ${s.ip_changed}・止まった中央値 ${fmtNum(s.stall_p50_ms)}ms・最長 ${fmtNum(s.stall_max_ms)}ms）`],
       ['中継の席', `${s.relay_seats} / ${s.seats} 席（範囲の中に終わった試合）`],

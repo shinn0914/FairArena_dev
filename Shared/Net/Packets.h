@@ -16,6 +16,8 @@
 ///           試合から外したこと）を足し、クライアントも申告するバッファを上限で切る（管理と検知の段 M3）
 ///        7：LeaveMatch（クライアント → サーバー、自分で試合から抜ける）と JoinSession の leave を足し、
 ///           2対2・4人戦は切れた人の席を試合の終わりまで空けておく（GameStart の graceMs が 0）
+///        PlayerConn（サーバー → クライアント）は版を上げずに足した。今までのクライアントとボットは、
+///        知らない種類のパケットを読み捨てるので、知らせが出ないだけで遊べる（N3 の引っ越しと同じ考え方）
 static constexpr uint16_t PROTOCOL_VERSION = 7;
 
 #pragma pack(push,1)
@@ -40,6 +42,7 @@ enum class PacketType :uint8_t
 	ClientStats = 16,	///< クライアント→サーバー：1秒ごとの回線とフレームの数字（管理ページに出すだけ。版6）
 	Kicked = 17,		///< サーバー→クライアント：不正な操作が見つかったので試合から外す。この後で接続を切る（版6）
 	LeaveMatch = 18,	///< クライアント→サーバー：自分で試合から抜ける。席は戻れなくなり、試合は決着がつくまで続く（版7）
+	PlayerConn = 19,	///< サーバー→クライアント：ほかの人の接続が切れた・戻った・抜けた・外された（キルログと得点の印に出す）
 };
 
 /// @brief 障害物の AABB：中心と半分の大きさ。Q16.16 の生の値（決定論）。
@@ -322,6 +325,25 @@ struct LeaveMatchPacket
 {
 	PacketType type = PacketType::LeaveMatch;
 	uint8_t    reason = LEAVE_MENU;
+};
+
+/// @brief PlayerConnPacket::state の値
+static constexpr uint8_t PCONN_DROPPED = 0;   ///< 接続が切れた（戻れる）
+static constexpr uint8_t PCONN_BACK = 1;      ///< 再接続で戻った
+static constexpr uint8_t PCONN_LEFT = 2;      ///< 自分で抜けた（戻れない）
+static constexpr uint8_t PCONN_KICKED = 3;    ///< 検知で外された（戻れない）
+
+/**
+ * @struct PlayerConnPacket
+ * @brief サーバー → クライアント（信頼する送り方）：ほかの人の接続の変化。
+ *        2対2・4人戦では試合を止めずに続けるので、これが無いと、切れた人は毎ラウンド倒れているようにしか見えない。
+ *        戻った人には、ResumeSession の後に、今いない人の分をまとめて送る（いない間の知らせは届いていない）
+ */
+struct PlayerConnPacket
+{
+	PacketType type = PacketType::PlayerConn;
+	uint8_t    slot;    ///< 誰の（席）
+	uint8_t    state;   ///< PCONN_*
 };
 
 #pragma pack(pop)

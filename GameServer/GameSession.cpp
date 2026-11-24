@@ -496,6 +496,9 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     ++drops[slot];
     dropAtMs[slot] = NowMs();
 
+    // ほかの人へ知らせる（キルログに「P2 の接続が切れました」。止めないモードでは、これが無いと毎ラウンド倒れているようにしか見えない）
+    SendPlayerConn(slot, PCONN_DROPPED);
+
     if (!rules->ShouldPause(*this))
     {
         // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる。
@@ -544,6 +547,7 @@ void GameSession::Leave(int slot, uint8_t reason)
     }
     std::cout << "[GameSession] player" << slot << " left the match (reason " << (int)reason << "). playing on\n";
     AddConnEvent(slot, CONN_OUT, CONN_LEFT, 0);
+    SendPlayerConn(slot, PCONN_LEFT);   // ほかの人へ（キルログに「P2 が試合から抜けました」）
 
     // 試合を止めていたなら、抜けたことで止める理由（戻ってくるかもしれない人）が無くなったかもしれない。
     // 無くなったら猶予を解いて再開する（Reconnect と同じく、止めていた間の入力は組み直す）
@@ -578,6 +582,19 @@ void GameSession::RestartInputs(int i)
     starveRun[i] = 0;
 }
 
+void GameSession::SendPlayerConn(int slot, uint8_t state)
+{
+    PlayerConnPacket pc{};
+    pc.slot = (uint8_t)slot;
+    pc.state = state;
+    // 本人と、いない人には送らない（戻った人には Reconnect でまとめて送る）
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (i == slot || dropped[i]) continue;
+        SendTo(peers[i], &pc, sizeof(pc), ENET_PACKET_FLAG_RELIABLE);
+    }
+}
+
 void GameSession::ApplyKicks()
 {
     bool anyOut = false;
@@ -605,6 +622,7 @@ void GameSession::ApplyKicks()
         anyOut = true;
         std::cout << "[Detect] p" << i << " を試合から外しました（理由 " << (int)kickReason[i] << "）\n";
         AddConnEvent(i, CONN_OUT, CONN_KICKED, 0);
+        SendPlayerConn(i, PCONN_KICKED);   // ほかの人へ（キルログに「P2 が試合から外されました」）
     }
     // 残りで続けるか、決着させるかはルールが決める（猶予切れと同じ）
     if (anyOut)
@@ -689,6 +707,18 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     rules->FillResume(rp);
     rp.graceMs = GraceMsForClient();
     SendTo(newPeer, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
+
+    // 戻った本人へ、今いない人を知らせる（いない間の知らせは届いていない）。ResumeSession の後に届く
+    for (int i = 0; i < playerCount; ++i)
+    {
+        if (i == slot || !dropped[i]) continue;
+        PlayerConnPacket pc{};
+        pc.slot = (uint8_t)i;
+        pc.state = kicked[i] ? PCONN_KICKED : left[i] ? PCONN_LEFT : PCONN_DROPPED;
+        SendTo(newPeer, &pc, sizeof(pc), ENET_PACKET_FLAG_RELIABLE);
+    }
+    // ほかの人へ「P2 が戻りました」。サーバーが切断に気づく前に戻ったときは、切れた知らせも出していないので送らない
+    if (wasDropped) SendPlayerConn(slot, PCONN_BACK);
 
     // 止めていたのが解けたら、ほかの全員へ再開を知らせる。
     // まだ止めるなら、切断中の表示を出したままにする

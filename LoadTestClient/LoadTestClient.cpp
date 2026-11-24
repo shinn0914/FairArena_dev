@@ -776,6 +776,16 @@ int main(int argc, char** argv)
                         fflush(stdout);
                         b->state = St::Failed;
                     }
+                    else if (pt == PacketType::PlayerConn && ev.packet->dataLength >= sizeof(PlayerConnPacket))
+                    {
+                        // ほかの人の接続の変化（A2）。試験で、知らせが届いたかを見るためにログに出すだけ
+                        PlayerConnPacket pc{};
+                        std::memcpy(&pc, ev.packet->data, sizeof(pc));
+                        static const char* const names[] = { "接続が切れました", "戻りました", "抜けました", "外されました" };
+                        printf("[DEMO] bot=%d slot=%u P%u %s\n", b->id, (unsigned)b->slot, pc.slot + 1u,
+                            pc.state <= PCONN_KICKED ? names[pc.state] : "?");
+                        fflush(stdout);
+                    }
                 }
                 enet_packet_destroy(ev.packet);
             }

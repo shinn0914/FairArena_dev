@@ -202,7 +202,7 @@ namespace MatchDb
     /// @brief 種類と回数・中身から、4つの段を出す。握手と引っ越しは暗号化しない。引っ越しは ENet を通らない
     TrafficLayers Layers(int kind, const AdminTrafficCell& c);
 
-    /// @brief 範囲の中に終わった試合の通信量の、モードごとのまとめ（回線を流れる大きさの見積もり）
+    /// @brief 範囲の中に終わった試合の通信量の、モードごとのまとめ（回線を流れる大きさの見積もり）。結果なしで閉じた試合は入れない
     struct TrafficStats
     {
         struct Mode

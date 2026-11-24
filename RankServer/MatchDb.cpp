@@ -750,8 +750,9 @@ namespace MatchDb
         TrafficStats s;
         Stmt st = db.Prepare(
             "SELECT m.id, m.mode, m.ended_at - m.started_at, t.up, t.down FROM match_traffic t "
-            "JOIN matches m ON m.id = t.match_id WHERE m.ended_at >= ? ORDER BY m.id");
-        st.Bind(1, sinceMs);
+            "JOIN matches m ON m.id = t.match_id WHERE m.ended_at >= ? AND m.end_reason != ? ORDER BY m.id");
+        // 結果なしで閉じた試合は入れない（全員いなくなってから 3分待った時間も長さに入り、1人あたりが低く出る）
+        st.Bind(1, sinceMs).Bind(2, (int)END_CLOSED);
         int64_t lastMatch = 0;
         while (st.Step())
         {

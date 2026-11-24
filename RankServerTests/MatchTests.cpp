@@ -501,9 +501,13 @@ namespace MatchTest
             rec.AddTraffic(MatchDb::FromTraffic(7800, MakeTraffic(5, 0)));
             rec.AddTraffic(MatchDb::FromTraffic(7800, MakeTraffic(5, 1)));
             rec.AddTraffic(MatchDb::FromTraffic(7801, MakeTraffic(5, 0)));   // 別のゲームサーバーの、要約の無い試合
+            AdminMatchSummary closed = MakeSummary(6, now - 2000, true, 100, 10);
+            closed.endReason = END_CLOSED;   // 結果なしで閉じた試合。残すが、モードごとのまとめには入れない
+            rec.AddMatch(MatchDb::FromSummary(7800, closed));
+            rec.AddTraffic(MatchDb::FromTraffic(7800, MakeTraffic(6, 0)));
             rec.FlushAll(now);
             w.Run([](Db&) {}).get();
-            Check(r, Count(w, "SELECT count(*) FROM match_traffic") == 2, "traffic: 要約のある試合の分だけ残る");
+            Check(r, Count(w, "SELECT count(*) FROM match_traffic") == 3, "traffic: 要約のある試合の分だけ残る");
 
             w.Run([&](Db& db) {
                 int64_t mid = 0;

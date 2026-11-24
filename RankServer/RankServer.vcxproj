@@ -185,6 +185,7 @@
     <ClInclude Include="MetricsApi.h" />
     <ClInclude Include="MetricsDb.h" />
     <ClInclude Include="NginxStats.h" />
+    <ClInclude Include="Pricing.h" />
     <ClInclude Include="Qr.h" />
     <ClInclude Include="Schema.h" />
   </ItemGroup>

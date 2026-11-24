@@ -5,6 +5,7 @@
 #include "LiveStore.h"
 #include "MetricsApi.h"
 #include "MetricsDb.h"
+#include "Pricing.h"
 #include "Schema.h"
 #include "TestDb.h"
 #include "httplib.h"
@@ -313,6 +314,45 @@ namespace HistoryTest
         }
         TestDb::Remove(path);
     }
+    /// @brief 今月の費用の見積もり（A3）：月の区切り・料金の計算・機械の送った量の合計
+    void TestCost(Result& r)
+    {
+        int days = 0;
+        Check(r, Pricing::MonthStartUtc(1795514400LL * 1000, days) == 1793491200LL * 1000 && days == 30,
+            "cost: 2026-11-24 10:00（UTC）の月の始まりは 11/1 0:00、30日");
+        Check(r, Pricing::MonthStartUtc(1834185600LL * 1000, days) == 1832976000LL * 1000 && days == 29,
+            "cost: 2028年2月はうるう年で29日");
+        Check(r, Pricing::MonthStartUtc(1802217600LL * 1000, days) == 1801440000LL * 1000 && days == 28, "cost: 2027年2月は28日");
+
+        const Pricing::Cost c = Pricing::Estimate(720, 720, 150, 15, 10);
+        Check(r, Near(c.transfer, 5.7) && Near(c.ec2, 9.792) && Near(c.ipv4, 3.6) && Near(c.ebs, 0.768) && Near(c.cpu, 3.6) &&
+            Near(c.total, 23.46), "cost: 30日・150GB・CPU 15% の内訳（転送は無料の 100GB を引く）");
+        const Pricing::Cost f = Pricing::Estimate(24, 720, 20, 3, 10);
+        Check(r, f.transfer == 0.0 && f.cpu == 0.0 && Near(f.ebs, 0.0256), "cost: 無料の 100GB とベースラインの内なら、転送と CPU は 0");
+
+        const std::string path = TestDb::NewPath("cost");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            MetricsRecorder rec(w);
+            const int64_t t0 = 1'800'000'000'000;   // 60 秒の区切りちょうど
+            for (int s = 0; s < 120; ++s)
+            {
+                Metrics::Values v = MakeValues(K::Host, 5.0f, 6, 4.0f);   // 受け 4 KiB/s
+                v.v[7] = 10.0f;                                          // 送り 10 KiB/s
+                rec.Add(K::Host, 0, t0 + s * 1000, v);
+            }
+            rec.FlushAll(t0 + 120000);
+            MetricsDb::HostTotals t;
+            w.Run([&](Db& db) { t = MetricsDb::LoadHostTotals(db, t0); }).get();
+            Check(r, t.seconds == 120 && t.firstMs == t0 && Near(t.txBytes, 10.0 * 1024 * 120) && Near(t.rxBytes, 4.0 * 1024 * 120) &&
+                Near(t.cpuAvgPct, 5.0), "cost: 機械の送った・受けた量を 60 秒の値から足せる（KiB/s × 秒）");
+            w.Run([&](Db& db) { t = MetricsDb::LoadHostTotals(db, t0 + 120000); }).get();
+            Check(r, t.seconds == 0 && t.cpuAvgPct < 0, "cost: 値が無い月は 0（CPU は -1）");
+        }
+        TestDb::Remove(path);
+    }
 }
 
 void RunHistoryTests(Test::Result& r)
@@ -322,4 +362,5 @@ void RunHistoryTests(Test::Result& r)
     HistoryTest::TestRecorder(r);
     HistoryTest::TestHistoryApi(r);
     HistoryTest::TestEventLink(r);
+    HistoryTest::TestCost(r);
 }

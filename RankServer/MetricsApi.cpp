@@ -5,6 +5,7 @@
 #include "MetricsApi.h"
 #include "LiveStore.h"
 #include "MetricsDb.h"
+#include "Pricing.h"
 #include "httplib.h"
 #include "nlohmann/json.hpp"
 #include <algorithm>
@@ -126,6 +127,14 @@ namespace
         return false;
     }
 
+    /// @brief 費用の内訳（USD、小数4けた。A3）
+    json CostJson(const Pricing::Cost& x)
+    {
+        const auto r4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+        return { { "transfer", r4(x.transfer) }, { "ec2", r4(x.ec2) }, { "ipv4", r4(x.ipv4) }, { "ebs", r4(x.ebs) },
+                 { "cpu", r4(x.cpu) }, { "total", r4(x.total) } };
+    }
+
     /// @brief 24時間の平均 CPU（%）。まだ値が無ければ null
     json Cpu24h(const HttpApi::Context& c, int64_t now)
     {
@@ -242,6 +251,41 @@ void MetricsApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         if (rs.memory) c->live->History(Kind::Host, 0, now - LiveStore::KEEP_MS, s);
         else MetricsDb::LoadSeries(c->reader->Get(), Kind::Host, 0, rs.db, now, s);
         Send(res, 200, SeriesJson(Kind::Host, s));
+        });
+
+    // 今月（UTC の暦の月）の転送量と費用の見積もり（A3）。機械の送った量と CPU（60 秒の値）から。料金は Pricing.h
+    svr.Get(api + "/cost", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        const int64_t now = NowMs();
+        int days = 30;
+        const int64_t monthStart = Pricing::MonthStartUtc(now, days);
+        const MetricsDb::HostTotals t = MetricsDb::LoadHostTotals(c->reader->Get(), monthStart);
+        const double GB = 1024.0 * 1024.0 * 1024.0;
+        const double monthHours = days * 24.0;
+        const double elapsedHours = (double)(now - monthStart) / 3600000.0;
+        const double countedHours = (double)t.seconds / 3600.0;
+        const double txGb = t.txBytes / GB;
+        // 月末までの見込み：数えた時間の割合で、月の全部に伸ばす（ランクサーバーが止まっていた間や、動き始める前の分もならす）
+        const double monthTxGb = countedHours > 0 ? txGb * monthHours / countedHours : 0.0;
+        const double cpu = t.cpuAvgPct < 0 ? 0.0 : t.cpuAvgPct;
+        const Pricing::Cost soFar = Pricing::Estimate(elapsedHours, monthHours, txGb, cpu, MetricsDb::CPU_BASELINE_PCT);
+        const Pricing::Cost month = Pricing::Estimate(monthHours, monthHours, monthTxGb, cpu, MetricsDb::CPU_BASELINE_PCT);
+        Send(res, 200, {
+            { "checked", Pricing::CHECKED },
+            { "now", now },
+            { "month_start", monthStart },
+            { "days_in_month", days },
+            { "first", t.seconds > 0 ? json(t.firstMs) : json(nullptr) },
+            { "elapsed_hours", Round2((float)elapsedHours) },
+            { "counted_hours", Round2((float)countedHours) },
+            { "tx_gb", Round2((float)txGb) },
+            { "rx_gb", Round2((float)(t.rxBytes / GB)) },
+            { "month_tx_gb", Round2((float)monthTxGb) },
+            { "free_gb", Pricing::FREE_TRANSFER_GB },
+            { "cpu_avg_pct", t.cpuAvgPct < 0 ? json(nullptr) : json(Round2((float)t.cpuAvgPct)) },
+            { "so_far", CostJson(soFar) },
+            { "month", CostJson(month) },
+            });
         });
 
     // nginx の今（EC2 だけ。手元では values が null）

@@ -1,5 +1,6 @@
-// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、検知、機械の1時間のグラフ、通信量、最近の出来事。
-// 2秒ごとに /summary/live と /host/live、10秒ごとに /events、30秒ごとに /detections（24時間）、60秒ごとに /traffic（7日間）を読む。
+// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、今月の費用の見積もり、検知、機械の1時間のグラフ、通信量、最近の出来事。
+// 2秒ごとに /summary/live と /host/live、10秒ごとに /events、30秒ごとに /detections（24時間）、
+// 60秒ごとに /traffic（7日間）と /cost（今月）を読む。
 import { getJson, el, setFacts, fmtTime, fmtAgo, fmtNum, fmtMb, serviceName, sourceName, sortServices,
          STATE_NAMES, LEVEL_NAMES, DETECT_SHORT, seatName } from './api.js';
 import { LineChart, toPoints } from './charts.js';
@@ -8,6 +9,7 @@ import { renderTrafficStats } from './traffic.js';
 const $ = (id) => document.getElementById(id);
 const HOUR_MS = 60 * 60 * 1000;
 const COST_WARN = 7;    // 24時間の平均 CPU（%）がこれ以上で注意（設計書 4節）
+const YEN_PER_USD = 150;   // 今月の費用を円でも出すときの換算（A3。おおよその値）
 
 let gen = 0;            // 画面を開いた回数。閉じた後に返ってきた返事を捨てるため
 let timers = [];
@@ -28,6 +30,7 @@ export async function start(ctx) {
   repeat(my, () => refreshEvents(ctx, my), 10000);
   repeat(my, () => refreshDetect(ctx, my), 30000);  
   repeat(my, () => refreshTraffic(ctx, my), 60000);   // 通信量（A1）
+  repeat(my, () => refreshMonthCost(ctx, my), 60000);   // 今月の費用の見積もり（A3）  
 }
 
 export function stop() {
@@ -128,6 +131,26 @@ async function refreshDetect(ctx, my) {
       ['線を越えたボットの席', `${bl} 席（数えた ${b.seats} 席）`, bl ? 'warn' : ''],
       ['いちばん新しい検知', d ? `${fmtTime(d.ts)}・${DETECT_SHORT[d.kind] || d.kind}・${seatName(d.seat, d.bot)}` : 'なし'],
     ]);
+  } catch (e) { ctx.onError(e); }
+}
+
+/// 今月の転送量と費用の見積もり（A3）。料金は RankServer/Pricing.h（確かめた日も返ってくる）
+async function refreshMonthCost(ctx, my) {
+  try {
+    const c = await getJson('/cost');
+    if (my !== gen) return;
+    const usd = (v) => `$${fmtNum(v, 2)}`;
+    const left = Math.max(0, c.free_gb - c.tx_gb);
+    setFacts($('ov-month'), [
+      ['外への転送（今まで）', `${fmtNum(c.tx_gb, 2)} GB（無料の ${fmtNum(c.free_gb)} GB の残り ${fmtNum(left, 1)} GB）`],
+      ['月末までの見込み', `${fmtNum(c.month_tx_gb, 1)} GB`, c.month_tx_gb > c.free_gb ? 'warn' : ''],
+      ['今までの費用', `${usd(c.so_far.total)}（EC2 ${usd(c.so_far.ec2)}・IPv4 ${usd(c.so_far.ipv4)}・ディスク ${usd(c.so_far.ebs)}・` +
+        `転送 ${usd(c.so_far.transfer)}・CPU の超過 ${usd(c.so_far.cpu)}）`],
+      ['月の見込み', `${usd(c.month.total)}（約 ${fmtNum(c.month.total * YEN_PER_USD)} 円）`, c.month.transfer > 0 || c.month.cpu > 0 ? 'warn' : ''],
+    ]);
+    const from = c.first && c.first > c.month_start + 60000 ? `数え始めは ${fmtTime(c.first)}（それより前は月末までの見込みでならす）。` : '';
+    $('ov-month-note').textContent = `${from}UTC の暦の月で区切る。料金は ${c.checked} に AWS の価格表で確かめた東京の値で、` +
+      `1ドル ${YEN_PER_USD} 円で換算。無料プランのクレジットがある間は、実際の請求は 0 ドルのこともある。`;
   } catch (e) { ctx.onError(e); }
 }
 

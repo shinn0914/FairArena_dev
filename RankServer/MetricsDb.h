@@ -47,6 +47,16 @@ namespace MetricsDb
     /// @brief 機械の CPU の使用率の平均（%、60 秒の値から）。値が無ければ -1
     double HostCpuAverage(Db& db, int64_t sinceMs);
 
+    /// @brief 機械の送った・受けた量と CPU の平均（60 秒の値から。A3 の今月の費用）
+    struct HostTotals
+    {
+        int64_t seconds = 0;     ///< 値のあった秒の数（ランクサーバーが止まっていた間は入らない）
+        int64_t firstMs = 0;     ///< いちばん古い値の区切りの時刻（値が無ければ 0）
+        double  txBytes = 0, rxBytes = 0;   ///< 送った・受けたバイト（機械のネットワーク。自分の中の lo は入らない）
+        double  cpuAvgPct = -1;  ///< CPU の平均（%）。値が無ければ -1
+    };
+    HostTotals LoadHostTotals(Db& db, int64_t sinceMs);
+
     /// @brief 注意と警告の出来事の数
     struct EventCounts
     {

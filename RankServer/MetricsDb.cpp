@@ -138,6 +138,28 @@ namespace MetricsDb
         return weight > 0 ? sum / (double)weight : -1.0;
     }
 
+    HostTotals LoadHostTotals(Db& db, int64_t sinceMs)
+    {
+        HostTotals t;
+        Stmt st = db.Prepare("SELECT ts, n, avg_values FROM metrics WHERE kind = 0 AND port = 0 AND res = 60 AND ts >= ? ORDER BY ts");
+        st.Bind(1, sinceMs);
+        double cpuSum = 0.0;
+        while (st.Step())
+        {
+            const int64_t n = st.Int64(1);
+            const Metrics::Values a = Unpack(st.Blob(2));
+            // 並びは Fields(Kind::Host)：0 が cpu_pct、6 が net_rx_kbps、7 が net_tx_kbps（どちらも KiB/s）。n は値のあった秒の数
+            if (n < 1 || a.n < 8) continue;
+            if (t.seconds == 0) t.firstMs = st.Int64(0);
+            t.seconds += n;
+            cpuSum += (double)a.v[0] * (double)n;
+            t.rxBytes += (double)a.v[6] * 1024.0 * (double)n;
+            t.txBytes += (double)a.v[7] * 1024.0 * (double)n;
+        }
+        if (t.seconds > 0) t.cpuAvgPct = cpuSum / (double)t.seconds;
+        return t;
+    }
+
     EventCounts CountEvents(Db& db, int64_t sinceMs)
     {
         EventCounts c;

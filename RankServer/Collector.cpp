@@ -272,6 +272,16 @@ void Collector::Run()
                     if (recorder) recorder->AddDetection(MatchDb::FromDetection(p.port, d));
                     break;
                 }
+                case AdminType::MatchTraffic:
+                {
+                    // 1人分の通信量（版4、A1）。名乗ったゲームサーバーから、大きさがぴったりで、席がありえる値のときだけ
+                    AdminSeatTraffic t{};
+                    if (!MatchMessageOk(p, size, sizeof(t), "通信量")) return;
+                    std::memcpy(&t, body, sizeof(t));
+                    if (t.seat >= ADMIN_SEATS) { BadMatch(p, "通信量"); return; }
+                    if (recorder) recorder->AddTraffic(MatchDb::FromTraffic(p.port, t));
+                    break;
+                }
                 case AdminType::Bye:
                     if (p.named)
                     {

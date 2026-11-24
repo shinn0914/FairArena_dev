@@ -10,6 +10,7 @@
  *        つないだら最初に AdminHello を1回、その後は毎秒 Metrics と、起きたときの Event、停止の合図で終わるときに Bye を送る。
  *        ゲームサーバーは、試合ごとに毎秒の MatchLive、終わりの MatchSummary、つながりの ConnEvent も送る（版2、M3）。
  *        ゲームサーバーは、検知の Detection と、試合の様子と要約の後ろに付けた検知の数も送る（版3、M4）。
+ *        ゲームサーバーは、試合の終わりに席ごとの通信量 MatchTraffic も送る（版4、A1）。
  *        ランクサーバーからは何も返さない（版が違えば切るだけ）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
@@ -25,7 +26,8 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 ///        ゲームの試合には関係しないので、ずれても管理ページに出ないだけ）
 ///        2：試合の様子（MatchLive）・試合の要約（MatchSummary）・つながりの出来事（ConnEvent）を足した（M3）
 ///        3：検知（Detection）を足し、試合の様子と要約の後ろに検知のモードと席ごとの検知の数を足した（M4）
-static constexpr uint16_t ADMIN_LINK_VERSION = 3;
+///        4：試合の通信量（MatchTraffic）を足した（A1）。版3のランクサーバーは知らない種類で切るので、ランクサーバーを先に入れる
+static constexpr uint16_t ADMIN_LINK_VERSION = 4;
 
 /// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
 ///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
@@ -52,6 +54,7 @@ enum class AdminType : uint8_t
     MatchSummary = 6,   ///< ゲームサーバーだけ：試合の終わりに1回（AdminMatchSummary）。つながっていない間は溜める（版2）
     ConnEvent = 7,      ///< ゲームサーバーだけ：切断・復帰・猶予切れ・引っ越し（AdminConnEvent）。溜める（版2）
     Detection = 8,      ///< ゲームサーバーだけ：検知（AdminDetection）。種類ごとに最初の数回と、外す線を越えたとき。溜める（版3）
+    MatchTraffic = 9,   ///< ゲームサーバーだけ：試合の終わりに席ごとに1つ（AdminSeatTraffic）。要約の後に送る。溜める（版4、A1）
 };
 
 /// @brief 出来事の文の長さの上限（バイト）
@@ -365,6 +368,32 @@ struct AdminDetection
     uint16_t pad;
     uint32_t count;         ///< この試合でのこの種類の回数（この回を含む）
     char     detail[ADMIN_DETECT_DETAIL];   ///< 中身（ASCII。終わりの 0 は無くてもよい）
+};
+
+// ---- 通信量（版4、A1、ゲームサーバーだけが送る）----
+
+/// @brief 通信量の種類の数。1〜29 はゲームのパケットの種類（PacketType）と同じ番号、0 は知らない種類
+static constexpr int ADMIN_TRAFFIC_KINDS = 32;
+static constexpr uint8_t TRAFFIC_HANDSHAKE = 30;   ///< 暗号化の握手（平文の ENet パケット。つないだときに1往復）
+static constexpr uint8_t TRAFFIC_MIGRATE = 31;     ///< 引っ越し（ENet の外の UDP。申し出と答えが上り、問いが下り）
+
+/// @brief 1つの種類・向きの、回数と中身の合計（暗号化の前のバイト。握手と引っ越しはそのままの大きさ）
+struct AdminTrafficCell
+{
+    uint32_t count;
+    uint32_t bytes;
+};
+
+/// @brief 1人分の通信量。試合の終わりに、席ごとに1つずつ送る（4人分を1つにすると 1024B を超える）
+struct AdminSeatTraffic
+{
+    uint64_t sessionId;
+    uint8_t  seat;
+    uint8_t  pad[3];
+    uint32_t udpInDatagrams;   ///< 届いた UDP の数（実際の数。ENet の確認の返事や ping も入る）
+    uint32_t udpInBytes;       ///< 届いた UDP の中身の合計（ENet の頭を含む。IP と UDP の頭は入らない）
+    AdminTrafficCell up[ADMIN_TRAFFIC_KINDS];     ///< クライアント → サーバー
+    AdminTrafficCell down[ADMIN_TRAFFIC_KINDS];   ///< サーバー → クライアント
 };
 
 #pragma pack(pop)

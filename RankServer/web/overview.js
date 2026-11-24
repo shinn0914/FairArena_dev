@@ -1,8 +1,9 @@
-// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、検知、機械の1時間のグラフ、最近の出来事。
-// 2秒ごとに /summary/live と /host/live、10秒ごとに /events、30秒ごとに /detections（24時間）を読む。
+// 「概要」の画面：サービスごとの生死、機械、試合と並び、CPU の費用、検知、機械の1時間のグラフ、通信量、最近の出来事。
+// 2秒ごとに /summary/live と /host/live、10秒ごとに /events、30秒ごとに /detections（24時間）、60秒ごとに /traffic（7日間）を読む。
 import { getJson, el, setFacts, fmtTime, fmtAgo, fmtNum, fmtMb, serviceName, sourceName, sortServices,
          STATE_NAMES, LEVEL_NAMES, DETECT_SHORT, seatName } from './api.js';
 import { LineChart, toPoints } from './charts.js';
+import { renderTrafficStats } from './traffic.js';
 
 const $ = (id) => document.getElementById(id);
 const HOUR_MS = 60 * 60 * 1000;
@@ -26,6 +27,7 @@ export async function start(ctx) {
   repeat(my, () => refresh(ctx, my), 2000);
   repeat(my, () => refreshEvents(ctx, my), 10000);
   repeat(my, () => refreshDetect(ctx, my), 30000);  
+  repeat(my, () => refreshTraffic(ctx, my), 60000);   // 通信量（A1）
 }
 
 export function stop() {
@@ -126,6 +128,15 @@ async function refreshDetect(ctx, my) {
       ['線を越えたボットの席', `${bl} 席（数えた ${b.seats} 席）`, bl ? 'warn' : ''],
       ['いちばん新しい検知', d ? `${fmtTime(d.ts)}・${DETECT_SHORT[d.kind] || d.kind}・${seatName(d.seat, d.bot)}` : 'なし'],
     ]);
+  } catch (e) { ctx.onError(e); }
+}
+
+/// 通信量（A1）：7日間に終わった試合の、モードごとのまとめ
+async function refreshTraffic(ctx, my) {
+  try {
+    const t = await getJson('/traffic?range=7d');
+    if (my !== gen) return;
+    renderTrafficStats($('ov-traffic'), t);
   } catch (e) { ctx.onError(e); }
 }
 

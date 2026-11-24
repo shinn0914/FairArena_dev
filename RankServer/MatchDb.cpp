@@ -68,6 +68,21 @@ namespace
         }
     }
 
+    /// @brief 通信量の種類ごとの（回数, 中身のバイト）を BLOB に・BLOB から（A1）
+    using TrafficCells = std::array<AdminTrafficCell, ADMIN_TRAFFIC_KINDS>;
+    std::vector<uint8_t> PackCells(const TrafficCells& c)
+    {
+        std::vector<uint8_t> b(sizeof(TrafficCells));
+        std::memcpy(b.data(), c.data(), b.size());
+        return b;
+    }
+    TrafficCells UnpackCells(const std::vector<uint8_t>& b)
+    {
+        TrafficCells c{};
+        std::memcpy(c.data(), b.data(), std::min(b.size(), sizeof(TrafficCells)));
+        return c;
+    }
+
     /// @brief match_players の列（読むときと書くときで同じ並び。match_id は書くときだけ前に付ける）
     const char* const PLAYER_COLS =
         "seat, team, flags, outcome, kills, deaths, drops, reconnects, migrations, stall_max_ms, "
@@ -663,6 +678,95 @@ namespace MatchDb
             side.oldViewMax = std::max(side.oldViewMax, (int)st.Int64(3));
             const int line = (int)st.Int64(4);
             if (line >= 1 && line <= ADMIN_DETECT_KINDS) ++side.lines[line - 1];
+        }
+        return s;
+    }
+
+    // ---- 通信量（A1）----
+
+    TrafficRow FromTraffic(uint16_t port, const AdminSeatTraffic& t)
+    {
+        TrafficRow r;
+        r.sessionId = t.sessionId;
+        r.port = port;
+        r.seat = t.seat;
+        r.udpInCount = t.udpInDatagrams;
+        r.udpInBytes = t.udpInBytes;
+        for (int k = 0; k < ADMIN_TRAFFIC_KINDS; ++k)
+        {
+            r.up[k] = t.up[k];
+            r.down[k] = t.down[k];
+        }
+        return r;
+    }
+
+    void InsertTraffic(Db& db, const TrafficRow& t)
+    {
+        Stmt find = db.Prepare("SELECT id FROM matches WHERE session_id = ? AND port = ?");
+        find.Bind(1, ToDb(t.sessionId)).Bind(2, t.port);
+        if (!find.Step()) return;   // 要約が届いていない試合（普通は無い）
+        const int64_t matchId = find.Int64(0);
+        const std::vector<uint8_t> up = PackCells(t.up), down = PackCells(t.down);
+        db.Prepare(
+            "INSERT INTO match_traffic (match_id, seat, udp_in_count, udp_in_bytes, up, down) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (match_id, seat) DO NOTHING")
+            .Bind(1, matchId).Bind(2, t.seat).Bind(3, t.udpInCount).Bind(4, t.udpInBytes)
+            .BindBlob(5, up.data(), up.size()).BindBlob(6, down.data(), down.size()).Run();
+    }
+
+    std::vector<TrafficRow> LoadTrafficOf(Db& db, int64_t matchId)
+    {
+        std::vector<TrafficRow> out;
+        Stmt st = db.Prepare("SELECT seat, udp_in_count, udp_in_bytes, up, down FROM match_traffic WHERE match_id = ? ORDER BY seat");
+        st.Bind(1, matchId);
+        while (st.Step())
+        {
+            TrafficRow t;
+            t.seat = (int)st.Int64(0);
+            t.udpInCount = st.Int64(1);
+            t.udpInBytes = st.Int64(2);
+            t.up = UnpackCells(st.Blob(3));
+            t.down = UnpackCells(st.Blob(4));
+            out.push_back(t);
+        }
+        return out;
+    }
+
+    TrafficLayers Layers(int kind, const AdminTrafficCell& c)
+    {
+        TrafficLayers l;
+        l.count = c.count;
+        l.plain = c.bytes;
+        const bool sealed = kind != TRAFFIC_HANDSHAKE && kind != TRAFFIC_MIGRATE;   // 握手と引っ越しは暗号化しない
+        const bool enet = kind != TRAFFIC_MIGRATE;                                   // 引っ越しは ENet を通らない UDP
+        l.sealed = l.plain + (sealed ? TRAFFIC_SEAL_BYTES * l.count : 0);
+        l.enet = l.sealed + (enet ? TRAFFIC_ENET_BYTES * l.count : 0);
+        l.wire = l.enet + TRAFFIC_IPUDP_BYTES * l.count;
+        return l;
+    }
+
+    TrafficStats LoadTrafficStats(Db& db, int64_t sinceMs)
+    {
+        TrafficStats s;
+        Stmt st = db.Prepare(
+            "SELECT m.id, m.mode, m.ended_at - m.started_at, t.up, t.down FROM match_traffic t "
+            "JOIN matches m ON m.id = t.match_id WHERE m.ended_at >= ? ORDER BY m.id");
+        st.Bind(1, sinceMs);
+        int64_t lastMatch = 0;
+        while (st.Step())
+        {
+            const int mode = (int)st.Int64(1);
+            if (mode < 0 || mode >= (int)s.modes.size()) continue;
+            TrafficStats::Mode& md = s.modes[mode];
+            if (st.Int64(0) != lastMatch) { lastMatch = st.Int64(0); ++md.matches; }
+            ++md.seats;
+            md.seatSeconds += std::max<int64_t>(st.Int64(2), 0) / 1000.0;
+            const TrafficCells up = UnpackCells(st.Blob(3)), down = UnpackCells(st.Blob(4));
+            for (int k = 0; k < ADMIN_TRAFFIC_KINDS; ++k)
+            {
+                md.upWire += Layers(k, up[k]).wire;
+                md.downWire += Layers(k, down[k]).wire;
+            }
         }
         return s;
     }

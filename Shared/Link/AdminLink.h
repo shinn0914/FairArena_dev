@@ -13,6 +13,7 @@
 // 試合の要約がいちばん大きいメッセージ。区切り1つ（TcpLink の上限）に収まること
 static_assert(sizeof(AdminMatchSummary) <= TcpLink::MAX_PAYLOAD, "AdminMatchSummary does not fit one TcpLink message");
 static_assert(sizeof(AdminMatchLive) <= TcpLink::MAX_PAYLOAD, "AdminMatchLive does not fit one TcpLink message");
+static_assert(sizeof(AdminSeatTraffic) <= TcpLink::MAX_PAYLOAD, "AdminSeatTraffic does not fit one TcpLink message");
 
 /**
  * @file AdminLink.h

@@ -12,6 +12,7 @@
  *
  *        試合の要約（AdminMatchSummary）は matches・match_players・match_atd_pairs の3つの表に、
  *        つながりの出来事（AdminConnEvent）は conn_events に、検知（AdminDetection）は detections に入れる（M4b）。
+ *        1人ずつの通信量（AdminSeatTraffic）は match_traffic に入れる（A1）。
  *        どれも30日残す（設計書 4節）。
  *        書くのは DB 係のスレッド（MetricsRecorder がまとめて渡す）、読むのは HTTP のスレッド。
  *        セッション ID は符号なしの 64bit なので、DB には同じビットの符号つきの値で入れ、読むときに戻す。
@@ -171,6 +172,48 @@ namespace MatchDb
         Side humans, bots;
     };
     DetectStats LoadDetectStats(Db& db, int64_t sinceMs);
+
+    // ---- 通信量（A1）----
+    constexpr int TRAFFIC_SEAL_BYTES = 24;    ///< 暗号化で増える大きさ（SEAL_OVERHEAD：番号 8B ＋ 改ざん検出の印 16B）
+    constexpr int TRAFFIC_ENET_BYTES = 10;    ///< ENet の頭の見積もり（UDP 1つにパケット1個のとき。頭 2〜4B ＋ 命令 6〜8B）
+    constexpr int TRAFFIC_IPUDP_BYTES = 28;   ///< IPv4 の頭 20B ＋ UDP の頭 8B
+
+    /// @brief 1人分の通信量（match_traffic の1行）。種類ごとの回数と中身のバイト
+    struct TrafficRow
+    {
+        uint64_t sessionId = 0;   ///< 書くときだけ：どの試合か（ポートと合わせて matches から探す）
+        int      port = 0;
+        int      seat = 0;
+        int64_t  udpInCount = 0, udpInBytes = 0;   ///< 届いた UDP の実際の数と中身（ENet の頭込み）
+        std::array<AdminTrafficCell, ADMIN_TRAFFIC_KINDS> up{}, down{};
+    };
+    TrafficRow FromTraffic(uint16_t port, const AdminSeatTraffic& t);
+    /// @brief 1人分を書く（呼ぶ側のトランザクションの中で）。その試合がまだ無ければ書かない（要約の後に届くので、普通はある）
+    void InsertTraffic(Db& db, const TrafficRow& t);
+    /// @brief 試合1つの通信量（席の順）
+    std::vector<TrafficRow> LoadTrafficOf(Db& db, int64_t matchId);
+
+    /// @brief 1つの種類の、4つの段の合計。中身・暗号化の後・ENet の頭込み（見積もり）・回線を流れる大きさ（見積もり）
+    struct TrafficLayers
+    {
+        int64_t count = 0, plain = 0, sealed = 0, enet = 0, wire = 0;
+        void Add(const TrafficLayers& o) { count += o.count; plain += o.plain; sealed += o.sealed; enet += o.enet; wire += o.wire; }
+    };
+    /// @brief 種類と回数・中身から、4つの段を出す。握手と引っ越しは暗号化しない。引っ越しは ENet を通らない
+    TrafficLayers Layers(int kind, const AdminTrafficCell& c);
+
+    /// @brief 範囲の中に終わった試合の通信量の、モードごとのまとめ（回線を流れる大きさの見積もり）
+    struct TrafficStats
+    {
+        struct Mode
+        {
+            int matches = 0, seats = 0;
+            double seatSeconds = 0;              ///< 席の数 × 試合の長さ（秒）の合計
+            int64_t upWire = 0, downWire = 0;    ///< 全員の上り・下りの合計
+        };
+        std::array<Mode, 3> modes{};   ///< 1対1・2対2・4人戦
+    };
+    TrafficStats LoadTrafficStats(Db& db, int64_t sinceMs);
 
     /// @brief 符号なしと符号つきの 64bit の行き来（ビットはそのまま）
     int64_t  ToDb(uint64_t v);

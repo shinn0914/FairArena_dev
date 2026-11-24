@@ -203,6 +203,11 @@ void MetricsRecorder::AddDetection(const MatchDb::DetectRow& d)
     detections.push_back(d);
 }
 
+void MetricsRecorder::AddTraffic(const MatchDb::TrafficRow& t)
+{
+    traffic.push_back(t);
+}
+
 void MetricsRecorder::Close(const std::pair<uint8_t, uint16_t>& key, int res, Bucket& b)
 {
     Row r;
@@ -234,7 +239,7 @@ void MetricsRecorder::Flush(int64_t now)
     }
     const bool purge = now >= nextPurgeMs;
     if (purge) nextPurgeMs = now + PURGE_INTERVAL_MS;
-    if (purge || !rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty() || !detections.empty())
+    if (purge || !rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty() || !detections.empty() || !traffic.empty())
         Submit(now, purge);
 }
 
@@ -243,7 +248,7 @@ void MetricsRecorder::FlushAll(int64_t now)
     for (auto& [key, bs] : buckets)
         for (int i = 0; i < 2; ++i)
             if (bs[i].n > 0) Close(key, RES[i], bs[i]);
-    if (!rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty() || !detections.empty())
+    if (!rows.empty() || !events.empty() || !waits.empty() || !matches.empty() || !conns.empty() || !detections.empty() || !traffic.empty())
         Submit(now, false);
 }
 
@@ -251,7 +256,7 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
 {
     // 今たまっている分を仕事に移して渡す（書くのは DB 係のスレッド。終わりは待たない）
     worker.Run([rows = std::move(rows), events = std::move(events), waits = std::move(waits),
-        matches = std::move(matches), conns = std::move(conns), detections = std::move(detections), now, purge](Db& db) {
+        matches = std::move(matches), conns = std::move(conns), detections = std::move(detections), traffic = std::move(traffic), now, purge](Db& db) {
         try
         {
             Transaction tx(db);
@@ -292,6 +297,7 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
             for (const MatchDb::MatchRow& m : matches) MatchDb::Insert(db, m);
             for (const MatchDb::ConnRow& c : conns) MatchDb::InsertConn(db, c);
             for (const MatchDb::DetectRow& d : detections) MatchDb::InsertDetection(db, d);
+            for (const MatchDb::TrafficRow& t : traffic) MatchDb::InsertTraffic(db, t);   // 試合（matches）の後に書く（A1）
             if (purge)
             {
                 db.Prepare("DELETE FROM metrics WHERE res = 10 AND ts < ?").Bind(1, now - MetricsDb::KEEP_10S_MS).Run();
@@ -313,4 +319,5 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
     matches.clear();
     conns.clear();
     detections.clear();
+    traffic.clear();
 }

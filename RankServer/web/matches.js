@@ -7,6 +7,7 @@ import { api, getJson, AuthError, el, setFacts, fmtTime, fmtNum, fmtDuration, se
          OUTCOME_NAMES, SEAT_STATE_NAMES, PHASE_NAMES, CONN_NAMES, LIMITS, level, seatName, teamName, shortSession,
          detectCell } from './api.js';
 import { LineChart, BarChart, toPoints } from './charts.js';
+import { renderTraffic } from './traffic.js';
 
 const $ = (id) => document.getElementById(id);
 const CARD_MAX = 8;   // これより多い試合は、札ではなく1試合1行の表にする
@@ -525,6 +526,8 @@ function renderEndedDetail(m) {
       el('td', { text: connMarks(c) }),
     ]));
   }
+  
+   renderTraffic($('mt-ed-traffic'), m);   // 通信量（A1） 
 }
 
 // ---- つながりの出来事 ----

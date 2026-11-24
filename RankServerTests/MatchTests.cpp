@@ -167,6 +167,22 @@ namespace MatchTest
         return d;
     }
 
+    /// @brief 1人分の通信量（A1）。1対1 の PlayerInput と GameState を 60個ずつ、握手、引っ越しの申し出
+    AdminSeatTraffic MakeTraffic(uint64_t sid, uint8_t seat)
+    {
+        AdminSeatTraffic t{};
+        t.sessionId = sid;
+        t.seat = seat;
+        t.udpInDatagrams = 70;
+        t.udpInBytes = 70 * 68;
+        t.up[2] = { 60, 60 * 34 };      // PlayerInput 34B
+        t.up[TRAFFIC_HANDSHAKE] = { 1, 35 };
+        t.up[TRAFFIC_MIGRATE] = { 1, 56 };
+        t.down[4] = { 60, 60 * 107 };   // GameState（1対1）107B
+        t.down[TRAFFIC_HANDSHAKE] = { 1, 99 };
+        return t;
+    }
+
     void TestStore(Result& r)
     {
         MatchStore s;
@@ -351,6 +367,8 @@ namespace MatchTest
             gs.SendRecord(AdminType::MatchSummary, MakeSummary(77, NowMs(), true, 100, 10));
             Check(r, WaitFor(2000.0, [&] { gs.Update(SteadyMs()); }, [&] { return matches.List().empty(); }),
                 "link: 要約が届いたら、今の試合の置き場から外れる");
+            gs.SendRecord(AdminType::MatchTraffic, MakeTraffic(77, 1));   // 要約の後に、1人分の通信量（版4、A1）
+            WaitFor(300.0, [&] { gs.Update(SteadyMs()); }, [] { return false; });
 
             // 試合のメッセージはゲームサーバーだけ。ロビーが送ったら切る
             AdminLink lobby;
@@ -396,6 +414,7 @@ namespace MatchTest
                 Count(w, "SELECT count(*) FROM match_players") == 2, "link: 要約が DB に残る");
             Check(r, Count(w, "SELECT count(*) FROM conn_events WHERE session_id = 77 AND kind = 1 AND value_ms = 45000") == 1,
                 "link: つながる前に起きたつながりの出来事も、つながった後に届いて DB に残る");
+            Check(r, Count(w, "SELECT count(*) FROM match_traffic WHERE seat = 1") == 1, "link: 通信量が DB に残る（A1）");
         }
         TestDb::Remove(path);
     }
@@ -454,6 +473,62 @@ namespace MatchTest
                     tx.Commit();
                     }).get();
                     Check(r, Count(w, "SELECT count(*) FROM detections") == 0, "detect db: 古い検知も消える");
+        }
+        TestDb::Remove(path);
+    }
+
+    void TestTrafficDb(Result& r)
+    {
+        const std::string path = TestDb::NewPath("traffic");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'match_traffic'") == 1,
+                "schema: 版5 で match_traffic の表ができる");
+
+            const MatchDb::TrafficLayers gs = MatchDb::Layers(4, { 60, 60 * 107 });
+            Check(r, gs.count == 60 && gs.plain == 60 * 107 && gs.sealed == 60 * 131 && gs.enet == 60 * 141 && gs.wire == 60 * 169,
+                "traffic: GameState（1対1）は 107 → 131 → 141 → 169B");
+            const MatchDb::TrafficLayers hs = MatchDb::Layers(TRAFFIC_HANDSHAKE, { 1, 99 });
+            const MatchDb::TrafficLayers mg = MatchDb::Layers(TRAFFIC_MIGRATE, { 1, 32 });
+            Check(r, hs.sealed == 99 && hs.wire == 99 + 10 + 28 && mg.enet == 32 && mg.wire == 32 + 28,
+                "traffic: 握手は暗号化しない・引っ越しは ENet も通らない");
+
+            const int64_t now = 1'800'000'000'000;
+            MetricsRecorder rec(w);
+            rec.AddMatch(MatchDb::FromSummary(7800, MakeSummary(5, now - 1000, true, 100, 10)));
+            rec.AddTraffic(MatchDb::FromTraffic(7800, MakeTraffic(5, 0)));
+            rec.AddTraffic(MatchDb::FromTraffic(7800, MakeTraffic(5, 1)));
+            rec.AddTraffic(MatchDb::FromTraffic(7801, MakeTraffic(5, 0)));   // 別のゲームサーバーの、要約の無い試合
+            rec.FlushAll(now);
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM match_traffic") == 2, "traffic: 要約のある試合の分だけ残る");
+
+            w.Run([&](Db& db) {
+                int64_t mid = 0;
+                {
+                    Stmt st = db.Prepare("SELECT id FROM matches WHERE session_id = 5");
+                    if (st.Step()) mid = st.Int64(0);
+                }
+                const auto rows = MatchDb::LoadTrafficOf(db, mid);
+                Check(r, rows.size() == 2 && rows[1].seat == 1 && rows[0].udpInCount == 70 && rows[0].up[2].count == 60 &&
+                    rows[0].up[2].bytes == 60 * 34 && rows[0].down[4].bytes == 60 * 107 && rows[0].up[TRAFFIC_MIGRATE].bytes == 56,
+                    "traffic: 席ごとに、種類ごとの回数と中身を読める");
+                const MatchDb::TrafficStats s = MatchDb::LoadTrafficStats(db, 0);
+                const int64_t upWire = 60 * 96 + (35 + 10 + 28) + (56 + 28);
+                const int64_t downWire = 60 * 169 + (99 + 10 + 28);
+                Check(r, s.modes[0].matches == 1 && s.modes[0].seats == 2 && Near(s.modes[0].seatSeconds, 600.0) &&
+                    s.modes[0].upWire == 2 * upWire && s.modes[0].downWire == 2 * downWire && s.modes[2].matches == 0,
+                    "traffic: モードごとのまとめは、回線を流れる大きさの見積もりを足す");
+                }).get();
+
+                w.Run([now](Db& db) {
+                    Transaction tx(db);
+                    MatchDb::Purge(db, now + 1);
+                    tx.Commit();
+                    }).get();
+                    Check(r, Count(w, "SELECT count(*) FROM match_traffic") == 0, "traffic: 試合を消すと通信量も消える");
         }
         TestDb::Remove(path);
     }
@@ -697,4 +772,5 @@ void RunMatchTests(Test::Result& r)
     MatchTest::TestApi(r);
     MatchTest::TestDetectDb(r);
     MatchTest::TestDetectLink(r);
+    MatchTest::TestTrafficDb(r);
 }

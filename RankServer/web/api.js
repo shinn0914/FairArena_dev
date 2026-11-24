@@ -162,3 +162,22 @@ export function detectCell(d) {
   const n = DETECT_KINDS.filter((k) => k !== 'stuffing').reduce((a, k) => a + (d.counts[k] || 0), 0);
   return n ? { text: `${n} 回`, cls: 'detect warn', title } : { text: '0', cls: 'detect', title };
 }
+
+// ---- 通信量（A1）----
+
+/// 通信量の種類の名前。1〜19 はゲームのパケットの種類（Shared/Net/Packets.h の PacketType）、30 は握手、31 は引っ越し
+export const TRAFFIC_KIND_NAMES = {
+  0: '知らない種類', 1: 'GameStart', 2: 'PlayerInput', 3: 'ShootInput', 4: 'GameState', 5: 'HitResult', 6: 'GameEnd',
+  7: 'RoundEnd', 8: 'RoundStart', 9: 'NetSim', 10: 'MapData', 11: 'MapSelect', 12: 'PeerStatus', 13: 'JoinSession',
+  14: 'ResumeSession', 15: 'MatchCancelled', 16: 'ClientStats', 17: 'Kicked', 18: 'LeaveMatch', 19: 'PlayerConn',
+  30: '暗号化の握手', 31: '引っ越し',
+};
+export const trafficKindName = (k) => TRAFFIC_KIND_NAMES[k] || `種類 ${k}`;
+
+/// バイト数を B・kB・MB で（1kB＝1000B）
+export function fmtBytes(b) {
+  if (typeof b !== 'number' || !isFinite(b)) return '-';
+  if (b >= 1e6) return `${fmtNum(b / 1e6, 2)} MB`;
+  if (b >= 1e3) return `${fmtNum(b / 1e3, 1)} kB`;
+  return `${fmtNum(b)} B`;
+}

@@ -66,6 +66,16 @@
       <section><h2>機械のメモリ（1時間）</h2><div class="chart"><canvas id="ov-mem"></canvas></div></section>
     </div>
     <section>
+      <h2>通信量（7日間に終わった試合、モードごと）</h2>
+      <div class="table">
+        <table>
+          <thead><tr><th>モード</th><th>試合</th><th>1人あたり 上り</th><th>1人あたり 下り</th><th>1試合の合計</th></tr></thead>
+          <tbody id="ov-traffic"></tbody>
+        </table>
+      </div>
+      <p class="note">クライアントとゲームサーバーの間の、回線を流れる大きさの見積もり（IP と UDP の頭まで）。1人あたりは試合の長さ（合間も含む）で割った値。1kB＝1000B。詳しくは「試合」の終わった試合。</p>
+    </section>    
+    <section>
       <h2>最近の出来事（24時間）<span id="ov-counts" class="counts"></span></h2>
       <div class="table">
         <table>
@@ -170,6 +180,9 @@
           <tbody id="mt-ed-conns"></tbody>
         </table>
       </div>
+      <h3>通信量（クライアントとゲームサーバーの間）</h3>
+      <div id="mt-ed-traffic"></div>
+      <p class="note">中身と暗号化の後は数えた値。ENet の頭込みと回線を流れる大きさは見積もり（ENet の頭 約10B、IP と UDP の頭 28B をパケットごとに足す）。1kB＝1000B。</p>      
       <button id="mt-ed-close" type="button" class="quiet">閉じる</button>
     </section>
 

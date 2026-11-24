@@ -227,6 +227,20 @@ namespace
         ALTER TABLE match_players ADD COLUMN old_view_max INTEGER NOT NULL DEFAULT 0;   -- 窓の中の古い申告の回数の最大
         ALTER TABLE match_players ADD COLUMN detect_line INTEGER NOT NULL DEFAULT 0;    -- 外す線を越えた種類 + 1（0 は越えていない）
         )SQL",
+
+    // ---- 版5：試合の通信量（A1）----
+    R"SQL(
+        -- 1人ずつの、種類ごとの通信量（ゲームサーバーの MatchTraffic）。試合と一緒に 30日で消える
+        CREATE TABLE match_traffic (
+            match_id     INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+            seat         INTEGER NOT NULL,
+            udp_in_count INTEGER NOT NULL,   -- 届いた UDP の数（実際。ENet の確認の返事や ping も入る）
+            udp_in_bytes INTEGER NOT NULL,   -- 届いた UDP の中身の合計（ENet の頭を含む。IP と UDP の頭は入らない）
+            up           BLOB    NOT NULL,   -- クライアント → サーバー：種類ごとの（回数, 中身のバイト）。uint32 の組を 32 種類分
+            down         BLOB    NOT NULL,   -- サーバー → クライアント：同じ形
+            PRIMARY KEY (match_id, seat)
+        ) STRICT, WITHOUT ROWID;
+        )SQL",
     };
     static_assert(sizeof(STEPS) / sizeof(STEPS[0]) == Schema::CURRENT, "STEPS の数と CURRENT がずれている");
 }

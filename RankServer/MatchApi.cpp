@@ -436,6 +436,37 @@ namespace
     {
         return { { "ticks", a.ticks }, { "raw_diff_ms", Round2(a.rawDiffMs) }, { "eff_diff_ms", Round2(a.effDiffMs) } };
     }
+
+    /// @brief 4つの段の大きさ（A1）。中身・暗号化の後・ENet の頭込み・回線を流れる大きさ（後ろの2つは見積もり）
+    json LayersJson(const MatchDb::TrafficLayers& l)
+    {
+        return { { "count", l.count }, { "plain", l.plain }, { "sealed", l.sealed }, { "enet", l.enet }, { "wire", l.wire } };
+    }
+
+    /// @brief 1人分の通信量（A1）。向きごとに、回数のある種類と合計。届いた UDP は実際の数と大きさ
+    json TrafficJson(const MatchDb::TrafficRow& t)
+    {
+        json j = { { "seat", t.seat },
+            { "udp_in", { { "count", t.udpInCount }, { "bytes", t.udpInBytes },
+                          { "wire", t.udpInBytes + MatchDb::TRAFFIC_IPUDP_BYTES * t.udpInCount } } } };
+        for (int dir = 0; dir < 2; ++dir)
+        {
+            const auto& cells = (dir == 0) ? t.up : t.down;
+            json kinds = json::array();
+            MatchDb::TrafficLayers total;
+            for (int k = 0; k < ADMIN_TRAFFIC_KINDS; ++k)
+            {
+                if (cells[k].count == 0) continue;
+                const MatchDb::TrafficLayers l = MatchDb::Layers(k, cells[k]);
+                total.Add(l);
+                json one = LayersJson(l);
+                one["kind"] = k;
+                kinds.push_back(one);
+            }
+            j[dir == 0 ? "up" : "down"] = { { "kinds", kinds }, { "total", LayersJson(total) } };
+        }
+        return j;
+    }
 }
 
 void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
@@ -527,7 +558,28 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         json conns = json::array();
         for (const MatchDb::ConnRow& e : MatchDb::LoadConnsOf(c->reader->Get(), m.sessionId, m.port)) conns.push_back(ConnJson(e));
         j["connections"] = conns;
+        json traffic = json::array();   // 1人ずつの通信量（A1）。版3のゲームサーバーの試合では空
+        for (const MatchDb::TrafficRow& t : MatchDb::LoadTrafficOf(c->reader->Get(), id)) traffic.push_back(TrafficJson(t));
+        j["traffic"] = traffic;
         Send(res, 200, j);
+        });
+
+    // 範囲の中に終わった試合の通信量の、モードごとのまとめ（A1）。?range=（無ければ 24h）
+    svr.Get(api + "/traffic", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        int64_t span = 0;
+        if (!ParseSpan(req, res, span)) return;
+        const MatchDb::TrafficStats s = MatchDb::LoadTrafficStats(c->reader->Get(), NowMs() - span);
+        json modes = json::array();
+        for (int i = 0; i < (int)s.modes.size(); ++i)
+        {
+            const MatchDb::TrafficStats::Mode& md = s.modes[i];
+            const double perSeatSecond = md.seatSeconds > 0 ? 1.0 / md.seatSeconds : 0.0;
+            modes.push_back({ { "mode", ModeName(i) }, { "matches", md.matches }, { "seats", md.seats },
+                { "up_bytes_per_s", Round2(md.upWire * perSeatSecond) }, { "down_bytes_per_s", Round2(md.downWire * perSeatSecond) },
+                { "match_bytes", md.matches ? (md.upWire + md.downWire) / md.matches : 0 } });
+        }
+        Send(res, 200, { { "span_ms", span }, { "modes", modes } });
         });
 
     // 回線と公平さのまとめ

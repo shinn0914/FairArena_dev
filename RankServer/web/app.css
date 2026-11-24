@@ -107,6 +107,17 @@ progress { width: 100%; height: 12px; accent-color: var(--accent); }
 progress.full { accent-color: var(--bad); }
 td.detect { white-space: nowrap; }
 
+/* 通信量（A1） */
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.total td { font-weight: 700; }
+h4 { font-size: 14px; margin: 14px 0 6px; }
+.tbar { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--line); }
+.tseg { display: block; height: 100%; }
+.tlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.tlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.tc0 { background: var(--c1); } .tc1 { background: var(--c2); } .tc2 { background: var(--c3); } .tc3 { background: var(--c4); }
+.tcx { background: var(--muted); }
+
 @media (max-width: 520px) {
   .row.two, .charts, .charts.small, .matches { grid-template-columns: 1fr; }
   .facts.wide { grid-template-columns: max-content 1fr; }

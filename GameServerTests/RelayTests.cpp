@@ -113,6 +113,12 @@ namespace RelayTest
         Check(r, Relay::CanReopen(10000, 0), "N3: 開いてから5秒たっていれば、頼まれたら開き直す");
         Check(r, !Relay::CanReopen(10000, 6000), "N3: 開いてから5秒たつまでは開き直さない（開き直しは5秒に1回まで）");
         Check(r, Relay::CanReopen(11000, 6000), "N3: 5秒たてば、また開き直せる");
+
+        Check(r, !Relay::ShouldReopen(true, false, false, 999.0), "A3: 引っ越しを始めて1秒たつまでは開き直さない（TCP が送り直して戻るのを待つ）");
+        Check(r, Relay::ShouldReopen(true, false, false, 1000.0), "A3: 引っ越しを始めて1秒（止まって2秒）たっても戻らなければ開き直す");
+        Check(r, !Relay::ShouldReopen(true, false, true, 1500.0), "A3: 1つの止まりで開き直すのは1回だけ");
+        Check(r, !Relay::ShouldReopen(true, true, false, 1500.0), "A3: 頼まれて始めた引っ越し（開き直した・ネットワークが変わった）では開き直さない");
+        Check(r, !Relay::ShouldReopen(false, false, false, 1500.0), "A3: 引っ越していなければ開き直さない");
     }
 
     void Run(Result& r)

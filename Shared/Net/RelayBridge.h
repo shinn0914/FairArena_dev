@@ -91,7 +91,7 @@ namespace Relay
         /// @brief WebSocket を開いた回数。増えたら RelayServer の UDP の口が変わったので、試合中なら引っ越しで知らせる（N3）
         uint32_t OpenCount() const { return core->opens.load(); }
 
-        /// @brief 今の WebSocket を閉じて開き直す（N3）。試合中に ENet の返事が1秒止まったときに、使う側が頼む
+        /// @brief 今の WebSocket を閉じて開き直す（N3）。試合中に ENet の返事が2秒止まったときに、使う側が頼む（Relay::ShouldReopen）
         ///        （TCP の送り直しの待ちで詰まった接続を捨て、待ちの伸びていない新しい接続にする）。
         ///        開いてから5秒以内なら何もしない（Relay::CanReopen）。開き直したら true
         bool Reopen() { return core->Reopen(); }

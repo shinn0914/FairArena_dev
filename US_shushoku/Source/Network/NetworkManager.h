@@ -202,6 +202,7 @@ private:
     SecureChannel channel;         ///< ゲームサーバーとの暗号化（S）。接続ごとに握手し直す
     MigrateClient migrate;         ///< 外向きの住所が変わったときの引っ越し（N3）。試合が始まったら鍵と席を覚える
     uint32_t      bridgeOpens = 0; ///< 前に見た、中継の WebSocket を開いた回数（増えたら引っ越しで知らせる）
+    bool          relayReopenAsked = false;   ///< 今の引っ越しで、もう中継の開き直しを頼んだ（A3。1つの止まりで1回）
     bool          trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のゲームサーバーが 127.x のときだけ。中継の橋では決めない）
 
     uint64_t    joinSessionID = 0;   ///< MatchFound で受け取ったセッション（64bit）

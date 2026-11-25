@@ -6,6 +6,7 @@
 #include "Net/SignKeys.h"
 #include "Net/ClientStats.h"
 #include "Network/RelayRoute.h"
+#include "Net/RelayFrame.h"   // 中継を開き直すか（A3）
 #include "App/Debug.h"
 #include <cstring>
 #include <cmath>
@@ -197,8 +198,7 @@ void NetworkManager::Update()
             Debug::Log(migrate.StartedByRequest()
                 ? "[NetworkManager] 中継を開き直した・ネットワークが変わったので、今の住所を知らせます（N3）"
                 : "[NetworkManager] サーバーからの返事が止まりました。今の住所を知らせます（N3）");
-            // 返事が止まったのなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（中継のときだけ）
-            if (!migrate.StartedByRequest()) RelayRoute::ReopenBridgeForGame();
+            relayReopenAsked = false;
             break;
         case MigrateClient::Event::Recovered:
             Debug::Log("[NetworkManager] 通信が戻りました（" + std::to_string((int)migrate.ElapsedMs()) + "ms）");
@@ -211,6 +211,13 @@ void NetworkManager::Update()
             break;
         default:
             break;
+        }
+        // 返事が止まったままなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（中継のときだけ）。
+        // 止まってすぐではなく、引っ越しを始めて1秒たっても戻らないとき（A3。TCP が自分で戻るのを待つ）
+        if (Relay::ShouldReopen(migrate.IsActive(), migrate.StartedByRequest(), relayReopenAsked, migrate.ElapsedMs()))
+        {
+            RelayRoute::ReopenBridgeForGame();
+            relayReopenAsked = true;
         }
     }
 

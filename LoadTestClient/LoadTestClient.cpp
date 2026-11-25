@@ -178,6 +178,7 @@ struct Bot
     MigrateClient migrate;            ///< 外向きの住所が変わったときの引っ越し（N3）
     double   lastGsMs = 0.0;          ///< 最後に GameState が届いた時刻
     bool     watchGap = false;        ///< 引っ越しを始めた。GameState の止まりの長さを1回だけ出す
+    bool     relayReopenAsked = false;   ///< 今の引っ越しで、もう中継の開き直しを頼んだ（A3。1つの止まりで1回）
     double   watchUntilMs = 0.0;      ///< 通信が戻ってから、止まりを数えるのをやめる時刻（0 は戻る前。ラウンドの合間を拾わない）
     NetMeter net;                     ///< サーバーへ送る回線の数字（版6）
     double   nextStatsMs = 0.0;       ///< 次に ClientStats を送る時刻（0 はまだ試合の状態が届いていない）
@@ -824,10 +825,7 @@ int main(int argc, char** argv)
                 printf("[MIGRATE] bot=%d slot=%u %s\n", b.id, (unsigned)b.slot, b.migrate.StartedByRequest()
                     ? "中継を開き直したので、今の住所を知らせます" : "サーバーからの返事が止まりました。今の住所を知らせます");
                 fflush(stdout);
-#ifdef _WIN32
-                // 返事が止まったのなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（5秒に1回まで）
-                if (forceRelay && !b.migrate.StartedByRequest()) relay.Reopen();
-#endif
+                b.relayReopenAsked = false;
                 break;
             case MigrateClient::Event::Recovered:
                 ++migRecovered;
@@ -857,6 +855,15 @@ int main(int argc, char** argv)
             default:
                 break;
             }
+#ifdef _WIN32
+            // 返事が止まったままなら、中継の TCP が送り直しの待ちで詰まっているかもしれない。開き直す（5秒に1回まで）。
+            // 止まってすぐではなく、引っ越しを始めて1秒たっても戻らないとき（A3。クライアントと同じ）
+            if (forceRelay && Relay::ShouldReopen(b.migrate.IsActive(), b.migrate.StartedByRequest(), b.relayReopenAsked, b.migrate.ElapsedMs()))
+            {
+                relay.Reopen();
+                b.relayReopenAsked = true;
+            }
+#endif
         }
 
         // --- 回線の数字を1秒ごとにサーバーへ（版6、管理ページに出る）。ボットの印を付ける ---

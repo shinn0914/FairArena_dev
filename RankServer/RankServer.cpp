@@ -2,9 +2,14 @@
  * @file RankServer.cpp
  * @brief ランクサーバー（今は管理の部分だけ。管理と検知の段 M1）。
  *
- *        RankServer --port=8080 --admin-port=7791 --db=rank_dev.db --http-threads=4 --web=web
+ *        RankServer --port=8080 --admin-port=7791 --db="接続文字列" --http-threads=4 --web=web
+ *                   [--db-read="接続文字列"] [--db-migrate="接続文字列"]
  *                   [--nginx-status=http://127.0.0.1:8081/nginx_status]（EC2。nginx の状態も集める）
- *        RankServer --db=rank_dev.db --create-admin=名前 など（管理者の命令。AdminCli.h）
+ *        RankServer --db=… --create-admin=名前 など（管理者の命令。AdminCli.h）
+ *
+ *        DB は PostgreSQL。--db は書き込み、--db-read は読み取り、--db-migrate は表を作る・形を上げるときの
+ *        つなぎ先（libpq の接続文字列）。省くと --db と同じ。手元の既定は 127.0.0.1 の fairarena
+ *        （パスワードは %APPDATA%\postgresql\pgpass.conf）。EC2 では DB の利用者を3つに分けて渡す。
  *
  *        HTTP は 127.0.0.1 でだけ待ち受ける（外からは nginx の 8443 番だけを通す）。
  *        各サーバーの数字は 127.0.0.1:7791 で受ける（集める係のスレッド。Collector.h）。
@@ -26,7 +31,6 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -64,7 +68,8 @@ int main(int argc, char** argv)
 
     int port = 8080;
     int adminPort = ADMIN_LINK_PORT;
-    std::string dbPath = "rank_dev.db";
+    std::string dbConn = "host=127.0.0.1 dbname=fairarena user=fairarena";
+    std::string readConn, migrateConn;   // 空なら dbConn と同じ
     std::string webDir = "web";
     int threads = 4;
     bool devNoCert = false;
@@ -73,18 +78,22 @@ int main(int argc, char** argv)
     for (const auto& a : args)
     {
         std::string v;
-        if (ArgValue(a, "--db", v)) dbPath = v;
+        if (ArgValue(a, "--db", v)) dbConn = v;
+        else if (ArgValue(a, "--db-read", v)) readConn = v;
+        else if (ArgValue(a, "--db-migrate", v)) migrateConn = v;
     }
+    if (readConn.empty()) readConn = dbConn;
+    if (migrateConn.empty()) migrateConn = dbConn;
 
     // 管理者の命令なら、それだけ実行して終わる（サーバーとしては起動しない）
-    if (AdminCli::HasCommand(args)) return AdminCli::Run(args, dbPath);
+    if (AdminCli::HasCommand(args)) return AdminCli::Run(args, dbConn, migrateConn);
 
     for (const auto& a : args)
     {
         std::string v;
         if (ArgValue(a, "--port", v)) port = std::atoi(v.c_str());
         else if (ArgValue(a, "--admin-port", v)) adminPort = std::atoi(v.c_str());
-        else if (ArgValue(a, "--db", v)) dbPath = v;
+        else if (ArgValue(a, "--db", v) || ArgValue(a, "--db-read", v) || ArgValue(a, "--db-migrate", v)) {}   // 上で読んだ
         else if (ArgValue(a, "--http-threads", v)) threads = std::atoi(v.c_str());
         else if (ArgValue(a, "--web", v)) webDir = v;
         else if (ArgValue(a, "--nginx-status", v)) nginxStatus = v;
@@ -97,13 +106,19 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    // DB を開いて、表の形を今の版まで上げる（書き込みなので DB 係にやらせる）
+    // 表の形を今の版まで上げてから（表を作れる利用者で、いったんつなぐ）、DB 係を書き込みでつなぐ
     DbWorker worker;
     try
     {
-        worker.Start(dbPath);
-        const int v = worker.Run([](Db& db) { return Schema::Migrate(db); }).get();
-        std::printf("[Rank] DB %s（表の版 %d）\n", dbPath.c_str(), v);
+        int v = 0;
+        {
+            Db mig;
+            mig.Open(migrateConn);
+            v = Schema::Migrate(mig);
+        }
+        worker.Start(dbConn);
+        const std::string where = worker.Run([](Db& db) { return db.Describe(); }).get();
+        std::printf("[Rank] DB %s：表の版 %d\n", where.c_str(), v);
     }
     catch (const DbError& e)
     {
@@ -112,14 +127,12 @@ int main(int argc, char** argv)
     }
 
     // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
-    const char* version = "M3b";
+    const char* version = "B2-0";
     LiveStore live;
     MatchStore matches;   // 今の試合（M3）
     MetricsRecorder recorder(worker);
     recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
-    std::string diskPath = std::filesystem::path(dbPath).parent_path().string();
-    if (diskPath.empty()) diskPath = ".";
-    Collector collector(live, &recorder, diskPath);
+    Collector collector(live, &recorder, ".");   // ディスクの空きは、動いている場所のディスクで見る（EC2 は DB と同じ1枚）
     collector.SetNginxStatus(nginxStatus);
     collector.SetMatchStore(&matches);
     if (collector.Start((uint16_t)adminPort))
@@ -132,7 +145,7 @@ int main(int argc, char** argv)
         recorder.FlushAll(NowMs());   // 集める係が動かないので、起動の出来事だけここで書く
     }
 
-    DbReader reader(dbPath);
+    DbReader reader(readConn);
     HttpApi::Context ctx;
     ctx.reader = &reader;
     ctx.worker = &worker;

@@ -22,7 +22,7 @@ namespace DbWorkerTest
         {
             DbWorker w;
             w.Start(path);
-            w.Run([](Db& db) { db.Exec("CREATE TABLE t (n INTEGER) STRICT;"); }).get();
+            w.Run([](Db& db) { db.Exec("CREATE TABLE t (n BIGINT);"); }).get();
 
             // ほかのスレッド4本から同時に 50 件ずつ渡す
             std::vector<std::thread> ths;
@@ -70,7 +70,7 @@ namespace DbWorkerTest
         {
             DbWorker w;
             w.Start(path);
-            w.Run([](Db& db) { db.Exec("CREATE TABLE t (n INTEGER) STRICT;"); }).get();
+            w.Run([](Db& db) { db.Exec("CREATE TABLE t (n BIGINT);"); }).get();
             std::vector<std::future<void>> fs;
             for (int i = 0; i < 100; ++i)
                 fs.push_back(w.Run([i](Db& db) { db.Prepare("INSERT INTO t VALUES (?)").Bind(1, i).Run(); }));

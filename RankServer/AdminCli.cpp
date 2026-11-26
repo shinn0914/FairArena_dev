@@ -75,13 +75,17 @@ bool AdminCli::HasCommand(const std::vector<std::string>& args)
     return false;
 }
 
-int AdminCli::Run(const std::vector<std::string>& args, const std::string& dbPath)
+int AdminCli::Run(const std::vector<std::string>& args, const std::string& dbConn, const std::string& migrateConn)
 {
     Db db;
     try
     {
-        db.Open(dbPath);
-        Schema::Migrate(db);
+        {
+            Db mig;
+            mig.Open(migrateConn);
+            Schema::Migrate(mig);
+        }
+        db.Open(dbConn);
         const int64_t now = NowMs();
 
         if (Has(args, "--create-admin"))

@@ -104,7 +104,7 @@ namespace HistoryTest
             DbWorker w;
             w.Start(path);
             w.Run([](Db& db) { Schema::Migrate(db); }).get();
-            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN ('metrics', 'events', 'lobby_waits')") == 3,
+            Check(r, Count(w, "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('metrics', 'events', 'lobby_waits')") == 3,
                 "schema: 版2 で metrics・events・lobby_waits の表ができる");
 
             MetricsRecorder rec(w);
@@ -192,6 +192,8 @@ namespace HistoryTest
                 rec.AddWaits(7778, now - 1000, { 2000 });
                 rec.FlushAll(now);
                 w.Run([](Db&) {}).get();
+                Check(r, Count(w, "SELECT count(*) FROM events WHERE code = 'broken_text' AND text = '\xEF\xBF\xBD\xEF\xBF\xBD'") == 1,
+                    "event: UTF-8 として壊れた文は置き換えて DB に残す（ほかの数字と一緒に書ける）");
 
                 DbReader reader(path);
                 LiveStore live;

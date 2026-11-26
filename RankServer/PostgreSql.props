@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ランクサーバーと自己試験が使う libpq（PostgreSQL のつなぐ部品）。手元に入れた PostgreSQL 18（EDB のインストーラー）の物を使う。
+  入れた場所が違うときは、環境変数 POSTGRESQL_DIR にその場所（例：D:\PostgreSQL\18）を入れる。
+  libpq.dll と、それが読む DLL（OpenSSL・libintl・libiconv）は、ビルドのたびに exe の隣に写す。
+-->
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PostgreSqlDir Condition="'$(POSTGRESQL_DIR)' != ''">$(POSTGRESQL_DIR)\</PostgreSqlDir>
+    <PostgreSqlDir Condition="'$(PostgreSqlDir)' == ''">C:\Program Files\PostgreSQL\18\</PostgreSqlDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(PostgreSqlDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(PostgreSqlDir)lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>libpq.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <PostgreSqlDll Include="$(PostgreSqlDir)bin\libpq.dll;$(PostgreSqlDir)bin\libssl-3-x64.dll;$(PostgreSqlDir)bin\libcrypto-3-x64.dll;$(PostgreSqlDir)bin\libintl-9.dll;$(PostgreSqlDir)bin\libiconv-2.dll" />
+  </ItemGroup>
+  <Target Name="CheckPostgreSql" BeforeTargets="ClCompile">
+    <Error Condition="!Exists('$(PostgreSqlDir)include\libpq-fe.h')" Text="PostgreSQL 18 が見つかりません（$(PostgreSqlDir)）。EDB のインストーラーで入れるか、環境変数 POSTGRESQL_DIR に入れた場所を設定してください" />
+  </Target>
+  <Target Name="CopyPostgreSqlDll" AfterTargets="Build">
+    <Copy SourceFiles="@(PostgreSqlDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

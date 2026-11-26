@@ -14,9 +14,10 @@
  * @file DbWorker.h
  * @brief DB への書き込みを1本のスレッドに集める「DB 係」と、スレッドごとの読み取り専用の接続。
  *
- *        SQLite の接続を複数のスレッドで共有すると、別のスレッドの文が他人のトランザクションに
+ *        1つの接続を複数のスレッドで共有すると、別のスレッドの文が他人のトランザクションに
  *        混ざり、「全部書くか、何も書かないか」が崩れる（ランクの設計 12節）。そこで書き込みは
- *        この係に仕事として渡し、係が1件ずつ順番に動かす。読み取りは WAL なので書き込みを止めない。
+ *        この係に仕事として渡し、係が1件ずつ順番に動かす。読み取りは別の接続なので書き込みを止めない。
+ *        PostgreSQL を起こし直して接続が切れても、係は次の仕事の前につなぎ直す（切れた間の仕事は DbError）。
  */
 class DbWorker
 {
@@ -26,8 +27,8 @@ public:
     DbWorker(const DbWorker&) = delete;
     DbWorker& operator=(const DbWorker&) = delete;
 
-    /// @brief DB を書き込みで開き、係のスレッドを始める。開けなければ DbError（スレッドは始めない）
-    void Start(const std::string& path);
+    /// @brief DB に書き込みでつなぎ、係のスレッドを始める。つなげなければ DbError（スレッドは始めない）
+    void Start(const std::string& conninfo);
 
     /// @brief 渡し済みの仕事を全部終えてから、スレッドを止めて DB を閉じる
     void Stop();
@@ -69,14 +70,14 @@ private:
 class DbReader
 {
 public:
-    explicit DbReader(std::string path) : path(std::move(path)) {}
+    explicit DbReader(std::string conninfo) : conninfo(std::move(conninfo)) {}
 
-    /// @brief このスレッドの接続（初めてなら開く）
+    /// @brief このスレッドの接続（初めてならつなぐ。切れていたらつなぎ直す）
     Db& Get();
 
-    /// @brief このスレッドの接続を閉じる（試験で DB のファイルを消す前など）
+    /// @brief このスレッドの接続を閉じる（試験で使い捨ての表を消す前など）
     void CloseThisThread();
 
 private:
-    std::string path;
+    std::string conninfo;
 };

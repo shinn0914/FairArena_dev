@@ -204,9 +204,46 @@ void MetricsRecorder::AddWaits(uint16_t port, int64_t ts, const std::vector<uint
 {
     for (uint32_t w : waitsMs) waits.emplace_back(ts, port, w);
 }
+namespace
+{
+    /// @brief UTF-8 として正しくない所を U+FFFD（�）に置き換える（長すぎる書き方・サロゲート・範囲の外も正しくないと見る）
+    std::string ValidUtf8(const std::string& s)
+    {
+        static const uint32_t MIN_OF[4] = { 0, 0x80, 0x800, 0x10000 };
+        std::string out;
+        out.reserve(s.size());
+        size_t i = 0;
+        while (i < s.size())
+        {
+            const unsigned char c = (unsigned char)s[i];
+            if (c < 0x80) { out += (char)c; ++i; continue; }
+            int n = 0;
+            uint32_t cp = 0;
+            if ((c & 0xE0) == 0xC0) { n = 1; cp = c & 0x1F; }
+            else if ((c & 0xF0) == 0xE0) { n = 2; cp = c & 0x0F; }
+            else if ((c & 0xF8) == 0xF0) { n = 3; cp = c & 0x07; }
+            bool ok = n > 0 && i + (size_t)n < s.size();
+            for (int k = 1; ok && k <= n; ++k)
+            {
+                const unsigned char d = (unsigned char)s[i + (size_t)k];
+                if ((d & 0xC0) != 0x80) ok = false;
+                else cp = (cp << 6) | (d & 0x3F);
+            }
+            if (ok && (cp < MIN_OF[n] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))) ok = false;
+            if (ok) { out.append(s, i, (size_t)n + 1); i += (size_t)n + 1; }
+            else { out += "\xEF\xBF\xBD"; ++i; }
+        }
+        return out;
+    }
+}
 
 void MetricsRecorder::AddEvent(EventRow e)
 {
+    // 出来事の文はほかのサーバーから届いた物。PostgreSQL は UTF-8 として壊れた文字を入れられず、
+    // 1件あるだけで、まとめて書く分（数字の履歴や試合も）が全部失敗するので、ここで置き換える
+    e.source = ValidUtf8(e.source);
+    e.code = ValidUtf8(e.code);
+    e.text = ValidUtf8(e.text);
     events.push_back(std::move(e));
 }
 
@@ -285,7 +322,9 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
             if (!rows.empty())
             {
                 Stmt st = db.Prepare(
-                    "INSERT OR REPLACE INTO metrics (kind, port, res, ts, n, avg_values, max_values) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                    "INSERT INTO metrics (kind, port, res, ts, n, avg_values, max_values) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (kind, port, res, ts) DO UPDATE SET n = excluded.n, avg_values = excluded.avg_values, "
+                    "max_values = excluded.max_values");
                 for (const Row& r : rows)
                 {
                     const auto a = MetricsDb::Pack(r.avg);

@@ -14,12 +14,14 @@
  *        RankServer --db=… --create-token=名前 --admin=管理者 [--days=30]   専用の道具のトークンを1回だけ出す
  *        RankServer --db=… --revoke-token=名前
  *        RankServer --db=… --list                           管理者・機器・トークンの一覧
+ *
+ *        EC2 では、ランクサーバーと同じ OS の利用者（fairrank）で、同じ --db と --db-migrate を付けて打つ。
  */
 namespace AdminCli
 {
     /// @brief 引数に命令が入っているか（入っていれば、サーバーとしては起動しない）
     bool HasCommand(const std::vector<std::string>& args);
 
-    /// @brief 命令を実行して、終わりの値（0＝成功）を返す
-    int Run(const std::vector<std::string>& args, const std::string& dbPath);
+    /// @brief 表の形を上げて（migrateConn）から命令を実行し（dbConn）、終わりの値（0＝成功）を返す
+    int Run(const std::vector<std::string>& args, const std::string& dbConn, const std::string& migrateConn);
 }

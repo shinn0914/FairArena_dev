@@ -35,8 +35,8 @@ namespace
     {
         db.Prepare(
             "INSERT INTO admin_login_failures (admin_name, ip, failed_count, locked_until) VALUES (?, ?, 1, 0) "
-            "ON CONFLICT (admin_name, ip) DO UPDATE SET failed_count = failed_count + 1, "
-            "locked_until = CASE WHEN failed_count + 1 >= ? THEN ? ELSE locked_until END")
+            "ON CONFLICT (admin_name, ip) DO UPDATE SET failed_count = admin_login_failures.failed_count + 1, "
+            "locked_until = CASE WHEN admin_login_failures.failed_count + 1 >= ? THEN ? ELSE admin_login_failures.locked_until END")
             .Bind(1, name.substr(0, 32)).Bind(2, ip.substr(0, 64)).Bind(3, AdminAuth::LOCK_FAILS).Bind(4, now + AdminAuth::LOCK_MS).Run();
     }
 }
@@ -67,9 +67,10 @@ std::string AdminAuth::NormalizeFingerprint(const std::string& s)
 
 int64_t AdminAuth::CreateAdmin(Db& db, const std::string& name, const std::string& passwordHash, const Crypto::Bytes& secret, int64_t now)
 {
-    db.Prepare("INSERT INTO admins (name, password_hash, totp_secret, created_at) VALUES (?, ?, ?, ?)")
-        .Bind(1, name).Bind(2, passwordHash).BindBlob(3, secret.data(), secret.size()).Bind(4, now).Run();
-    return db.LastInsertId();
+    Stmt st = db.Prepare("INSERT INTO admins (name, password_hash, totp_secret, created_at) VALUES (?, ?, ?, ?) RETURNING id");
+    st.Bind(1, name).Bind(2, passwordHash).BindBlob(3, secret.data(), secret.size()).Bind(4, now);
+    st.Step();
+    return st.Int64(0);
 }
 
 bool AdminAuth::SetTotpSecret(Db& db, const std::string& name, const Crypto::Bytes& secret)

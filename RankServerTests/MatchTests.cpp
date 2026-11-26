@@ -226,7 +226,7 @@ namespace MatchTest
             DbWorker w;
             w.Start(path);
             w.Run([](Db& db) { Schema::Migrate(db); }).get();
-            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN "
+            Check(r, Count(w, "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN "
                 "('matches', 'match_players', 'match_atd_pairs', 'conn_events')") == 4,
                 "schema: 版3 で matches・match_players・match_atd_pairs・conn_events の表ができる");
 
@@ -426,8 +426,8 @@ namespace MatchTest
             DbWorker w;
             w.Start(path);
             w.Run([](Db& db) { Schema::Migrate(db); }).get();
-            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'detections'") == 1 &&
-                Count(w, "SELECT count(*) FROM pragma_table_info('match_players') WHERE name IN "
+            Check(r, Count(w, "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'detections'") == 1 &&
+                Count(w, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'match_players' AND column_name IN "
                     "('detect_counts', 'speed_max', 'old_view_max', 'detect_line')") == 4,
                 "schema: 版4 で detections の表と、match_players の検知の列ができる");
 
@@ -484,7 +484,7 @@ namespace MatchTest
             DbWorker w;
             w.Start(path);
             w.Run([](Db& db) { Schema::Migrate(db); }).get();
-            Check(r, Count(w, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'match_traffic'") == 1,
+            Check(r, Count(w, "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'match_traffic'") == 1,
                 "schema: 版5 で match_traffic の表ができる");
 
             const MatchDb::TrafficLayers gs = MatchDb::Layers(4, { 60, 60 * 107 });

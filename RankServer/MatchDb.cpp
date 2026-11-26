@@ -311,13 +311,12 @@ namespace MatchDb
         Stmt st = db.Prepare(
             "INSERT INTO matches (session_id, port, mode, map, started_at, ended_at, end_reason, winner_team, rounds, "
             "team_rounds, atd_on, seats) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT (session_id, port) DO NOTHING");
+            "ON CONFLICT (session_id, port) DO NOTHING RETURNING id");
         st.Bind(1, ToDb(m.sessionId)).Bind(2, m.port).Bind(3, m.mode).Bind(4, m.map).Bind(5, m.startedMs)
             .Bind(6, m.endedMs).Bind(7, m.endReason).Bind(8, m.winnerTeam).Bind(9, m.rounds)
             .BindBlob(10, tr, sizeof(tr)).Bind(11, m.atdOn ? 1 : 0).Bind(12, m.seats);
-        st.Run();
-        if (db.Changes() == 0) return;   // 同じ試合がもうある（つながり直したときの送り直し）
-        const int64_t id = db.LastInsertId();
+        if (!st.Step()) return;   // 同じ試合がもうある（つながり直したときの送り直し）。足していないので番号も返らない
+        const int64_t id = st.Int64(0);
 
         std::string sql = std::string("INSERT INTO match_players (match_id, ") + PLAYER_COLS + ") VALUES (?";
         for (int i = 0; i < PLAYER_COL_COUNT; ++i) sql += ", ?";

@@ -285,19 +285,14 @@ THE FONT SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS
 
 
 ----------------------------------------
-SQLite 3.54.1（sqlite-amalgamation-3540100.zip、2026-10-17。RankServer の DB）
-https://sqlite.org
-Public Domain
+PostgreSQL 18 の libpq（RankServer が DB につなぐ部品）
+https://www.postgresql.org
+PostgreSQL License
 ----------------------------------------
 
-[The author disclaims copyright to this source code.  In place of
-a legal notice, here is a blessing:
-
-   May you do good and not evil.
-   May you find forgiveness for yourself and forgive others.
-   May you share freely, never taking more than you give.
-
-ソース（書き換えていない）は US_shushoku/thirdparty/sqlite/sqlite3.c と sqlite3.h にある。]
+[リポジトリには入れていない。Windows のビルドは、手元に入れた PostgreSQL 18（EDB のインストーラー）の libpq を使い、
+libpq.dll と、それが読む OpenSSL（Apache License 2.0）・libintl と libiconv（どちらも LGPL）の DLL を exe の隣に写す（配らない）。
+EC2 は Amazon Linux の libpq（dnf の libpq-devel）を使う。]
 
 
 ----------------------------------------

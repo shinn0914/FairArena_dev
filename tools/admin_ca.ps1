@@ -161,7 +161,7 @@ try {
             }
             ''
             'EC2 で、この機器を登録してください（ssh でつないで）：'
-            "  cd ~/RankServer && ./RankServer --db=data/rank.db --add-device=$Issue --fingerprint=$fp"
+            "  /opt/fairarena/rank/rank-admin --add-device=$Issue --fingerprint=$fp"
         }
         finally { Pop-Location }
         return
@@ -189,7 +189,7 @@ try {
         ''
         '次に：'
         '  1. .\tools\setup_admin_ec2.ps1 で、新しい CRL を EC2 の nginx に送る'
-        "  2. EC2 で cd ~/RankServer && ./RankServer --db=data/rank.db --revoke-device=$Revoke"
+        "  2. EC2 で /opt/fairarena/rank/rank-admin --revoke-device=$Revoke"
         return
     }
 

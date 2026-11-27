@@ -31,8 +31,9 @@
   EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
   は -I../Shared で通る:
     ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer
-    ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/US_shushoku/thirdparty/httplib  ~/deploy
-    ~/RankServer(/web.new/vendor)  ~/RankServerTests  ~/US_shushoku/thirdparty/{sqlite,json/nlohmann,qrcodegen}    
+    ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/US_shushoku/thirdparty/httplib  ~/deploy(/postgres)
+    ~/RankServer(/web.new/vendor)  ~/RankServerTests  ~/US_shushoku/thirdparty/{json/nlohmann,qrcodegen}
+  ランクサーバーはビルドした後 /opt/fairarena/rank に入れ、OS の利用者 fairrank で動かす（DB は同じ EC2 の PostgreSQL）。
 #>
 param(
     [ValidateSet('All', 'Game', 'Match', 'Lobby', 'Relay', 'Rank')][string]$Target = 'All',
@@ -68,7 +69,7 @@ try {
     $rank = $Target -in 'All', 'Rank'    
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/US_shushoku/thirdparty/httplib ~/deploy ~/RankServer/web.new/vendor ~/RankServerTests ~/US_shushoku/thirdparty/sqlite ~/US_shushoku/thirdparty/json/nlohmann ~/US_shushoku/thirdparty/qrcodegen && rm -rf ~/RankServer/web.new/*.* ~/RankServer/web.new/vendor/*')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/US_shushoku/thirdparty/httplib ~/deploy/postgres ~/RankServer/web.new/vendor ~/RankServerTests ~/US_shushoku/thirdparty/json/nlohmann ~/US_shushoku/thirdparty/qrcodegen && rm -rf ~/RankServer/web.new/*.* ~/RankServer/web.new/vendor/*')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -111,22 +112,24 @@ try {
         $web = @(Get-ChildItem -LiteralPath 'RankServer\web' -File | ForEach-Object { "RankServer/web/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $web + @("${remote}:~/RankServer/web.new/"))
         Run 'scp' @('-i', $Key, 'RankServer/web/vendor/chart.umd.min.js', "${remote}:~/RankServer/web.new/vendor/")
-        # 部品（SQLite・JSON・QR・cpp-httplib）
+        # 部品（JSON・QR・cpp-httplib）
         $tp = 'US_shushoku/thirdparty'
-        Run 'scp' @('-i', $Key, "$tp/sqlite/sqlite3.c", "$tp/sqlite/sqlite3.h", "${remote}:~/$tp/sqlite/")
         Run 'scp' @('-i', $Key, "$tp/json/nlohmann/json.hpp", "${remote}:~/$tp/json/nlohmann/")
         Run 'scp' @('-i', $Key, "$tp/qrcodegen/qrcodegen.cpp", "$tp/qrcodegen/qrcodegen.hpp", "${remote}:~/$tp/qrcodegen/")
         Run 'scp' @('-i', $Key, "$tp/httplib/httplib.h", "${remote}:~/$tp/httplib/")
     }
     $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh' } | ForEach-Object { "deploy/$($_.Name)" })
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))
+    # PostgreSQL の設定と、切り替え・移す道具（B2-0。remote_deploy.sh も rank-admin と view_grants.sql を使う）
+    $pg = @(Get-ChildItem -LiteralPath 'deploy\postgres' -File | ForEach-Object { "deploy/postgres/$($_.Name)" })
+    Run 'scp' (@('-i', $Key) + $pg + @("${remote}:~/deploy/postgres/"))
 
     "== build and swap on EC2"
     # Windows の Git はスクリプトを CRLF で取り出すので、そのままでは bash で動かない
     $remoteArgs = $Target
     if ($Force) { $remoteArgs += ' --force' }
     if ($Restart) { $remoteArgs += ' --restart' }
-    Run 'ssh' @('-i', $Key, $remote, ('sed -i ''s/\r$//'' ~/deploy/*.sh && bash ~/deploy/remote_deploy.sh ' + $remoteArgs))
+    Run 'ssh' @('-i', $Key, $remote, ('sed -i ''1s/^\xEF\xBB\xBF//; s/\r$//'' ~/deploy/*.sh ~/deploy/postgres/* && bash ~/deploy/remote_deploy.sh ' + $remoteArgs))
 
     # Amazon Linux の新しい版（脆弱性の修正を含む）が出ているかを出すだけ。上げるのは手で行う
     # （sudo dnf upgrade --releasever=latest。何も出なければ今の版が最新）

@@ -4,7 +4,8 @@
 #
 # ・全部のビルドが通ってから入れ替える。1つでも失敗したらここで止まり、古いものが動き続ける
 # ・ゲームサーバーを入れるときは、自己試験（GameServerTests）もビルドして走らせる。通らなければ同じく止まる
-# ・ランクサーバーも同じく、自己試験（RankServerTests）が通ってから入れ替える。DB（~/RankServer/data）には触らない
+# ・ランクサーバーも同じく、自己試験（RankServerTests）が通ってから入れ替える。DB は同じ EC2 の PostgreSQL（deploy/postgres/）。
+#   入れる先は /opt/fairarena/rank（root の物）。SQLite から移す前（cutover.sh の前）は入れ替えずに残す
 # ・中身が変わっていないサーバーは起こし直さない（並んでいる人や試合に触らない）
 # ・ゲームサーバーは2組のポートを交互に使う（青緑デプロイ）。空いている組を新しい版で起動し、
 #   マッチメイカーに名乗り出たのを確かめてから、古い組に停止の合図を送る。古い組は新しい試合を
@@ -104,6 +105,16 @@ if ((GAME || LOBBY || RANK)); then
     fi
 fi
 
+if ((RANK)); then
+    echo '== DB（PostgreSQL）の準備'
+    # ランクサーバーは libpq でつなぎ、自己試験は fairarena_test の DB を使う。無ければ通らないので、先に分かるようにする
+    if ! rpm -q libpq-devel > /dev/null 2>&1 || ! systemctl is-active --quiet postgresql; then
+        echo '  PostgreSQL が入っていないか、動いていません。先に .\tools\setup_postgres_ec2.ps1 を実行してください。何も入れ替えていません'
+        exit 1
+    fi
+    echo "  $(rpm -q postgresql18-server)  $(rpm -q libpq-devel)"
+fi
+
 echo '== ビルド'
 if ((GAME)); then
     cd ~/GameServer
@@ -142,22 +153,15 @@ if ((RELAY)); then
 fi
 
 if ((RANK)); then
-    # ランクサーバー（RankServer）と自己試験。SQLite は C として、Windows のビルドと同じ定義で組み立てる。
+    # ランクサーバー（RankServer）と自己試験。DB は PostgreSQL（dnf の libpq-devel の libpq でつなぐ）。
     # 同じ .o をサーバーと自己試験の両方に使う（t3.micro で json.hpp を2回組み立てない）。
     # json.hpp と httplib.h を読むファイルは g++ が 700MB 近く使う（メモリ 912MB・スワップなし）ので、
     # GCC の片付けを早めて 530MB ほどに抑え（少し遅くなる）、ゲームのサーバーより後回しにする（nice）
     TP=~/US_shushoku/thirdparty
     cd ~/RankServer
-    mkdir -p build data
-    chmod 700 data
-    if [ ! -f build/sqlite3.o ] || [ "$TP/sqlite/sqlite3.c" -nt build/sqlite3.o ]; then
-        echo '  SQLite（1分ほど）'
-        nice -n 10 gcc -O2 -DSQLITE_DQS=0 -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DEFAULT_WAL_SYNCHRONOUS=1 -DSQLITE_LIKE_DOESNT_MATCH_BLOBS \
-            -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_USE_ALLOCA \
-            -c "$TP/sqlite/sqlite3.c" -o build/sqlite3.o
-    fi
+    mkdir -p build
     RS_CXX=(nice -n 10 g++ -std=c++17 -O2 --param ggc-min-expand=20 --param ggc-min-heapsize=32768)
-    RS_INC=(-I../Shared -I"$TP/httplib" -I"$TP/sqlite" -I"$TP/json" -I"$TP/qrcodegen")
+    RS_INC=(-I../Shared -I"$TP/httplib" -I"$TP/json" -I"$TP/qrcodegen")
     RS_SRC=(AdminAuth Collector Crypto Db DbWorker HostStats HttpApi LiveStore MatchApi MatchDb MatchStore MetricsApi MetricsDb NginxStats Qr Schema)
     echo '  ランクサーバー'
     for f in "${RS_SRC[@]}" RankServer AdminCli; do
@@ -166,12 +170,12 @@ if ((RANK)); then
     "${RS_CXX[@]}" -c "$TP/qrcodegen/qrcodegen.cpp" -o build/qrcodegen.o
     RS_OBJ=()
     for f in "${RS_SRC[@]}"; do RS_OBJ+=("build/$f.o"); done
-    RS_OBJ+=(build/qrcodegen.o build/sqlite3.o)
-    g++ build/RankServer.o build/AdminCli.o "${RS_OBJ[@]}" -o RankServer.new -lsodium -pthread
-    echo '  ランクサーバーの自己試験'
+    RS_OBJ+=(build/qrcodegen.o)
+    g++ build/RankServer.o build/AdminCli.o "${RS_OBJ[@]}" -o RankServer.new -lsodium -lpq -pthread
+    echo '  ランクサーバーの自己試験（PostgreSQL の fairarena_test を使う）'
     cd ~/RankServerTests
     "${RS_CXX[@]}" "${RS_INC[@]}" -I../RankServer main.cpp DbTests.cpp DbWorkerTests.cpp HttpTests.cpp CryptoTests.cpp \
-        AdminTests.cpp MetricsTests.cpp HistoryTests.cpp MatchTests.cpp ${RS_OBJ[@]/#/../RankServer/} -o RankServerTests -lsodium -pthread
+        AdminTests.cpp MetricsTests.cpp HistoryTests.cpp MatchTests.cpp ${RS_OBJ[@]/#/../RankServer/} -o RankServerTests -lsodium -lpq -pthread
     if ! ./RankServerTests; then
         echo '  ランクサーバーの自己試験が通りませんでした。何も入れ替えていません'
         exit 1
@@ -200,6 +204,8 @@ fi
 
 echo '== systemd の単位'
 for f in ~/deploy/*.service; do
+    # ランクサーバーの新しい単位（PostgreSQL・/opt）は、SQLite から移すとき（cutover.sh）に入れる
+    if [ "$(basename "$f")" = rankserver.service ] && [ ! -f /opt/fairarena/rank/.migrated ]; then continue; fi
     # Windows で開くと改行が CRLF になることがあるので、CR を落としてから入れる
     tr -d '\r' < "$f" | sudo tee "/etc/systemd/system/$(basename "$f")" > /dev/null
 done
@@ -237,13 +243,25 @@ if ((RELAY)); then
     else rm -f ~/RelayServer/RelayServer.new; echo '  通り道の係: 変更なし（起こし直さない）'; fi
 fi
 if ((RANK)); then
-    # 管理ページのファイルは、起こし直さずに入れ替わる（ランクサーバーは毎回ファイルを読む）
-    rm -rf ~/RankServer/web.prev
-    if [ -d ~/RankServer/web ]; then mv ~/RankServer/web ~/RankServer/web.prev; fi
-    mv ~/RankServer/web.new ~/RankServer/web
-    if changed ~/RankServer/RankServer || ! systemctl is-active --quiet rankserver; then
-        swap ~/RankServer/RankServer; RK_SWAP=1
-    else rm -f ~/RankServer/RankServer.new; echo '  ランクサーバー: 変更なし（起こし直さない。管理ページのファイルは入れ替えた）'; fi
+    RK=/opt/fairarena/rank
+    if [ ! -f "$RK/.migrated" ]; then
+        # まだ SQLite のまま。ビルドした物は ~/RankServer に残し、切り替え（cutover.sh）で入れる
+        echo '  ランクサーバー: まだ SQLite から移していないので、入れ替えずに残しました（RankServer.new と web.new）'
+        echo '  次に .\tools\setup_postgres_ec2.ps1 -Cutover で切り替えてください'
+    else
+        # 管理ページのファイルは、起こし直さずに入れ替わる（ランクサーバーは毎回ファイルを読む）。置き場は root の物
+        sudo rm -rf "$RK/web.prev"
+        if [ -d "$RK/web" ]; then sudo mv "$RK/web" "$RK/web.prev"; fi
+        sudo cp -r ~/RankServer/web.new "$RK/web"
+        rm -rf ~/RankServer/web.new
+        tr -d '\r' < ~/deploy/postgres/rank-admin | sudo tee "$RK/rank-admin" > /dev/null
+        sudo chmod 755 "$RK/rank-admin"
+        if ((RESTART)) || ! cmp -s ~/RankServer/RankServer.new "$RK/RankServer" || ! systemctl is-active --quiet rankserver; then
+            if [ -f "$RK/RankServer" ]; then sudo cp -f "$RK/RankServer" "$RK/RankServer.prev"; fi
+            sudo install -m 755 ~/RankServer/RankServer.new "$RK/RankServer"
+            rm -f ~/RankServer/RankServer.new; RK_SWAP=1
+        else rm -f ~/RankServer/RankServer.new; echo '  ランクサーバー: 変更なし（起こし直さない。管理ページのファイルは入れ替えた）'; fi
+    fi
 fi
 
 # マッチメイカーとロビーは止めてもすぐ戻る（券はロビーが出し直し、並んでいた人は繋ぎ直して並び直す）。
@@ -251,7 +269,13 @@ fi
 if ((MM_SWAP)); then sudo systemctl restart matchmakingserver; echo '  マッチメイカーを起こし直しました'; fi
 if ((LB_SWAP)); then sudo systemctl restart lobbyserver;       echo '  ロビーを起こし直しました'; fi
 # ランクサーバーは止めても試合に関係しない（各サーバーは数字を捨てて動き続け、5秒以内につなぎ直す）
-if ((RK_SWAP)); then sudo systemctl restart rankserver;        echo '  ランクサーバーを起こし直しました'; fi
+if ((RK_SWAP)); then
+    sudo systemctl restart rankserver; echo '  ランクサーバーを起こし直しました'
+    # 起動で表の形を上げてから、家から見る用の利用者に見せる物を当て直す（表を足したとき用。何度当てても同じ）
+    for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8080/admin/api/v1/health && break; sleep 0.5; done
+    sudo -u postgres psql -d fairarena -X -q -v ON_ERROR_STOP=1 < ~/deploy/postgres/view_grants.sql \
+        || echo '  家から見る用の利用者の権限を当てられませんでした（ランクサーバーは動いています）'
+fi
 # 通り道の係は、中身が変わったときだけ起こし直す。中継で遊んでいるプレイヤーは切れるが、
 # クライアントが中継をつなぎ直し、A2 の再接続で戻る。起動時の自己確認が通ったかを見る
 if ((RL_SWAP)); then

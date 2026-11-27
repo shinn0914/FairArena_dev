@@ -1,18 +1,26 @@
 # ランクサーバー（今は管理ページと、各サーバーの数字を集める所）。
 # HTTP は 127.0.0.1:8080（外からは nginx の 8443 番を通る）、各サーバーの数字は 127.0.0.1:7791 で受ける。
-# DB は ~/RankServer/data/rank.db（デプロイしても消えない）。止めても試合は続く（各サーバーは数字を捨てて動き続ける）
+# DB は同じ EC2 の PostgreSQL（fairarena）。Unix ソケットでつなぎ、OS の利用者 fairrank で確かめる（deploy/postgres/）。
+# 書く・読む・表を作るで DB の利用者を分ける。止めても試合は続く（各サーバーは数字を捨てて動き続ける）
 [Unit]
 Description=RankServer (admin page on 127.0.0.1:8080, metrics from servers on 127.0.0.1:7791)
-After=network.target
+After=network.target postgresql.service
+Wants=postgresql.service
 # 何度落ちても起こし直す（既定は10秒に5回落ちたら諦める）
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/home/ec2-user/RankServer/RankServer --db=/home/ec2-user/RankServer/data/rank.db --web=/home/ec2-user/RankServer/web --nginx-status=http://127.0.0.1:8081/nginx_status
-WorkingDirectory=/home/ec2-user/RankServer
+ExecStart=/opt/fairarena/rank/RankServer "--db=dbname=fairarena user=fairarena_rw" "--db-read=dbname=fairarena user=fairarena_ro" "--db-migrate=dbname=fairarena user=fairarena_owner" --web=/opt/fairarena/rank/web --nginx-status=http://127.0.0.1:8081/nginx_status
+WorkingDirectory=/opt/fairarena/rank
 Restart=always
 RestartSec=1
-User=ec2-user
+User=fairrank
+Group=fairrank
+# 書く物は DB だけなので、ファイルは全部読むだけにする（実行ファイルと管理ページのファイルも root の物で、書き換えられない）
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
 # ゲームのサーバーより後回しにし（Nice）、メモリを使いすぎたら止める（t3.micro は 912MB しかない）
 Nice=10
 MemoryMax=128M

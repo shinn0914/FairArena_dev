@@ -1,0 +1,9 @@
+#!/bin/bash
+# 管理者の命令（RankServer の AdminCli.h）を、ランクサーバーと同じ OS の利用者（fairrank）と DB の利用者で打つ。
+# remote_deploy.sh と cutover.sh が /opt/fairarena/rank/ に置く。ec2-user から打てば、自分で sudo し直す。
+#   /opt/fairarena/rank/rank-admin --list
+#   /opt/fairarena/rank/rank-admin --create-admin=名前
+set -euo pipefail
+if [ "$(id -un)" != fairrank ]; then exec sudo -u fairrank "$0" "$@"; fi
+cd /opt/fairarena/rank
+exec ./RankServer "--db=dbname=fairarena user=fairarena_rw" "--db-migrate=dbname=fairarena user=fairarena_owner" "$@"

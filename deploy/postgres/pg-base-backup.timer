@@ -1,0 +1,11 @@
+# B2-0（P-2c）：毎日 04:30（日本時間）ごろにベースバックアップを送る。止まっていた間の分は、起動したときに送る（Persistent）。
+[Unit]
+Description=Daily PostgreSQL base backup to S3
+
+[Timer]
+OnCalendar=*-*-* 19:30:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -17,6 +17,8 @@ show matchmakingserver
 show lobbyserver
 show relayserver
 show rankserver
+show postgresql
+show pg-base-backup.timer
 show nginx
 show certbot-renew.timer
 # ゲームサーバーは、systemd が知っているもの（動いている・止めた・自動起動に入っている）を全部出す
@@ -39,6 +41,17 @@ if [ -n "$end" ]; then
     echo "  残り ${left} 時間（${end}）${warn}"
 else
     echo '  443 から読めません（まだ取っていないか、nginx が止まっている）'
+fi
+
+echo '== DB の控え（S3）'
+if [ -f /etc/fairarena/backup.env ]; then
+    # 失敗の数が増えていたら、WAL が EC2 に溜まっていく（送れるようになれば、PostgreSQL が自分で送り直す）
+    (cd / && sudo -u postgres psql -X -At -F ' ' -c "SELECT '  WAL 送った', archived_count, '最後',
+        coalesce(to_char(last_archived_time AT TIME ZONE 'Asia/Tokyo', 'MM-DD HH24:MI'), '-'), '失敗', failed_count,
+        coalesce(to_char(last_failed_time AT TIME ZONE 'Asia/Tokyo', 'MM-DD HH24:MI'), '') FROM pg_stat_archiver")
+    echo "  ベースバックアップ: $(sudo journalctl -u pg-base-backup -n 50 --no-pager -o cat | grep -o 'base/[0-9TZ]*\.tar\.zst' | tail -n 1)"
+else
+    echo '  まだ入れていません（tools\setup_postgres_ec2.ps1 -Backup <バケット名>）'
 fi
 
 echo '== マッチメイカーの集計（最新）'

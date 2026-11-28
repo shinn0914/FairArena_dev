@@ -1,0 +1,11 @@
+#!/bin/bash
+# B2-0（P-2c）：毎日のベースバックアップ。DB の今の中身を丸ごと（WAL は除く）zstd で縮めて S3 へ送る。
+# postgres で動く（pg-base-backup.timer）。戻すときは、これに S3 の WAL を足して好きな時点まで進める（pg-restore-drill）。
+# 古い物は S3 のライフサイクルが 14日で消す（EC2 のロールには消す権限が無い）。
+set -euo pipefail
+. /etc/fairarena/backup.env
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+# -X none：WAL は archive_command が送った物を使う（終わりの WAL が送り終わるまで待ってから終わる）
+pg_basebackup -D - -Ft -X none --no-manifest --checkpoint=fast \
+    | zstd -q -c | aws s3 cp --only-show-errors - "s3://$BACKUP_BUCKET/base/$STAMP.tar.zst"
+echo "ベースバックアップを送りました: base/$STAMP.tar.zst"

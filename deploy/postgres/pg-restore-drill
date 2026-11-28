@@ -1,0 +1,61 @@
+#!/bin/bash
+# B2-0（P-2c）：戻す練習。S3 の一番新しいベースバックアップと WAL から、別の置き場に DB を戻して中身を数え、本番と並べる。
+# 本番の DB には触らない（別のフォルダー・別のソケット・WAL は送らない）。終わったら戻した物は消す。
+#   bash pg-restore-drill [戻す時刻]   例 "2026-11-28 12:00:00+09"。省くと、S3 に送ってある一番新しい所まで
+set -euo pipefail
+
+# root で動かし直す（postgres として別の置き場を作るため）
+if [ "$(id -u)" != 0 ]; then exec sudo bash "$0" "$@"; fi
+
+. /etc/fairarena/backup.env
+cd /
+DRILL=/var/tmp/pgdrill
+TARGET=${1:-}
+
+LATEST=$(aws s3 ls "s3://$BACKUP_BUCKET/base/" | awk '{print $4}' | grep '\.tar\.zst$' | sort | tail -n 1 || true)
+if [ -z "$LATEST" ]; then echo 'S3 にベースバックアップがありません'; exit 1; fi
+echo "== ベースバックアップ: base/$LATEST"
+
+rm -rf "$DRILL"
+install -d -o postgres -g postgres -m 700 "$DRILL"
+cleanup() {
+    runuser -u postgres -- pg_ctl -D "$DRILL" -m fast stop > /dev/null 2>&1 || true
+    rm -rf "$DRILL"
+}
+trap cleanup EXIT
+aws s3 cp --only-show-errors "s3://$BACKUP_BUCKET/base/$LATEST" - | zstd -q -d -c | runuser -u postgres -- tar -x -C "$DRILL"
+
+# 本番とぶつからない設定を、postgresql.conf の最後（conf.d を読んだ後）に足す。WAL は送らない
+cat >> "$DRILL/postgresql.conf" <<EOF
+# 戻す練習の設定（pg-restore-drill）
+port = 5433
+listen_addresses = ''
+unix_socket_directories = '$DRILL'
+shared_buffers = 16MB
+max_connections = 5
+archive_mode = off
+restore_command = '/usr/local/libexec/fairarena/pg-fetch-wal %f %p'
+recovery_target_action = 'promote'
+EOF
+if [ -n "$TARGET" ]; then echo "recovery_target_time = '$TARGET'" >> "$DRILL/postgresql.conf"; fi
+runuser -u postgres -- touch "$DRILL/recovery.signal"
+
+echo "== 戻す（S3 から WAL を取りながら進める）${TARGET:+ 〜 $TARGET}"
+if ! runuser -u postgres -- pg_ctl -D "$DRILL" -l "$DRILL/drill.log" -t 600 -w start > /dev/null; then
+    tail -n 15 "$DRILL/drill.log" | sed 's/^/  /'
+    exit 1
+fi
+q() { runuser -u postgres -- psql -h "$1" -p "$2" -d fairarena -X -At -F ' ' -c "$3"; }
+for _ in $(seq 1 120); do
+    if [ "$(q "$DRILL" 5433 'SELECT pg_is_in_recovery()')" = f ]; then break; fi
+    sleep 1
+done
+grep -E 'redo done|recovery stopping|consistent recovery state|selected new timeline' "$DRILL/drill.log" | sed 's/^/  /' || true
+
+echo '== 戻した DB と本番の件数'
+SQL="SELECT 'admins', count(*) FROM admins UNION ALL SELECT 'matches', count(*) FROM matches
+     UNION ALL SELECT 'events', count(*) FROM events UNION ALL SELECT 'metrics', count(*) FROM metrics"
+paste <(q "$DRILL" 5433 "$SQL") <(q /run/postgresql 5432 "$SQL" | awk '{print $2}') \
+    | awk 'BEGIN { printf "  %-10s %10s %10s\n", "表", "戻した", "本番" } { printf "  %-10s %10s %10s\n", $1, $2, $3 }'
+echo "  戻した DB の最後の数字: $(q "$DRILL" 5433 "SELECT to_char(to_timestamp(max(ts) / 1000.0) AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI:SS') FROM metrics") （日本時間）"
+echo '戻す練習ができました（戻した物は消します）'

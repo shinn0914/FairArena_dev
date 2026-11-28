@@ -156,6 +156,8 @@
     <ClCompile Include="MetricsApi.cpp" />
     <ClCompile Include="MetricsDb.cpp" />
     <ClCompile Include="NginxStats.cpp" />
+    <ClCompile Include="PlayerApi.cpp" />
+    <ClCompile Include="PlayerAuth.cpp" />
     <ClCompile Include="Qr.cpp" />
     <ClCompile Include="RankServer.cpp" />
     <ClCompile Include="Schema.cpp" />
@@ -176,6 +178,8 @@
     <ClInclude Include="MetricsApi.h" />
     <ClInclude Include="MetricsDb.h" />
     <ClInclude Include="NginxStats.h" />
+    <ClInclude Include="PlayerApi.h" />
+    <ClInclude Include="PlayerAuth.h" />
     <ClInclude Include="Pricing.h" />
     <ClInclude Include="Qr.h" />
     <ClInclude Include="Schema.h" />

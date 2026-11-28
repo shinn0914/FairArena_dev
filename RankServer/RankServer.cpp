@@ -26,6 +26,7 @@
 #include "MatchStore.h"
 #include "MetricsApi.h"
 #include "MetricsDb.h"
+#include "PlayerApi.h"
 #include "Schema.h"
 #include "httplib.h"
 #include <csignal>
@@ -127,7 +128,7 @@ int main(int argc, char** argv)
     }
 
     // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
-    const char* version = "B2-0";
+    const char* version = "B2a";
     LiveStore live;
     MatchStore matches;   // 今の試合（M3）
     MetricsRecorder recorder(worker);
@@ -163,6 +164,7 @@ int main(int argc, char** argv)
     HttpApi::Register(svr, ctx);
     MetricsApi::Register(svr, ctx);
     MatchApi::Register(svr, ctx);
+    PlayerApi::Register(svr, ctx);   // プレイヤーのアカウント（/api/…。外からは nginx の 443 番。B2a）
 
     g_server = &svr;
     std::signal(SIGINT, OnSignal);

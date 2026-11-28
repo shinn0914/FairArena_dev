@@ -151,6 +151,8 @@
     <ClCompile Include="..\RankServer\MetricsApi.cpp" />
     <ClCompile Include="..\RankServer\MetricsDb.cpp" />
     <ClCompile Include="..\RankServer\NginxStats.cpp" />
+    <ClCompile Include="..\RankServer\PlayerApi.cpp" />
+    <ClCompile Include="..\RankServer\PlayerAuth.cpp" />
     <ClCompile Include="..\RankServer\Qr.cpp" />
     <ClCompile Include="..\RankServer\Schema.cpp" />
     <ClCompile Include="..\US_shushoku\thirdparty\qrcodegen\qrcodegen.cpp">
@@ -166,6 +168,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="MatchTests.cpp" />
     <ClCompile Include="MetricsTests.cpp" />
+    <ClCompile Include="PlayerTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestDb.h" />

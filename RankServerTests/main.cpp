@@ -18,6 +18,7 @@ void RunAdminTests(Test::Result& r);
 void RunMetricsTests(Test::Result& r);
 void RunHistoryTests(Test::Result& r);
 void RunMatchTests(Test::Result& r);
+void RunPlayerTests(Test::Result& r);
 
 int main()
 {
@@ -39,6 +40,7 @@ int main()
     RunMetricsTests(r);
     RunHistoryTests(r);
     RunMatchTests(r);
+    RunPlayerTests(r);
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return r.fail == 0 ? 0 : 1;
 }

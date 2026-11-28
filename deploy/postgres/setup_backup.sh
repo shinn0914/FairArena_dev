@@ -33,9 +33,13 @@ fi
 echo "  書けました（$PROBE。消す権限は無いので、14日で S3 が消す）"
 
 echo '== PostgreSQL（WAL を送る設定と、ベースバックアップの接続）'
-install -o postgres -g postgres -m 600 "$HERE/backup.conf" "$PGDATA/conf.d/backup.conf"
-install -o postgres -g postgres -m 600 "$HERE/pg_hba.conf" "$PGDATA/pg_hba.conf"
-systemctl restart postgresql
+if ! cmp -s "$HERE/backup.conf" "$PGDATA/conf.d/backup.conf" || ! cmp -s "$HERE/pg_hba.conf" "$PGDATA/pg_hba.conf"; then
+    install -o postgres -g postgres -m 600 "$HERE/backup.conf" "$PGDATA/conf.d/backup.conf"
+    install -o postgres -g postgres -m 600 "$HERE/pg_hba.conf" "$PGDATA/pg_hba.conf"
+    systemctl restart postgresql
+else
+    echo '  変わっていないので、起こし直さない（道具だけ入れ直した）'
+fi
 
 echo '== 毎日のベースバックアップ（04:30 日本時間ごろ）'
 for f in pg-base-backup.service pg-base-backup.timer; do tr -d '\r' < "$HERE/$f" > "/etc/systemd/system/$f"; done

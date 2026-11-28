@@ -12,8 +12,14 @@ cd /
 DRILL=/var/tmp/pgdrill
 TARGET=${1:-}
 
-LATEST=$(aws s3 ls "s3://$BACKUP_BUCKET/base/" | awk '{print $4}' | grep '\.tar\.zst$' | sort | tail -n 1 || true)
-if [ -z "$LATEST" ]; then echo 'S3 にベースバックアップがありません'; exit 1; fi
+LIST=$(aws s3 ls "s3://$BACKUP_BUCKET/base/" | awk '{print $4}' | grep '\.tar\.zst$' | sort || true)
+if [ -n "$TARGET" ]; then
+    # その時刻より前に取り始めた中で、一番新しいベースバックアップから戻す
+    LIMIT=$(date -u -d "$TARGET" +%Y%m%dT%H%M%SZ)
+    LIST=$(echo "$LIST" | awk -v l="$LIMIT.tar.zst" '$0 <= l')
+fi
+LATEST=$(echo "$LIST" | tail -n 1)
+if [ -z "$LATEST" ]; then echo "S3 に${TARGET:+ $TARGET より前の}ベースバックアップがありません"; exit 1; fi
 echo "== ベースバックアップ: base/$LATEST"
 
 rm -rf "$DRILL"
@@ -25,14 +31,14 @@ cleanup() {
 trap cleanup EXIT
 aws s3 cp --only-show-errors "s3://$BACKUP_BUCKET/base/$LATEST" - | zstd -q -d -c | runuser -u postgres -- tar -x -C "$DRILL"
 
-# 本番とぶつからない設定を、postgresql.conf の最後（conf.d を読んだ後）に足す。WAL は送らない
+# 本番とぶつからない設定を、postgresql.conf の最後（conf.d を読んだ後）に足す。WAL は送らない。
+# max_connections などは本番より小さくできない（戻している途中に読むため。本番の値のまま）
 cat >> "$DRILL/postgresql.conf" <<EOF
 # 戻す練習の設定（pg-restore-drill）
 port = 5433
 listen_addresses = ''
 unix_socket_directories = '$DRILL'
 shared_buffers = 16MB
-max_connections = 5
 archive_mode = off
 restore_command = '/usr/local/libexec/fairarena/pg-fetch-wal %f %p'
 recovery_target_action = 'promote'

@@ -11,7 +11,8 @@
  *        ゲームサーバーは、試合ごとに毎秒の MatchLive、終わりの MatchSummary、つながりの ConnEvent も送る（版2、M3）。
  *        ゲームサーバーは、検知の Detection と、試合の様子と要約の後ろに付けた検知の数も送る（版3、M4）。
  *        ゲームサーバーは、試合の終わりに席ごとの通信量 MatchTraffic も送る（版4、A1）。
- *        ランクサーバーからは何も返さない（版が違えば切るだけ）。
+ *        マッチメイカーは、試合を組んだ知らせ MatchCreated と、終わりの知らせ MatchClosed を送る（版5、B2c）。
+ *        ランクサーバーが返すのは、この2つを DB に書き終えたときの Ack だけ（ほかは版が違えば切るだけ）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
  *        Metrics の中身は、Hello の kind で決まる構造体1つ（どれも最初に AdminProc を持つ）。
@@ -27,7 +28,8 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 ///        2：試合の様子（MatchLive）・試合の要約（MatchSummary）・つながりの出来事（ConnEvent）を足した（M3）
 ///        3：検知（Detection）を足し、試合の様子と要約の後ろに検知のモードと席ごとの検知の数を足した（M4）
 ///        4：試合の通信量（MatchTraffic）を足した（A1）。版3のランクサーバーは知らない種類で切るので、ランクサーバーを先に入れる
-static constexpr uint16_t ADMIN_LINK_VERSION = 4;
+///        5：組んだ知らせ（MatchCreated）・終わりの知らせ（MatchClosed）と、その返事（Ack）を足した（B2c）。ランクサーバーを先に入れる
+static constexpr uint16_t ADMIN_LINK_VERSION = 5;
 
 /// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
 ///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
@@ -55,6 +57,9 @@ enum class AdminType : uint8_t
     ConnEvent = 7,      ///< ゲームサーバーだけ：切断・復帰・猶予切れ・引っ越し（AdminConnEvent）。溜める（版2）
     Detection = 8,      ///< ゲームサーバーだけ：検知（AdminDetection）。種類ごとに最初の数回と、外す線を越えたとき。溜める（版3）
     MatchTraffic = 9,   ///< ゲームサーバーだけ：試合の終わりに席ごとに1つ（AdminSeatTraffic）。要約の後に送る。溜める（版4、A1）
+    MatchCreated = 10,  ///< マッチメイカーだけ：試合を組み、ゲームサーバーが予約を受けた（AdminMatchCreated）。Ack まで持つ（版5、B2c）
+    MatchClosed = 11,   ///< マッチメイカーだけ：その試合が終わった・そろわないまま消えた（AdminMatchClosed）。Ack まで持つ（版5）
+    Ack = 12,           ///< ランクサーバー → マッチメイカー：上の2つを DB に書き終えた（AdminAck）（版5）
 };
 
 /// @brief 出来事の文の長さの上限（バイト）
@@ -394,6 +399,51 @@ struct AdminSeatTraffic
     uint32_t udpInBytes;       ///< 届いた UDP の中身の合計（ENet の頭を含む。IP と UDP の頭は入らない）
     AdminTrafficCell up[ADMIN_TRAFFIC_KINDS];     ///< クライアント → サーバー
     AdminTrafficCell down[ADMIN_TRAFFIC_KINDS];   ///< サーバー → クライアント
+};
+
+// ---- 組んだ知らせ（版5、マッチメイカーだけが送る。B2c）----
+/// @brief AdminLineupSeat::flags
+static constexpr uint8_t LINEUP_TEST = 1;   ///< 試験用アカウント（参加券の TICKET_TEST）
+
+/// @brief 組んだ試合の1席分
+struct AdminLineupSeat
+{
+    int64_t accountId;   ///< 参加券のアカウント。ゲストは 0
+    uint8_t team;
+    uint8_t flags;       ///< LINEUP_TEST
+    uint8_t pad[6];
+};
+
+/// @brief 組んだ知らせ。ゲームサーバーが予約を受けたときに送る。ランクサーバーは試合中の印とシーズンを決める
+struct AdminMatchCreated
+{
+    uint64_t sessionId;
+    uint16_t port;        ///< 置いたゲームサーバーのポート（試合の要約の port と同じ）
+    uint8_t  mode;        ///< GameMode
+    uint8_t  seats;       ///< 人数（seat の前からこの数だけ使う）
+    uint8_t  pad[4];
+    int64_t  createdMs;   ///< 組めた時刻（UNIX ミリ秒）
+    AdminLineupSeat seat[ADMIN_SEATS];
+};
+
+/// @brief 終わりの知らせ。ゲームサーバーの SessionClosed を受けたときに送る
+struct AdminMatchClosed
+{
+    uint64_t sessionId;
+    uint16_t port;
+    uint8_t  how;         ///< 0 決着した（猶予切れも含む）・1 そろわないまま予約が切れた（ServiceMessages.h の CLOSED_* と同じ値）
+    uint8_t  pad[5];
+    int64_t  closedMs;
+};
+
+/// @brief 返事。どの知らせを書き終えたか（種類・セッション・ポートで見分ける）
+struct AdminAck
+{
+    uint8_t  type;        ///< AdminType::MatchCreated か MatchClosed
+    uint8_t  pad;
+    uint16_t port;
+    uint8_t  pad2[4];
+    uint64_t sessionId;
 };
 
 #pragma pack(pop)

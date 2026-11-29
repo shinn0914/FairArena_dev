@@ -5,10 +5,13 @@
 #include "Link/TcpLink.h"   // winsock2.h を先に読む
 #include "Collector.h"
 #include "HostStats.h"
+#include "LineupDb.h"
 #include "NginxStats.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <deque>
+#include <future>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -27,9 +30,17 @@ namespace
         return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
     }
 
+    /// @brief DB に書いている途中の知らせ（版5、B2c）。書き終えたら、この返事を返す
+    struct PendingAck
+    {
+        std::future<void> done;
+        AdminAck ack{};
+    };
+
     /// @brief 1本の接続と、名乗った中身
     struct Peer
     {
+        std::deque<PendingAck> acks;   ///< DB に書いている途中の知らせ（渡した順に書き終わる）
         std::unique_ptr<TcpLink::Conn> conn = std::make_unique<TcpLink::Conn>();
         bool named = false;
         bool bye = false;
@@ -282,6 +293,46 @@ void Collector::Run()
                     if (recorder) recorder->AddTraffic(MatchDb::FromTraffic(p.port, t));
                     break;
                 }
+                case AdminType::MatchCreated:
+                case AdminType::MatchClosed:
+                {
+                    // 組んだ知らせ・終わりの知らせは、名乗ったマッチメイカー（版5）からだけ。形がおかしければ切る（B2c）
+                    const bool created = (AdminType)type == AdminType::MatchCreated;
+                    const char* what = created ? "組んだ知らせ" : "終わりの知らせ";
+                    const size_t want = created ? sizeof(AdminMatchCreated) : sizeof(AdminMatchClosed);
+                    if (!p.named || p.kind != ServiceKind::MatchMaker || p.linkVersion < 5 || size != want || !lineupWorker)
+                    {
+                        std::printf("[Rank] 管理の連絡口：%s が受けられない%sを送ってきたので切りました（%u バイト）\n",
+                            p.named ? Name(p.kind, p.port).c_str() : "名乗っていない接続", what, (unsigned)size);
+                        p.conn->Close();
+                        return;
+                    }
+                    PendingAck pa;
+                    pa.ack.type = type;
+                    if (created)
+                    {
+                        AdminMatchCreated m{};
+                        std::memcpy(&m, body, sizeof(m));
+                        if (m.seats == 0 || m.seats > ADMIN_SEATS || m.mode > 2) { BadMatch(p, what); return; }
+                        pa.ack.sessionId = m.sessionId;
+                        pa.ack.port = m.port;
+                        pa.done = lineupWorker->Run([m, now](Db& db) {
+                            if (LineupDb::Record(db, m, now) == LineupDb::Recorded::Different)
+                                std::printf("[Rank] 組んだ知らせ：同じ試合（%llu・%u）で中身の違う知らせが来たので、書きませんでした\n",
+                                    (unsigned long long)m.sessionId, (unsigned)m.port);
+                            });
+                    }
+                    else
+                    {
+                        AdminMatchClosed m{};
+                        std::memcpy(&m, body, sizeof(m));
+                        pa.ack.sessionId = m.sessionId;
+                        pa.ack.port = m.port;
+                        pa.done = lineupWorker->Run([m](Db& db) { LineupDb::Close(db, m); });
+                    }
+                    p.acks.push_back(std::move(pa));
+                    break;
+                }
                 case AdminType::Bye:
                     if (p.named)
                     {
@@ -296,6 +347,22 @@ void Collector::Run()
                     break;
                 }
                 });
+
+                // 書き終えた知らせに返事を返す（版5、B2c）。書けなかった（DB の不具合）ときは返さず、マッチメイカーの送り直しを待つ
+                while (!p.acks.empty() && p.acks.front().done.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                {
+                    PendingAck pa = std::move(p.acks.front());
+                    p.acks.pop_front();
+                    try
+                    {
+                        pa.done.get();
+                        if (p.conn->IsOpen()) p.conn->SendMsg((uint8_t)AdminType::Ack, pa.ack, steady);
+                    }
+                    catch (const DbError& e)
+                    {
+                        std::printf("[Rank] 管理の連絡口：組んだ試合を DB に書けません（返事を返さず、送り直しを待ちます）: %s\n", e.what());
+                    }
+                }
 
             if (!p.named && p.conn->IsOpen() && steady - p.openedMs > HELLO_TIMEOUT_MS) p.conn->Close();   // 名乗らない
 

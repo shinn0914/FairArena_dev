@@ -14,6 +14,7 @@
  *          POST /api/recover             login_id・recovery_code・new_password → 新しい recovery_code
  *          POST /api/me/display-name     （トークン）display_name
  *          POST /api/me/delete           （トークン）password
+ *          POST /api/join-ticket         （トークン）mode → ticket（署名した参加券の16進）・expires_in。試合中なら in_match（B2c）
  */
 namespace PlayerApi
 {

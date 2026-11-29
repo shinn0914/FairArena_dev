@@ -306,6 +306,36 @@ namespace
             PRIMARY KEY (account_id, season_id, mode)
         );
         )SQL",
+                // ---- 版7：組んだ試合（B2c）----
+                R"SQL(
+        -- マッチメイカーの組んだ知らせ（ゲームサーバーが予約を受けた時点）。終わりの知らせで status を変える。
+        -- 試合の要約（matches）とは session_id と port でつながる
+        CREATE TABLE lineups (
+            session_id   BIGINT NOT NULL,   -- マッチメイカーが決めた 64bit（符号なしの値を同じビットの符号つきで入れる）
+            port         BIGINT NOT NULL,   -- 置いたゲームサーバーのポート
+            mode         BIGINT NOT NULL,   -- 0 1対1・1 2対2・2 4人戦
+            season_id    BIGINT REFERENCES seasons(id),   -- 組んだ時点の今のシーズン
+            created_at   BIGINT NOT NULL,
+            closed_at    BIGINT,
+            status       BIGINT NOT NULL,   -- 0 組んだ（試合中）・1 終わった・2 そろわないまま予約が切れた
+            created_hash BYTEA  NOT NULL,   -- 組んだ知らせの中身の SHA-256（同じ知らせが2回届いても1回だけ数える）
+            PRIMARY KEY (session_id, port)
+        );
+        CREATE INDEX lineups_open ON lineups(status, created_at);
+
+        -- 組んだ試合の席。ゲストの席は account_id が NULL
+        CREATE TABLE lineup_seats (
+            session_id BIGINT NOT NULL,
+            port       BIGINT NOT NULL,
+            seat       BIGINT NOT NULL,
+            account_id BIGINT REFERENCES accounts(id),
+            team       BIGINT NOT NULL,
+            is_test    BIGINT NOT NULL,   -- 試験用アカウント（参加券の印）
+            PRIMARY KEY (session_id, port, seat),
+            FOREIGN KEY (session_id, port) REFERENCES lineups(session_id, port) ON DELETE CASCADE
+        );
+        CREATE INDEX lineup_seats_account ON lineup_seats(account_id);
+        )SQL",
             };
 }
 

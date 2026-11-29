@@ -3,6 +3,7 @@
  * @brief プレイヤーのアカウント（B2a）。
  */
 #include "PlayerAuth.h"
+#include "Net/JoinTicket.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -376,6 +377,34 @@ namespace PlayerAuth
             r.placementsLeft = q.Int64(5);
         }
         return me;
+    }
+
+    bool MakeJoinTicket(Db& db, int64_t accountId, int mode, int64_t now, JoinTicket& out)
+    {
+        out = JoinTicket{};
+        Stmt a = db.Prepare("SELECT display_name, is_test FROM accounts WHERE id = ? AND deleted_at IS NULL");
+        a.Bind(1, accountId);
+        if (!a.Step()) return false;
+        const std::string name = a.Text(0);
+        out.body.mode = (uint8_t)mode;
+        out.body.flags = a.Int64(1) != 0 ? TICKET_TEST : 0;
+        out.body.accountId = accountId;
+        out.body.expiresMs = now + JOIN_TICKET_LIFE_MS;
+        std::memcpy(out.body.name, name.data(), std::min(name.size(), sizeof(out.body.name)));
+        // 強さは今のシーズンのそのモードの行。まだランク戦に出ていなければ最初の値
+        out.body.mu = (float)MU0;
+        out.body.sigma = (float)SIGMA0;
+        Stmt r = db.Prepare("SELECT r.mu, r.sigma FROM ratings r JOIN seasons s ON s.id = r.season_id "
+            "WHERE r.account_id = ? AND r.mode = ? AND s.ended_at IS NULL ORDER BY s.id DESC LIMIT 1");
+        r.Bind(1, accountId).Bind(2, mode);
+        if (r.Step())
+        {
+            out.body.mu = (float)r.Double(0);
+            out.body.sigma = (float)r.Double(1);
+        }
+        const Crypto::Bytes nonce = Crypto::RandomBytes(sizeof(out.body.nonce));
+        std::memcpy(out.body.nonce, nonce.data(), sizeof(out.body.nonce));
+        return true;
     }
 
     void UseFastHashForTests(bool on)

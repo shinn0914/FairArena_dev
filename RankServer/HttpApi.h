@@ -6,6 +6,7 @@
 namespace httplib { class Server; struct Request; struct Response; }
 class LiveStore;
 class MatchStore;
+struct SignKeyPair;   // Net/SecureChannel.h（参加券の署名の鍵、B2c）
 
 /**
  * @file HttpApi.h
@@ -30,6 +31,7 @@ namespace HttpApi
         bool        devNoCert = false;  ///< 手元の開発だけ：機器の証明書を確かめない（nginx が無いため）
         LiveStore* live = nullptr;     ///< 各サーバーと機械の今の数字（MetricsApi が読む） 
         MatchStore* matches = nullptr;  ///< 今の試合（MatchApi が読む。M3）
+        const SignKeyPair* ticketKey = nullptr;   ///< 参加券の署名の鍵（PlayerApi が使う。B2c）。nullptr なら参加券を出さない
     };
 
     /// @brief API の頭

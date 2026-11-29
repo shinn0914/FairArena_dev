@@ -149,6 +149,7 @@
     <ClCompile Include="DbWorker.cpp" />
     <ClCompile Include="HostStats.cpp" />
     <ClCompile Include="HttpApi.cpp" />
+    <ClCompile Include="LineupDb.cpp" />
     <ClCompile Include="LiveStore.cpp" />
     <ClCompile Include="MatchApi.cpp" />
     <ClCompile Include="MatchDb.cpp" />
@@ -171,6 +172,7 @@
     <ClInclude Include="DbWorker.h" />
     <ClInclude Include="HostStats.h" />
     <ClInclude Include="HttpApi.h" />
+    <ClInclude Include="LineupDb.h" />
     <ClInclude Include="LiveStore.h" />
     <ClInclude Include="MatchApi.h" />
     <ClInclude Include="MatchDb.h" />

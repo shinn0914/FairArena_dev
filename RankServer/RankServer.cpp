@@ -5,6 +5,7 @@
  *        RankServer --port=8080 --admin-port=7791 --db="接続文字列" --http-threads=4 --web=web
  *                   [--db-read="接続文字列"] [--db-migrate="接続文字列"]
  *                   [--nginx-status=http://127.0.0.1:8081/nginx_status]（EC2。nginx の状態も集める）
+ *                   [--ticket-key=鍵のファイル]（参加券の署名の鍵。EC2 の既定は /etc/fairarena/ticket_sign.der、B2c）
  *        RankServer --db=… --create-admin=名前 など（管理者の命令。AdminCli.h）
  *
  *        DB は PostgreSQL。--db は書き込み、--db-read は読み取り、--db-migrate は表を作る・形を上げるときの
@@ -28,6 +29,7 @@
 #include "MetricsDb.h"
 #include "PlayerApi.h"
 #include "Schema.h"
+#include "Net/JoinTicket.h"
 #include "httplib.h"
 #include <csignal>
 #include <cstdio>
@@ -75,6 +77,7 @@ int main(int argc, char** argv)
     int threads = 4;
     bool devNoCert = false;
     std::string nginxStatus;
+    std::string ticketKeyPath;   // 空なら既定（EC2 は /etc/fairarena/ticket_sign.der、手元は開発用の鍵）
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (const auto& a : args)
     {
@@ -98,6 +101,7 @@ int main(int argc, char** argv)
         else if (ArgValue(a, "--http-threads", v)) threads = std::atoi(v.c_str());
         else if (ArgValue(a, "--web", v)) webDir = v;
         else if (ArgValue(a, "--nginx-status", v)) nginxStatus = v;
+        else if (ArgValue(a, "--ticket-key", v)) ticketKeyPath = v;
         else if (a == "--dev-no-cert") devNoCert = true;
         else { std::printf("[Rank] 知らない引数: %s\n", a.c_str()); return 2; }
     }
@@ -128,14 +132,22 @@ int main(int argc, char** argv)
     }
 
     // 各サーバーの数字を集める係と、DB に残す係。待ち受けられなくても管理ページ（ログイン）は動かす
-    const char* version = "B2a";
+    const char* version = "B2c";
     LiveStore live;
     MatchStore matches;   // 今の試合（M3）
     MetricsRecorder recorder(worker);
     recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
+    // 参加券の署名の鍵（B2c）。無ければ参加券を出さない（ログインした人もゲストとして並ぶ）。出来事は集める係を動かす前に入れる
+    SignKeyPair ticketKey;
+    std::string ticketKeyMessage;
+    const bool hasTicketKey = ChooseTicketSignKey(ticketKeyPath, ticketKey, ticketKeyMessage);
+    std::printf("[Rank] 参加券の鍵：%s\n", ticketKeyMessage.c_str());
+    if (!hasTicketKey)
+        recorder.AddEvent({ NowMs(), "rank", EventLevel::WARN, "ticket_key_missing", "参加券の鍵が無いので、ログインした人もゲストとして並びます：" + ticketKeyMessage });
     Collector collector(live, &recorder, ".");   // ディスクの空きは、動いている場所のディスクで見る（EC2 は DB と同じ1枚）
     collector.SetNginxStatus(nginxStatus);
     collector.SetMatchStore(&matches);
+    collector.SetLineups(&worker);   // マッチメイカーの組んだ知らせ・終わりの知らせ（B2c）
     if (collector.Start((uint16_t)adminPort))
     {
         std::printf("[Rank] 管理の連絡口 127.0.0.1:%d で、各サーバーの数字を待ちます\n", adminPort);
@@ -156,6 +168,8 @@ int main(int argc, char** argv)
     ctx.devNoCert = devNoCert;
     ctx.live = &live;
     ctx.matches = &matches;
+
+    if (hasTicketKey) ctx.ticketKey = &ticketKey;   // 参加券の署名の鍵（B2c）
     if (devNoCert)
         std::printf("[Rank] 注意：--dev-no-cert で、機器の証明書を確かめません。手元の開発だけで使ってください\n");
 

@@ -21,6 +21,7 @@ static_assert(sizeof(AdminSeatTraffic) <= TcpLink::MAX_PAYLOAD, "AdminSeatTraffi
  *
  *        使い方：起動したら Configure、ループの中で毎回 Update、1秒ごとの集計で SendMetrics、
  *        何か起きたら SendEvent、停止の合図で終わるときに SendBye。試合の様子は SendLive、要約とつながりの出来事は SendRecord（版2）。
+ *        マッチメイカーの組んだ知らせ・終わりの知らせは SendAcked（ランクサーバーの返事が来るまで持って送り直す、版5）。
  *        出来事と記録は、つながっていない間も直近の MAX_QUEUED 件まで持ち、つながったら送る（数字と様子は捨てる）。
  *        つながらない・切れた間は何も送らず、間隔を広げてつなぎ直す（1 → 2 → 4 → 5秒）。
  *        ランクサーバーが止まっていても、呼んだ側のループは止まらない（待たない読み書き）。
@@ -55,7 +56,7 @@ public:
         configured = true;
     }
 
-    /// @brief 毎ループ呼ぶ。つながったら名乗り、届いた物（ランクサーバーは何も送らない）を読み捨てて、切れたかを見る
+    /// @brief 毎ループ呼ぶ。つながったら名乗り、届いた返事（Ack、版5）を読み、返事待ちの知らせを送って、切れたかを見る
     void Update(double nowMs)
     {
         if (!configured) return;
@@ -72,8 +73,20 @@ public:
             }
             std::fflush(stdout);
             connected = true;
+            for (Acked& a : acked) a.sentMs = -1.0;   // 返事待ちの物は、つながり直したら全部送り直す（版5）
         }
-        connector.Link().Poll(nowMs, [](uint8_t, const uint8_t*, size_t) {});
+        // ランクサーバーが返すのは、返事待ちの知らせへの Ack だけ（版5）。ほかは読み捨てる
+        connector.Link().Poll(nowMs, [this](uint8_t type, const uint8_t* body, size_t size) {
+            if ((AdminType)type == AdminType::Ack && size == sizeof(AdminAck)) OnAck(body);
+            });
+        // 返事待ちの知らせを送る。まだ送っていない物と、送ってから ACK_RESEND_MS 返事が無い物
+        if (connector.Link().IsOpen())
+            for (Acked& a : acked)
+                if (a.sentMs < 0.0 || nowMs - a.sentMs >= ACK_RESEND_MS)
+                {
+                    connector.Link().Send((uint8_t)a.type, a.data.data(), a.data.size(), nowMs);
+                    a.sentMs = nowMs;
+                }
         if (connected && !connector.Link().IsOpen())
         {
             std::printf("%s 管理の連絡口が切れました（このサーバーはそのまま動きます）\n", logTag);
@@ -135,6 +148,38 @@ public:
     /// @brief つながっていない間に持っておく出来事と記録の数
     static constexpr size_t MAX_QUEUED = 256;
 
+    /**
+     * @brief 返事（Ack）が来るまで持って送る（版5、B2c）。マッチメイカーの組んだ知らせと終わりの知らせに使う。
+     *        つながっていない間も持ち、つながったら送る。送ってから ACK_RESEND_MS 返事が無ければ送り直す
+     *        （ランクサーバーが DB に書けなかったとき）。同じ物が2回届いても、ランクサーバーが1回だけ数える。
+     *        MAX_ACKED 件を超えたら古い物から捨てる（ランクサーバーが長く止まっているとき）
+     */
+    template<class T>
+    void SendAcked(AdminType type, uint64_t sessionId, uint16_t port, const T& body)
+    {
+        if (!configured) return;
+        Acked a;
+        a.type = type;
+        a.sessionId = sessionId;
+        a.port = port;
+        a.data.resize(sizeof(T));
+        std::memcpy(a.data.data(), &body, sizeof(T));
+        acked.push_back(std::move(a));
+        if (acked.size() > MAX_ACKED)
+        {
+            acked.pop_front();
+            std::printf("%s 返事の来ない知らせが %zu 件を超えたので、いちばん古い物を捨てました\n", logTag, MAX_ACKED);
+        }
+    }
+
+    /// @brief 返事待ちの知らせの数
+    size_t AckedCount() const { return acked.size(); }
+
+    /// @brief 返事待ちの知らせを持っておく数
+    static constexpr size_t MAX_ACKED = 256;
+    /// @brief 返事が無いときに送り直すまで
+    static constexpr double ACK_RESEND_MS = 5000.0;
+
     /// @brief 停止の合図で終わるときに呼ぶ。「落ちた」ではなく「止めた」と分かるように知らせてから切る
     void SendBye(double nowMs)
     {
@@ -156,6 +201,29 @@ private:
         std::vector<uint8_t> data;
     };
 
+    /// @brief 返事待ちの1件（版5）
+    struct Acked
+    {
+        AdminType type;
+        uint64_t sessionId = 0;
+        uint16_t port = 0;
+        std::vector<uint8_t> data;
+        double sentMs = -1.0;   ///< 最後に送った時刻。負ならまだ送っていない
+    };
+
+    /// @brief 返事が来た知らせを外す
+    void OnAck(const uint8_t* body)
+    {
+        AdminAck ack{};
+        std::memcpy(&ack, body, sizeof(ack));
+        for (auto it = acked.begin(); it != acked.end(); ++it)
+            if ((uint8_t)it->type == ack.type && it->sessionId == ack.sessionId && it->port == ack.port)
+            {
+                acked.erase(it);
+                return;
+            }
+    }
+
     /// @brief つながっていれば送り、つながっていなければ溜める（溜めすぎたら古い物から捨てる）
     void SendOrQueue(AdminType type, std::vector<uint8_t> buf)
     {
@@ -171,6 +239,7 @@ private:
     TcpLink::Connector connector;
     AdminHello  hello{};
     std::deque<Queued> queued;   ///< つながっていない間の出来事と記録
+    std::deque<Acked> acked;     ///< 返事待ちの知らせ（版5）
     const char* logTag = "";
     bool configured = false;
     bool connected = false;

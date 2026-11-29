@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+struct JoinTicket;   // Net/JoinTicket.h（参加券、B2c）
+
 /**
  * @file PlayerAuth.h
  * @brief プレイヤーのアカウント（ランク設計 v8 の3節、B2a）：登録・ログイン・ログインのトークン・ログアウト・
@@ -103,6 +105,10 @@ namespace PlayerAuth
         std::vector<ModeRating> modes;   ///< いつも3つ（1対1・2対2・4人戦の順）
     };
     Me LoadMe(Db& db, int64_t accountId);
+
+    /// @brief 参加券の中身（B2c）：表示名・試験用の印・今のシーズンのそのモードの強さ（まだ無ければ最初の値）・期限・乱数。
+    ///        署名は呼ぶ側がする。アカウントが無い（削除した）ときは false
+    bool MakeJoinTicket(Db& db, int64_t accountId, int mode, int64_t now, JoinTicket& out);
 
     /// @brief 試験だけ：Argon2id を一番軽い強さで計算する
     void UseFastHashForTests(bool on);

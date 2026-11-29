@@ -3,7 +3,9 @@
  * @brief プレイヤーのアカウントの API の道（B2a）。
  */
 #include "PlayerApi.h"
+#include "LineupDb.h"
 #include "PlayerAuth.h"
+#include "Net/JoinTicket.h"
 #include "httplib.h"
 #include "nlohmann/json.hpp"
 
@@ -95,6 +97,12 @@ namespace
     {
         return mode == 0 ? "1v1" : (mode == 1 ? "2v2" : "ffa4");
     }
+
+    /// @brief モードの名前から番号。知らない名前は -1
+    int ModeFromName(const std::string& s)
+    {
+        return s == "1v1" ? 0 : s == "2v2" ? 1 : s == "ffa4" ? 2 : -1;
+    }
 }
 
 void PlayerApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
@@ -178,5 +186,25 @@ void PlayerApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         const auto r = PlayerAuth::Delete(*c->worker, *c->reader, a->accountId, GetStr(j, "password"), ClientIp(req), NowMs());
         if (r.status != PlayerAuth::Status::Ok) { SendError(res, r); return; }
         SendJson(res, 200, { { "ok", true } });
+        });
+
+    // 参加券（B2c）：並ぶたびにもらう一度きりの券。ランクサーバーが署名し、ロビーが公開鍵で確かめる。
+    // 試合中（組んだまま終わっていない試合の席にいる）なら出さない（二重参加を防ぐ。クライアントは復帰を案内する）
+    svr.Post(api + "/join-ticket", [c](const httplib::Request& req, httplib::Response& res) {
+        json j;
+        if (!ReadBody(req, res, j)) return;
+        const auto a = RequirePlayer(c, req, res);
+        if (!a) return;
+        const int mode = ModeFromName(GetStr(j, "mode"));
+        if (mode < 0) { SendJson(res, 400, { { "error", "bad_request" } }); return; }
+        if (!c->ticketKey) { SendJson(res, 503, { { "error", "tickets_off" } }); return; }   // 鍵が無い（EC2 の用意の前）
+        const int64_t now = NowMs();
+        Db& rd = c->reader->Get();
+        if (LineupDb::InMatch(rd, a->accountId, now)) { SendJson(res, 409, { { "error", "in_match" } }); return; }
+        JoinTicket t;
+        if (!PlayerAuth::MakeJoinTicket(rd, a->accountId, mode, now, t)) { SendJson(res, 401, { { "error", "unauthorized" } }); return; }
+        SignJoinTicket(t, *c->ticketKey);
+        SendJson(res, 200, { { "ok", true }, { "ticket", Crypto::ToHex((const uint8_t*)&t, sizeof(t)) },
+            { "expires_in", JOIN_TICKET_LIFE_MS / 1000 } });
         });
 }

@@ -10,6 +10,7 @@
 #include"App/GameSettings.h"
 #include"Network/SessionStore.h"
 #include"Network/RelayRoute.h"
+#include"Network/PlayerAccount.h"
 #include"App/DevTools.h"
 #include <string>
 
@@ -78,6 +79,9 @@ bool Application::Initialize(HINSTANCE hInstance)
     RelayRoute::SetAlwaysRelay(GameSettings::Get().netRoute == GameSettings::ROUTE_ALWAYS_RELAY);
 
     SessionStore::SetProfile(profile);
+    // プレイヤーのアカウント（B2b）。API はロビーと同じ住所（EC2 は 443番の HTTPS、手元は 127.0.0.1:8080）。
+    // 保存したログインがあれば、まだ使えるかを裏で確かめ始める
+    PlayerAccount::Get().Start(serverIp, profile);
 
     uint64_t    resumeSid = 0;
     uint8_t     resumeTok[SESSION_TOKEN_BYTES] = {};
@@ -136,6 +140,7 @@ int Application::Run()
 
 Application::~Application()
 {
+    PlayerAccount::Get().Stop();
     RelayRoute::Shutdown();
     enet_deinitialize();
 }
@@ -145,6 +150,7 @@ void Application::Update()
     window.SyncDisplayMode();   // 設定画面や Alt+Enter で変わった表示の形を反映する（描画の大きさは BeginFrame で合わせる）
     Input::Update();
     sceneManager.Update(timer.DeltaTime(), graphics);
+    Input::ClearText();   // 入力欄に渡すキーは、そのフレームの画面だけが読む（B2b）
 }
 
 void Application::Render()

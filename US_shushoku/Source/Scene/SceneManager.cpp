@@ -12,6 +12,8 @@
 #include "App/Debug.h"
 #include "Scene/MatchmakingScene.h"
 #include "Scene/DiagScene.h"
+#include "Scene/AccountScene.h"
+#include "Network/PlayerAccount.h"
 #include"App/GameSettings.h"
 
 SceneManager::SceneManager() = default;
@@ -49,6 +51,7 @@ void SceneManager::Update(float dt, Graphics& g)
     if (!currentScene) return;
 
     audio.Update();   // シーンに関係なくエンジンを回す
+    PlayerAccount::Get().Update();   // ログインの返事を処理する（どの画面でも。B2b）
     
     currentScene->Update(dt, g);
 
@@ -100,6 +103,9 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         break;
     case SceneType::Diagnostics:
         currentScene = std::make_unique<DiagScene>(g, serverIp, diagAutomatic);
+        break;
+    case SceneType::Account:
+        currentScene = std::make_unique<AccountScene>(g);
         break;
     }
 }

@@ -180,6 +180,15 @@
     <ClCompile Include="Source\Network\ConnectionDiag.cpp">
       <Filter>Source\Network</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Network\PlayerApiClient.cpp">
+      <Filter>Source\Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Network\PlayerAccount.cpp">
+      <Filter>Source\Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\AccountScene.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -322,6 +331,18 @@
     </ClInclude>
     <ClInclude Include="Source\Network\ConnectionDiag.h">
       <Filter>Source\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Network\PlayerApiClient.h">
+      <Filter>Source\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Network\PlayerAccount.h">
+      <Filter>Source\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\UI\TextField.h">
+      <Filter>Source\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\AccountScene.h">
+      <Filter>Source\Scene</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

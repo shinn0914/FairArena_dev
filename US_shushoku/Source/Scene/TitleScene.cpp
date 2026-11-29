@@ -1,6 +1,8 @@
 ﻿#include "Scene/TitleScene.h"
 #include "App/Input.h"
 #include"UI/UiText.h"
+#include "Network/PlayerAccount.h"
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -13,9 +15,10 @@ namespace
 
     // モードのカードの配置（HUD の 1280x720 座標）
     constexpr float CARD_W = 220.0f;
-    constexpr float CARD_H = 84.0f;
     constexpr float CARD_GAP = 30.0f;
-    constexpr float CARD_Y = 200.0f;
+    /// @brief カードの上端と高さ。ログインしている間は段位の行の分だけ高くし、少し上へ出す（B2b）
+    float CardY() { return PlayerAccount::Get().LoggedIn() ? 178.0f : 200.0f; }
+    float CardH() { return PlayerAccount::Get().LoggedIn() ? 116.0f : 84.0f; }
 
     /// @brief i 番目のカードの左端。3枚を画面の左右の真ん中にそろえる
     float CardX(int i)
@@ -29,7 +32,7 @@ namespace
     {
         float mx = 0.0f, my = 0.0f;
         if (!UiParts::CursorToHud(mx, my)) return -1;
-        if (my < CARD_Y || my > CARD_Y + CARD_H) return -1;
+        if (my < CardY() || my > CardY() + CardH()) return -1;
         for (int i = 0; i < MODE_COUNT; ++i)
             if (mx >= CardX(i) && mx <= CardX(i) + CARD_W) return i;
         return -1;
@@ -49,6 +52,20 @@ namespace
         return mx >= DIAG_X && mx <= DIAG_X + DIAG_W && my >= DIAG_Y && my <= DIAG_Y + DIAG_H;
     }
 
+    // アカウントのボタン（右上。B2b）
+    constexpr float ACC_X = 990.0f;
+    constexpr float ACC_Y = 18.0f;
+    constexpr float ACC_W = 260.0f;
+    constexpr float ACC_H = 44.0f;
+
+    /// @brief カーソルがアカウントのボタンに乗っているか
+    bool HoveredAccount()
+    {
+        float mx = 0.0f, my = 0.0f;
+        if (!UiParts::CursorToHud(mx, my)) return false;
+        return mx >= ACC_X && mx <= ACC_X + ACC_W && my >= ACC_Y && my <= ACC_Y + ACC_H;
+    }
+
     /// @brief 選べるモードの数。2つ以上のときだけ「← → でモードを選ぶ」を出す
     int OpenModeCount()
     {
@@ -64,6 +81,9 @@ TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& a
     // 前に選んだモードが今は選べない（開け閉めを変えた）ときは、1対1 に戻す
     const int i = (int)initialMode;
     selected = (i >= 0 && i < MODE_COUNT && MODE_OPEN[i]) ? initialMode : GameMode::Duel;
+
+    // ログインしていれば段位を取り直す（試合から戻ってきたときも。B2b）
+    PlayerAccount::Get().RefreshMe(10.0f);
 }
 
 void TitleScene::MoveSelection(int dir)
@@ -80,6 +100,11 @@ void TitleScene::MoveSelection(int dir)
 void TitleScene::Update(float dt, Graphics& g)
 {
     time += dt;
+
+    // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
+    const std::string n = PlayerAccount::Get().TakeNotice();
+    if (!n.empty()) { notice = n; noticeLeft = 6.0f; }
+    if (noticeLeft > 0.0f) noticeLeft -= dt;
 
     // ← →（A・D）を押した瞬間に、選べるモードの中で1つ動かす。
     // ほかの窓で押したキーで動かないよう、ゲームの窓が前にあるときだけ見る
@@ -114,8 +139,14 @@ void TitleScene::Update(float dt, Graphics& g)
     if (pressed)
     {
         const bool clickedClosed = Input::KeyDown(VK_LBUTTON) && hover >= 0 && !MODE_OPEN[hover];
+        // 右上のボタンをクリックしたときは、マッチングではなくアカウントの画面へ（B2b）
+        if (Input::KeyDown(VK_LBUTTON) && front && HoveredAccount())
+        {
+            toAccount = true;
+            finished = true;
+        }
         // 右下のボタンをクリックしたときは、マッチングではなく接続診断へ（N1）
-        if (Input::KeyDown(VK_LBUTTON) && front && HoveredDiag())
+        else if (Input::KeyDown(VK_LBUTTON) && front && HoveredDiag())
         {
             toDiag = true;
             finished = true;
@@ -133,6 +164,9 @@ void TitleScene::Draw(Graphics& g)
 
     // モードのカード。選んでいるカードは明るい縁で囲み、準備中のカードは暗くする。
     // 下の一文は勝ち方。数はサーバーと同じ表（RuleOf）から取る
+    const PlayerAccount& acc = PlayerAccount::Get();
+    const float cardY = CardY();
+    const float cardH = CardH();
     for (int i = 0; i < MODE_COUNT; ++i)
     {
         const GameMode m = (GameMode)i;
@@ -140,16 +174,26 @@ void TitleScene::Draw(Graphics& g)
         const bool sel = (m == selected);
         const float a = MODE_OPEN[i] ? 1.0f : 0.4f;   // 乗算済みアルファなので色にも掛ける
 
-        if (sel) g.HudRect(x - 3.0f, CARD_Y - 3.0f, CARD_W + 6.0f, CARD_H + 6.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f));
-        g.HudRect(x, CARD_Y, CARD_W, CARD_H, Rgba(0.0f, 0.0f, 0.0f, sel ? 0.8f : 0.45f));
+        if (sel) g.HudRect(x - 3.0f, cardY - 3.0f, CARD_W + 6.0f, cardH + 6.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f));
+        g.HudRect(x, cardY, CARD_W, cardH, Rgba(0.0f, 0.0f, 0.0f, sel ? 0.8f : 0.45f));
 
         const std::string name = UiText::ModeName(m);
         const float nameW = g.HudMeasure(name, 0.9f).x;
-        g.HudText(name, x + (CARD_W - nameW) * 0.5f, CARD_Y + 4.0f, Rgba(a, a, a, a), 0.9f);
+        g.HudText(name, x + (CARD_W - nameW) * 0.5f, cardY + 4.0f, Rgba(a, a, a, a), 0.9f);
 
         const std::string sub = MODE_OPEN[i] ? UiText::RoundsToWin(RuleOf(m).roundsToWin) : UiText::MODE_SOON;
         const float subW = g.HudMeasure(sub, 0.6f).x;
-        g.HudText(sub, x + (CARD_W - subW) * 0.5f, CARD_Y + 47.0f, Rgba(0.6f * a, 0.65f * a, 0.75f * a, a), 0.6f);
+        g.HudText(sub, x + (CARD_W - subW) * 0.5f, cardY + 47.0f, Rgba(0.6f * a, 0.65f * a, 0.75f * a, a), 0.6f);
+
+        // ログインしていれば3行目に、そのモードの段位（判定中なら残りの試合数）。読めていなければ「－」（B2b）
+        if (acc.LoggedIn())
+        {
+            const PlayerAccount::ModeInfo& info = acc.Mode(i);
+            const std::string rank = !acc.HasMe() ? std::string(UiText::TIER_UNKNOWN)
+                : info.placementsLeft > 0 ? UiText::PlacementShort(info.placementsLeft) : UiText::TierText(info.tier, info.division);
+            const float rankW = g.HudMeasure(rank, 0.55f).x;
+            g.HudText(rank, x + (CARD_W - rankW) * 0.5f, cardY + 80.0f, Rgba(1.0f * a, 0.85f * a, 0.4f * a, a), 0.55f);
+        }
     }
 
     ControlsPanel(g, 300.0f);
@@ -171,6 +215,21 @@ void TitleScene::Draw(Graphics& g)
     g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
         hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), 0.6f);
 
+    // アカウントのボタン（右上。B2b）。ログインしていれば表示名、していなければ「ログイン / 新規登録」
+    const bool accHot = (GetForegroundWindow() == Input::GetWindow()) && HoveredAccount();
+    g.HudRect(ACC_X, ACC_Y, ACC_W, ACC_H, Rgba(0.0f, 0.0f, 0.0f, accHot ? 0.8f : 0.45f));
+    const std::string accLabel = acc.LoggedIn() ? acc.DisplayName() : std::string(UiText::ACC_BUTTON);
+    const float accW = g.HudMeasure(accLabel, 0.6f).x;
+    g.HudText(accLabel, ACC_X + (ACC_W - accW) * 0.5f, ACC_Y + 4.0f,
+        accHot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), 0.6f);
+    // 知らせはボタンの下に右寄せで。最後の1秒で薄くする
+    if (noticeLeft > 0.0f)
+    {
+        const float na = (std::min)(1.0f, noticeLeft);
+        const float nw = g.HudMeasure(notice, 0.5f).x;
+        g.HudText(notice, ACC_X + ACC_W - nw, ACC_Y + ACC_H + 8.0f, Rgba(0.6f * na, 0.65f * na, 0.75f * na, na), 0.5f);
+    }
+
     options.Draw(g);   // ESC の設定画面（閉じていれば何も描かない。N2b）
 
     g.EndHUD();
@@ -178,5 +237,6 @@ void TitleScene::Draw(Graphics& g)
 
 SceneType TitleScene::GetNextScene() const
 {
+    if (toAccount) return SceneType::Account;
     return toDiag ? SceneType::Diagnostics : SceneType::Matchmaking;
 }

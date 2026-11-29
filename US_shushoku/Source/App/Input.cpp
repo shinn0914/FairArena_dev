@@ -127,3 +127,23 @@ void Input::SetMouseDelta(LONG x, LONG y)
     deltaX += x;
     deltaY += y;
 }
+
+void Input::PushChar(wchar_t ch)
+{
+    if (textEvents.size() < 256) textEvents.push_back({ ch, 0 });   // 1フレームで読みきれないほどはためない
+}
+
+void Input::PushKey(int vk)
+{
+    if (textEvents.size() < 256) textEvents.push_back({ 0, vk });
+}
+
+const std::vector<Input::TextEvent>& Input::TextEvents()
+{
+    return textEvents;
+}
+
+void Input::ClearText()
+{
+    textEvents.clear();
+}

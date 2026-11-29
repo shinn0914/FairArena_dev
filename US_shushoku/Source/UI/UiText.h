@@ -9,6 +9,7 @@
  * ログ（Debug::Log）には使わない。ログは後から検索しやすいよう英語のまま。
  */
 #pragma once
+#include <cstdint>
 #include <string>
 #include "Net/GameMode.h"
 #include "Net/Packets.h"
@@ -150,6 +151,107 @@ namespace UiText
     constexpr const char* DIAG_NAT_SAME_DEST_NOTE = "（宛先の IP が変わったときの振る舞いは、この調べ方では分かりません）";
     constexpr const char* DIAG_NAT_OVER_TIME = "数秒あけたら、外向きのポートが変わりました";
     constexpr const char* DIAG_NOTE = "この結果はこの瞬間のもので、回線によって変わることがあります";
+
+    // --- アカウント（B2b）。タイトルの右上のボタンと、ログイン・登録・復旧・アカウントの画面 ---
+    constexpr const char* ACC_BUTTON = "ログイン / 新規登録";   // タイトルの右上（ログインしていないとき）
+    constexpr const char* ACC_LOGIN = "ログイン";
+    constexpr const char* ACC_REGISTER = "新しく登録";
+    constexpr const char* ACC_RECOVER = "パスワードを変える（復旧コード）";
+    constexpr const char* ACC_FORGOT = "パスワードを忘れたとき";
+    constexpr const char* ACC_BACK_TO_LOGIN = "ログインへ戻る";
+    constexpr const char* ACC_CODE_TITLE = "復旧コード";
+    constexpr const char* ACC_ACCOUNT = "アカウント";
+    constexpr const char* ACC_DELETE_TITLE = "アカウントを削除";
+    // 入力欄の見出し
+    constexpr const char* ACC_FIELD_LOGIN_ID = "ログイン ID";
+    constexpr const char* ACC_FIELD_LOGIN_ID_NEW = "ログイン ID（英数字と _、3〜16文字。人には見せません）";
+    constexpr const char* ACC_FIELD_NAME_NEW = "表示名（英数字と _、3〜16文字。ほかの人に見えます）";
+    constexpr const char* ACC_FIELD_PASSWORD = "パスワード";
+    constexpr const char* ACC_FIELD_PASSWORD_NEW = "パスワード（8〜64文字の英数字と記号）";
+    constexpr const char* ACC_FIELD_NEW_PASSWORD = "新しいパスワード（8〜64文字の英数字と記号）";
+    constexpr const char* ACC_FIELD_PASSWORD_AGAIN = "パスワード（もう一度）";
+    constexpr const char* ACC_FIELD_CODE = "復旧コード（登録のときに出た16文字）";
+    constexpr const char* ACC_FIELD_RENAME = "新しい表示名（1日に1回まで）";
+    constexpr const char* ACC_FIELD_CONFIRM_PASSWORD = "パスワード（確認のため）";
+    constexpr const char* ACC_REMEMBER = "ログイン状態を保存する（7日・この PC だけ）";
+    // ボタン
+    constexpr const char* ACC_DO_LOGIN = "ログイン";
+    constexpr const char* ACC_DO_REGISTER = "登録する";
+    constexpr const char* ACC_DO_RECOVER = "パスワードを変える";
+    constexpr const char* ACC_DO_COPY = "コピー";
+    constexpr const char* ACC_DO_NOTED = "控えた";
+    constexpr const char* ACC_DO_RENAME = "変える";
+    constexpr const char* ACC_DO_LOGOUT = "ログアウト";
+    constexpr const char* ACC_DO_DELETE = "削除する";
+    constexpr const char* ACC_DO_CANCEL = "やめる";
+    constexpr const char* ACC_SENDING = "送っています...";
+    constexpr const char* ACC_LOGGING_IN = "ログインしています...";
+    // 案内
+    constexpr const char* ACC_KEYS = "Tab：次の欄　　Enter：送る　　ESC：戻る";
+    constexpr const char* ACC_CODE_NOTE1 = "パスワードを忘れたときは、この16文字でパスワードを変えられます";
+    constexpr const char* ACC_CODE_NOTE2 = "今だけ表示します（あとからは見られません）。書き写すか、コピーして保管してください";
+    constexpr const char* ACC_CODE_COPIED = "コピーしました";
+    constexpr const char* ACC_CODE_KEYS = "「控えた」を押すと先へ進みます";
+    constexpr const char* ACC_DELETE_NOTE1 = "削除すると、ログイン ID・表示名・段位は元に戻せません";
+    constexpr const char* ACC_DELETE_NOTE2 = "試合の記録は、名前を消して残ります";
+    constexpr const char* ACC_ME_LOADING = "段位を読み込んでいます";
+    constexpr const char* ACC_ME_OFFLINE = "段位を読めませんでした（サーバーにつながりません）";
+    inline std::string AccNameLine(const std::string& name) { return "表示名：" + name; }
+    // うまくいったとき・タイトルに出す知らせ
+    constexpr const char* ACC_RENAMED = "表示名を変えました";
+    constexpr const char* ACC_NOTICE_DELETED = "アカウントを削除しました";
+    constexpr const char* ACC_NOTICE_LOGGED_OUT = "ログアウトしました";
+    // 入力の誤り（送る前に画面で見る分と、サーバーの返事）
+    constexpr const char* ACC_ERR_EMPTY = "ID とパスワードを入れてください";
+    constexpr const char* ACC_ERR_NO_PASSWORD = "パスワードを入れてください";
+    constexpr const char* ACC_ERR_LOGIN_ID_RULE = "ログイン ID は英数字と _ の3〜16文字です";
+    constexpr const char* ACC_ERR_NAME_RULE = "表示名は英数字と _ の3〜16文字です";
+    constexpr const char* ACC_ERR_PASSWORD_RULE = "パスワードは空白を除く英数字と記号の8〜64文字です";
+    constexpr const char* ACC_ERR_PASSWORD_MISMATCH = "パスワード（もう一度）が合いません";
+    constexpr const char* ACC_ERR_CODE_RULE = "復旧コードは16文字です（- は無くても構いません）";
+    constexpr const char* ACC_ERR_LOGIN = "ID かパスワードが違います";
+    constexpr const char* ACC_ERR_RECOVER = "ID か復旧コードが違います";
+    constexpr const char* ACC_ERR_WRONG_PASSWORD = "パスワードが違います";
+    constexpr const char* ACC_ERR_LOGIN_ID_TAKEN = "このログイン ID は使われています";
+    constexpr const char* ACC_ERR_NAME_TAKEN = "この表示名は使われています";
+    constexpr const char* ACC_ERR_SESSION = "ログインが切れました。もう一度ログインしてください";
+    constexpr const char* ACC_ERR_TOO_MANY = "続けて送りすぎました。1分ほど待ってから、もう一度";
+    constexpr const char* ACC_ERR_BUSY = "サーバーが混んでいます。少し待ってから、もう一度";
+    inline std::string AccLocked(int64_t minutes)
+    {
+        return "失敗が続いたため、あと " + std::to_string(minutes) + " 分はこの回線からログインできません";
+    }
+    inline std::string AccTooSoon(int64_t hours)
+    {
+        return "表示名を変えられるのは1日に1回です（あと " + std::to_string(hours) + " 時間）";
+    }
+    inline std::string AccErrHttp(int status) { return "サーバーに断られました（HTTP " + std::to_string(status) + "）"; }
+    // つながらないとき
+    constexpr const char* ACC_NET_NAME = "サーバーの住所を引けません";
+    constexpr const char* ACC_NET_CONNECT = "サーバー（TCP 443）につながりません";
+    constexpr const char* ACC_NET_LOCAL = "手元のランクサーバー（127.0.0.1:8080）が動いていません";
+    constexpr const char* ACC_NET_TIMEOUT = "サーバーの返事がありません（時間切れ）";
+    constexpr const char* ACC_NET_CERT = "サーバーの証明書を確かめられません";
+    constexpr const char* ACC_NET_CERT_CA = "サーバーの証明書を信じられません（回線のプロキシが暗号を開いて検査しているかもしれません）";
+    constexpr const char* ACC_NET_CERT_DATE = "サーバーの証明書の期限が合いません（PC の時計を確かめてください）";
+    constexpr const char* ACC_NET_PROXY = "プロキシの自動設定を読めません";
+    inline std::string AccNetOther(unsigned code) { return "サーバーにつながりません（WinHTTP " + std::to_string(code) + "）"; }
+    // 段位（タイトルのカードとアカウントの画面）
+    constexpr const char* TIER_UNKNOWN = "－";   // 段位を読めていないとき
+    inline const char* TierName(const std::string& id)
+    {
+        if (id == "bronze")   return "ブロンズ";
+        if (id == "silver")   return "シルバー";
+        if (id == "gold")     return "ゴールド";
+        if (id == "platinum") return "プラチナ";
+        if (id == "diamond")  return "ダイヤ";
+        if (id == "master")   return "マスター";
+        return "";
+    }
+    inline std::string TierText(const std::string& id, int division) { return std::string(TierName(id)) + " " + std::to_string(division); }
+    inline std::string Placement(int64_t left) { return "判定中（あと " + std::to_string(left) + " 試合）"; }
+    inline std::string PlacementShort(int64_t left) { return "判定中 あと" + std::to_string(left) + "試合"; }   // タイトルのカード（幅が狭い）
+    inline std::string ModeRecord(int64_t matches, int64_t wins) { return std::to_string(matches) + "試合 " + std::to_string(wins) + "勝"; }
 
     // --- 試合中 ---
     constexpr const char* WAITING_OPPONENT = "対戦相手を待っています...";

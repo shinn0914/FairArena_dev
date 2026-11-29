@@ -307,6 +307,21 @@ LRESULT CALLBACK Window::WindowProc(
         break;
     }
 
+    case WM_CHAR:
+    {
+        // 入力欄の字（B2b）。入力欄が英数字と記号だけを拾う（IME の日本語は来ても捨てる）
+        Input::PushChar((wchar_t)wParam);
+        return 0;
+    }
+
+    case WM_KEYDOWN:
+    {
+        // 入力欄の中で字にならないキー（カーソルの移動と Delete）。押し続けたときの繰り返しも来る
+        if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_HOME || wParam == VK_END || wParam == VK_DELETE)
+            Input::PushKey((int)wParam);
+        break;
+    }
+
     case WM_SYSKEYDOWN:
     {
         // Alt+Enter で ウィンドウ ↔ 全画面（ボーダーレス）。反映は次のフレームの SyncDisplayMode。

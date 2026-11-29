@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include <string>
 #include "Scene/Scene.h"
 #include "Scene/SceneType.h"
 #include "Render/Graphics.h"
@@ -29,6 +30,9 @@ private:
     bool prevRight = false;     ///< → を押した瞬間だけ動かすため
     bool prevConfirm = false;   ///< 決定のキーを押した瞬間だけ始めるため（準備中のカードのクリックを無視したとき用）
     bool toDiag = false;        ///< 右下のボタンで、接続診断へ行く（N1）
+    bool toAccount = false;     ///< 右上のボタンで、アカウントの画面へ行く（B2b）
+    std::string notice;         ///< 右上に出す知らせ（ログインが切れた・ログアウトした など。B2b）
+    float noticeLeft = 0.0f;    ///< 知らせを出しておく残りの秒数
 
     /// @brief 選べるモードの中で、dir（-1 か +1）の向きに1つ動かす。動かせなければそのまま
     void MoveSelection(int dir);

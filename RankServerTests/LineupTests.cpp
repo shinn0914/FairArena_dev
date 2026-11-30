@@ -235,17 +235,24 @@ namespace LineupTest
         SignJoinTicket(t, key);
         uint8_t keys[MAX_TRUSTED_TICKET_KEYS][crypto_sign_PUBLICKEYBYTES];
         const size_t n = CollectTrustedTicketKeys(keys, MAX_TRUSTED_TICKET_KEYS);
+#ifdef _WIN32
         Check(r, n == PRODUCTION_TICKET_KEY_COUNT + 1 && std::memcmp(keys[n - 1], DEV_TICKET_PUBLIC_KEY, crypto_sign_PUBLICKEYBYTES) == 0,
             "check: Windows のロビーは本番の鍵と開発用の鍵を信じる");
-        Check(r, CheckJoinTicket(t, 2, NowMs(), keys, n) == nullptr, "check: 正しい券は通る");
-        Check(r, CheckJoinTicket(t, 0, NowMs(), keys, n) != nullptr, "check: ほかのモードの券は通らない");
-        Check(r, CheckJoinTicket(t, 2, t.body.expiresMs, keys, n) != nullptr, "check: 期限が来た券は通らない");
-        Check(r, CheckJoinTicket(t, 2, NowMs(), keys, PRODUCTION_TICKET_KEY_COUNT) != nullptr,
-            "check: 開発用の鍵の券は、本番の鍵だけでは通らない（EC2 のロビー）");
+#else
+        Check(r, n == PRODUCTION_TICKET_KEY_COUNT, "check: EC2（Linux）のロビーは本番の鍵だけを信じる（開発用の種は公開しているため）");
+#endif
+        // ここからは、本番の鍵と開発用の鍵を並べた物で確かめる（試験の券は開発用の鍵で署名するので、どの OS でも同じに試せる）
+        uint8_t both[2][crypto_sign_PUBLICKEYBYTES];
+        std::memcpy(both[0], PRODUCTION_TICKET_KEYS[0], crypto_sign_PUBLICKEYBYTES);
+        std::memcpy(both[1], DEV_TICKET_PUBLIC_KEY, crypto_sign_PUBLICKEYBYTES);
+        Check(r, CheckJoinTicket(t, 2, NowMs(), both, 2) == nullptr, "check: 正しい券は通る");
+        Check(r, CheckJoinTicket(t, 0, NowMs(), both, 2) != nullptr, "check: ほかのモードの券は通らない");
+        Check(r, CheckJoinTicket(t, 2, t.body.expiresMs, both, 2) != nullptr, "check: 期限が来た券は通らない");
+        Check(r, CheckJoinTicket(t, 2, NowMs(), both, 1) != nullptr, "check: 開発用の鍵の券は、本番の鍵だけでは通らない（EC2 のロビー）");
         JoinTicket other = t;
         other.body.format = JOIN_TICKET_FORMAT + 1;
         SignJoinTicket(other, key);
-        Check(r, CheckJoinTicket(other, 2, NowMs(), keys, n) != nullptr, "check: 知らない形の版は通らない");
+        Check(r, CheckJoinTicket(other, 2, NowMs(), both, 2) != nullptr, "check: 知らない形の版は通らない");
     }
 
     void TestLink(Result& r)

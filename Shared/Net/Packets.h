@@ -43,6 +43,7 @@ enum class PacketType :uint8_t
 	Kicked = 17,		///< サーバー→クライアント：不正な操作が見つかったので試合から外す。この後で接続を切る（版6）
 	LeaveMatch = 18,	///< クライアント→サーバー：自分で試合から抜ける。席は戻れなくなり、試合は決着がつくまで続く（版7）
 	PlayerConn = 19,	///< サーバー→クライアント：ほかの人の接続が切れた・戻った・抜けた・外された（キルログと得点の印に出す）
+	PlayerNames = 20,	///< サーバー→クライアント：席ごとの表示名。GameStart・ResumeSession の後に1回（B2c）
 };
 
 /// @brief 障害物の AABB：中心と半分の大きさ。Q16.16 の生の値（決定論）。
@@ -344,6 +345,18 @@ struct PlayerConnPacket
 	PacketType type = PacketType::PlayerConn;
 	uint8_t    slot;    ///< 誰の（席）
 	uint8_t    state;   ///< PCONN_*
+};
+
+/**
+ * @struct PlayerNamesPacket
+ * @brief サーバー → クライアント（信頼する送り方）：席ごとの表示名（B2c）。GameStart と ResumeSession の後に1回送る。
+ *        ログインして参加券で並んだ人は表示名、ゲスト（ボットを含む）は空（クライアントが「ゲスト3」のように出す）。
+ *        知らない種類として読み捨てる古いクライアントは、今までどおり P1〜P4 のまま（版は上げない）
+ */
+struct PlayerNamesPacket
+{
+	PacketType type = PacketType::PlayerNames;
+	char       names[MAX_PLAYERS][PLAYER_NAME_MAX];   ///< ASCII。終わりの 0 は無くてもよい
 };
 
 #pragma pack(pop)

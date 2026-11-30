@@ -7,6 +7,7 @@
  *        ・つないできたら、まず握手する（S）。握手の後は全部を暗号化してやり取りする（Net/SecureChannel.h）。
  *          暗号化を知らない古いクライアント（版4まで）には、版違いを暗号化せずに伝えて切る
  *        ・JoinQueue を受けたら、版とモードを確かめて並び券（Ticket）をマッチメイカーへ送る
+ *          後ろに参加券が付いていれば、署名・期限・使い回しを確かめ、通ればアカウントを並び券に載せる。だめならゲスト（B2c）
  *        ・並んでいた人が切断したら、券を取り消す（CancelTicket）
  *        ・Matched が来たら MatchFound（ゲームサーバーの住所と席の鍵）を、
  *          TicketFailed が来たら Rejected（理由はそのまま）を送る
@@ -31,11 +32,13 @@
 #include <cstdlib>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include "Net/MatchPackets.h"
 #include "Net/MatchPacketType.h"
 #include "Net/DiagEnet.h"
 #include "Net/SecureEnet.h"
 #include "Net/SignKeys.h"
+#include "Net/JoinTicket.h"
 #include "Link/ServiceMessages.h"
 
  /// @brief クライアント向け ENet の待ち受けポート
@@ -51,10 +54,20 @@ static constexpr uint16_t MIN_CLIENT_VERSION = PROTOCOL_VERSION;
 ///        置き場所が見つからないときの10秒（マッチメイカー側）とそろえる
 static constexpr double MM_GIVEUP_MS = 10000.0;
 
+/// @brief 組めたアカウントを覚えておく長さ。その間に同じアカウントが並んだら、ゲストとして並べる（二重参加を防ぐ。v8 の12a、B2c）
+static constexpr double MATCHED_HOLD_MS = 60000.0;
+
 static double NowMs()
 {
     using namespace std::chrono;
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
+}
+
+/// @brief 今の UNIX ミリ秒（参加券の期限と比べる。ランクサーバーと同じ機械の時計。B2c）
+static int64_t UnixMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
 /**
@@ -69,6 +82,11 @@ struct LobbyClient
     GameMode  mode = GameMode::Duel;
     double    noMatchmakerMs = 0.0;  ///< 並んでから、マッチメイカーにつながっていなかった時間の合計
     double    queuedAtMs = 0.0;      ///< 並んだ時刻（組めるまでの待ち時間を管理ページに出す）
+    // 参加券で確かめたアカウント（B2c）。ゲストは accountId が 0 で、ほかも 0
+    int64_t   accountId = 0;
+    uint8_t   ticketFlags = 0;       ///< SVC_TICKET_TEST
+    float     mu = 0.0f, sigma = 0.0f;
+    char      name[PLAYER_NAME_MAX] = {};
 };
 
 /// @brief この1秒に断った数（理由ごと、REJECT_* の順）。管理ページに送ったら 0 に戻す
@@ -194,6 +212,15 @@ int main(int argc, char** argv)
     std::cout << "[Lobby] マッチメイカー: " << mmHost << ":" << mmPort << " 名札=" << idText << "\n";
     std::cout << "[Lobby] 署名の鍵: " << keyMessage << " 公開鍵=" << SignKeyFingerprint(signKey.publicKey) << "…\n";
 
+    // 参加券（B2c）：信じる公開鍵、使った券の乱数（券の期限まで覚える）、組めたばかりのアカウント（60秒）
+    uint8_t ticketKeys[MAX_TRUSTED_TICKET_KEYS][crypto_sign_PUBLICKEYBYTES];
+    const size_t ticketKeyCount = CollectTrustedTicketKeys(ticketKeys, MAX_TRUSTED_TICKET_KEYS);
+    std::unordered_map<std::string, int64_t> usedNonces;   // 乱数 → 券の期限（UNIX ミリ秒）
+    std::unordered_map<int64_t, double> recentlyMatched;   // アカウント → 覚えておく期限（NowMs）
+    double nextPurgeMs = 0.0;
+    std::cout << "[Lobby] 参加券の鍵: " << ticketKeyCount << " 個（本番 " << SignKeyFingerprint(PRODUCTION_TICKET_KEYS[0]) << "…"
+        << (ticketKeyCount > PRODUCTION_TICKET_KEY_COUNT ? "・開発用" : "") << "）\n";
+
     // ランクサーバーへ毎秒の数字を送る（管理ページ）。つながらなくても並びには関係しない
     AdminLink admin;
     admin.Configure("[Lobby]", ServiceKind::Lobby, LOBBY_PORT, PROTOCOL_VERSION, INTERNAL_VERSION, 0, __DATE__ " " __TIME__);
@@ -231,6 +258,11 @@ int main(int argc, char** argv)
         t.ticketId = c.ticketId;
         t.clientVersion = c.version;
         t.mode = c.mode;
+        t.accountId = c.accountId;   // 参加券のアカウント（版3、B2c）。ゲストは 0
+        t.flags = c.ticketFlags;
+        t.mu = c.mu;
+        t.sigma = c.sigma;
+        std::memcpy(t.name, c.name, sizeof(t.name));
         mm.Link().SendMsg((uint8_t)SvcType::Ticket, t, now);
         };
 
@@ -308,6 +340,45 @@ int main(int argc, char** argv)
                     }
                     else if (c && c->ticketId == 0)
                     {
+                        // 参加券（B2c）。付いていて確かめられたらアカウントとして、無い・だめならゲストとして並べる
+                        c->accountId = 0;
+                        c->ticketFlags = 0;
+                        c->mu = c->sigma = 0.0f;
+                        std::memset(c->name, 0, sizeof(c->name));
+                        if (n >= sizeof(JoinQueuePacket) + sizeof(JoinTicket))
+                        {
+                            JoinTicket t{};
+                            std::memcpy(&t, d + sizeof(JoinQueuePacket), sizeof(t));
+                            const std::string nonce((const char*)t.body.nonce, sizeof(t.body.nonce));
+                            const char* why = CheckJoinTicket(t, (uint8_t)pkt.mode, UnixMs(), ticketKeys, ticketKeyCount);
+                            if (!why && usedNonces.count(nonce)) why = "使った券です";
+                            if (!why && recentlyMatched.count(t.body.accountId)) why = "このアカウントは組めたばかりです";
+                            if (why)
+                                std::cout << "[Lobby] 参加券をゲストとして扱います（" << why << "）\n";
+                            else
+                            {
+                                usedNonces[nonce] = t.body.expiresMs;
+                                // 同じアカウントがほかの場所で並んでいたら、古い方を列から外して切る（落ちて起動し直したとき、すぐ並べるように）
+                                for (auto& o : clients)
+                                {
+                                    if (&o == c || o.ticketId == 0 || o.accountId != t.body.accountId) continue;
+                                    if (mm.Link().IsOpen())
+                                    {
+                                        SvcCancelTicket ct{};
+                                        ct.ticketId = o.ticketId;
+                                        mm.Link().SendMsg((uint8_t)SvcType::CancelTicket, ct, now);
+                                    }
+                                    std::cout << "[Lobby] 同じアカウントの古い並びを外しました 券=#" << o.ticketId << "\n";
+                                    o.ticketId = 0;
+                                    enet_peer_disconnect_later(o.peer, 0);
+                                }
+                                c->accountId = t.body.accountId;
+                                c->ticketFlags = (t.body.flags & TICKET_TEST) ? SVC_TICKET_TEST : 0;
+                                c->mu = t.body.mu;
+                                c->sigma = t.body.sigma;
+                                std::memcpy(c->name, t.body.name, sizeof(c->name));
+                            }
+                        }
                         c->ticketId = nextTicketId++;
                         c->version = ver;
                         c->mode = pkt.mode;
@@ -316,7 +387,7 @@ int main(int argc, char** argv)
                         // つながっていなければ、つながったときに出し直しでまとめて送る
                         if (mm.Link().IsOpen()) SendTicket(*c, now);
                         std::cout << "[Lobby] JoinQueue 受信 版=" << ver << " モード=" << (int)pkt.mode
-                            << " 券=#" << c->ticketId << "\n";
+                            << " 券=#" << c->ticketId << " アカウント=" << c->accountId << "\n";
                     }
                     // 並んでいる人の2回目の JoinQueue は何もしない
                 }
@@ -397,6 +468,7 @@ int main(int argc, char** argv)
                     if (statWaits.size() < AdminLobbyMetrics::MAX_WAITS) statWaits.push_back((uint32_t)(now - c->queuedAtMs));
                     std::cout << "[Lobby] MatchFound 送信 券=#" << m.ticketId << " sessionID=" << m.sessionID
                         << " ポート=" << m.gamePort << "\n";
+                    if (c->accountId != 0) recentlyMatched[c->accountId] = now + MATCHED_HOLD_MS;   // 60秒は同じアカウントをゲスト扱い（B2c）
                     c->ticketId = 0;
                     break;
                 }
@@ -454,6 +526,17 @@ int main(int argc, char** argv)
 
         // ===== ランクサーバー（つなぐ・切れたかを見る。数字は下の1秒ごとの集計で送る） =====
         admin.Update(now);
+
+        // 期限の過ぎた券の乱数と、覚えておく長さの過ぎたアカウントを忘れる（1秒ごと。B2c）
+        if (now >= nextPurgeMs)
+        {
+            const int64_t unixNow = UnixMs();
+            for (auto it = usedNonces.begin(); it != usedNonces.end(); )
+                it = (it->second <= unixNow) ? usedNonces.erase(it) : std::next(it);
+            for (auto it = recentlyMatched.begin(); it != recentlyMatched.end(); )
+                it = (it->second <= now) ? recentlyMatched.erase(it) : std::next(it);
+            nextPurgeMs = now + 1000.0;
+        }
 
         // ===== 1秒ごとの集計 =====
         ++statLoops;

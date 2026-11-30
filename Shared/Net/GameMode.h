@@ -4,6 +4,8 @@
 /// @brief 1試合の最大人数と最大チーム数。配列の大きさに使う。
 static constexpr int MAX_PLAYERS = 4;
 static constexpr int MAX_TEAMS = 4;
+/// @brief 表示名の長さの上限（英数字と _、3〜16文字。参加券・並び券・予約・名前の一覧で同じ長さ。B2c）
+static constexpr int PLAYER_NAME_MAX = 16;
 
 /// @brief 試合のモード。どのモードも「チーム数 × 1チームの人数」で表す。
 enum class GameMode : uint8_t

@@ -223,6 +223,31 @@ namespace LineupTest
         TestDb::Remove(path);
     }
 
+    /// @brief ロビーが券を確かめる関数（B2c 2回目）：署名・モード・期限・形の版・信じる鍵
+    void TestTicketCheck(Result& r)
+    {
+        SignKeyPair key;
+        SignKeyFromSeed(DEV_TICKET_SEED, key);
+        JoinTicket t;
+        t.body.mode = 2;
+        t.body.accountId = 7;
+        t.body.expiresMs = NowMs() + JOIN_TICKET_LIFE_MS;
+        SignJoinTicket(t, key);
+        uint8_t keys[MAX_TRUSTED_TICKET_KEYS][crypto_sign_PUBLICKEYBYTES];
+        const size_t n = CollectTrustedTicketKeys(keys, MAX_TRUSTED_TICKET_KEYS);
+        Check(r, n == PRODUCTION_TICKET_KEY_COUNT + 1 && std::memcmp(keys[n - 1], DEV_TICKET_PUBLIC_KEY, crypto_sign_PUBLICKEYBYTES) == 0,
+            "check: Windows のロビーは本番の鍵と開発用の鍵を信じる");
+        Check(r, CheckJoinTicket(t, 2, NowMs(), keys, n) == nullptr, "check: 正しい券は通る");
+        Check(r, CheckJoinTicket(t, 0, NowMs(), keys, n) != nullptr, "check: ほかのモードの券は通らない");
+        Check(r, CheckJoinTicket(t, 2, t.body.expiresMs, keys, n) != nullptr, "check: 期限が来た券は通らない");
+        Check(r, CheckJoinTicket(t, 2, NowMs(), keys, PRODUCTION_TICKET_KEY_COUNT) != nullptr,
+            "check: 開発用の鍵の券は、本番の鍵だけでは通らない（EC2 のロビー）");
+        JoinTicket other = t;
+        other.body.format = JOIN_TICKET_FORMAT + 1;
+        SignJoinTicket(other, key);
+        Check(r, CheckJoinTicket(other, 2, NowMs(), keys, n) != nullptr, "check: 知らない形の版は通らない");
+    }
+
     void TestLink(Result& r)
     {
         const std::string path = TestDb::NewPath("lineup_link");
@@ -280,6 +305,7 @@ void RunLineupTests(Test::Result& r)
     PlayerAuth::UseFastHashForTests(true);   // Argon2id を一番軽い強さで（試験の速さのため）
     LineupTest::TestDbRules(r);
     LineupTest::TestJoinTicket(r);
+    LineupTest::TestTicketCheck(r);
     LineupTest::TestLink(r);
     PlayerAuth::UseFastHashForTests(false);
 }

@@ -89,6 +89,13 @@ static double NowMs()
     return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
+/// @brief 今の UNIX ミリ秒（ランクサーバーへの組んだ知らせ・終わりの知らせの時刻。B2c）
+static int64_t UnixMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+
 /**
  * @struct TicketKey
  * @brief 並び券の見分け方。ロビーの名札＋ロビーが振った券番号。
@@ -112,6 +119,11 @@ struct Ticket
     GameMode  mode = GameMode::Duel;
     bool      placing = false;   ///< 組み合わせ済みで置き場所を探している。新しい組には入れない
     int       rating = 0;        ///< 内部レート。今は使わない（ランクの段階でロビーから受け取り、SeatPlanner が使う）
+    // 参加券のアカウント（版3、B2c）。ゲストは accountId が 0 で、ほかも 0
+    int64_t   accountId = 0;
+    uint8_t   flags = 0;         ///< SVC_TICKET_TEST
+    float     mu = 0.0f, sigma = 0.0f;   ///< 強さ（強さによる組み合わせ、B2e で使う）
+    char      name[PLAYER_NAME_MAX] = {};
 };
 
 /**
@@ -543,7 +555,23 @@ int main()
                 break;
             }
 
-            // 予約が通った。券の持ち主のロビーへ、このゲームサーバーの住所と席の鍵を渡す
+            // 予約が通った。ランクサーバーへ組んだ知らせ（席ごとのアカウント）を送る。返事が来るまで持って送り直す（B2c）
+            AdminMatchCreated created{};
+            created.sessionId = pl->sessionID;
+            created.port = g.gamePort;
+            created.mode = (uint8_t)pl->mode;
+            created.seats = (uint8_t)pl->seats;
+            created.createdMs = UnixMs();
+            for (int s = 0; s < pl->seats; ++s)
+            {
+                const Ticket* t = queue.Find(pl->tickets[s]);
+                created.seat[s].accountId = t ? t->accountId : 0;
+                created.seat[s].team = TeamOf(pl->mode, (uint8_t)s);
+                created.seat[s].flags = (t && (t->flags & SVC_TICKET_TEST)) ? LINEUP_TEST : 0;
+            }
+            admin.SendAcked(AdminType::MatchCreated, created.sessionId, created.port, created);
+
+            // 券の持ち主のロビーへ、このゲームサーバーの住所と席の鍵を渡す
             g.acceptedSinceLoad++;
             for (int s = 0; s < pl->seats; ++s)
             {
@@ -575,6 +603,13 @@ int main()
             // すぐ空きに戻す（正しい数は次の Load で上書きされる）
             if (sc.how == CLOSED_FINISHED && g.sessions > 0) g.sessions--;
             if (sc.how == CLOSED_EXPIRED && g.pending > 0) g.pending--;
+            // ランクサーバーへ終わりの知らせ（試合中が解ける）。返事が来るまで持って送り直す（B2c）
+            AdminMatchClosed closed{};
+            closed.sessionId = sc.sessionID;
+            closed.port = g.gamePort;
+            closed.how = sc.how;
+            closed.closedMs = UnixMs();
+            admin.SendAcked(AdminType::MatchClosed, closed.sessionId, closed.port, closed);
             break;
         }
         default:
@@ -619,6 +654,11 @@ int main()
             ticket.key = k;
             ticket.clientVersion = tk.clientVersion;
             ticket.mode = tk.mode;
+            ticket.accountId = tk.accountId;   // 参加券のアカウント（版3、B2c）
+            ticket.flags = tk.flags;
+            ticket.mu = tk.mu;
+            ticket.sigma = tk.sigma;
+            std::memcpy(ticket.name, tk.name, sizeof(ticket.name));
             queue.Add(ticket);   // 2回目（出し直し）は何もしない
             break;
         }
@@ -799,7 +839,11 @@ int main()
                 SvcReserve r{};
                 r.sessionID = p.sessionID;
                 r.mode = p.mode;
-                for (int s = 0; s < p.seats; ++s) std::memcpy(r.tokens[s], p.tokens[s], SESSION_TOKEN_BYTES);
+                for (int s = 0; s < p.seats; ++s)
+                {
+                    std::memcpy(r.tokens[s], p.tokens[s], SESSION_TOKEN_BYTES);
+                    if (const Ticket* t = queue.Find(p.tickets[s])) std::memcpy(r.names[s], t->name, PLAYER_NAME_MAX);   // 名前の一覧（B2c）
+                }
                 g->link->SendMsg((uint8_t)SvcType::Reserve, r, now);
                 p.serverId = g->gs.id;
                 p.sentMs = now;

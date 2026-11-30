@@ -76,6 +76,51 @@ inline bool VerifyJoinTicket(const JoinTicket& t, const uint8_t* publicKey)
     return crypto_sign_verify_detached(t.sig, (const uint8_t*)&t.body, sizeof(t.body), publicKey) == 0;
 }
 
+static_assert(JOIN_TICKET_NAME == PLAYER_NAME_MAX, "参加券の表示名と、並び券・予約・名前の一覧の表示名の長さをそろえる");
+
+/// @brief 本番の公開鍵（2026-11-29 に EC2 で作った鍵）。ロビーは、このどれかの署名なら券を本物と信じる。
+///        鍵を替えるときは、新しい鍵を足したロビーを先に入れ、ランクサーバーの鍵を替えてから古い鍵を消す
+static constexpr uint8_t PRODUCTION_TICKET_KEYS[][crypto_sign_PUBLICKEYBYTES] =
+{
+    {
+        0x8c, 0x4f, 0x59, 0x94, 0xde, 0xe1, 0xb2, 0xcd, 0x11, 0x42, 0xf6, 0x5e, 0xd5, 0x6d, 0xd9, 0x41,
+        0xb6, 0xe6, 0x21, 0x4c, 0x7c, 0xbe, 0x4f, 0xd1, 0x30, 0x7e, 0x79, 0x32, 0xa1, 0xce, 0x6e, 0xc5,
+    },
+};
+static constexpr size_t PRODUCTION_TICKET_KEY_COUNT = sizeof(PRODUCTION_TICKET_KEYS) / sizeof(PRODUCTION_TICKET_KEYS[0]);
+
+/// @brief ロビーが信じる券の鍵の数の上限（本番の2つ＋開発用）
+static constexpr size_t MAX_TRUSTED_TICKET_KEYS = 3;
+
+/// @brief ロビーが信じる公開鍵を並べる。本番の鍵と、Windows（手元）なら開発用の鍵。EC2（Linux）は開発用を信じない
+inline size_t CollectTrustedTicketKeys(uint8_t(*out)[crypto_sign_PUBLICKEYBYTES], size_t max)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < PRODUCTION_TICKET_KEY_COUNT && n < max; ++i)
+        std::memcpy(out[n++], PRODUCTION_TICKET_KEYS[i], crypto_sign_PUBLICKEYBYTES);
+#ifdef _WIN32
+    if (n < max) std::memcpy(out[n++], DEV_TICKET_PUBLIC_KEY, crypto_sign_PUBLICKEYBYTES);
+#endif
+    return n;
+}
+
+/**
+ * @brief 券を確かめる（ロビー）：署名・形の版・モード・期限・アカウント。使った券（乱数）の2回目は呼ぶ側が見る。
+ * @return 通れば nullptr。だめなら理由（ログに出す）。だめな券の人はゲストとして並ぶ
+ */
+inline const char* CheckJoinTicket(const JoinTicket& t, uint8_t mode, int64_t nowMs,
+    const uint8_t(*keys)[crypto_sign_PUBLICKEYBYTES], size_t keyCount)
+{
+    bool signedOk = false;
+    for (size_t i = 0; i < keyCount && !signedOk; ++i) signedOk = VerifyJoinTicket(t, keys[i]);
+    if (!signedOk) return "署名が合いません";
+    if (t.body.format != JOIN_TICKET_FORMAT) return "知らない形の版です";
+    if (t.body.mode != mode) return "ほかのモードの券です";
+    if (t.body.expiresMs <= nowMs) return "期限が切れています";
+    if (t.body.accountId <= 0) return "アカウントがありません";
+    return nullptr;
+}
+
 /**
  * @brief ランクサーバーが使う、券の署名の鍵を決める。
  *        --ticket-key=<ファイル> があればそれ。無ければ、Linux（EC2）は /etc/fairarena/ticket_sign.der、

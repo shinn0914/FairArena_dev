@@ -14,10 +14,11 @@
  *          ロビー　　　　：LobbyRegister → Ticket / CancelTicket、Matched か TicketFailed を受ける
  */
 
- /// @brief サーバー同士の連絡の版。形を変えて EC2 に入れるときに 1 つ上げる。
- ///        クライアント向けの PROTOCOL_VERSION とは別に数える
- ///        2：Reserve と Matched の席の鍵を 256bit に（H）
-static constexpr uint16_t INTERNAL_VERSION = 2;
+/// @brief サーバー同士の連絡の版。形を変えて EC2 に入れるときに 1 つ上げる。
+///        クライアント向けの PROTOCOL_VERSION とは別に数える
+///        2：Reserve と Matched の席の鍵を 256bit に（H）
+///        3：並び券にアカウント・強さ・表示名を、予約に表示名を足した（B2c）。ロビー・マッチメイカー・ゲームサーバーを一緒に入れる
+static constexpr uint16_t INTERNAL_VERSION = 3;
 
 /// @brief マッチメイカーの待ち受けポート。127.0.0.1 だけで待ち受ける（外からは届かない）
 static constexpr uint16_t MATCHMAKER_LINK_PORT = 7790;
@@ -63,6 +64,9 @@ static constexpr uint8_t SVC_FULL = 3;           ///< 定員いっぱい
 static constexpr uint8_t SVC_DUPLICATE = 4;      ///< 同じセッション ID の予約が既にある
 static constexpr uint8_t SVC_NOT_ACCEPTING = 5;  ///< 受付停止中（S3 の入れ替え）
 static constexpr uint8_t SVC_BAD_MESSAGE = 6;    ///< 手順や大きさがおかしい
+
+/// @brief SvcTicket::flags（版3、B2c）
+static constexpr uint8_t SVC_TICKET_TEST = 1;    ///< 試験用アカウント（参加券の TICKET_TEST）
 
 /// @brief SvcSessionClosed::how
 static constexpr uint8_t CLOSED_FINISHED = 0;    ///< 決着した（猶予切れも含む）
@@ -115,6 +119,7 @@ struct SvcReserve
     uint64_t sessionID;
     GameMode mode;
     uint8_t  tokens[MAX_PLAYERS][SESSION_TOKEN_BYTES];   ///< 席ごとの鍵。モードの人数分だけ使う
+    char     names[MAX_PLAYERS][PLAYER_NAME_MAX];        ///< 席ごとの表示名（ゲストは空）。名前の一覧でクライアントへ渡す（版3、B2c）
 };
 
 struct SvcReserveResult
@@ -141,6 +146,11 @@ struct SvcTicket
     uint32_t ticketId;       ///< ロビーが振る通し番号。同じ券が2回届いても1枚として扱う
     uint16_t clientVersion;  ///< クライアントの版。版とモードが同じ人どうしで組む
     GameMode mode;
+    // ---- ここから版3（B2c）。参加券を確かめたロビーが入れる。ゲストは accountId が 0 で、ほかも 0 ----
+    int64_t  accountId;
+    uint8_t  flags;          ///< SVC_TICKET_TEST
+    float    mu, sigma;      ///< そのモードの強さ（強さによる組み合わせ、B2e で使う）
+    char     name[PLAYER_NAME_MAX];   ///< 表示名（ASCII。終わりの 0 は無くてもよい）
 };
 
 struct SvcCancelTicket

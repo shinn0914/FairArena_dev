@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <cstdint>
+#include <cstring>
 #include"Net/Packets.h"
 #include"Net/ClientStats.h"
 #include"Link/MatchReport.h"
@@ -148,6 +149,8 @@ public:
     // --- 管理ページへの試合の報告（M3。ランクサーバーの 127.0.0.1:7791、版2）---
     /// @brief マッチメイカーが決めたセッション。作った直後に1回（報告の見分けに使う）
     void SetSessionId(uint64_t id) { sessionId = id; }
+    /// @brief 席ごとの表示名（ゲストは空。B2c）。Start の前に呼ぶ。GameStart と ResumeSession の後に名前の一覧で送る
+    void SetNames(const char(*n)[PLAYER_NAME_MAX]) { std::memcpy(names, n, sizeof(names)); }
     /// @brief 毎秒呼ぶ：試合の様子を詰め、要約の平均に使う値も積む（ランクサーバーにつながっていなくても呼ぶ）
     void SampleAdmin(AdminMatchLive& live);
     /// @brief 試合の要約を詰める（終わった試合を消す前に呼ぶ）
@@ -242,6 +245,8 @@ private:
     void RestartInputs(int i);
     /// @brief その席の接続の変化（PCONN_*）を、つながっているほかの人へ知らせる（キルログと得点の印に出す。A2）
     void SendPlayerConn(int slot, uint8_t state);
+    /// @brief 名前の一覧（PlayerNames）をその人へ送る（B2c）
+    void SendNames(ENetPeer* peer);
     /// @brief GameStart・ResumeSession で知らせる猶予。2対2・4人戦は GRACE_UNTIL_END（試合が終わるまで、版7）
     uint32_t GraceMsForClient() const
     {
@@ -536,6 +541,7 @@ private:
 
     // --- 管理ページへの試合の報告（M3）---
     uint64_t sessionId = 0;
+    char names[MAX_PLAYERS][PLAYER_NAME_MAX] = {};   ///< 席ごとの表示名（ゲストは空。B2c）
     int64_t  startedUnixMs = 0;            ///< 試合が始まった時刻（Start で入れる）
     int64_t  endedUnixMs = 0;              ///< 閉じた時刻（CloseMatch で入れる）
     uint8_t  endHint = END_SCORE;          ///< 次に試合が終わったときの理由。ルールを呼ぶ前に入れる

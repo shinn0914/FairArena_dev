@@ -101,6 +101,7 @@ void GameSession::Start()
         pkt.mode = mode;
         pkt.graceMs = GraceMsForClient();
         SendTo(peers[i], &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+        SendNames(peers[i]);   // 席ごとの表示名（B2c）。GameStart の後に届く
         std::cout << "[GameSession] GameStart 送信 playerID=" << (int)i << "\n";
     }
 }
@@ -589,6 +590,13 @@ void GameSession::RestartInputs(int i)
     starveRun[i] = 0;
 }
 
+void GameSession::SendNames(ENetPeer* peer)
+{
+    PlayerNamesPacket pn{};
+    std::memcpy(pn.names, names, sizeof(pn.names));
+    SendTo(peer, &pn, sizeof(pn), ENET_PACKET_FLAG_RELIABLE);
+}
+
 void GameSession::SendPlayerConn(int slot, uint8_t state)
 {
     PlayerConnPacket pc{};
@@ -715,6 +723,7 @@ void GameSession::Reconnect(int slot, ENetPeer* newPeer)
     rules->FillResume(rp);
     rp.graceMs = GraceMsForClient();
     SendTo(newPeer, &rp, sizeof(rp), ENET_PACKET_FLAG_RELIABLE);
+    SendNames(newPeer);   // 席ごとの表示名（B2c）。起動し直して戻ったクライアントは持っていない
 
     // 戻った本人へ、今いない人を知らせる（いない間の知らせは届いていない）。ResumeSession の後に届く
     for (int i = 0; i < playerCount; ++i)

@@ -54,6 +54,7 @@ struct PendingSession
     uint64_t  sessionID = 0;                  ///< 64bit。マッチングを再起動しても前の試合と重ならない
     GameMode  mode = GameMode::Duel;          ///< 席の数はモードで決まる
     uint8_t   token[MAX_PLAYERS][SESSION_TOKEN_BYTES] = {};   ///< 各スロットの鍵
+    char      names[MAX_PLAYERS][PLAYER_NAME_MAX] = {};         ///< 各スロットの表示名（ゲストは空。B2c）
     ENetPeer* peer[MAX_PLAYERS] = {};         ///< 埋まったピア
     GameSession* session = nullptr;           ///< 全席がそろったら生成
     double    createdMs = 0.0;                ///< 期限切れ判定用
@@ -125,6 +126,7 @@ static void HandleReserve(TcpLink::Conn& link, const SvcReserve& r, int capacity
         ps.sessionID = r.sessionID;
         ps.mode = r.mode;
         for (int s = 0; s < RuleOf(r.mode).players; ++s) std::memcpy(ps.token[s], r.tokens[s], SESSION_TOKEN_BYTES);
+        std::memcpy(ps.names, r.names, sizeof(ps.names));   // 名前の一覧でクライアントへ渡す（版3、B2c）
         ps.createdMs = now;
         g_pending.push_back(ps);
         res.accepted = 1;
@@ -295,6 +297,7 @@ static void HandleJoinSession(ENetHost* host, ENetPeer* peer,
             {
                 ps.session = new GameSession(ps.mode, ps.peer);
                 ps.session->SetSessionId(ps.sessionID);   // 管理ページへの試合の報告の見分け（M3）
+                ps.session->SetNames(ps.names);           // 席ごとの表示名（Start で GameStart の後に送る。B2c）
                 ps.session->Start();
                 sessions.push_back(ps.session);
                 std::cout << "[GameServer] セッション開始 sid=" << jp.sessionID << "\n";

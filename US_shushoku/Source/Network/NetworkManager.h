@@ -118,6 +118,9 @@ public:
     /// @brief ほかの人の接続が切れた・戻った・抜けた・外された（A2）。引数は席と PCONN_*
     std::function<void(uint8_t slot, uint8_t state)> onPlayerConn;
 
+    /// @brief 席ごとの表示名が届いた（B2c）。GameStart と ResumeSession の後に来る。ゲストの席は空
+    std::function<void(const PlayerNamesPacket& p)> onPlayerNames;
+
     /// @brief サーバーとの RTT(ms) を返す（ENet 計測値。未接続時 0）。
     uint32_t GetRTT() const;
 

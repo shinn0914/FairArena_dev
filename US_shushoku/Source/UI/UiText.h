@@ -63,6 +63,16 @@ namespace UiText
     constexpr const char* SERVER_UNREACHABLE = "サーバーに接続できませんでした";
     constexpr const char* RETURNING_TO_TITLE = "タイトルに戻ります";
 
+    // --- 参加券（B2c。ログインしている人が並ぶ前にランクサーバーからもらう） ---
+    constexpr const char* TICKET_WAITING = "参加券をもらっています";
+    constexpr const char* TICKET_IN_MATCH = "このアカウントの前の試合がまだ続いています";
+    constexpr const char* TICKET_IN_MATCH_NOTE = "その試合が終わると並べます（抜けた試合も、決着までは席が残ります）";
+    constexpr const char* TICKET_IN_MATCH_GUEST = "すぐに遊ぶときは、ログアウトしてゲストで並んでください";
+    constexpr const char* TICKET_OFF = "サーバーが参加券を出していません";
+    constexpr const char* TICKET_TIMEOUT = "ランクサーバーの返事がありません";
+    /// @brief 参加券をもらえずゲストで探すときの1行（マッチング中に出す）
+    inline std::string TicketNotice(const std::string& why) { return "ゲストとして探しています（" + why + "）"; }
+
     // --- 443番の中継（N2b） ---
     constexpr const char* RELAY_MARK = "Relay (TCP 443)";   // 試合中の左上の印（回線の数字と同じく英語）
     constexpr const char* RELAY_SWITCHING = "UDP の返事が3秒ないため、443番の中継でつないでいます";
@@ -267,9 +277,10 @@ namespace UiText
     constexpr const char* ELIMINATED = "ELIMINATED";
     inline std::string NextRound(int sec) { return "NEXT " + std::to_string(sec); }
     inline std::string DrawNextRound(int sec) { return "DRAW - NEXT " + std::to_string(sec); }
-    /// @brief 人の呼び方。名前の仕組みがまだ無いので、席の番号（1〜4）で呼ぶ
-    inline std::string PlayerName(int slot) { return "P" + std::to_string(slot + 1); }
-    inline std::string KilledBy(int slot) { return PlayerName(slot) + " に倒された"; }
+    /// @brief ゲスト（ログインしていない人とボット）の呼び方。席の番号（1〜4）を付ける（B2c）。
+    ///        ログインして参加券で並んだ人は、サーバーが送ってくる表示名で呼ぶ
+    inline std::string GuestName(int slot) { return "ゲスト" + std::to_string(slot + 1); }
+    inline std::string KilledBy(const std::string& name) { return name + " に倒された"; }
     constexpr const char* KILLED = "倒された";   // 倒した人が分からないとき
     constexpr const char* SPECTATING = "観戦中";
     constexpr const char* SPECTATE_HINT = "左クリックで次の人 / 右クリックで前の人";

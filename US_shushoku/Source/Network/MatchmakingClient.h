@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include <vector>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -52,6 +53,9 @@ public:
     * @param mode 並びたいモード
     */
     void JoinQueue(GameMode mode);
+
+    /// @brief JoinQueue の後ろに付ける参加券（B2c）。空ならゲストとして並ぶ
+    void SetTicket(const std::vector<uint8_t>& t) { ticket = t; }
 
     /**
      * @brief 受信パケットを処理する。毎フレーム呼び出す。
@@ -110,6 +114,7 @@ private:
     ENetHost* host = nullptr; ///< ENet ホスト
     ENetPeer* peer = nullptr; ///< サーバーへのピア接続
     bool connected = false;   ///< 握手まで済んだ（ENet の接続だけでは false のまま）
+    std::vector<uint8_t> ticket;   ///< JoinQueue の後ろに付ける参加券（B2c）。空ならゲスト
     bool connecting = false;  ///< Reconnect() の接続か握手を待っている
     ENetAddress address{};    ///< 繋いだ先（Reconnect で使う。中継のときは手元の橋）
     bool trustDevKey = false; ///< 開発用の鍵を信じてよいか（本当のロビーが 127.x のときだけ）

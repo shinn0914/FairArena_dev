@@ -208,7 +208,7 @@ private:
     int       killFeedCount = 0;
     /// @brief キルログに1行足す。いちばん古い行は押し出される
     void AddKill(int killer, int victim, bool head);
-    /// @brief キルログに、ほかの人の接続の知らせ（「P2 の接続が切れました」など）を1行足す（A2）
+    /// @brief キルログに、ほかの人の接続の知らせ（「ゲスト2 の接続が切れました」など）を1行足す（A2）
     void AddConnLine(int slot, uint8_t state);
     bool    away[MAX_PLAYERS] = {};        ///< その席の人がいない（接続が切れた・抜けた・外された）。得点の印を変える（A2）
     uint8_t awayState[MAX_PLAYERS] = {};   ///< いない理由（PCONN_*。away が立っているときだけ）
@@ -216,8 +216,9 @@ private:
     void DrawKillFeed(Graphics& g);
     /// @brief 上部の得点。2対2 は生存マーカー付き、4人戦は4人分の得点を並べる
     void DrawScore(Graphics& g);
-    /// @brief 画面に出す呼び方。自分は「あなた」、ほかは P1〜P4
+    /// @brief 画面に出す呼び方。自分は「あなた」、ほかは表示名（ゲストは「ゲスト2」のように席の番号）
     std::string NameOf(int slot) const;
+    std::string playerNames[MAX_PLAYERS];   ///< サーバーが送ってきた席ごとの表示名（B2c）。ゲストは空
     /// @brief その席の人が生きているか（自分は倒れていないか）
     bool IsAliveSlot(int slot);
 

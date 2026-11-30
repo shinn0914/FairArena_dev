@@ -93,7 +93,12 @@ namespace
             if (me) g.HudRect(440.0f, y + 4.0f, 400.0f, 42.0f, Rgba(0.31f, 0.24f, 0.07f, 0.35f));
             const auto c = me ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
             g.HudText(UiText::Rank(rank), 470.0f, y, c, 0.8f);
-            g.HudText(me ? std::string(UiText::YOU) : UiText::PlayerName(slot), 580.0f, y, c, 0.8f);
+            // 呼び方は GameScene が埋めた名前（B2c）。長い名前は数字に重ならないよう小さくする
+            const std::string& name = s.names[slot];
+            float ns = 0.8f;
+            const float nw = g.HudMeasure(name, ns).x;
+            if (nw > 190.0f) ns *= 190.0f / nw;
+            g.HudText(name, 580.0f, y, c, ns);
             const std::string num = std::to_string(r);
             g.HudText(num, 810.0f - g.HudMeasure(num, 0.8f).x, y, c, 0.8f);
         }

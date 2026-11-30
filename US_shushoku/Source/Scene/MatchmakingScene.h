@@ -21,7 +21,8 @@ class Graphics;
  */
 enum class MatchmakingState
 {
-    Idle,       ///< 開いたところ。最初の更新で探し始める
+    Idle,       ///< 開いたところ。最初の更新で探し始める（ログインしていれば、先に参加券をもらう）
+    Ticket,     ///< ランクサーバーから参加券をもらっている（ログインしている人だけ。B2c）
     Searching,  ///< ロビーにつなぎ（握手まで）、列に並んで、試合が決まるのを待っている
     Found,      ///< 決まって、ゲームサーバーに繋いでいる
     Failed,     ///< サーバーに届かなかった。知らせを出してからタイトルへ
@@ -69,6 +70,7 @@ private:
         Maintenance,    ///< メンテナンス中
         ModeClosed,     ///< そのモードを遊べるサーバーが無い
         NoFreeServer,   ///< 空いているサーバーが無い
+        InMatch,        ///< このアカウントは前の試合がまだ続いている（参加券を断られた。B2c）
     };
     /// @brief ロビーが返した理由（REJECT_*）と ver から、失敗の理由を決める
     FailReason FailFromReject() const;
@@ -91,13 +93,16 @@ private:
     FailReason failReason = FailReason::Unreachable;   ///< 失敗の理由
     uint8_t    rejectReason = 0;                      ///< ロビーが返した理由（REJECT_*）
     uint16_t   serverMinVer = 0, serverMaxVer = 0;    ///< 断られたときの、サーバーが受け付ける ver（分からなければ 0）
-    UiParts::PressGate failGate;   ///< ver が古いときに、キーを押したらタイトルへ戻るため
+    UiParts::PressGate failGate;   ///< ver が古いとき・前の試合が続いているとき（B2c）に、キーを押したらタイトルへ戻るため
     bool  lobbyLost = false;      ///< 探している途中でロビーとの接続が切れ、繋ぎ直している
     float lobbyLostElapsed = 0.0f; ///< 切れてからの秒数
     ENetHost* lobbyHost = nullptr;     ///< ロビー用のホスト（NetworkManager の持ち物。中継へ切り替えるときにも使う）
     bool  joined = false;              ///< ロビーとの握手が済み、列に並んだ
     float connectElapsed = 0.0f;       ///< 今の道（UDP か中継）でつなぎ始めてからの秒数
     bool  switchedToRelay = false;     ///< この画面で UDP から中継へ切り替えた（理由を出す）
+    uint32_t    ticketRequest = 0;     ///< 待っている参加券の頼み（B2c）
+    float       ticketElapsed = 0.0f;  ///< 参加券を待っている秒数
+    std::string ticketNotice;          ///< 参加券をもらえずゲストで探すときの1行（B2c）
 
     /// @brief 誰も見つからない探索を諦めるまでの秒数。デモのボットがいつも並んでいるので、
     ///        実際にこれが効くのはサーバーが落ちているときだけ。
@@ -112,6 +117,8 @@ private:
     static constexpr float RELAY_SWITCH_SEC = 3.0f;
     /// @brief 中継でつなぐのを待つ長さ。プロキシで失敗してから直接も試すので、UDP より長く待つ
     static constexpr float RELAY_CONNECT_TIMEOUT = 10.0f;
+    /// @brief 参加券を待つ長さ。過ぎたらゲストとして探し始める（展示でランクサーバーが止まっていても遊べるように。B2c）
+    static constexpr float TICKET_WAIT = 6.0f;
 
     static constexpr uint16_t MATCH_PORT = 7778;  ///< マッチングサーバー（ロビー）のポート
     // ゲームサーバーの住所とポートは MatchFound で受け取る

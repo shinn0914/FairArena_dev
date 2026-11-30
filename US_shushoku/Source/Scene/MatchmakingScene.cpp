@@ -8,6 +8,7 @@
 #include "App/Debug.h"
 #include "Network/SessionStore.h"
 #include "Network/RelayRoute.h"
+#include "Network/PlayerAccount.h"
 #include "UI/UiParts.h"
 #include"UI/UiText.h"
 #include <string>
@@ -45,8 +46,56 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     case MatchmakingState::Idle:
         // すぐに探し始める。タイトルでもうキーを押してもらっているので、
         // ここでもう一度求めると、来場者を待たせるだけだった。
-        StartMatching();
+        // ログインしていれば、先に参加券をもらう（B2c）。ゲストはそのまま探す
+        if (PlayerAccount::Get().LoggedIn())
+        {
+            ticketRequest = PlayerAccount::Get().RequestJoinTicket(mode);
+            ticketElapsed = 0.0f;
+            state = MatchmakingState::Ticket;
+        }
+        else StartMatching();
         break;
+
+    case MatchmakingState::Ticket:
+    {
+        // 参加券を待つ（B2c）。もらえたら付けて並ぶ。試合中と断られたら並ばない。ほかの理由・待ちすぎはゲストで探す
+        ticketElapsed += dt;
+        if (Input::KeyDown(VK_ESCAPE))
+        {
+            toTitle = true;
+            finished = true;
+            break;
+        }
+        PlayerAccount::Result res;
+        if (PlayerAccount::Get().TakeResult(ticketRequest, res))
+        {
+            if (res.ok)
+            {
+                matchClient.SetTicket(res.ticket);
+                Debug::Log("[MatchmakingScene] got a join ticket");
+                StartMatching();
+            }
+            else if (res.inMatch)
+            {
+                failReason = FailReason::InMatch;
+                state = MatchmakingState::Failed;
+                Debug::Log("[MatchmakingScene] the account is still in a match");
+            }
+            else
+            {
+                ticketNotice = UiText::TicketNotice(res.message);
+                Debug::Log("[MatchmakingScene] no join ticket; searching as a guest");
+                StartMatching();
+            }
+        }
+        else if (ticketElapsed >= TICKET_WAIT)
+        {
+            ticketNotice = UiText::TicketNotice(UiText::TICKET_TIMEOUT);
+            Debug::Log("[MatchmakingScene] join ticket timed out; searching as a guest");
+            StartMatching();
+        }
+        break;
+    }
 
     case MatchmakingState::Searching:
         elapsed += dt;
@@ -105,6 +154,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
             {
                 lobbyLost = true;
                 lobbyLostElapsed = 0.0f;
+                // 並び直すときの参加券を、今のうちにもらい直す（前の券は使ったか、期限が切れている。B2c）
+                ticketRequest = PlayerAccount::Get().LoggedIn() ? PlayerAccount::Get().RequestJoinTicket(mode) : 0;
                 Debug::Log("[MatchmakingScene] lost the lobby, reconnecting");
             }
             lobbyLostElapsed += dt;
@@ -124,6 +175,13 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         if (lobbyLost)
         {
             lobbyLost = false;
+            // もらい直した参加券が届いていれば付ける。届いていない・断られたらゲストとして並び直す（B2c）
+            PlayerAccount::Result res;
+            const bool came = ticketRequest != 0 && PlayerAccount::Get().TakeResult(ticketRequest, res);
+            matchClient.SetTicket(came && res.ok ? res.ticket : std::vector<uint8_t>());
+            if (came && res.ok) ticketNotice.clear();
+            else if (ticketRequest != 0) ticketNotice = UiText::TicketNotice(came ? res.message : std::string(UiText::TICKET_TIMEOUT));
+            ticketRequest = 0;
             matchClient.JoinQueue(mode);
             Debug::Log("[MatchmakingScene] back in the queue after "
                 + std::to_string((int)(lobbyLostElapsed * 1000.0f)) + "ms");
@@ -173,8 +231,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     case MatchmakingState::Failed:
         failTimer += dt;
         // このゲームの ver が古いときは、自分ではタイトルへ戻らない。更新が要ることを
-        // 読んでもらうため、キーを押すまで出しておく（ほかの理由は数秒で戻る）
-        if (failReason == FailReason::ClientTooOld)
+        // 読んでもらうため、キーを押すまで出しておく（ほかの理由は数秒で戻る）。試合中の案内も同じ（B2c）
+        if (failReason == FailReason::ClientTooOld || failReason == FailReason::InMatch)
         {
             if (failGate.Update(dt, UiParts::ConfirmHeld()))
             {
@@ -205,6 +263,7 @@ void MatchmakingScene::Draw(Graphics& g)
     switch (state)
     {
     case MatchmakingState::Idle:
+    case MatchmakingState::Ticket:
     case MatchmakingState::Searching:
     {
         // 1秒ごとに点を1つ増やし、探している途中と固まった画面を見分けられるようにする。
@@ -213,7 +272,9 @@ void MatchmakingScene::Draw(Graphics& g)
         // 頭に、選んだモードを付ける（「1対1：対戦相手を探しています...」）
         const float scale = 1.3f;
         int dots = (int)elapsed % 4;
-        const std::string text = UiText::SearchingFor(mode);
+        // 参加券を待つ間（B2c）も同じ並びで出し、文だけ替える（すぐ終わるので、画面が跳ねないように）
+        const std::string text = (state == MatchmakingState::Ticket)
+            ? std::string(UiText::ModeName(mode)) + "：" + UiText::TICKET_WAITING : UiText::SearchingFor(mode);
         std::string full = text + "...";
         float left = (SCREEN_W - g.HudMeasure(full, scale).x) * 0.5f;
         g.HudText(text + std::string(dots, '.'), left, 110.0f,
@@ -223,6 +284,8 @@ void MatchmakingScene::Draw(Graphics& g)
         if (RuleOf(mode).players > 2)
             CenterText(g, UiText::PlayersNeeded(RuleOf(mode).players), 520.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.65f);
         CenterText(g, UiText::SEARCH_CANCEL, 560.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.75f);
+        // 参加券をもらえずゲストで探しているときは、そう伝える（B2c）
+        if (!ticketNotice.empty()) CenterText(g, ticketNotice, 192.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.55f);
         // 443番の中継を通しているときは、そう伝える（N2b）。この画面で切り替えたなら理由も
         if (RelayRoute::UseRelay(RelayRoute::Target::Lobby))
             CenterText(g, switchedToRelay ? UiText::RELAY_SWITCHING : UiText::RELAY_ACTIVE,
@@ -245,6 +308,15 @@ void MatchmakingScene::Draw(Graphics& g)
             CenterText(g, UiText::VER_CLIENT_OLD, 220.0f, warn, 1.1f);
             CenterText(g, UiText::VER_UPDATE, 300.0f, white, 0.9f);
             CenterText(g, ver, 370.0f, gray, 0.8f);
+            CenterText(g, UiText::RESULT_CONFIRM, 520.0f, gray, 0.75f);
+            break;
+        }
+        if (failReason == FailReason::InMatch)
+        {
+            // 前の試合がまだ続いている（B2c）。参加券を断られたので並んでいない
+            CenterText(g, UiText::TICKET_IN_MATCH, 260.0f, warn, 1.1f);
+            CenterText(g, UiText::TICKET_IN_MATCH_NOTE, 340.0f, white, 0.7f);
+            CenterText(g, UiText::TICKET_IN_MATCH_GUEST, 390.0f, white, 0.7f);
             CenterText(g, UiText::RESULT_CONFIRM, 520.0f, gray, 0.75f);
             break;
         }

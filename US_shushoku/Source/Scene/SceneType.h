@@ -5,6 +5,7 @@
 
 #pragma once
 #include<cstdint>
+#include<string>
 #include "Net/GameMode.h"
 
  /**
@@ -66,4 +67,5 @@ struct MatchSummary
     GameMode   mode = GameMode::Duel;          ///< 試合のモード
     uint8_t    mySlot = 0;                     ///< 自分の席
     uint8_t    teamRounds[MAX_TEAMS] = {};     ///< チームごとの獲得ラウンド数（4人戦は1人1チーム）
+    std::string names[MAX_PLAYERS];            ///< 席ごとの呼び方（自分は「あなた」、ほかは表示名かゲスト。B2c）
 };

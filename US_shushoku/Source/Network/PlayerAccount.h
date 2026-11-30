@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
+#include "Net/GameMode.h"
 #include "Network/PlayerApiClient.h"
 
 /**
@@ -11,7 +13,7 @@
  *        頼んだ画面が先に閉じても、ログインの状態は正しく変わる（今の画面のものでない返事は、画面が見ないだけ）。
  *        「ログイン状態を保存する」を選んだときだけ、トークンを DPAPI（その Windows のユーザーだけが戻せる形）で包み、
  *        exe の隣の login.dat に置いて次の起動で使う。保存しないときはメモリにだけ持つ（サーバー側で12時間）。
- *        B2c までは参加券が無いので、ログインしていても試合はゲストとして並ぶ。
+ *        並ぶ前に RequestJoinTicket で参加券をもらい、JoinQueue の後ろに付ける（B2c。もらえなければゲストとして並ぶ）。
  */
 class PlayerAccount
 {
@@ -31,6 +33,8 @@ public:
         bool ok = false;
         std::string message;
         std::string recoveryCode;   ///< 登録・復旧で ok のとき（見せるのは1回だけ）
+        std::vector<uint8_t> ticket;   ///< 参加券で ok のとき（JoinQueue の後ろにそのまま付ける。B2c）
+        bool inMatch = false;          ///< 参加券を断られた理由が「試合中」（B2c）
     };
 
     static PlayerAccount& Get();
@@ -60,13 +64,15 @@ public:
     uint32_t Recover(const std::string& loginId, const std::string& code, const std::string& newPassword);
     uint32_t ChangeDisplayName(const std::string& name);
     uint32_t Delete(const std::string& password);
+    /// @brief 並ぶ前に参加券をもらう（B2c）。ok なら Result::ticket、試合中なら Result::inMatch
+    uint32_t RequestJoinTicket(GameMode mode);
     /// @brief ログアウト。手元はすぐにログアウトし、サーバーへは知らせるだけ（つながらなくてもログアウトできる）
     void Logout();
     /// @brief 頼んだことが終わっていれば結果を out に入れて true（取り出せるのは1回だけ）
     bool TakeResult(uint32_t ticket, Result& out);
 
 private:
-    enum class Op { Me, Login, Register, Recover, Rename, Delete, Logout };
+    enum class Op { Me, Login, Register, Recover, Rename, Delete, Logout, Ticket };
     struct PendingOp
     {
         Op op = Op::Me;

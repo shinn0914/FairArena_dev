@@ -18,6 +18,7 @@
 #include"UI/UiText.h"
 #include"App/GameSettings.h"
 #include<cmath>
+#include<cctype>
 
 using namespace DirectX::SimpleMath;
 
@@ -720,6 +721,20 @@ void GameScene::SetNetworkCallbacks()
             away[slot] = (state != PCONN_BACK);
             awayState[slot] = state;
             AddConnLine(slot, state);
+        };
+
+    // 席ごとの表示名（B2c）。英数字と _ だけを拾う（フォントに無い字を出さない）。空の席はゲスト
+    network.onPlayerNames = [this](const PlayerNamesPacket& p)
+        {
+            for (int s = 0; s < MAX_PLAYERS; ++s)
+            {
+                playerNames[s].clear();
+                for (size_t i = 0; i < PLAYER_NAME_MAX && p.names[s][i] != '\0'; ++i)
+                {
+                    const char ch = p.names[s][i];
+                    if (std::isalnum((unsigned char)ch) || ch == '_') playerNames[s] += ch;
+                }
+            }
         };
 }
 
@@ -1453,7 +1468,7 @@ void GameScene::Draw(Graphics& g)
             if (RemotePlayer* t = SpectateTarget())
             {
                 // 名前の色は輪郭の光と同じ（味方は青、4人戦で見ている敵は赤）
-                std::string s = std::string(UiText::SPECTATING) + "  " + UiText::PlayerName(spectateSlot);
+                std::string s = std::string(UiText::SPECTATING) + "  " + NameOf(spectateSlot);
                 DirectX::XMFLOAT2 ssz2 = g.HudMeasure(s, 0.9f);
                 g.HudText(s, 640 - ssz2.x * 0.5f, 590,
                     t->IsAlly() ? RGBA(0.45f, 0.75f, 1.0f, 1.0f) : RGBA(1.0f, 0.45f, 0.4f, 1.0f), 0.9f);
@@ -1462,7 +1477,7 @@ void GameScene::Draw(Graphics& g)
             }
             else
             {
-                std::string k = (killedBy >= 0) ? UiText::KilledBy(killedBy) : std::string(UiText::KILLED);
+                std::string k = (killedBy >= 0) ? UiText::KilledBy(NameOf(killedBy)) : std::string(UiText::KILLED);
                 DirectX::XMFLOAT2 ksz = g.HudMeasure(k, 1.0f);
                 g.HudText(k, 640 - ksz.x * 0.5f, cy + 100.0f, RGBA(1.0f, 0.35f, 0.3f, 1.0f), 1.0f);
             }
@@ -1579,7 +1594,9 @@ void GameScene::Draw(Graphics& g)
 
 std::string GameScene::NameOf(int slot) const
 {
-    return (slot == playerID) ? std::string(UiText::YOU) : UiText::PlayerName(slot);
+    if (slot == playerID) return UiText::YOU;
+    if (slot >= 0 && slot < MAX_PLAYERS && !playerNames[slot].empty()) return playerNames[slot];
+    return UiText::GuestName(slot);
 }
 
 bool GameScene::IsAliveSlot(int slot)
@@ -1659,8 +1676,8 @@ void GameScene::DrawScore(Graphics& g)
 
     if (mode == GameMode::FreeForAll)
     {
-        // 4人戦：4人の得点を並べる。自分は金、倒れた人は暗く
-        const float w = 80.0f, h = 44.0f, gap = 8.0f;
+        // 4人戦：4人の得点を並べる。自分は金、倒れた人は暗く。箱は表示名（16文字まで）が入る幅（B2c）
+        const float w = 120.0f, h = 44.0f, gap = 8.0f;
         const float x0 = 640.0f - (players * w + (players - 1) * gap) * 0.5f;
         for (int s = 0; s < players; ++s)
         {
@@ -1673,7 +1690,11 @@ void GameScene::DrawScore(Graphics& g)
                 : alive ? HudColor(1.0f, 1.0f, 1.0f, 1.0f) : HudColor(0.4f, 0.42f, 0.48f, 1.0f);
             const std::string name = NameOf(s);
             const std::string num = std::to_string(teamRounds[TeamOf(mode, (uint8_t)s)]);
-            g.HudText(name, x + (w - g.HudMeasure(name, 0.42f).x) * 0.5f, 8.0f, tc, 0.42f);
+            // 長い名前は、箱に収まるまで小さくする
+            float ns = 0.42f;
+            const float nw = g.HudMeasure(name, ns).x;
+            if (nw > w - 6.0f) ns *= (w - 6.0f) / nw;
+            g.HudText(name, x + (w - g.HudMeasure(name, ns).x) * 0.5f, 8.0f, tc, ns);
             g.HudText(num, x + (w - g.HudMeasure(num, 0.62f).x) * 0.5f, 20.0f, tc, 0.62f);
             // いない人は、箱の下に「切断中」「抜けた」「外された」を出す（A2）
             if (away[s])
@@ -1789,5 +1810,6 @@ MatchSummary GameScene::GetMatchSummary() const
     s.mode = mode;
     s.mySlot = playerID;
     for (int t = 0; t < MAX_TEAMS; ++t) s.teamRounds[t] = teamRounds[t];
+    for (int p = 0; p < MAX_PLAYERS; ++p) s.names[p] = NameOf(p);   // 順位表の呼び方（B2c）
     return s;
 }

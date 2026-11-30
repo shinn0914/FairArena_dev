@@ -41,9 +41,13 @@ void MatchmakingClient::JoinQueue(GameMode mode)
 	JoinQueuePacket pkt{};   // 版番号は初期値（PROTOCOL_VERSION）
 	pkt.mode = mode;
 
-	SecureSend(peer, channel, &pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE);
+	// 参加券があれば後ろにそのまま付ける（B2c）。入口のパケットは後ろに足すだけなので、古いロビーは読み飛ばす
+	std::vector<uint8_t> buf(sizeof(pkt) + ticket.size());
+	std::memcpy(buf.data(), &pkt, sizeof(pkt));
+	if (!ticket.empty()) std::memcpy(buf.data() + sizeof(pkt), ticket.data(), ticket.size());
+	SecureSend(peer, channel, buf.data(), buf.size(), ENET_PACKET_FLAG_RELIABLE);
 	Debug::Log("[MatchmakingClient] JoinQueue 送信 版: " + std::to_string(PROTOCOL_VERSION)
-		+ " モード: " + std::to_string((int)mode));
+		+ " モード: " + std::to_string((int)mode) + (ticket.empty() ? " ゲスト" : " 参加券つき"));
 }
 
 void MatchmakingClient::Update()

@@ -6,6 +6,7 @@
 #include "UI/UiText.h"
 #include "App/Debug.h"
 #include "nlohmann/json.hpp"
+#include "Net/JoinTicket.h"   // 参加券の大きさ（B2c）
 #include <Windows.h>
 #include <winhttp.h>    // つながらなかったわけ（ERROR_WINHTTP_*）を言葉にする
 #include <wincrypt.h>   // DPAPI（CryptProtectData）
@@ -108,6 +109,21 @@ namespace
     int64_t CeilDiv(int64_t ms, int64_t unit)
     {
         return ms <= 0 ? 1 : (ms + unit - 1) / unit;
+    }
+
+    /// @brief 16進の文字列をバイトにする。形が違えば空
+    std::vector<uint8_t> FromHex(const std::string& hex)
+    {
+        std::vector<uint8_t> out;
+        if (hex.size() % 2 != 0) return out;
+        auto nibble = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+        for (size_t i = 0; i < hex.size(); i += 2)
+        {
+            const int hi = nibble(hex[i]), lo = nibble(hex[i + 1]);
+            if (hi < 0 || lo < 0) return std::vector<uint8_t>();
+            out.push_back((uint8_t)(hi * 16 + lo));
+        }
+        return out;
     }
 
     /// @brief つながらなかったわけ（WinHTTP の番号と証明書の旗）を言葉にする
@@ -220,6 +236,13 @@ uint32_t PlayerAccount::Delete(const std::string& password)
     return Send(Op::Delete, "POST", "/me/delete", body.dump());
 }
 
+uint32_t PlayerAccount::RequestJoinTicket(GameMode mode)
+{
+    const char* name = mode == GameMode::Team ? "2v2" : mode == GameMode::FreeForAll ? "ffa4" : "1v1";
+    const json body = { { "mode", name } };
+    return Send(Op::Ticket, "POST", "/join-ticket", body.dump());
+}
+
 void PlayerAccount::Logout()
 {
     if (token.empty()) return;
@@ -272,6 +295,8 @@ std::string PlayerAccount::ErrorText(const PlayerApiClient::Response& r, Op op) 
     if (e == "login_id_taken") return UiText::ACC_ERR_LOGIN_ID_TAKEN;
     if (e == "display_name_taken") return UiText::ACC_ERR_NAME_TAKEN;
     if (e == "unauthorized") return UiText::ACC_ERR_SESSION;
+    if (e == "in_match") return UiText::TICKET_IN_MATCH;
+    if (e == "tickets_off") return UiText::TICKET_OFF;
     if (r.status == 429) return UiText::ACC_ERR_TOO_MANY;   // nginx の回数制限（本文は JSON でなく HTML）
     if (e == "busy" || r.status == 502 || r.status == 503) return UiText::ACC_ERR_BUSY;
     return UiText::AccErrHttp(r.status);
@@ -279,7 +304,7 @@ std::string PlayerAccount::ErrorText(const PlayerApiClient::Response& r, Op op) 
 
 void PlayerAccount::Update()
 {
-    static const char* const OP_NAMES[] = { "me", "login", "register", "recover", "display-name", "delete", "logout" };
+    static const char* const OP_NAMES[] = { "me", "login", "register", "recover", "display-name", "delete", "logout", "join-ticket" };
     PlayerApiClient::Response r;
     while (PlayerApiClient::Get().Poll(r))
     {
@@ -390,6 +415,21 @@ void PlayerAccount::Update()
 
         case Op::Logout:
             break;   // 手元はもうログアウトしている
+
+        case Op::Ticket:
+            // 参加券（B2c）。中身は読まず、大きさだけ確かめて JoinQueue の後ろに付ける
+            if (ok)
+            {
+                res.ticket = FromHex(Str(j, "ticket"));
+                res.ok = res.ticket.size() == sizeof(JoinTicket);
+                if (!res.ok) { res.ticket.clear(); res.message = UiText::AccErrHttp(r.status); }
+            }
+            else
+            {
+                res.inMatch = (ErrorCode(j) == "in_match");
+                res.message = ErrorText(r, p.op);
+            }
+            break;
         }
         if (expired && p.op != Op::Me)
         {

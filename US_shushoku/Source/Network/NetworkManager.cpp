@@ -578,6 +578,14 @@ void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
             onPlayerConn(p.slot, p.state);
         }
         break;
+    case PacketType::PlayerNames:
+        if (size >= sizeof(PlayerNamesPacket) && onPlayerNames)
+        {
+            PlayerNamesPacket p{};
+            std::memcpy(&p, data, sizeof(p));
+            onPlayerNames(p);
+        }
+        break;
     default:
         break;
     }

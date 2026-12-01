@@ -22,7 +22,7 @@ namespace
     /// @brief login.dat を DPAPI で包むときの追加の鍵（同じユーザーで動くほかのアプリが戻そうとしても、これが無ければ戻せない）
     const char LOGIN_ENTROPY[] = "FAIR ARENA login v1";
 
-    std::string g_profile;   ///< 開発用の --profile（同じ PC で2つ起動したとき、保存先を分ける）
+    std::string g_profile;   ///< --profile（同じ PC で2つ起動したとき、保存先を分ける）
 
     /// @brief exe と同じフォルダの login[_profile].dat（settings.txt・session.txt と同じ置き方）
     std::wstring LoginPath()

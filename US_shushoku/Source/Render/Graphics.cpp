@@ -383,7 +383,7 @@ bool Graphics::BeginShadowPass()
     using namespace DirectX;
 
     // 影を落とす方向光。Common.hlsli の LIGHT_DIR と向きを合わせること。
-    XMVECTOR dir = XMVector3Normalize(XMVectorSet(0.4f, 0.9f, 0.3f, 0.0f));
+    XMVECTOR dir = XMVector3Normalize(XMVectorSet(0.55f, 0.7f, 0.4f, 0.0f));
     XMVECTOR center = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
     XMVECTOR eye = XMVectorAdd(center, XMVectorScale(dir, 40.0f));
 

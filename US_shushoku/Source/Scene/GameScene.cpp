@@ -6,6 +6,7 @@
 #include "Render/Graphics.h"
 #include "App/Input.h"
 #include "Render/DebugRenderer.h"
+#include "Render/Sky.h"
 #include "Scene/SceneType.h"
 #include "Collision/Collision.h"
 #include"App/Debug.h"
@@ -40,6 +41,7 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
     world.Initialize(graphics);
     viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
     Billboard::Initialize(graphics);
+    Sky::Initialize(graphics);
 
 
     WeaponInit(weaponSim, 0);   // 武器0で初期化
@@ -1207,6 +1209,7 @@ void GameScene::Draw(Graphics& g)
         world.Draw(g, camera);
         g.EndShadowPass();
     }
+    Sky::Draw(g, camera);   // 空はいちばん先に描く（深度を使わないので、後から描く物が全部上に乗る）
     world.Draw(g, camera);
     // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
     for (int s = 0; s < MAX_PLAYERS; ++s)

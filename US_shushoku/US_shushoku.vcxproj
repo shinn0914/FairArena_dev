@@ -178,6 +178,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Network\PlayerApiClient.cpp" />
     <ClCompile Include="Source\Network\RelayRoute.cpp" />
     <ClCompile Include="Source\Render\Billboard.cpp" />
+    <ClCompile Include="Source\Render\Sky.cpp" />
     <ClCompile Include="Source\Scene\AccountScene.cpp" />
     <ClCompile Include="Source\Scene\DiagScene.cpp" />
     <ClCompile Include="Source\UI\NetStatusHud.cpp" />
@@ -232,6 +233,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Network\PlayerApiClient.h" />
     <ClInclude Include="Source\Network\RelayRoute.h" />
     <ClInclude Include="Source\Render\Billboard.h" />
+    <ClInclude Include="Source\Render\Sky.h" />
     <ClInclude Include="Source\Scene\AccountScene.h" />
     <ClInclude Include="Source\Scene\DiagScene.h" />
     <ClInclude Include="Source\UI\NetStatusHud.h" />
@@ -341,6 +343,18 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">5.0</ShaderModel>
       <ShaderModel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">5.0</ShaderModel>
+    </FxCompile>
+    <FxCompile Include="Shaders\SkyPS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\SkyVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
     </FxCompile>
     <FxCompile Include="Shaders\VertexShader.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>

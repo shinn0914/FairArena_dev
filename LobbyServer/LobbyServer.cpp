@@ -50,6 +50,7 @@ static constexpr size_t MAX_CLIENTS = 400;
 /// @brief 受け付けるクライアントの最小の版。S4 で古い版を残すときは、ここを下げる
 static constexpr uint16_t MIN_CLIENT_VERSION = PROTOCOL_VERSION;
 
+
 /// @brief マッチメイカーにつながらない時間が、1枚の券で合わせてこれだけになったら断る。
 ///        置き場所が見つからないときの10秒（マッチメイカー側）とそろえる
 static constexpr double MM_GIVEUP_MS = 10000.0;
@@ -358,7 +359,8 @@ int main(int argc, char** argv)
                             else
                             {
                                 usedNonces[nonce] = t.body.expiresMs;
-                                // 同じアカウントがほかの場所で並んでいたら、古い方を列から外して切る（落ちて起動し直したとき、すぐ並べるように）
+                                // 同じアカウントがほかの場所で並んでいたら、古い方を列から外して断る（落ちて起動し直したとき、すぐ並べるように）。
+                                // 理由を付けて断るので、古い方は繋ぎ直して並び直さない（理由なしで切ると、互いに切り合った。B2c）
                                 for (auto& o : clients)
                                 {
                                     if (&o == c || o.ticketId == 0 || o.accountId != t.body.accountId) continue;
@@ -370,7 +372,7 @@ int main(int argc, char** argv)
                                     }
                                     std::cout << "[Lobby] 同じアカウントの古い並びを外しました 券=#" << o.ticketId << "\n";
                                     o.ticketId = 0;
-                                    enet_peer_disconnect_later(o.peer, 0);
+                                    Reject(o.peer, REJECT_DUPLICATE);
                                 }
                                 c->accountId = t.body.accountId;
                                 c->ticketFlags = (t.body.flags & TICKET_TEST) ? SVC_TICKET_TEST : 0;

@@ -81,6 +81,13 @@ void MatchmakingScene::Update(float dt, Graphics& g)
                 state = MatchmakingState::Failed;
                 Debug::Log("[MatchmakingScene] the account is still in a match");
             }
+            else if (!PlayerAccount::Get().LoggedIn())
+            {
+                // ログインが切れた・別の場所でログインした。タイトルへ戻って知らせを出す（B2c）
+                toTitle = true;
+                finished = true;
+                Debug::Log("[MatchmakingScene] logged out while asking for a join ticket");
+            }
             else
             {
                 ticketNotice = UiText::TicketNotice(res.message);
@@ -319,6 +326,14 @@ void MatchmakingScene::Draw(Graphics& g)
             CenterText(g, UiText::TICKET_IN_MATCH_GUEST, 390.0f, white, 0.7f);
             CenterText(g, UiText::RESULT_CONFIRM, 520.0f, gray, 0.75f);
             break;
+        }    
+        if (failReason == FailReason::Duplicate)
+        {
+            // 同じアカウントがほかの場所で並んだ（B2c）。こちらは列から外された
+            CenterText(g, UiText::DUPLICATE_QUEUE, 260.0f, warn, 1.1f);
+            CenterText(g, UiText::DUPLICATE_QUEUE_NOTE, 340.0f, white, 0.8f);
+            CenterText(g, UiText::RETURNING_TO_TITLE, 420.0f, gray, 0.8f);
+            break;
         }
         if (failReason == FailReason::ServerTooOld)
         {
@@ -376,6 +391,7 @@ MatchmakingScene::FailReason MatchmakingScene::FailFromReject() const
     case REJECT_MODE:        return FailReason::ModeClosed;
     case REJECT_NO_SERVER:   return FailReason::NoFreeServer;
     case REJECT_MAINTENANCE: return FailReason::Maintenance;
+    case REJECT_DUPLICATE:   return FailReason::Duplicate;
     default:                 return FailReason::Unreachable;
     }
 }

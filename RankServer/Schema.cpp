@@ -336,6 +336,12 @@ namespace
         );
         CREATE INDEX lineup_seats_account ON lineup_seats(account_id);
         )SQL",
+                // ---- 版8：ログインは1か所だけ（B2c）----
+                R"SQL(
+        -- 別の場所でのログインに置き換えられた時刻。NULL＝使える。置き換えたトークンは期限まで残し、
+        -- 先の方のクライアントに「別の場所でログインした」と返す（期限が過ぎたら、ログインのときに片付ける）
+        ALTER TABLE account_sessions ADD COLUMN replaced_at BIGINT;
+        )SQL",
             };
 }
 

@@ -9,6 +9,7 @@
  *        ログインのトークンは Authorization: Bearer で受ける（Cookie は使わないので、ほかのサイトから送らせる攻撃に当たらない）。
  *          POST /api/register            login_id・password・display_name → recovery_code
  *          POST /api/login               login_id・password・remember → token・expires_at・display_name
+ *                                        ログインは1か所だけ：前のトークンは、使うと 401 logged_in_elsewhere になる（B2c）
  *          POST /api/logout              （トークン）
  *          GET  /api/me                  （トークン）→ 表示名・シーズン・モードごとの段位（または判定中）
  *          POST /api/recover             login_id・recovery_code・new_password → 新しい recovery_code

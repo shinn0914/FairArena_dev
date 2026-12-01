@@ -71,6 +71,7 @@ private:
         ModeClosed,     ///< そのモードを遊べるサーバーが無い
         NoFreeServer,   ///< 空いているサーバーが無い
         InMatch,        ///< このアカウントは前の試合がまだ続いている（参加券を断られた。B2c）
+        Duplicate,      ///< 同じアカウントがほかの場所で並んだ（ロビーが古いこちらを断った。B2c）
     };
     /// @brief ロビーが返した理由（REJECT_*）と ver から、失敗の理由を決める
     FailReason FailFromReject() const;

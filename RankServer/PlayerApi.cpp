@@ -85,11 +85,13 @@ namespace
         }
     }
 
-    /// @brief ログインしているプレイヤー。していなければ 401 を書いて空
+    /// @brief ログインしているプレイヤー。していなければ 401 を書いて空。
+    ///        別の場所でログインして置き換えられたトークンは logged_in_elsewhere（クライアントが理由を出す。B2c）
     std::optional<PlayerAuth::Auth> RequirePlayer(const HttpApi::Context* c, const httplib::Request& req, httplib::Response& res)
     {
-        auto a = PlayerAuth::Authenticate(*c->worker, *c->reader, BearerToken(req), NowMs());
-        if (!a) SendJson(res, 401, { { "error", "unauthorized" } });
+        bool replaced = false;
+        auto a = PlayerAuth::Authenticate(*c->worker, *c->reader, BearerToken(req), NowMs(), &replaced);
+        if (!a) SendJson(res, 401, { { "error", replaced ? "logged_in_elsewhere" : "unauthorized" } });
         return a;
     }
 

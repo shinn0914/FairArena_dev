@@ -17,6 +17,22 @@
  /// @brief 接続先サーバーのドメイン名。Route 53 の A レコードに対応する。
 static const std::string SERVER_ADDRESS = "35.75.139.198";
 
+bool Application::AlreadyRunning()
+{
+    // 印（名前つきミューテックス）は閉じずに持ち続け、プロセスが終わると OS が消す
+    std::wstring name = L"Local\\FairArenaClient";
+#if DEV_TOOLS
+    for (int i = 1; i < __argc; ++i)
+    {
+        const std::string a = __argv[i];
+        if (a.rfind("--profile=", 0) == 0) name += L"_" + std::wstring(a.begin() + 10, a.end());
+    }
+#endif
+    static HANDLE mutex = nullptr;
+    mutex = CreateMutexW(nullptr, FALSE, name.c_str());
+    return mutex != nullptr && GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
 bool Application::Initialize(HINSTANCE hInstance)
 {
     enet_initialize();

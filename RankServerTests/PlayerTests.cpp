@@ -130,29 +130,32 @@ namespace PlayerTest
             const std::string tok2 = body(l2).value("token", "");
             Check(r, status(l2) == 200 && tok2 != tok1 &&
                 std::llabs(body(l2).value("expires_at", (int64_t)0) - (t0 + PlayerAuth::REMEMBER_MS)) < 60000,
-                "player: 保存するトークンは7日。2か所から同時にログインしてよい");
+                "player: 保存するトークンは7日");
+            Check(r, status(me(tok1)) == 401 && error(me(tok1)) == "logged_in_elsewhere",
+                "player: ログインは1か所だけ。後からログインすると、前のトークンは 401 logged_in_elsewhere（B2c）");
 
-            auto m1 = me(tok1);
+            auto m1 = me(tok2);
             const json mj = body(m1);
             Check(r, status(m1) == 200 && mj.value("display_name", "") == "AliceA" && mj.value("season", "") == "Season 1" &&
                 mj["modes"].is_array() && mj["modes"].size() == 3 && mj["modes"][0].value("mode", "") == "1v1" &&
                 mj["modes"][0].value("placements_left", 0) == 5 && mj["modes"][0]["tier"].is_null(),
                 "player: /api/me は表示名・シーズン・3モード（判定中は段位を出さない）");
-            Check(r, status(me("")) == 401 && status(me(std::string(64, 'a'))) == 401 && status(me(tok2)) == 200,
-                "player: トークンが無い・知らないなら 401、2つ目のトークンも使える");
+            Check(r, status(me("")) == 401 && error(me(std::string(64, 'a'))) == "unauthorized" && status(me(tok2)) == 200,
+                "player: トークンが無い・知らないなら 401 unauthorized（別の場所の印は付けない）");
 
             // --- 止める（アカウント＋IP） ---
             for (int i = 0; i < PlayerAuth::LOCK_FAILS; ++i) login("Alice_01", "wrong-password", false, "10.0.0.1");
             auto locked = login("Alice_01", "pass-word-1", false, "10.0.0.1");
             Check(r, status(locked) == 429 && error(locked) == "locked" && body(locked).value("retry_after_ms", (int64_t)0) > 0,
                 "player: 同じ IP から5回失敗したら、正しいパスワードでも止める（429）");
-            Check(r, status(login("Alice_01", "pass-word-1", false, "10.0.0.2")) == 200,
-                "player: 別の IP からの本人は止めない（他人が本人を締め出せない）");
+            auto l3 = login("Alice_01", "pass-word-1", false, "10.0.0.2");
+            const std::string tok3 = body(l3).value("token", "");
+            Check(r, status(l3) == 200, "player: 別の IP からの本人は止めない（他人が本人を締め出せない）");
 
             // --- 表示名 ---
-            auto rn = post("/me/display-name", { { "display_name", "AliceB" } }, tok1);
-            Check(r, status(rn) == 200 && body(me(tok1)).value("display_name", "") == "AliceB", "player: 表示名を変えられる");
-            auto rn2 = post("/me/display-name", { { "display_name", "AliceC" } }, tok1);
+            auto rn = post("/me/display-name", { { "display_name", "AliceB" } }, tok3);
+            Check(r, status(rn) == 200 && body(me(tok3)).value("display_name", "") == "AliceB", "player: 表示名を変えられる");
+            auto rn2 = post("/me/display-name", { { "display_name", "AliceC" } }, tok3);
             Check(r, error(rn2) == "too_soon" && body(rn2).value("retry_after_ms", (int64_t)0) > 0, "player: 表示名は1日に1回まで（429）");
             auto regB = post("/register", { { "login_id", "Bob_02" }, { "password", "bob-pass-2" }, { "display_name", "BobB" } });
             const std::string tokB = body(login("Bob_02", "bob-pass-2")).value("token", "");
@@ -161,8 +164,9 @@ namespace PlayerTest
             Check(r, status(post("/me/display-name", { { "display_name", "BobC" } })) == 401, "player: トークンが無ければ表示名は変えられない");
 
             // --- ログアウト ---
-            Check(r, status(post("/logout", json::object(), tok1)) == 200 && status(me(tok1)) == 401 && status(me(tok2)) == 200,
-                "player: ログアウトしたトークンだけが使えなくなる");
+            Check(r, status(post("/logout", json::object(), tok3)) == 200 && error(me(tok3)) == "unauthorized" &&
+                error(me(tok2)) == "logged_in_elsewhere",
+                "player: ログアウトしたトークンは unauthorized、置き換えられたトークンは logged_in_elsewhere のまま");
 
             // --- 復旧 ---
             Check(r, error(post("/recover", { { "login_id", "Alice_01" }, { "recovery_code", PlayerAuth::NewRecoveryCode() },
@@ -233,7 +237,6 @@ namespace PlayerTest
             PlayerAuth::Register(w, reader, "Carol_3", "carol-pass", "CarolC", t0);
 
             const auto keep = PlayerAuth::Login(w, reader, "Carol_3", "carol-pass", true, "1.1.1.1", t0);
-            const auto shortLogin = PlayerAuth::Login(w, reader, "Carol_3", "carol-pass", false, "1.1.1.1", t0);
             const int64_t later = t0 + 2 * 60 * 60 * 1000;   // 2時間後
             Check(r, PlayerAuth::Authenticate(w, reader, keep.token, later).has_value(), "player: 2時間後も保存するログインは使える");
             w.Run([](Db&) {}).get();   // 延ばす書き込み（待たずに渡した）が終わるのを待つ
@@ -245,8 +248,14 @@ namespace PlayerTest
                 return st.Int64(0);
                 }).get();
                 Check(r, exp == later + PlayerAuth::REMEMBER_MS, "player: 保存するログインは、使うと期限が7日先へ延びる");
-                Check(r, !PlayerAuth::Authenticate(w, reader, shortLogin.token, t0 + PlayerAuth::SESSION_MS + 1).has_value(),
-                    "player: 保存しないログインは12時間で切れる");
+                // 後からログインする（保存しない）。前のログインは置き換えられる（B2c）
+                const auto shortLogin = PlayerAuth::Login(w, reader, "Carol_3", "carol-pass", false, "1.1.1.1", later);
+                bool replaced = false;
+                Check(r, !PlayerAuth::Authenticate(w, reader, keep.token, later + 1000, &replaced).has_value() && replaced &&
+                    PlayerAuth::Authenticate(w, reader, shortLogin.token, later + 1000).has_value(),
+                    "player: 後からログインすると前のログインは使えず、置き換えたと分かる。後のログインは使える（B2c）");
+                Check(r, !PlayerAuth::Authenticate(w, reader, shortLogin.token, later + PlayerAuth::SESSION_MS + 1, &replaced).has_value() &&
+                    !replaced, "player: 保存しないログインは12時間で切れる（置き換えではない）");
 
                 for (int i = 0; i < PlayerAuth::LOCK_FAILS; ++i) PlayerAuth::Login(w, reader, "Carol_3", "wrong-pass", false, "2.2.2.2", t0);
                 Check(r, PlayerAuth::Login(w, reader, "Carol_3", "carol-pass", false, "2.2.2.2", t0 + 1000).status == PlayerAuth::Status::Locked,

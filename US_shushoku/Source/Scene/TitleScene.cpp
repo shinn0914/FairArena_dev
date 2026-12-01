@@ -105,6 +105,8 @@ void TitleScene::Update(float dt, Graphics& g)
     const std::string n = PlayerAccount::Get().TakeNotice();
     if (!n.empty()) { notice = n; noticeLeft = 6.0f; }
     if (noticeLeft > 0.0f) noticeLeft -= dt;
+    // タイトルにいる間は30秒ごとにログインを確かめる。別の場所でログインしたら、ここで知らせが出る（B2c）
+    PlayerAccount::Get().RefreshMe(30.0f);
 
     // ← →（A・D）を押した瞬間に、選べるモードの中で1つ動かす。
     // ほかの窓で押したキーで動かないよう、ゲームの窓が前にあるときだけ見る

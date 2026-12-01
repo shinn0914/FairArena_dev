@@ -295,6 +295,7 @@ std::string PlayerAccount::ErrorText(const PlayerApiClient::Response& r, Op op) 
     if (e == "login_id_taken") return UiText::ACC_ERR_LOGIN_ID_TAKEN;
     if (e == "display_name_taken") return UiText::ACC_ERR_NAME_TAKEN;
     if (e == "unauthorized") return UiText::ACC_ERR_SESSION;
+    if (e == "logged_in_elsewhere") return UiText::ACC_ERR_ELSEWHERE;
     if (e == "in_match") return UiText::TICKET_IN_MATCH;
     if (e == "tickets_off") return UiText::TICKET_OFF;
     if (r.status == 429) return UiText::ACC_ERR_TOO_MANY;   // nginx の回数制限（本文は JSON でなく HTML）
@@ -318,7 +319,9 @@ void PlayerAccount::Update()
 
         const json j = json::parse(r.body, nullptr, false);
         const bool ok = r.status >= 200 && r.status < 300 && j.is_object();
-        const bool expired = (p.token == token && !token.empty() && ErrorCode(j) == "unauthorized");
+        const std::string code = ErrorCode(j);
+        const bool elsewhere = (code == "logged_in_elsewhere");   // 別の場所でログインした（ログインは1か所だけ。B2c）
+        const bool expired = (p.token == token && !token.empty() && (code == "unauthorized" || elsewhere));
         Result res;
         switch (p.op)
         {
@@ -360,8 +363,8 @@ void PlayerAccount::Update()
             }
             else if (r.status == 401)
             {
-                ClearLogin();   // 期限切れ・ほかで復旧した・削除した
-                notice = UiText::ACC_ERR_SESSION;
+                ClearLogin();   // 期限切れ・ほかで復旧した・削除した・別の場所でログインした
+                notice = elsewhere ? UiText::ACC_ERR_ELSEWHERE : UiText::ACC_ERR_SESSION;
             }
             break;   // つながらないときは今の表示のまま（タイトルに戻るたびに取り直す）
 
@@ -434,7 +437,7 @@ void PlayerAccount::Update()
         if (expired && p.op != Op::Me)
         {
             ClearLogin();
-            notice = UiText::ACC_ERR_SESSION;
+            notice = elsewhere ? UiText::ACC_ERR_ELSEWHERE : UiText::ACC_ERR_SESSION;
         }
         if (p.op != Op::Me && p.op != Op::Logout) Finish(r.id, res);
     }

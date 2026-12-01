@@ -85,6 +85,8 @@ namespace UiText
     constexpr const char* MAINTENANCE = "メンテナンス中です";
     constexpr const char* MODE_CLOSED = "このモードは今は遊べません";
     constexpr const char* NO_FREE_SERVER = "空いているサーバーがありません";
+    constexpr const char* DUPLICATE_QUEUE = "同じアカウントがほかの場所で並びました";   // ロビーが古い方を断った（B2c）
+    constexpr const char* DUPLICATE_QUEUE_NOTE = "ここでは探すのをやめました";
     constexpr const char* TRY_LATER = "しばらくしてから、もう一度お試しください";
     /// @brief ver の食い違いを数字で見せる。サーバーが受け付ける ver に幅があるときは「3〜4」、
     ///        分からないとき（サーバーが古くて ver を送ってこない）は「?」
@@ -225,6 +227,7 @@ namespace UiText
     constexpr const char* ACC_ERR_LOGIN_ID_TAKEN = "このログイン ID は使われています";
     constexpr const char* ACC_ERR_NAME_TAKEN = "この表示名は使われています";
     constexpr const char* ACC_ERR_SESSION = "ログインが切れました。もう一度ログインしてください";
+    constexpr const char* ACC_ERR_ELSEWHERE = "別の場所でログインしたため、ログアウトしました";   // ログインは1か所だけ（B2c）
     constexpr const char* ACC_ERR_TOO_MANY = "続けて送りすぎました。1分ほど待ってから、もう一度";
     constexpr const char* ACC_ERR_BUSY = "サーバーが混んでいます。少し待ってから、もう一度";
     inline std::string AccLocked(int64_t minutes)

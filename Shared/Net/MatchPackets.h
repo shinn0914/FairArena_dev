@@ -49,6 +49,7 @@ static constexpr uint8_t REJECT_VERSION = 0;   ///< 版が受け付ける範囲�
 static constexpr uint8_t REJECT_MODE = 1;      ///< まだ遊べないモード
 static constexpr uint8_t REJECT_NO_SERVER = 2; ///< 組めたが、置けるゲームサーバーが10秒見つからなかった
 static constexpr uint8_t REJECT_MAINTENANCE = 3; ///< 受付停止中（maintenance.flag）
+static constexpr uint8_t REJECT_DUPLICATE = 4;   ///< 同じアカウントがほかの場所で並び直した（古い方を断る。B2c）
 
 /**
  * @struct RejectedPacket

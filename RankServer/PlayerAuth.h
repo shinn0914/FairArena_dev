@@ -67,6 +67,7 @@ namespace PlayerAuth
 
     Result Register(DbWorker& worker, DbReader& reader, const std::string& loginId, const std::string& password,
         const std::string& displayName, int64_t now);
+    /// @brief ログイン。ログインは1か所だけ（後勝ち）：通ったら、そのアカウントの前のログインに置き換えた印を付けて使えなくする（B2c）
     Result Login(DbWorker& worker, DbReader& reader, const std::string& loginId, const std::string& password, bool remember,
         const std::string& ip, int64_t now);
     /// @brief 復旧コードでパスワードを変える。通ったら新しい復旧コードを出し、そのアカウントのログインを全部消す
@@ -79,8 +80,10 @@ namespace PlayerAuth
         int64_t accountId = 0;
         std::string displayName;
     };
-    /// @brief トークンから（期限内・削除していない）。保存するログインなら期限を延ばす
-    std::optional<Auth> Authenticate(DbWorker& worker, DbReader& reader, const std::string& token, int64_t now);
+    /// @brief トークンから（期限内・削除していない）。保存するログインなら期限を延ばす。
+    ///        別の場所でのログインに置き換えられたトークンなら空を返し、replaced に true を入れる（B2c）
+    std::optional<Auth> Authenticate(DbWorker& worker, DbReader& reader, const std::string& token, int64_t now,
+        bool* replaced = nullptr);
     /// @brief ログアウト（そのトークンの記録を消す）
     void Logout(DbWorker& worker, const std::string& token);
     Result ChangeDisplayName(DbWorker& worker, int64_t accountId, const std::string& displayName, int64_t now);

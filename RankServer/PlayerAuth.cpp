@@ -207,6 +207,9 @@ namespace PlayerAuth
             Transaction tx(db);
             db.Prepare("DELETE FROM account_login_failures WHERE account_id = ? AND ip = ?").Bind(1, acc->id).Bind(2, ipKey).Run();
             db.Prepare("DELETE FROM account_sessions WHERE expires_at <= ?").Bind(1, now).Run();   // 期限の過ぎたログインを片付ける
+            // ログインは1か所だけ（後勝ち。B2c）：前のログインは期限まで残し、置き換えた印を付ける（先の方に理由を返すため）
+            db.Prepare("UPDATE account_sessions SET replaced_at = ? WHERE account_id = ? AND replaced_at IS NULL")
+                .Bind(1, now).Bind(2, acc->id).Run();
             db.Prepare("INSERT INTO account_sessions (token_hash, account_id, remember, created_at, expires_at, last_used_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)")
                 .BindBlob(1, tokenHash.data(), tokenHash.size()).Bind(2, acc->id).Bind(3, remember ? 1 : 0)
@@ -258,15 +261,22 @@ namespace PlayerAuth
             return r;
     }
 
-    std::optional<Auth> Authenticate(DbWorker& worker, DbReader& reader, const std::string& token, int64_t now)
+    std::optional<Auth> Authenticate(DbWorker& worker, DbReader& reader, const std::string& token, int64_t now, bool* replaced)
     {
+        if (replaced) *replaced = false;
         if (token.size() != 64) return std::nullopt;   // 32 バイトの16進
         const Crypto::Bytes tokenHash = Crypto::Sha256(token);
         Stmt st = reader.Get().Prepare(
-            "SELECT a.id, a.display_name, s.remember, s.last_used_at FROM account_sessions s JOIN accounts a ON a.id = s.account_id "
+            "SELECT a.id, a.display_name, s.remember, s.last_used_at, s.replaced_at FROM account_sessions s JOIN accounts a ON a.id = s.account_id "
             "WHERE s.token_hash = ? AND s.expires_at > ? AND a.deleted_at IS NULL");
         st.BindBlob(1, tokenHash.data(), tokenHash.size()).Bind(2, now);
         if (!st.Step()) return std::nullopt;
+        if (!st.IsNull(4))
+        {
+            // 別の場所でログインした（B2c）。このトークンはもう使えない
+            if (replaced) *replaced = true;
+            return std::nullopt;
+        }
         Auth a;
         a.accountId = st.Int64(0);
         a.displayName = st.Text(1);

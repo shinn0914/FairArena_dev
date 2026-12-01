@@ -13,21 +13,38 @@
 #include"Network/PlayerAccount.h"
 #include"App/DevTools.h"
 #include <string>
+#include <cctype>
 
  /// @brief 接続先サーバーのドメイン名。Route 53 の A レコードに対応する。
 static const std::string SERVER_ADDRESS = "35.75.139.198";
+
+namespace
+{
+    /// @brief --profile=<名前>。同じ PC で2つ起動するとき、保存先（session・login）と2重起動の印を分ける。
+    ///        Release でも使う（実行環境の play_local.bat が2つ起動する）。名前はファイル名と印の名前に入るので、
+    ///        英数字と _ - の16文字までだけを受け付ける（ほかの形は無視して、無しと同じに扱う）
+    std::string ProfileFromArgs()
+    {
+        for (int i = 1; i < __argc; ++i)
+        {
+            const std::string a = __argv[i];
+            if (a.rfind("--profile=", 0) != 0) continue;
+            const std::string p = a.substr(10);
+            if (p.empty() || p.size() > 16) return std::string();
+            for (char ch : p)
+                if (!std::isalnum((unsigned char)ch) && ch != '_' && ch != '-') return std::string();
+            return p;
+        }
+        return std::string();
+    }
+}
 
 bool Application::AlreadyRunning()
 {
     // 印（名前つきミューテックス）は閉じずに持ち続け、プロセスが終わると OS が消す
     std::wstring name = L"Local\\FairArenaClient";
-#if DEV_TOOLS
-    for (int i = 1; i < __argc; ++i)
-    {
-        const std::string a = __argv[i];
-        if (a.rfind("--profile=", 0) == 0) name += L"_" + std::wstring(a.begin() + 10, a.end());
-    }
-#endif
+    const std::string profile = ProfileFromArgs();
+    if (!profile.empty()) name += L"_" + std::wstring(profile.begin(), profile.end());
     static HANDLE mutex = nullptr;
     mutex = CreateMutexW(nullptr, FALSE, name.c_str());
     return mutex != nullptr && GetLastError() == ERROR_ALREADY_EXISTS;
@@ -52,18 +69,16 @@ bool Application::Initialize(HINSTANCE hInstance)
 
     // コマンドライン引数でサーバー IP を上書き可能（ローカルテスト用）
     std::string serverIp = SERVER_ADDRESS;
-    std::string profile;
+    const std::string profile = ProfileFromArgs();   // 同じ PC で2つ起動するときの保存先（Release でも使う）
     std::string quick;   // 開発用：タイトルを飛ばすモード（duel / team / ffa）。空なら飛ばさない
     bool forceRelay = false;   // 443番の中継を必ず使う（N2b。UDP が通る回線で中継を試すとき）
     std::string proxy;         // 中継の WebSocket をこのプロキシ（host:port）だけに通す。空なら Windows の設定
 #if DEV_TOOLS
-    // デバッグ専用: 同じPCで2つ起動して対戦テストするとき、
-    // session.txt の奪い合いを避けるために保存先を分ける。
-    // 製品では1台1インスタンスなので不要。
+    // デバッグ専用の引数（--profile は上の ProfileFromArgs で読んだので、ここでは飛ばすだけ）
     for (int i = 1; i < __argc; ++i)
     {
         std::string a = __argv[i];
-        if (a.rfind("--profile=", 0) == 0) { profile = a.substr(10); continue; }
+        if (a.rfind("--profile=", 0) == 0) continue;
         // 回線の数字を1秒ごとに CSV に書く（中継と UDP の比べっこ用。H）
         if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
         // タイトルを飛ばして、そのモードのマッチングへ。タイトルでまだ選べないモードを試すため
@@ -80,6 +95,7 @@ bool Application::Initialize(HINSTANCE hInstance)
     for (int i = 1; i < __argc; ++i)
     {
         std::string a = __argv[i];
+        if (a.rfind("--profile=", 0) == 0) continue;   // ProfileFromArgs で読んだ（実行環境の play_local.bat）
         // 製品でも使う：回線を変えて測るときは Release で動かす（H）
         if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
         // 製品でも使う：中継と UDP の比べっこ、プロキシの回線の試験（N2b）

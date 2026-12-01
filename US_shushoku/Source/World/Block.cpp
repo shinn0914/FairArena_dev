@@ -2,6 +2,7 @@
 #include "Render/Graphics.h"
 #include"Render/DebugRenderer.h"
 #include"World/Camera.h"
+#include <cmath>
 
 using namespace DirectX;
 using namespace DirectX::SimpleMath;
@@ -38,6 +39,10 @@ void Block::CreateMesh(Graphics& graphics)
     // ========================================
     // 立方体メッシュ
     // ========================================
+
+    // 上の面の色。床は落ち着いた2色の市松にして、遠近と落ち影を見やすくする（前はマゼンタ一色）
+    const int tile = (int)std::lround(position.x / 2.0f) + (int)std::lround(position.z / 2.0f);
+    const Vector4 top = (tile & 1) ? Vector4(0.62f, 0.58f, 0.51f, 1.0f) : Vector4(0.72f, 0.68f, 0.60f, 1.0f);
 
     Vertex vertices[] =
     {
@@ -78,13 +83,13 @@ void Block::CreateMesh(Graphics& graphics)
         { Vector3(1,-1, 1), Vector4(1,1,1,1) },
 
         // 上
-        { Vector3(-1,1,-1), Vector4(1,0,1,1) },
-        { Vector3(-1,1, 1), Vector4(1,0,1,1) },
-        { Vector3(1,1, 1), Vector4(1,0,1,1) },
+        { Vector3(-1,1,-1), top },
+        { Vector3(-1,1, 1), top },
+        { Vector3(1,1, 1), top },
 
-        { Vector3(-1,1,-1), Vector4(1,0,1,1) },
-        { Vector3(1,1, 1), Vector4(1,0,1,1) },
-        { Vector3(1,1,-1), Vector4(1,0,1,1) },
+        { Vector3(-1,1,-1), top },
+        { Vector3(1,1, 1), top },
+        { Vector3(1,1,-1), top },
 
         // 下
         { Vector3(-1,-1, 1), Vector4(1,1,1,1) },

@@ -13,15 +13,16 @@ cbuffer LightBuffer : register(b2)
 };
 
 // 影を落とす方向光。Graphics::BeginShadowPass のライト行列と向きを合わせること。
-static const float3 LIGHT_DIR = normalize(float3(0.4f, 0.9f, 0.3f));
+static const float3 LIGHT_DIR = normalize(float3(0.55f, 0.7f, 0.4f)); // 高さ約45°（影が物の高さと同じくらいまで伸びる）
 // --- シャドウマップ ---
 Texture2D shadowMap : register(t0);
 SamplerComparisonState shadowSampler : register(s0);
 
 static const float SHADOW_TEXEL = 1.0f / 2048.0f; // SHADOW_SIZE と合わせる
 static const float SHADOW_BIAS = 0.0015f; // シャドウアクネ対策
+static const float SHADOW_SOFT_STEP = 1.5f; // PCF で拾う間隔（テクセル）。広げるほど影のふちがぼける
 
-// ワールド座標がライトから見て影の中かを返す（1=明るい, 0=影）。3x3 PCF で境界をぼかす。
+// ワールド座標がライトから見て影の中かを返す（1=明るい, 0=影）。5x5 の PCF で境界をぼかす（ソフトシャドウ）。
 float ShadowFactor(float3 worldPos)
 {
     float4 lp = mul(float4(worldPos, 1.0f), lightView);
@@ -36,9 +37,9 @@ float ShadowFactor(float3 worldPos)
     float d = lp.z - SHADOW_BIAS;
     float s = 0.0f;
     [unroll]
-    for (int y = -1; y <= 1; ++y)
+    for (int y = -2; y <= 2; ++y)
         [unroll]
-        for (int x = -1; x <= 1; ++x)
-            s += shadowMap.SampleCmpLevelZero(shadowSampler, uv + float2(x, y) * SHADOW_TEXEL, d);
-    return s / 9.0f;
+        for (int x = -2; x <= 2; ++x)
+            s += shadowMap.SampleCmpLevelZero(shadowSampler, uv + float2(x, y) * SHADOW_TEXEL * SHADOW_SOFT_STEP, d);
+    return s / 25.0f;
 }

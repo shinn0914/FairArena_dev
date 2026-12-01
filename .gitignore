@@ -28,3 +28,5 @@ imgui.ini
 *.db-shm
 # NuGet packages
 packages/
+# 効果音（効果音ラボ。規約でファイルそのものの再配布が禁止なので、リポジトリには入れない）
+US_shushoku/assets/Sound/

@@ -320,7 +320,7 @@ static constexpr uint8_t LEAVE_NOT_RETURNING = 1;  ///< 切れた後に「戻ら
  * @struct LeaveMatchPacket
  * @brief クライアント → サーバー（信頼する送り方）：自分で試合から抜ける（版7）。
  *        サーバーはその席を「抜けた」にして接続を切る。席は戻れなくなり、毎ラウンド倒れた扱いになる。
- *        試合はほかの人で決着がつくまで続ける（本人の答え）。つながっていないときは JoinSession の leave で伝える
+ *        試合はほかの人で決着がつくまで続ける。つながっていないときは JoinSession の leave で伝える
  */
 struct LeaveMatchPacket
 {

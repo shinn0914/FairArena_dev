@@ -45,7 +45,7 @@ inline uint8_t TeamOf(GameMode m, uint8_t slot)
     return (uint8_t)(slot % RuleOf(m).teams);
 }
 
-/// @brief 切れた人の席を、試合が終わるまで空けておくモードか（2対2・4人戦。本人の答え）。
+/// @brief 切れた人の席を、試合が終わるまで空けておくモードか（2対2・4人戦）。
 ///        ほかの人は待たずに遊び続け、戻るまでその人は毎ラウンド倒れた扱いになる。
 ///        1対1 は相手が待つことになるので、今までどおり試合を止めて猶予の間だけ待つ
 inline bool KeepsSeatUntilEnd(GameMode m)

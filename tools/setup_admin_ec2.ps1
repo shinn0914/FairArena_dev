@@ -9,7 +9,7 @@
   先に済ませておくこと：
     ・tools\setup_https_ec2.ps1（443 番と Let's Encrypt の証明書）
     ・tools\admin_ca.ps1 -Init（認証局）
-    ・セキュリティグループで TCP 8443 を開ける（本人）
+    ・セキュリティグループで TCP 8443 を、管理する場所の IP にだけ開ける（AWS のコンソールで手作業）
   送るのは認証局の「証明書」と CRL だけ。認証局の秘密鍵（ca.key）は管理者の PC から出さない。
 #>
 param(

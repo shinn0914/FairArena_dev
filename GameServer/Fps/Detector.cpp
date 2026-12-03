@@ -137,7 +137,7 @@ namespace Detect
             return s.speedStrikes >= SPEED_STRIKE_LIMIT;     // 続けて速かった
         case Kind::OldView:
             return s.oldViewInWindow >= OLDVIEW_LIMIT;       // 窓の中で続いた
-        case Kind::Stuffing:                                 // 回線の詰まりでも起きるので数えるだけ（本人の答え）
+        case Kind::Stuffing:                                 // 回線の詰まりでも起きるので数えるだけ
         default:
             return false;
         }

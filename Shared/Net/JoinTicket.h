@@ -15,7 +15,7 @@
  *        ロビーは公開鍵で署名を確かめ、期限とモードを見て、使った券の乱数を覚えて2回目を断る。
  *        ロビーはランクサーバーに聞かずに済むので、1本のループのまま止まらない。
  *
- *        本番：秘密の半分は EC2 の /etc/fairarena/ticket_sign.der にだけ置く（本人が openssl で作る。fairrank だけが読める）。
+ *        本番：秘密の半分は EC2 の /etc/fairarena/ticket_sign.der にだけ置く（openssl で手作業で作る。fairrank だけが読める）。
  *        開発用：手元の Windows のロビーだけが信じる鍵。秘密の半分（種）もここに置く。EC2（Linux）のロビーは信じない。
  */
 

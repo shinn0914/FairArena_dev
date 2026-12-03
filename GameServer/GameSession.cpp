@@ -510,7 +510,7 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     if (!rules->ShouldPause(*this))
     {
         // 止めずに続ける（2対2の1人・4人戦）。この人は次の tick に倒れた扱いになる。
-        // 席は試合の終わりまで空けておく（版7。本人の答え。前は 45秒で外していた）
+        // 席は試合の終わりまで空けておく（版7。前は 45秒で外していた）
         std::cout << "[GameSession] player" << slot << " disconnected. playing on, seat kept until the match ends\n";
         AddConnEvent(slot, CONN_DROP, CONN_UNTIL_END, 0);
         return;
@@ -525,7 +525,7 @@ void GameSession::OnDisconnect(ENetPeer* peer)
             ? graceBudgetTicks : graceTicksSetting;
     }
     // 2対2・4人戦で全員いなくなった（展示の PC で回線が落ちて、同じ PC のボットも一緒に切れたときなど）。
-    // 待たされている人はいないので、長く待つ（ふだんの猶予の4倍＝3分、本人の答え）。予算には縛られない
+    // 待たされている人はいないので、長く待つ（ふだんの猶予の4倍＝3分）。予算には縛られない
     if (KeepsSeatUntilEnd(mode) && !AnyonePresent())
     {
         const int allGone = graceTicksSetting * ALL_GONE_GRACE_MULT;
@@ -626,7 +626,7 @@ void GameSession::ApplyKicks()
             SendTo(peers[i], &kp, sizeof(kp), ENET_PACKET_FLAG_RELIABLE);
             enet_peer_disconnect_later(peers[i], 0);
         }
-        // 猶予切れと同じく試合から外す（本人の答え）。JoinSession は IsSlotOut で断るので、A2 でも戻れない。
+        // 猶予切れと同じく試合から外す。JoinSession は IsSlotOut で断るので、A2 でも戻れない。
         // この接続から届くものはもうこの席として扱わず、後で届く切断の知らせも dropped なので数えない
         dropped[i] = true;
         out[i] = true;
@@ -1656,7 +1656,7 @@ void GameSession::TickSim()
         // 最新側で組み直して捨てる
         if (q.size() > QUEUE_RESYNC)
         {
-            // チートの検知（M4）：入力の詰め込みの疑い。回線の詰まりの後でも起きるので、数えるだけ（本人の答え）
+            // チートの検知（M4）：入力の詰め込みの疑い。回線の詰まりの後でも起きるので、数えるだけ
             NoteDetect(i, Detect::Kind::Stuffing, "queue=" + std::to_string(q.size()));
             q.clear();
             simStarted[i] = false;

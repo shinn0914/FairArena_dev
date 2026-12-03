@@ -114,7 +114,7 @@ namespace Detect
     constexpr uint32_t OLDVIEW_WINDOW_TICKS = 1800;   ///< 古い申告を数える窓（30秒）
     constexpr uint32_t OLDVIEW_LIMIT = 3;             ///< 窓の中でこの回数になったら外す線（M4d で決める）
     /// まとめて1回と数える長さ（1秒）。クライアントのフレームが詰まると、追いつく間（最大 250ms）は
-    /// 同じ表示の tick のまま何発も撃つので、正直な人でも古い申告が続けて出る（EC2 の本人の試合で3回続いた）
+    /// 同じ表示の tick のまま何発も撃つので、正直な人でも古い申告が続けて出る（EC2 で自分が試合をしたとき3回続いた）
     constexpr uint32_t OLDVIEW_MERGE_TICKS = 60;
 
     /// 古い申告として数えるのは、信用する範囲（LimitDeclaredRewind の古い端）をこれより大きく超えたときだけ（20 tick＝約333ms）。

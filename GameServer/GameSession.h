@@ -89,7 +89,7 @@ public:
     /// @brief 切断したスロットへピアを繋ぎ直して試合を再開する。
     void Reconnect(int slot, ENetPeer* newPeer);
     /// @brief 自分で試合から抜けた（LeaveMatch、または JoinSession の leave。版7）。席は戻れなくなり、
-    ///        毎ラウンド倒れた扱いになる。試合はほかの人で決着がつくまで続ける（本人の答え）
+    ///        毎ラウンド倒れた扱いになる。試合はほかの人で決着がつくまで続ける
     void Leave(int slot, uint8_t reason);
 
     /// @brief 切断から試合を畳むまでの猶予(tick)。既定は30秒。
@@ -261,7 +261,7 @@ private:
     ///        試合をいつまでも止めておくことはできない。
     static constexpr int GRACE_BUDGET_MULT = 2;
     int graceBudgetTicks = graceTicksSetting * GRACE_BUDGET_MULT;
-    /// @brief 2対2・4人戦で全員いなくなったときに待つ時間を、1回の切断の猶予の何倍にするか（45秒 × 4 ＝ 3分、本人の答え）。
+    /// @brief 2対2・4人戦で全員いなくなったときに待つ時間を、1回の切断の猶予の何倍にするか（45秒 × 4 ＝ 3分）。
     ///        展示の PC のようにボットも同じ PC で動かしていると、回線が落ちたときに全員が一緒に切れる
     static constexpr int ALL_GONE_GRACE_MULT = 4;
     /// @brief つながっている人が1人でもいるか（切断中・自分で抜けた人は数えない）
@@ -312,7 +312,7 @@ private:
     bool    kickPending[MAX_PLAYERS] = {};   ///< enforce で外す線を越えた。次の Update の頭で外す（M4e）
     uint8_t kickReason[MAX_PLAYERS] = {};    ///< 送る KickedPacket の理由（KICK_INVALID_INPUT・KICK_REPEATED）
     bool    kicked[MAX_PLAYERS] = {};        ///< 検知で外した（要約の終わり方に残す）
-    /// @brief 外す線を越えた人を外す。Kicked を送って切り、猶予切れと同じく試合から外す（戻れない。本人の答え）
+    /// @brief 外す線を越えた人を外す。Kicked を送って切り、猶予切れと同じく試合から外す（戻れない）
     void ApplyKicks();
     /// @brief 検知を1回数える。種類ごとに最初の数回だけログに出し、外す線を越えたら1回だけ残す
     void NoteDetect(int slot, Detect::Kind kind, const std::string& detail);

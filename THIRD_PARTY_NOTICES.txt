@@ -52,7 +52,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ----------------------------------------
-libsodium 1.0.22-stable（stable の枝のコミット e859907、2026-10-28。ソースから /MD の静的ライブラリにビルド）
+libsodium 1.0.22-stable（stable の枝のコミット e859907、2026-10-28。ソースから静的ライブラリにビルド。クライアントの Release は /MT、ほかは /MD）
 https://github.com/jedisct1/libsodium
 ISC License
 ----------------------------------------
@@ -206,7 +206,7 @@ assimp は静的ライブラリにしているので、次の部品も assimp �
 
 
 ----------------------------------------
-DirectXTK
+DirectXTK may2026（NuGet の directxtk_desktop_win10 2026.5.8.1。クライアントの Release は同じ版のソースから /MT でビルド）
 https://github.com/microsoft/DirectXTK
 MIT License
 ----------------------------------------

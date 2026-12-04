@@ -112,6 +112,7 @@ flowchart LR
 - Visual Studio 2022（C++ によるデスクトップ開発）で `US_shushoku.sln` を開き、x64 の Debug か Release でビルドする
 - DirectXTK は NuGet（`directxtk_desktop_win10`）から入る
 - ENet・assimp・libsodium・libjuice はビルドしたものを `US_shushoku/thirdparty` に入れてある。作り直すときは `tools/build_thirdparty.ps1` などを使う
+- クライアントの Release は実行時ライブラリを静的（/MT）にしている。そのための部品（DirectXTK を含む）は `thirdparty` の各部品の `lib/MT` にあり、`tools/build_thirdparty_mt.ps1` で作り直す
 
 **Linux（EC2 のサーバー）**
 

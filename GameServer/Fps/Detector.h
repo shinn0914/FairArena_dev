@@ -145,6 +145,8 @@ namespace Detect
      *        改造で申告をずっと古くしても（いつも 40 tick 古い、など）、申告は入力と同じ速さで進むので積もらない。
      *        申告が前より戻った分も積まない（正直なクライアントの申告は、補間のバッファの分しか戻らない）。
      *        わざと申告を止め続ける改造は数えられないが、判定は信用する範囲まで引き戻すので得にはならない。
+     *        ラウンドの合間はシムが止まって申告も止まるが、入力の tick は進む。入力の番号を組み直すとき
+     *        （ラウンドの開始・復帰・組み直し）に Reset で測り直す（しないと合間ごとに約 180 tick 積もる。12/06 に EC2 で見つけた）。
      */
     class ViewLag
     {
@@ -153,6 +155,8 @@ namespace Detect
         /// @param inputTick その入力の tick
         /// @param viewTick  その入力の申告（1/256 tick 単位、0 は申告なし）
         void Feed(uint32_t inputTick, uint32_t viewTick);
+        /// @brief 入力の番号を組み直したときに呼ぶ。次の入力から測り直す
+        void Reset() { have = false; lag = 0.0; }
         /// @brief 今の遅れ（tick）
         double Lag() const { return lag; }
 

@@ -1683,6 +1683,7 @@ void GameSession::TickSim()
             // ラウンド開始・復帰・組み直しはすべてここを通るので、
             // 待った量の記録もここで一度だけ初期化すれば足りる
             ResetAdaptiveBuffer(i);
+            detect[i].viewLag.Reset();   // 合間に入力の tick だけ進んだ分を、画面の止まりと数えない
         }
 
         if (tickBudget[i] < BURST_MAX) tickBudget[i]++;

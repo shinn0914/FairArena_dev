@@ -258,6 +258,20 @@ namespace DetectorTest
         w.Feed(30, View(20));
         Check(r, w.Lag() == 0.0, "画面の止まり: 入力の番号が戻ったら測り直す");
 
+        // ラウンドの合間（3秒＝180 tick）：シムが止まって申告も止まるが、入力の tick は進む。
+        // 1ラウンド目は入力より 10 古いシムの tick を申告し、シムは 2049 で止まる。2ラウンド目は入力 2240・シム 2050 から
+        ViewLag g;
+        for (uint32_t t = 2000; t < 2060; ++t) g.Feed(t, View(t - 10.0));
+        ViewLag noReset = g;
+        noReset.Feed(2240, View(2050));
+        Check(r, noReset.Lag() == 180.0 && !CountsAsOldView(51.0, 17.0, noReset.Lag()),
+            "画面の止まり: 合間の後に測り直さないと、合間の分が積もって古い申告を数えない（12/06 に EC2 で見つけた）");
+        g.Reset();   // GameSession は入力の番号を組み直すときに呼ぶ
+        g.Feed(2240, View(2050));
+        for (uint32_t t = 2241; t < 2300; ++t) g.Feed(t, View(t - 190.0 - 40.0));   // 2ラウンド目から 40 tick 古い申告の改造
+        Check(r, g.Lag() == 1.0 && CountsAsOldView(51.0, 17.0, g.Lag()),
+            "画面の止まり: 合間の後に測り直せば、2ラウンド目からの改造も数える");
+
         // 11/16 22:50 の記録の値（止まっていた長さは、ふだんの巻き戻しを除いた分）
         Check(r, CountsAsOldView(42.0, 17.0) && !CountsAsOldView(42.0, 17.0, 31.0),
             "検知: 止まっていた分を差し引けば、11/16 の1回目（back=42 limit=17）は数えない");

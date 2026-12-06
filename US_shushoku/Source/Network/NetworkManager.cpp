@@ -472,6 +472,7 @@ void NetworkManager::HandleHello(const uint8_t* data, size_t size)
 void NetworkManager::DispatchPacket(const uint8_t* data, size_t size)
 {
     if (size == 0) return;
+    demo.Record(data, size);   // --record：試合のパケットを、届いた時刻と一緒に書く
 
     PacketType type = static_cast<PacketType>(data[0]);
 

@@ -81,6 +81,8 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a.rfind("--profile=", 0) == 0) continue;
         // 回線の数字を1秒ごとに CSV に書く（中継と UDP の比べっこ用。H）
         if (a.rfind("--netlog=", 0) == 0) { network.SetNetLog(a.substr(9)); continue; }
+        // 試合のパケットを記録する（名前_1.fadm …）。タイトルの背景で流す試合を撮る
+        if (a.rfind("--record=", 0) == 0) { network.SetDemoRecord(a.substr(9)); continue; }
         // タイトルを飛ばして、そのモードのマッチングへ。タイトルでまだ選べないモードを試すため
         if (a.rfind("--quick=", 0) == 0) { quick = a.substr(8); continue; }
         // マウスを掴まない。試験のクライアントを、ほかの作業の横で動かすとき

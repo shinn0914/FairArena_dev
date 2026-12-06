@@ -179,6 +179,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\App\Application.cpp" />
     <ClCompile Include="Source\App\AudioManager.cpp" />
     <ClCompile Include="Source\Network\ConnectionDiag.cpp" />
+    <ClCompile Include="Source\Network\DemoFile.cpp" />
     <ClCompile Include="Source\Network\PlayerAccount.cpp" />
     <ClCompile Include="Source\Network\PlayerApiClient.cpp" />
     <ClCompile Include="Source\Network\RelayRoute.cpp" />
@@ -234,6 +235,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\App\Application.h" />
     <ClInclude Include="Source\App\AudioManager.h" />
     <ClInclude Include="Source\Network\ConnectionDiag.h" />
+    <ClInclude Include="Source\Network\DemoFile.h" />
     <ClInclude Include="Source\Network\PlayerAccount.h" />
     <ClInclude Include="Source\Network\PlayerApiClient.h" />
     <ClInclude Include="Source\Network\RelayRoute.h" />

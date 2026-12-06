@@ -192,6 +192,9 @@
     <ClCompile Include="Source\Render\Sky.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Network\DemoFile.cpp">
+      <Filter>Source\Network</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -349,6 +352,9 @@
     </ClInclude>
     <ClInclude Include="Source\Render\Sky.h">
       <Filter>Source\Render</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Network\DemoFile.h">
+      <Filter>Source\Network</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

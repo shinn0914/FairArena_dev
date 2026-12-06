@@ -17,6 +17,7 @@
 #include "Net/Packets.h"
 #include "Net/SecureEnet.h"
 #include "Net/MigrateEnet.h"
+#include "Network/DemoFile.h"
 
  /**
   * @class NetworkManager
@@ -164,6 +165,9 @@ public:
     /// @brief 回線の数字を1秒ごとに CSV へ書く（起動の引数 --netlog。中継と UDP の比べっこ用）
     void SetNetLog(const std::string& path);
 
+    /// @brief 試合のパケットを記録する（起動の引数 --record=名前。タイトルの背景で流す試合を撮る）
+    void SetDemoRecord(const std::string& name) { demo.SetBase(name); }
+
     /// @brief 試験用：ゲームサーバーとの UDP の口を作り直す（NAT の外向きのポートが変わったまね。N3 の引っ越しを確かめる）
     void DevRebindSocket();
 
@@ -250,5 +254,7 @@ private:
 
     std::ofstream netLog;            ///< --netlog の書き出し先
     double        netLogStartMs = 0.0;
+
+    DemoRecorder  demo;              ///< --record の記録
 };
 

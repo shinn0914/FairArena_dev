@@ -27,9 +27,10 @@ class World
 public:
     /**
      * @brief ワールドを初期化する。ブロック・プレイヤー・RemotePlayer を生成する。
-     * @param graphics グラフィクス参照
+     * @param graphics    グラフィクス参照
+     * @param remoteCount 作っておく相手の数。試合は自分以外の3人。タイトルで試合を流すときは、4人とも相手として描くので4
      */
-    void Initialize(Graphics& graphics);
+    void Initialize(Graphics& graphics, int remoteCount = MAX_PLAYERS - 1);
 
     /**
      * @brief 毎フレームの更新。プレイヤー移動・ブロック衝突・弾移動を処理する。
@@ -56,7 +57,8 @@ public:
     ///        GameState から作るので誰のものも同じ値になる。ラグ補償の申告とデバッグ表示に使う
     RemotePlayer* AnyRemotePlayer();
     /// @brief 試合の席に合わせて相手を割り当てる（自分以外の席）。味方かどうかも決める。
-    ///        GameStart と ResumeSession のときに呼ぶ（step4）
+    ///        GameStart と ResumeSession のときに呼ぶ（step4）。mySlot が -1 なら全員を相手にする（タイトルで試合を流すとき）。
+    ///        そのときの色は、チーム 0 を味方（青）、ほかを敵（赤）にする
     void AssignRemotePlayers(int mySlot, GameMode mode);
     /// @brief 席 slot の相手を描かない（観戦中は、カメラがその人の体の中に入るため）。-1 で全員を描く
     void HideRemote(int slot) { hiddenSlot = slot; }
@@ -72,9 +74,9 @@ public:
 private:
     std::vector<std::unique_ptr<Block>> blocks;
     std::unique_ptr<Player>             player;
-    /// @brief 相手。最大で自分以外の3人。モデルの読み込みに時間がかかるので最初に全部作り、
-    ///        試合が決まったら席へ割り当てる（step4）
-    std::unique_ptr<RemotePlayer>       remotePlayers[MAX_PLAYERS - 1];
+    /// @brief 相手。試合では自分以外の3人、タイトルで試合を流すときは4人。モデルの読み込みに時間がかかるので
+    ///        最初に全部作り、試合が決まったら席へ割り当てる（step4）。作らなかった分は空のまま
+    std::unique_ptr<RemotePlayer>       remotePlayers[MAX_PLAYERS];
     int remoteOfSlot[MAX_PLAYERS] = { -1, -1, -1, -1 };   ///< 席 → remotePlayers の番号（-1 は無し）
     int hiddenSlot = -1;                                  ///< 描かない相手の席（観戦中の人。-1 は無し）
     std::vector<Bullet>                 bullets;

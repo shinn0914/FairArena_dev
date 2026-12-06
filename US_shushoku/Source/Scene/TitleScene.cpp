@@ -1,4 +1,5 @@
 ﻿#include "Scene/TitleScene.h"
+#include "Scene/TitleStage.h"
 #include "App/Input.h"
 #include"UI/UiText.h"
 #include "Network/PlayerAccount.h"
@@ -75,8 +76,8 @@ namespace
     }
 }
 
-TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio)
-    : audio(audio)
+TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage)
+    : audio(audio), stage(stage)
 {
     // 前に選んだモードが今は選べない（開け閉めを変えた）ときは、1対1 に戻す
     const int i = (int)initialMode;
@@ -100,6 +101,7 @@ void TitleScene::MoveSelection(int dir)
 void TitleScene::Update(float dt, Graphics& g)
 {
     time += dt;
+    stage.Update(dt);   // 背景の試合は、設定画面を開いている間も流し続ける
 
     // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
     const std::string n = PlayerAccount::Get().TakeNotice();
@@ -160,7 +162,12 @@ void TitleScene::Update(float dt, Graphics& g)
 void TitleScene::Draw(Graphics& g)
 {
     using namespace UiParts;
+    stage.Draw(g);
     g.BeginHUD();
+
+    // 背景の試合を少し暗くして、上の文字を読みやすくする。場面のつなぎ目では真っ暗まで落とす
+    const float dim = 1.0f - (1.0f - 0.35f) * (1.0f - stage.Darkness());
+    g.HudFillScreen(Rgba(0.0f, 0.0f, 0.0f, dim));
 
     CenterText(g, UiText::GAME_TITLE, 45.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 2.6f);
 

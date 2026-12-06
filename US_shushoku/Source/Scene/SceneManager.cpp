@@ -5,6 +5,7 @@
 #include "Scene/SceneManager.h"
 #include "Scene/Scene.h"
 #include "Scene/TitleScene.h"
+#include "Scene/TitleStage.h"
 #include "Scene/GameScene.h"
 #include "Scene/ResultScene.h"
 #include "Network/NetworkManager.h"
@@ -89,7 +90,9 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
     switch (type)
     {
     case SceneType::Title:
-        currentScene = std::make_unique<TitleScene>(g, selectedMode, audio);
+        if (!titleStage) titleStage = std::make_unique<TitleStage>(g, audio);
+        else titleStage->Restart();   // 戻ってきたときは、次のラウンドから流す
+        currentScene = std::make_unique<TitleScene>(g, selectedMode, audio, *titleStage);
         break;
     case SceneType::Matchmaking:
         currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);

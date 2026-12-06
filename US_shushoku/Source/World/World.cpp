@@ -22,7 +22,7 @@ namespace
     const DirectX::XMFLOAT4 TRACER_COLOR{ 1.0f, 0.85f, 0.4f, 0.9f };
 }
 
-void World::Initialize(Graphics& graphics)
+void World::Initialize(Graphics& graphics, int remoteCount)
 {
     // 地面
     for (int z = -10; z < 10; z++)
@@ -53,7 +53,8 @@ void World::Initialize(Graphics& graphics)
 
     // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
     player = std::make_unique<Player>();
-    for (auto& r : remotePlayers) r = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < remoteCount && i < MAX_PLAYERS; ++i)
+        remotePlayers[i] = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
     player->SetPosition(0.0f, 10.0f, 0.0f);
 }
 
@@ -194,14 +195,16 @@ RemotePlayer* World::AnyRemotePlayer()
 
 void World::AssignRemotePlayers(int mySlot, GameMode mode)
 {
-    // 自分以外の席に、順に相手を1人ずつ割り当てる。チームが同じなら味方
+    // 自分以外の席に、順に相手を1人ずつ割り当てる。チームが同じなら味方。
+    // 自分がいない（mySlot が -1。タイトルで試合を流す）ときは、チーム 0 を味方の色にする
+    const uint8_t myTeam = (mySlot >= 0) ? TeamOf(mode, (uint8_t)mySlot) : 0;
     int next = 0;
     for (int s = 0; s < MAX_PLAYERS; ++s)
     {
         remoteOfSlot[s] = -1;
-        if (s == mySlot || s >= RuleOf(mode).players || next >= MAX_PLAYERS - 1) continue;
+        if (s == mySlot || s >= RuleOf(mode).players || next >= MAX_PLAYERS || !remotePlayers[next]) continue;
         remoteOfSlot[s] = next;
-        remotePlayers[next]->SetAlly(TeamOf(mode, (uint8_t)s) == TeamOf(mode, (uint8_t)mySlot));
+        remotePlayers[next]->SetAlly(TeamOf(mode, (uint8_t)s) == myTeam);
         ++next;
     }
 }

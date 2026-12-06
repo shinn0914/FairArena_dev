@@ -8,6 +8,7 @@
 #include "Net/GameMode.h"
 
 class AudioManager;
+class TitleStage;
 
 /**
  * @class TitleScene
@@ -20,6 +21,7 @@ class TitleScene : public Scene
 {
 private:
     AudioManager& audio;       ///< 設定画面の音量をすぐ反映するため
+    TitleStage& stage;         ///< 背景で流す試合（SceneManager が持つ）
     OptionsOverlay options{ false };   ///< ESC で開く設定画面。閉じてもカーソルは掴まない（タイトルはマウスで選ぶ）
     bool finished = false;
     UiParts::PressGate gate;   ///< 結果の画面から押したままのキーで、試合を始めないようにする
@@ -40,7 +42,8 @@ private:
 public:
     /// @param initialMode 最初に選んでおくモード（アプリを起動している間は、前に選んだもの）
     /// @param audio       設定画面の音量を反映する先
-    TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio);
+    /// @param stage       背景で流す試合
+    TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;

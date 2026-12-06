@@ -195,6 +195,9 @@
     <ClCompile Include="Source\Network\DemoFile.cpp">
       <Filter>Source\Network</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Scene\TitleStage.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -355,6 +358,9 @@
     </ClInclude>
     <ClInclude Include="Source\Network\DemoFile.h">
       <Filter>Source\Network</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\TitleStage.h">
+      <Filter>Source\Scene</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

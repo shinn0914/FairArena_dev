@@ -1190,13 +1190,14 @@ ShotHit GameSession::FindShotTarget(const PendingShot& shot)
         if (clamped) vs.clamped++;
 
         // チートの検知（M4）：届くより新しい tick を見ていた（段1）、古い側へ大きく超えた申告が続く（段2）。
-        // 少しだけ超えたものは数えない（回線の揺れとフレームの詰まりで、正直な人も少し超える。M4d の計測）
+        // 少しだけ超えたものは数えない（回線の揺れとフレームの詰まりで、正直な人も少し超える。M4d の計測）。
+        // 下りが止まって画面が止まっていた分も数えない（止まっている間の申告は正直に古くなる）
         const bool ahead = side == RewindClamp::TooNew && Detect::CountsAsViewAhead(declaredBack, back);
-        const bool old = side == RewindClamp::TooOld && Detect::CountsAsOldView(declaredBack, back);
+        const bool old = side == RewindClamp::TooOld && Detect::CountsAsOldView(declaredBack, back, shot.viewLag);
         if ((ahead || old) && detectMode != Detect::Mode::Off)
         {
             char b[80];
-            std::snprintf(b, sizeof(b), "back=%.1f limit=%.1f qw=%u", declaredBack, back, shot.queueWait);
+            std::snprintf(b, sizeof(b), "back=%.1f limit=%.1f lag=%.1f qw=%u", declaredBack, back, shot.viewLag, shot.queueWait);
             if (ahead) NoteDetect(shooter, Detect::Kind::ViewAhead, b);
             else
             {
@@ -1712,6 +1713,7 @@ void GameSession::TickSim()
                 lastInput[i] = in;
                 queueWait[i] = serverSimTick - it->second.arrivalTick;
                 viewTick[i] = it->second.viewTick;   // この入力を作った時に見ていた tick
+                detect[i].viewLag.Feed(nextTick[i], viewTick[i]);   // 画面が止まっていた長さ（古い申告の検知に使う）
                 q.erase(it);
                 starveRun[i] = 0;
                 // 詰まりが明けた。その詰まりで待ったのに結局推測していたなら、
@@ -1805,6 +1807,7 @@ void GameSession::TickSim()
                     s.weaponId = weapon[i].weaponId;
                     s.fireTick = nextTick[i];
                     s.viewTick = viewTick[i];
+                    s.viewLag = detect[i].viewLag.Lag();
                     s.queueWait = queueWait[i];
                     firedFlag[i] = true;
                 }

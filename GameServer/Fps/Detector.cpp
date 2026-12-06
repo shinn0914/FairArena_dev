@@ -124,6 +124,26 @@ namespace Detect
         return (uint32_t)hits.size();
     }
 
+    void ViewLag::Feed(uint32_t inputTick, uint32_t viewTick)
+    {
+        // 申告が無い・初めて・入力の番号が戻った（組み直しの後など）ときは、ここから測り直す
+        if (viewTick == 0 || !have || inputTick <= lastInput)
+        {
+            have = (viewTick != 0);
+            lag = 0.0;
+        }
+        else
+        {
+            const double inputStep = (double)(inputTick - lastInput);
+            double viewStep = ((double)viewTick - (double)lastView) / (double)VIEW_TICK_ONE;
+            if (viewStep < 0.0) viewStep = 0.0;   // 申告が戻った分は止まりにしない（撃つときだけ古い tick を申告する改造を許さない）
+            lag += inputStep - viewStep;   // 申告が入力ほど進まなかった分だけ、画面が止まっていた
+            if (lag < 0.0) lag = 0.0;      // まとめて届いて今に追いついた
+        }
+        lastInput = inputTick;
+        lastView = viewTick;
+    }
+
     bool CrossesLine(Kind k, const Seat& s)
     {
         switch (k)

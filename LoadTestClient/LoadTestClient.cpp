@@ -188,7 +188,19 @@ struct Bot
     double   resumeNextMs = 0.0;      ///< 次につなぎに行く時刻
     bool     resumeLinked = false;    ///< 戻る途中の接続がつながった（握手と ResumeSession を待っている）
     double   leaveAtMs = 0.0;         ///< --leave-at：この時刻に自分で抜ける（0 は予定なし。版7の試験）
+    double   stallAtMs = 0.0;         ///< --stall：次に下りを止め始める時刻（0 は止めない）
 };
+
+/// @brief 下りが止まったまね（--stall）。止めている間なら true（その間の GameState は届かなかったことにする）
+static bool Stalled(Bot& b, double nowMs, double lenMs, double everyMs)
+{
+    if (lenMs <= 0.0 || b.stallAtMs <= 0.0 || nowMs < b.stallAtMs) return false;
+    if (nowMs < b.stallAtMs + lenMs) return true;
+    printf("[STALL] bot=%d 下りを %.0fms 止めました\n", b.id, lenMs);
+    fflush(stdout);
+    b.stallAtMs += everyMs;   // 明けた。次の止まり
+    return false;
+}
 
 /// @brief ゲームサーバー用のホストは全員で1つなので、引っ越しの問いがどのボットあてかを探す
 static std::vector<Bot>* g_bots = nullptr;
@@ -326,6 +338,9 @@ int main(int argc, char** argv)
     double rebindAtSec = 0.0;    ///< 試合が始まってこの秒数で UDP の口を作り直す（N3 の試験。0 ならしない）
     double leaveAtSec = 0.0;     ///< 試合が始まってこの秒数で自分で抜ける（版7の試験。0 なら抜けない）
     bool   resumeLeave = false;  ///< 切れたら戻らずに抜ける（版7の試験）
+    bool   honestView = false;   ///< 見ていた tick を申告する（クライアントと同じ）
+    double stallLenMs = 0.0;     ///< --stall：下りを止める長さ（ms。0 なら止めない）
+    double stallEveryMs = 0.0;   ///< --stall：止める間隔（ms）
 
     for (int i = 1; i < argc; ++i)
     {
@@ -357,6 +372,18 @@ int main(int argc, char** argv)
         else if (a.rfind("--rebind-at=", 0) == 0) rebindAtSec = atof(a.c_str() + 12);
         else if (a.rfind("--leave-at=", 0) == 0)  leaveAtSec = atof(a.c_str() + 11);
         else if (a == "--resume-leave")          resumeLeave = true;
+        else if (a == "--honest-view")           honestView = true;
+        else if (a.rfind("--stall=", 0) == 0)
+        {
+            char* end = nullptr;
+            stallLenMs = strtod(a.c_str() + 8, &end);
+            stallEveryMs = (*end == ',') ? atof(end + 1) * 1000.0 : 0.0;
+            if (stallLenMs <= 0.0 || stallEveryMs <= stallLenMs)
+            {
+                printf("--stall=MS,S は、止める長さ（ms）と間隔（秒）です。間隔は止める長さより長くします\n");
+                return 1;
+            }
+        }
         else if (a.rfind("--game-mode=", 0) == 0)
         {
             std::string m = a.substr(12);
@@ -642,6 +669,7 @@ int main(int argc, char** argv)
                         b->graceMs = gp.graceMs;
                         b->lastServerTick = 0;      // tick は試合ごとに 0 から数え直す（改造のまねの申告に使う、M4d）
                         b->histView[0] = b->histView[1] = b->histView[2] = 0;
+                        b->stallAtMs = (stallLenMs > 0.0) ? NowMs() + stallEveryMs : 0.0;   // 下りが止まったまね
                         b->migrate.Begin(b->gameChannel, b->sessionID, gp.playerID);   // 席が決まったので引っ越しができる（N3）
                         // 試験の台本が、どのボットがどの席（チーム）かを知るのに使う
                         printf("[DEMO] GameStart slot=%u mode=%u\n", (unsigned)gp.playerID, (unsigned)gp.mode);
@@ -662,7 +690,8 @@ int main(int argc, char** argv)
                         }
                     }
                     else if (pt == PacketType::GameState
-                        && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE)
+                        && ev.packet->dataLength >= GAME_STATE_HEADER_SIZE
+                        && !Stalled(*b, NowMs(), stallLenMs, stallEveryMs))
                     {
                         // 人数分だけ届く。人数が上限以下で、長さがぴったりのときだけ使う
                         const size_t n = ev.packet->dataLength;
@@ -1082,6 +1111,7 @@ int main(int argc, char** argv)
                     uint32_t view = 0;
                     if (cheat.oldView && b.lastServerTick > 40) view = (b.lastServerTick - 40) * VIEW_TICK_ONE;
                     else if (cheat.viewAhead && b.lastServerTick > 0) view = (b.lastServerTick + 20) * VIEW_TICK_ONE;
+                    else if (honestView && b.lastServerTick > 0) view = b.lastServerTick * VIEW_TICK_ONE;   // 止まっている間はその tick のまま
                     b.histBtn[2] = b.histBtn[1]; b.histBtn[1] = b.histBtn[0]; b.histBtn[0] = buttons;
                     b.histYaw[2] = b.histYaw[1]; b.histYaw[1] = b.histYaw[0];
                     b.histYaw[0] = yaw;

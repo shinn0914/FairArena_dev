@@ -217,6 +217,96 @@ namespace DetectorTest
         Check(r, !CountsAsViewAhead(1.0, 2.0) && CountsAsViewAhead(-17.0, 2.0), "検知: 届く前の申告は、端数を超えて新しいときだけ数える");
     }
 
+    /// @brief 申告（1/256 tick 単位）
+    uint32_t View(double tick) { return (uint32_t)(tick * VIEW_TICK_ONE); }
+
+    void Lag(Result& r)
+    {
+        ViewLag v;
+        for (uint32_t t = 100; t < 160; ++t) v.Feed(t, View(t - 10));
+        Check(r, v.Lag() == 0.0, "画面の止まり: 申告が入力と同じ速さで進む間は 0");
+
+        // 下りが止まった：申告は最後に届いた tick（149）のまま、入力だけ進む
+        for (uint32_t t = 160; t < 220; ++t) v.Feed(t, View(149));
+        Check(r, v.Lag() == 60.0, "画面の止まり: 止まっていた tick の数だけ積もる");
+        v.Feed(220, View(210));
+        Check(r, v.Lag() == 0.0, "画面の止まり: まとめて届いて今に追いつけば 0 に戻る");
+
+        // 止まっている途中に、遅れた1つだけ届いた（申告が少しだけ進んだ）
+        for (uint32_t t = 221; t < 261; ++t) v.Feed(t, View(210));
+        v.Feed(261, View(215));
+        for (uint32_t t = 262; t < 281; ++t) v.Feed(t, View(215));
+        Check(r, v.Lag() == 60.0 - 5.0, "画面の止まり: 途中で1つだけ届いても、止まっていた長さは消えない");
+
+        // 申告の表示の速さが ±5% 揺れる（Net/TickClock）。追いついている間は 0 のまま
+        ViewLag w;
+        for (uint32_t t = 0; t < 60; ++t) w.Feed(1000 + t, View(990.0 + t * 1.05));
+        Check(r, w.Lag() == 0.0, "画面の止まり: 表示が少し速く進む間は 0 のまま");
+        for (uint32_t t = 60; t < 120; ++t) w.Feed(1000 + t, View(990.0 + 63.0 + (t - 60) * 0.95));
+        Check(r, w.Lag() > 2.9 && w.Lag() < 3.1, "画面の止まり: 少し遅く進んだ分だけ積もる");
+
+        // 撃つ入力だけ 40 tick 古い tick を申告する改造：申告が戻った分は止まりにしない
+        ViewLag c;
+        for (uint32_t t = 500; t < 560; ++t) c.Feed(t, View(t - 10));
+        c.Feed(560, View(560 - 50));
+        Check(r, c.Lag() == 1.0 && CountsAsOldView(50.0, 17.0, c.Lag()), "画面の止まり: 申告が戻った分は差し引かない（撃つときだけ古くする改造は数える）");
+
+        w.Feed(1200, 0);
+        Check(r, w.Lag() == 0.0, "画面の止まり: 申告が無ければ測り直す");
+        w.Feed(1201, View(1190));
+        w.Feed(1260, View(1190));
+        w.Feed(30, View(20));
+        Check(r, w.Lag() == 0.0, "画面の止まり: 入力の番号が戻ったら測り直す");
+
+        // 11/16 22:50 の記録の値（止まっていた長さは、ふだんの巻き戻しを除いた分）
+        Check(r, CountsAsOldView(42.0, 17.0) && !CountsAsOldView(42.0, 17.0, 31.0),
+            "検知: 止まっていた分を差し引けば、11/16 の1回目（back=42 limit=17）は数えない");
+        Check(r, CountsAsOldView(117.0, 41.0) && !CountsAsOldView(117.0, 41.0, 82.0),
+            "検知: 止まっていた分を差し引けば、11/16 の3回目（back=117 limit=41）も数えない");
+        Check(r, CountsAsOldView(45.0, 16.6, 0.0), "検知: 止まっていなければ、今までどおり数える");
+    }
+
+    /**
+     * @brief 6 tick おきに撃ちながら、下りが止まる（11/16 22:50 の形：約1秒と約1.6秒、4秒あけて）。
+     *        ふだんの巻き戻しは 11 tick、信用する範囲の古い端は 17 tick（11/16 の1回目の値）
+     * @param useLag 止まっていた分を差し引くか（false は直す前）
+     * @param cheat  改造のまね：止まらず、いつも 40 tick 古い tick を申告する（LoadTestClient の --cheat=old-view）
+     * @param firstLineTick 外す線に届いた tick を書く（届かなければ 0）
+     * @return 窓の中の回数の最大
+     */
+    uint32_t StallRun(bool useLag, bool cheat, uint32_t& firstLineTick)
+    {
+        const double limit = 17.0;
+        WindowCount count(OLDVIEW_WINDOW_TICKS, OLDVIEW_MERGE_TICKS);
+        ViewLag lag;
+        uint32_t maxCount = 0;
+        firstLineTick = 0;
+        double view = 0.0;
+        for (uint32_t t = 600; t < 2400; ++t)
+        {
+            const bool stalled = !cheat && ((t >= 1200 && t < 1260) || (t >= 1500 && t < 1596));
+            if (!stalled) view = (double)t - 11.0 - (cheat ? 40.0 : 0.0);
+            lag.Feed(t, View(view));
+            if (t % 6 != 0) continue;
+            const double back = (double)t - view;
+            if (back <= limit || !CountsAsOldView(back, limit, useLag ? lag.Lag() : 0.0)) continue;
+            const uint32_t n = count.Hit(t);
+            if (n > maxCount) maxCount = n;
+            if (n >= OLDVIEW_LIMIT && firstLineTick == 0) firstLineTick = t;
+        }
+        return maxCount;
+    }
+
+    void Stall(Result& r)
+    {
+        uint32_t line = 0;
+        Check(r, StallRun(false, false, line) >= OLDVIEW_LIMIT, "下りの止まり: 直す前は、止まりが2回で外す線に届いていた（11/16 の再現）");
+        Check(r, StallRun(true, false, line) == 0 && line == 0, "下りの止まり: 止まっていた分を差し引けば1回も数えない");
+        const uint32_t cheatCount = StallRun(true, true, line);
+        Check(r, cheatCount >= OLDVIEW_LIMIT && line > 0 && line - 600 <= 2 * OLDVIEW_MERGE_TICKS + 6,
+            "下りの止まり: 改造のまね（いつも 40 tick 古い）は、今までどおり約2秒で外す線に届く");
+    }
+
     void Modes(Result& r)
     {
         Mode m = Mode::Off;
@@ -266,6 +356,8 @@ void RunDetectorTests(Test::Result& r)
     DetectorTest::Window(r);
     DetectorTest::Line(r);
     DetectorTest::RewindSide(r);
+    DetectorTest::Lag(r);
+    DetectorTest::Stall(r);
     DetectorTest::Modes(r);
     DetectorTest::Admin(r);
 }

@@ -127,9 +127,41 @@ namespace Detect
     /// @brief 古い側へ引き戻した申告を、古い申告として数えるか
     /// @param declaredBack 申告した巻き戻し（tick）
     /// @param limit        引き戻した先（信用する範囲の古い端）
-    inline bool CountsAsOldView(double declaredBack, double limit) { return declaredBack - limit > OLDVIEW_MARGIN_TICKS; }
+    /// @param viewLag      クライアントの画面が止まっていた分（ViewLag、tick）。その分は古くても数えない
+    inline bool CountsAsOldView(double declaredBack, double limit, double viewLag = 0.0)
+    {
+        return declaredBack - viewLag - limit > OLDVIEW_MARGIN_TICKS;
+    }
     /// @brief 新しい側へ引き戻した申告を、届く前の tick の申告として数えるか（limit は新しい側の端）
     inline bool CountsAsViewAhead(double declaredBack, double limit) { return limit - declaredBack > VIEWAHEAD_MARGIN_TICKS; }
+
+    /**
+     * @class ViewLag
+     * @brief クライアントの画面が止まっていた長さ（tick）を、入力の流れから測る。
+     *        下りが止まると、クライアントは最後に届いた tick の姿のまま待ち、その tick を申告し続ける（外挿しない）。
+     *        画面も本当にその姿なので、申告はうそではないが、止まっている間に古くなっていく（11/16 に正直な人が外された）。
+     *        入力の tick は止まりと関係なく 1 ずつ進むので、申告の tick がそれより進まなかった分を積めば、止まっていた長さになる。
+     *        止まりが明けてまとめて届くと申告は今に追いつくので、0 に戻る。
+     *        改造で申告をずっと古くしても（いつも 40 tick 古い、など）、申告は入力と同じ速さで進むので積もらない。
+     *        申告が前より戻った分も積まない（正直なクライアントの申告は、補間のバッファの分しか戻らない）。
+     *        わざと申告を止め続ける改造は数えられないが、判定は信用する範囲まで引き戻すので得にはならない。
+     */
+    class ViewLag
+    {
+    public:
+        /// @brief 本物の入力を使うたびに呼ぶ（推測で埋めた tick では呼ばない）
+        /// @param inputTick その入力の tick
+        /// @param viewTick  その入力の申告（1/256 tick 単位、0 は申告なし）
+        void Feed(uint32_t inputTick, uint32_t viewTick);
+        /// @brief 今の遅れ（tick）
+        double Lag() const { return lag; }
+
+    private:
+        bool     have = false;
+        uint32_t lastInput = 0;
+        uint32_t lastView = 0;
+        double   lag = 0.0;
+    };
 
     /**
      * @class WindowCount
@@ -171,6 +203,7 @@ namespace Detect
         WindowCount oldView{ OLDVIEW_WINDOW_TICKS, OLDVIEW_MERGE_TICKS };
         uint32_t    oldViewInWindow = 0;   ///< 今の窓の中の古い申告の回数
         uint32_t    oldViewMax = 0;        ///< 窓の中の回数の最大
+        ViewLag     viewLag;               ///< 画面が止まっていた長さ（古い申告から差し引く）
         bool        overLine = false;      ///< 外す線を越えた（記録だけのモードでは数えるだけ）
         Kind        overLineKind = Kind::Count;
     };

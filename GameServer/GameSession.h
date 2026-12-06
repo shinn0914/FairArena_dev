@@ -458,6 +458,7 @@ private:
         uint8_t  weaponId = 0;
         uint32_t fireTick = 0;    ///< 撃った人の tick。HitResult でクライアントへ返す
         uint32_t viewTick = 0;    ///< 撃ったときに画面に出していた tick（1/256 tick 単位、0 は申告なし）
+        double   viewLag = 0.0;   ///< 撃ったときまでに画面が止まっていた長さ（tick、Detect::ViewLag）
         uint32_t queueWait = 0;   ///< その入力がキューで待った tick 数
     };
     /// @brief 1 tick に撃たれうる弾の最大数（1人が1 tick に進める入力は最大2つ）

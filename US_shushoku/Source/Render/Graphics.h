@@ -69,6 +69,12 @@ public:
     void HudFillScreen(DirectX::XMVECTORF32 color);
     /// @brief 正規化デバイス座標（-1〜1、上が +）を HUD の座標へ。3D の位置に印を出すのに使う
     DirectX::XMFLOAT2 NdcToHud(float ndcX, float ndcY) const;
+    /// @brief 真ん中が明るく、縁へ行くほど消える丸い光を (cx, cy) に描く（半径 radius）。
+    ///        色の a を 0 にすると、下の色に光を足す（重なるほど明るくなる）
+    void HudGlow(float cx, float cy, float radius, DirectX::XMVECTORF32 color);
+    /// @brief 文字列を大きさ scale で描いたときの、字の上にある点を step ごとに拾う（文字列の左上が 0,0）。
+    ///        粒を字の形に集めるのに使う。画面の外に一度描いて読み戻すので、BeginHUD の外で1回だけ呼ぶ
+    std::vector<DirectX::XMFLOAT2> HudTextPoints(const std::string& text, float scale, float step);
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
@@ -178,6 +184,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer>             lightCB;
 
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> vignetteTex; ///< 中心0→周辺1のアルファ勾配
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> glowTex;     ///< 中心1→縁0 の丸い光（HudGlow）
 
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;

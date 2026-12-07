@@ -90,10 +90,14 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
     switch (type)
     {
     case SceneType::Title:
-        if (!titleStage) titleStage = std::make_unique<TitleStage>(g, audio);
+    {
+        // 起動して初めのタイトルだけ、イントロを流す（試合から戻ったときは、すぐメニュー）
+        const bool first = !titleStage;
+        if (first) titleStage = std::make_unique<TitleStage>(g, audio);
         else titleStage->Restart();   // 戻ってきたときは、次のラウンドから流す
-        currentScene = std::make_unique<TitleScene>(g, selectedMode, audio, *titleStage);
+        currentScene = std::make_unique<TitleScene>(g, selectedMode, audio, *titleStage, first);
         break;
+    }
     case SceneType::Matchmaking:
         currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);
         break;

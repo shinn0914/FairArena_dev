@@ -103,6 +103,18 @@ void TitleStage::Restart()
     BeginRound((roundIndex + 1) % (int)rounds.size());
 }
 
+Vector3 TitleStage::SpawnOf(int slot) const
+{
+    const SpawnPoint sp = hasMap ? map.spawns[slot] : SpawnPoint{ 0, 0, 0 };
+    return Vector3((float)sp.x, -1.0f, (float)sp.z);   // BeginRound で立たせる高さと同じ
+}
+
+void TitleStage::SkipFadeIn()
+{
+    darkness = 0.0f;
+    UpdateCamera(0.0f);   // 場面の頭と同じ位置と向き（人は出現地点のままなので、BeginRound のときと同じになる）
+}
+
 void TitleStage::BeginRound(int index)
 {
     roundIndex = index;

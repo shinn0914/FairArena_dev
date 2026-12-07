@@ -1,11 +1,13 @@
 ﻿#pragma once
 #include <string>
+#include <memory>
 #include "Scene/Scene.h"
 #include "Scene/SceneType.h"
 #include "Render/Graphics.h"
 #include "UI/UiParts.h"
 #include "UI/OptionsOverlay.h"
 #include "Net/GameMode.h"
+#include "Scene/TitleIntro.h"
 
 class AudioManager;
 class TitleStage;
@@ -18,6 +20,7 @@ class TitleStage;
  *        ESC で試合中と同じ設定画面を開く（通信の経路を、つなぐ前に変えられるように。N2b）。操作の説明もそこの「操作方法」にある。
  *        後ろでは記録した試合（TitleStage）が流れる。画面の真ん中は空けて、ロゴは上、モードのカードと案内は下に置く。
  *        15秒さわらないとメニューを薄くして試合を見せ、マウスかキーで戻す（戻すときの操作では試合を始めない）。
+ *        起動して初めのタイトルだけ、メニューの前にイントロ（TitleIntro）を流す。クリックか ESC で飛ばせる。
  */
 class TitleScene : public Scene
 {
@@ -41,6 +44,9 @@ private:
     float menuAlpha = 1.0f;     ///< メニューの濃さ（1＝ふつう、0＝薄い）。なめらかに変える
     float prevMouseX = 0.0f;    ///< 前のフレームのカーソル（HUD の座標）。動いたら、さわったことにする
     float prevMouseY = 0.0f;
+    std::unique_ptr<TitleIntro> intro;   ///< 起動したときだけのイントロ。終わるか飛ばしたら消す
+    bool prevSkip = true;       ///< 飛ばすキーの立ち上がり用。起動したときに押していたキーでは飛ばさない
+    float skipFlash = 0.0f;     ///< 飛ばしたときに重ねる黒（1→0）。黒から明けて会場へ切り替える
 
     /// @brief 選べるモードの中で、dir（-1 か +1）の向きに1つ動かす。動かせなければそのまま
     void MoveSelection(int dir);
@@ -49,7 +55,8 @@ public:
     /// @param initialMode 最初に選んでおくモード（アプリを起動している間は、前に選んだもの）
     /// @param audio       設定画面の音量を反映する先
     /// @param stage       背景で流す試合
-    TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage);
+    /// @param withIntro   メニューの前にイントロを流すか（起動して初めのタイトルだけ）
+    TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage, bool withIntro);
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;

@@ -29,6 +29,8 @@ public:
 
     /// @brief 開いている間は移動・射撃の入力を止めるために使う。
     bool IsOpen() const { return open; }
+    /// @brief ESC を押したときと同じように開く（タイトルの左上のボタン）
+    void Open();
     /// @brief 「試合から抜ける」のボタンを出す（試合中だけ。版7）
     void EnableLeave(bool on) { leaveEnabled = on; }
     /// @brief 「試合から抜ける」が2回押された（1回目は確かめるだけ）。読んだら戻す

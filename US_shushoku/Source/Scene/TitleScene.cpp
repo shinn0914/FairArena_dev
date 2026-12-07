@@ -68,6 +68,21 @@ namespace
         return mx >= ACC_X && mx <= ACC_X + ACC_W && my >= ACC_Y && my <= ACC_Y + ACC_H;
     }
 
+    // ESC のボタン（左上。オプションと操作方法を開く）。右上のアカウントのボタンと高さをそろえる
+    constexpr float ESC_X = 30.0f;
+    constexpr float ESC_W = 350.0f;
+    constexpr float ESC_KEY_W = 52.0f;   // ボタンの中の、キーの形の「ESC」の幅
+
+    /// @brief カーソルが ESC のボタンに乗っているか
+    bool HoveredEsc()
+    {
+        float mx = 0.0f, my = 0.0f;
+        if (!UiParts::CursorToHud(mx, my)) return false;
+        return mx >= ESC_X && mx <= ESC_X + ESC_W && my >= ACC_Y && my <= ACC_Y + ACC_H;
+    }
+
+    constexpr float SKIP_FLASH = 0.45f;  // イントロを飛ばしたときの黒が明けるまでの秒数
+
     // さわらないときにメニューを薄くする（後ろの試合を見せる）
     constexpr float IDLE_SEC = 15.0f;    // さわらずにこの秒数たったら薄くする
     constexpr float FADE_OUT = 1.5f;     // 薄くするのにかける秒数
@@ -88,7 +103,7 @@ namespace
     }
 }
 
-TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage)
+TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& audio, TitleStage& stage, bool withIntro)
     : audio(audio), stage(stage)
 {
     // 前に選んだモードが今は選べない（開け閉めを変えた）ときは、1対1 に戻す
@@ -97,6 +112,9 @@ TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& a
 
     // ログインしていれば段位を取り直す（試合から戻ってきたときも。B2b）
     PlayerAccount::Get().RefreshMe(10.0f);
+
+    // 起動して初めのタイトルだけ、イントロを流す
+    if (withIntro) intro = std::make_unique<TitleIntro>(graphics, stage);
 }
 
 void TitleScene::MoveSelection(int dir)
@@ -113,6 +131,31 @@ void TitleScene::MoveSelection(int dir)
 void TitleScene::Update(float dt, Graphics& g)
 {
     time += dt;
+    if (skipFlash > 0.0f) skipFlash = (std::max)(0.0f, skipFlash - dt / SKIP_FLASH);
+
+    // イントロの間：背景の試合は止めておき（ラウンドの頭で待たせる）、クリック・Enter・Space・ESC で飛ばせる。
+    // 終わったら、試合を暗いところからではなく、すぐに見せる。飛ばしたキーでモードが動いたり、
+    // 試合が始まったり、設定画面が開いたりしないよう、押した扱いにしておく（設定画面はイントロの間 Update しないので、ESC もそのまま）
+    if (intro)
+    {
+        intro->Update(dt, g);
+        const bool skip = UiParts::ConfirmHeld()
+            || (GetForegroundWindow() == Input::GetWindow() && Input::KeyDown(VK_ESCAPE));
+        const bool skipped = skip && !prevSkip;
+        prevSkip = skip;
+        if (skipped) skipFlash = 1.0f;
+        if (skipped || intro->Finished())
+        {
+            intro.reset();
+            stage.SkipFadeIn();
+            menuAlpha = 1.0f;
+            idleTime = 0.0f;
+            prevLeft = prevRight = true;
+            prevConfirm = true;
+        }
+        return;
+    }
+
     stage.Update(dt);   // 背景の試合は、設定画面を開いている間も流し続ける
 
     // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
@@ -190,6 +233,9 @@ void TitleScene::Update(float dt, Graphics& g)
             toDiag = true;
             finished = true;
         }
+        // 左上のボタンをクリックしたときは、ESC と同じ設定画面を開く
+        else if (Input::KeyDown(VK_LBUTTON) && front && HoveredEsc())
+            options.Open();
         else if (!clickedClosed) finished = true;
     }
 }
@@ -201,10 +247,12 @@ void TitleScene::Draw(Graphics& g)
     g.BeginHUD();
 
     // 背景の試合の上に、周りだけ暗くする影（真ん中は透ける）を重ねて、上と下の文字を読みやすくする。
-    // メニューが薄い間は影も軽くする。場面のつなぎ目では真っ暗まで落とす
-    const float m = menuAlpha;
+    // メニューが薄い間は影も軽くする。場面のつなぎ目では真っ暗まで落とす。
+    // イントロの間は、メニューの濃さと会場の暗さをイントロが決める（最後に、そのままメニューへつながる）
+    const float m = intro ? intro->MenuAlpha() : menuAlpha;
+    const float dark = intro ? intro->Dim() : stage.Darkness();
     g.HudVignette(Rgba(0.0f, 0.0f, 0.0f, 0.5f + 0.4f * m));
-    const float dim = 1.0f - (1.0f - 0.15f * m) * (1.0f - stage.Darkness());
+    const float dim = 1.0f - (1.0f - 0.15f * m) * (1.0f - dark);
     g.HudFillScreen(Rgba(0.0f, 0.0f, 0.0f, dim));
     // 下の帯：下へ行くほど暗くして、カードと案内の下地にする（細い帯を重ねて、段が見えないようにする）。
     // 16:9 でない窓でも余りまで覆うよう、横は画面の外まで、いちばん下の帯は下の外まで描く
@@ -215,8 +263,9 @@ void TitleScene::Draw(Graphics& g)
         g.HudRect(-SCREEN_W, 432.0f + 12.0f * i, SCREEN_W * 3.0f, h, Rgba(0.0f, 0.0f, 0.0f, 0.6f * t * m));
     }
 
-    // ロゴは薄い間も半分は残す（何の画面か分かるように）
-    CenterText(g, UiText::GAME_TITLE, 45.0f, Fade(Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.5f + 0.5f * m), 2.6f);
+    // ロゴは薄い間も半分は残す（何の画面か分かるように）。イントロの間は、通信の絵と粒とロゴをイントロが描く
+    if (intro) intro->DrawHud(g);
+    else CenterText(g, UiText::GAME_TITLE, 45.0f, Fade(Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.5f + 0.5f * m), 2.6f);
 
     // モードのカード（下）。選んでいるカードは明るい縁で囲み、準備中のカードは暗くする。
     // 下の一文は勝ち方。数はサーバーと同じ表（RuleOf）から取る
@@ -256,24 +305,32 @@ void TitleScene::Draw(Graphics& g)
     if (OpenModeCount() >= 2)
         CenterText(g, UiText::MODE_HINT, 596.0f, Fade(Rgba(0.6f, 0.65f, 0.75f, 1.0f), m), 0.7f);
 
-    // 開始の案内はゆっくり点滅させ、置いてあるだけの画面でも目を引くようにする（メニューが薄い間も出す）。
+    // 開始の案内はゆっくり点滅させ、置いてあるだけの画面でも目を引くようにする（メニューが薄い間も出す。イントロの間は出てくるまで待つ）。
     // 乗算済みアルファなので色にも a を掛ける（a だけ下げても暗くならない）
-    float a = 0.55f + 0.45f * sinf(time * 3.0f);
+    float a = (0.55f + 0.45f * sinf(time * 3.0f)) * (intro ? m : 1.0f);
     CenterText(g, UiText::TITLE_START, 636.0f,
         Rgba(1.0f * a, 0.85f * a, 0.4f * a, a), 0.9f);
 
-    // 左上に、ESC で開くもの（オプションと操作方法）。右上のアカウントのボタンと高さをそろえる
-    g.HudText(UiText::TITLE_ESC_HINT, 30.0f, ACC_Y + 4.0f, Fade(Rgba(0.6f, 0.65f, 0.75f, 1.0f), m), 0.6f);
+    // ESC のボタン（左上）：キーの形の「ESC」と、開くもの（オプションと操作方法）。クリックでも開く。
+    // カーソルが乗ったら明るくする
+    const bool front = (GetForegroundWindow() == Input::GetWindow());
+    const bool escHot = front && HoveredEsc();
+    g.HudRect(ESC_X, ACC_Y, ESC_W, ACC_H, Fade(Rgba(0.0f, 0.0f, 0.0f, escHot ? 0.8f : 0.45f), m));
+    g.HudRect(ESC_X + 10.0f, ACC_Y + 9.0f, ESC_KEY_W, ACC_H - 18.0f, Fade(Rgba(0.8f, 0.82f, 0.88f, 1.0f), m));
+    const float keyW = g.HudMeasure("ESC", 0.45f).x;
+    g.HudText("ESC", ESC_X + 10.0f + (ESC_KEY_W - keyW) * 0.5f, ACC_Y + 10.0f, Fade(Rgba(0.05f, 0.06f, 0.09f, 1.0f), m), 0.45f);
+    g.HudText(UiText::TITLE_ESC_HINT, ESC_X + ESC_KEY_W + 22.0f, ACC_Y + 4.0f,
+        Fade(escHot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), m), 0.6f);
 
     // 接続診断のボタン。カーソルが乗ったら明るくする
-    const bool hot = (GetForegroundWindow() == Input::GetWindow()) && HoveredDiag();
+    const bool hot = front && HoveredDiag();
     g.HudRect(DIAG_X, DIAG_Y, DIAG_W, DIAG_H, Fade(Rgba(0.0f, 0.0f, 0.0f, hot ? 0.8f : 0.45f), m));
     const float labelW = g.HudMeasure(UiText::DIAG_TITLE, 0.6f).x;
     g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
         Fade(hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), m), 0.6f);
 
     // アカウントのボタン（右上。B2b）。ログインしていれば表示名、していなければ「ログイン / 新規登録」
-    const bool accHot = (GetForegroundWindow() == Input::GetWindow()) && HoveredAccount();
+    const bool accHot = front && HoveredAccount();
     g.HudRect(ACC_X, ACC_Y, ACC_W, ACC_H, Fade(Rgba(0.0f, 0.0f, 0.0f, accHot ? 0.8f : 0.45f), m));
     const std::string accLabel = acc.LoggedIn() ? acc.DisplayName() : std::string(UiText::ACC_BUTTON);
     const float accW = g.HudMeasure(accLabel, 0.6f).x;
@@ -288,6 +345,9 @@ void TitleScene::Draw(Graphics& g)
     }
 
     options.Draw(g);   // ESC の設定画面（閉じていれば何も描かない。N2b）
+
+    // イントロを飛ばしたときは、黒からすぐに明けて会場へ切り替える
+    if (skipFlash > 0.0f) g.HudFillScreen(Rgba(0.0f, 0.0f, 0.0f, skipFlash));
 
     g.EndHUD();
 }

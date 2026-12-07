@@ -79,6 +79,14 @@ void OptionsOverlay::SetNormalized(int index, float t)
         + t * (GameSettings::FOV_MAX - GameSettings::FOV_MIN);
 }
 
+void OptionsOverlay::Open()
+{
+    if (open) return;
+    open = true;
+    prevLButton = true;             // 開いたクリック（まだ押している）を、画面の中のクリックにしない
+    Input::SetWantCapture(false);   // 開いている間はカーソルを返す
+}
+
 void OptionsOverlay::Update(AudioManager& audio)
 {
     // ESC の立ち上がりで開閉する

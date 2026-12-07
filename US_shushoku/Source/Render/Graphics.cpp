@@ -272,6 +272,31 @@ bool Graphics::Initialize(HWND hwnd)
         device->CreateShaderResourceView(vtex.Get(), nullptr, vignetteTex.GetAddressOf());
     }
 
+    // 光のテクスチャ：中心が不透明、縁へまっすぐ薄くなって透明（HudGlow。タイトルのイントロの光）
+    {
+        constexpr int GN = 64;
+        std::vector<uint32_t> px(GN * GN);
+        for (int y = 0; y < GN; ++y)
+            for (int x = 0; x < GN; ++x)
+            {
+                float fx = (x + 0.5f) / GN * 2.0f - 1.0f;
+                float fy = (y + 0.5f) / GN * 2.0f - 1.0f;
+                float a = 1.0f - sqrtf(fx * fx + fy * fy);   // 1(中心)→0(縁)
+                if (a < 0.0f) a = 0.0f;
+                uint8_t A = (uint8_t)(a * 255.0f);
+                px[y * GN + x] = ((uint32_t)A << 24) | ((uint32_t)A << 16) | ((uint32_t)A << 8) | A;
+            }
+
+        D3D11_TEXTURE2D_DESC gd = {};
+        gd.Width = gd.Height = GN; gd.MipLevels = gd.ArraySize = 1;
+        gd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; gd.SampleDesc.Count = 1;
+        gd.Usage = D3D11_USAGE_IMMUTABLE; gd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA gsd = {}; gsd.pSysMem = px.data(); gsd.SysMemPitch = GN * 4;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> gtex;
+        device->CreateTexture2D(&gd, &gsd, gtex.GetAddressOf());
+        device->CreateShaderResourceView(gtex.Get(), nullptr, glowTex.GetAddressOf());
+    }
+
     // --- シャドウマップ（深度テクスチャ + DSV + SRV + 比較サンプラ + ライト行列CB）---
     {
         D3D11_TEXTURE2D_DESC shd = {};
@@ -641,6 +666,64 @@ DirectX::XMFLOAT2 Graphics::HudMeasure(const std::string& text, float scale)
     DirectX::XMVECTOR size = spriteFont->MeasureString(w.c_str());
     return DirectX::XMFLOAT2(DirectX::XMVectorGetX(size) * scale,
         DirectX::XMVectorGetY(size) * scale);
+}
+
+void Graphics::HudGlow(float cx, float cy, float radius, DirectX::XMVECTORF32 color)
+{
+    // 64x64 のテクスチャの真ん中を (cx, cy) に合わせ、直径 2*radius に広げる（位置は小数のまま。動く光が1画素ずつ跳ねない）
+    const float s = radius / 32.0f;
+    spriteBatch->Draw(glowTex.Get(), DirectX::XMFLOAT2(cx, cy), nullptr, color,
+        0.0f, DirectX::XMFLOAT2(32.0f, 32.0f), DirectX::XMFLOAT2(s, s));
+}
+
+std::vector<DirectX::XMFLOAT2> Graphics::HudTextPoints(const std::string& text, float scale, float step)
+{
+    std::vector<DirectX::XMFLOAT2> points;
+    const DirectX::XMFLOAT2 size = HudMeasure(text, scale);
+    const UINT w = (UINT)ceilf(size.x);
+    const UINT h = (UINT)ceilf(size.y);
+    if (w == 0 || h == 0 || step < 1.0f) return points;
+
+    // 字を描く先（画面には出さない）と、CPU で読むための写し先
+    D3D11_TEXTURE2D_DESC td = {};
+    td.Width = w; td.Height = h; td.MipLevels = td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> target, staging;
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> targetRTV;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, target.GetAddressOf()))) return points;
+    if (FAILED(device->CreateRenderTargetView(target.Get(), nullptr, targetRTV.GetAddressOf()))) return points;
+    td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    if (FAILED(device->CreateTexture2D(&td, nullptr, staging.GetAddressOf()))) return points;
+
+    // 白で描く。SpriteBatch は今のビューポートで座標を決めるので、描く先と同じ大きさにする
+    const float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    context->OMSetRenderTargets(1, targetRTV.GetAddressOf(), nullptr);
+    context->ClearRenderTargetView(targetRTV.Get(), clear);
+    D3D11_VIEWPORT vp = {};
+    vp.Width = (float)w; vp.Height = (float)h; vp.MaxDepth = 1.0f;
+    context->RSSetViewports(1, &vp);
+    const std::wstring wtext = Utf8ToWide(text);
+    spriteBatch->Begin();
+    spriteFont->DrawString(spriteBatch.get(), wtext.c_str(), DirectX::XMFLOAT2(0.0f, 0.0f),
+        DirectX::Colors::White, 0.0f, DirectX::XMFLOAT2(0.0f, 0.0f), scale);
+    spriteBatch->End();
+
+    // いつもの描画先へ戻す
+    context->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get());
+    SetMainViewport();
+
+    // 読み戻して、字の上（不透明さが半分より上）の点を step ごとに拾う
+    context->CopyResource(staging.Get(), target.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (FAILED(context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return points;
+    const uint8_t* bytes = (const uint8_t*)mapped.pData;
+    for (float y = step * 0.5f; y < (float)h; y += step)
+        for (float x = step * 0.5f; x < (float)w; x += step)
+            if (bytes[(UINT)y * mapped.RowPitch + (UINT)x * 4 + 3] > 128)
+                points.push_back(DirectX::XMFLOAT2(x, y));
+    context->Unmap(staging.Get(), 0);
+    return points;
 }
 void Graphics::DrawTextUI(const std::string& text, int x, int y)
 {

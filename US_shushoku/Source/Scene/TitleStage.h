@@ -35,6 +35,17 @@ public:
     /// @brief 場面のつなぎ目で画面を暗くする量（0〜1）。TitleScene が HUD で黒を重ねる
     float Darkness() const { return darkness; }
 
+    /// @brief 起動したときのイントロ（TitleIntro）が、このカメラを動かす。イントロの間は Update を呼ばず、ラウンドの頭で待たせる
+    Camera& GetCamera() { return camera; }
+    /// @brief カメラが見ている点。イントロのカメラは、最後に場面の頭の位置からここを見る
+    DirectX::SimpleMath::Vector3 LookAtPoint() const { return lookAt; }
+    /// @brief slot 番の人の出現地点（足元）。記録が読めないときは真ん中
+    DirectX::SimpleMath::Vector3 SpawnOf(int slot) const;
+    /// @brief 記録した試合のモード（イントロで、チームの色を分けるのに使う）
+    GameMode Mode() const { return mode; }
+    /// @brief イントロの後：暗いところからではなく、すぐに見せる。カメラも場面の頭の位置へ戻す（イントロを飛ばしたとき用）
+    void SkipFadeIn();
+
 private:
     /// @brief 1ラウンド分。packets の [first, last] を流す。時刻は記録の頭からの ms
     struct Round

@@ -2,6 +2,7 @@
  * @file OptionsOverlay.h
  * @brief 試合中とタイトルで開く設定画面。感度と音量をマウスで調整し、画面に出す数字の出し方と、
  *        表示（ウィンドウ／全画面）と、通信の経路（自動／いつも中継、N2b）を選ぶ。
+ *        見出しのタブで「操作方法」のページに切り替えられる（タイトルにあった操作の説明を、ここへまとめた）。
  */
 #pragma once
 
@@ -40,6 +41,7 @@ private:
     void  SetNormalized(int index, float t);
 
     bool open = false;
+    int  page = 0;              ///< 見ているページ（0＝オプション、1＝操作方法）。閉じても覚えておく
     bool captureWhenClosed = true;
     bool prevEsc = true;        ///< ESC の立ち上がり検出用。作った時点で押していた ESC（マッチングを ESC でやめた直後）では開かない
     bool prevLButton = false;   ///< 左ボタンの立ち上がり検出用

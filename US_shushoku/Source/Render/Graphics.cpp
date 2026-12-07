@@ -13,10 +13,13 @@
 
 Graphics::~Graphics()
 {
-    // ImGui 破棄（生成と逆順）
+    // ImGui 破棄（生成と逆順）。作るのは開発用のときだけなので、片付けも同じ条件にする
+    // （Release で作っていない物を片付けると、閉じるときに落ちていた）
+#if DEV_TOOLS
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
+#endif
 }
 
 bool Graphics::Initialize(HWND hwnd)

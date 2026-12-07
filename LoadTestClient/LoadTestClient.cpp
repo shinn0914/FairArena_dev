@@ -34,6 +34,10 @@
  *                       （10秒に1回ありえない値）、speed（シムを速く回す）、old-view・view-ahead（古い・届く前の tick を
  *                       見ていたと申告）。Debug ビルドで、手元のサーバー（127.x）相手のときだけ効く
  *   --cheat-speed=R     speed のときの速さ（既定 1.1 倍）
+ *   --honest-view       クライアントと同じく「見ていた tick」を申告する（届いたいちばん新しい GameState の tick）。
+ *                       申告の無いボットは古い申告の検知に掛からないので、正直な人の試験に使う
+ *   --stall=MS,S        試合が始まって S 秒ごとに、MS の間だけ届いた GameState を使わない（下りが止まったまね）。
+ *                       その間の申告は最後に届いた tick のまま（クライアントと同じ）。--honest-view と組む
  *   --leave-at=S        試合が始まって S 秒たったら、自分で試合から抜ける（LeaveMatch。版7の試験。--demo なら並び直す）
  *   --resume-leave      試合の途中で切れたら、戻らずに抜ける（JoinSession の leave。版7の試験。--demo と一緒に使う）
  */

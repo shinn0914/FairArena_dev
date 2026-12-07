@@ -2,7 +2,7 @@
   libjuice（STUN の部品）を上流のソースから用意し、US_shushoku\thirdparty\libjuice に置く。
   接続診断（ネットワーク設計書の N1）で、RelayServer の STUN の受け口（juice_server）に使う。
   クライアントの STUN の問い合わせは、Binding だけを Shared/Net/Stun.h に書いてある（libjuice は使わない）。
-    libjuice : 1.7.4（2026-09-26 のリリース、コミット b89c792）
+    libjuice : 1.7.5（2026-11-20 のリリース、コミット 4fa015b）
   EC2 では同じソースを gcc でビルドするので（remote_deploy.sh）、ソース（include と src）も
   リポジトリに置く。中身は書き換えない。手元の RelayServer 用の静的ライブラリ（/MD・/MDd）も、ここで作る。
 
@@ -21,10 +21,10 @@ $ProgressPreference = 'SilentlyContinue'   # 進み具合の表示を出すと�
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $out = Join-Path $repo 'US_shushoku\thirdparty\libjuice'
 
-# 1.7.4 のリリースのコミット。2026-11-02 に2回取って、同じ SHA-256 になることを確かめた
-$commit = 'b89c792e3612faf2f12cf35bcc56857313a06be3'
+# 1.7.5 のリリースのコミット。2026-12-07 に2回取って、同じ SHA-256 になることを確かめた
+$commit = '4fa015bb029c254443e01f1ead24360df40ceb2e'
 $file = @{ Name = "libjuice-$commit.tar.gz"
-           Sha256 = '713b22174e8cb2e06538fa9bac2650bda21b83c86f5128813ab4dcf8f5bea9ed'
+           Sha256 = '0178a47ffd103cc8735b8927a10af2d4ce25c2fb426b27af4bfe417b76c07485'
            Url = "https://github.com/paullouisageneau/libjuice/archive/$commit.tar.gz" }
 
 # 外のコマンドを動かし、失敗したら止める
@@ -63,9 +63,12 @@ $juiceSrc = Join-Path $src "libjuice-$commit"
 
 # ===== ビルド =====
 # 上流の CMake の静的ライブラリ（juice-static）を使う。実行時ライブラリは CMake の既定の /MD・/MDd。
-# Debug のデバッグ情報は .lib に埋め込む（/Z7）。.pdb を別に持たずに済む
+# Debug のデバッグ情報は .lib に埋め込む（/Z7）。.pdb を別に持たずに済む。
+# 1.7.5 から上流の CMake の決まりが新しくなり、/Z7 を書いても .pdb に出す指定（/Zi）が勝つので、
+# CMAKE_MSVC_DEBUG_INFORMATION_FORMAT でも埋め込みを指定する（Debug だけ。Release にはデバッグ情報を入れない）
 Invoke-Tool $cmake @('-S', $juiceSrc, '-B', $build, '-G', 'Visual Studio 17 2022', '-A', 'x64',
-    '-DBUILD_SHARED_LIBS=OFF', '-DNO_TESTS=ON', '-DCMAKE_C_FLAGS_DEBUG=/MDd /Z7 /Ob0 /Od /RTC1')
+    '-DBUILD_SHARED_LIBS=OFF', '-DNO_TESTS=ON', '-DCMAKE_C_FLAGS_DEBUG=/MDd /Z7 /Ob0 /Od /RTC1',
+    '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$<$<CONFIG:Debug>:Embedded>')
 foreach ($config in 'Release', 'Debug') {
     Invoke-Tool $cmake @('--build', $build, '--config', $config, '--target', 'juice-static', '--', '/m', '/v:minimal', '/nologo')
 }

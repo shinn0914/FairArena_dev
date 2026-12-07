@@ -5,8 +5,13 @@
 #include <string>
 #include <map>
 #include <DirectXMath.h>
+// assimp 6.0.6 のヘッダーは std::numeric_limits<T>::max() を使う。d3d11.h から来る Windows の max マクロが
+// あると書き換えられてコンパイルできないので、assimp を読む間だけ max を外し、読んだら元に戻す
+#pragma push_macro("max")
+#undef max
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
+#pragma pop_macro("max")
 #include "World/Camera.h"
 
 class Graphics;

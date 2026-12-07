@@ -2,7 +2,7 @@
   クライアントの Release を静的な実行時ライブラリ（/MT）でビルドするため、クライアントが使う部品を
   /MT の Release でビルドし直し、US_shushoku\thirdparty\<部品>\lib\MT に置く。
   サーバーと、クライアントの Debug は、今までどおり lib の直下の /MD・/MDd のものを使う。
-    ENet・zlib・assimp : build_thirdparty.ps1 と同じ版・同じパッチ・同じ設定
+    ENet・zlib・assimp : build_thirdparty.ps1 と同じ版・同じ設定
     libsodium          : build_libsodium.ps1 と同じコミット・同じ構成（ReleaseLIB）
     DirectXTK          : NuGet の directxtk_desktop_win10 2026.5.8.1 と同じ may2026（コミット 5a8f5d0）。
                          ヘッダーは NuGet のものをそのまま使う（may2026 のソースと1つ残らず同じ）。
@@ -13,7 +13,7 @@
   上の2つの台本で部品の版を上げたときは、こちらも同じ版に直す。
   取ってくるファイルは -Work の dl に置き（ほかの台本と同じ場所。取ってあれば使い回す）、
   SHA-256 が合わなければ止まる。ビルドは -Work の mt の中で行い、リポジトリには lib だけを書く。
-  要るもの：Visual Studio 2022（C++ と CMake）、git（パッチを当てる）。
+  要るもの：Visual Studio 2022（C++ と CMake）。
 #>
 param(
     [string]$Work = (Join-Path $env:LOCALAPPDATA 'fa_thirdparty'))
@@ -31,12 +31,10 @@ $dxtkCommit = '5a8f5d01cc1328e6451b588617c9985fa5a2a8ab'
 $files = @(
     @{ Name = "enet-$enetCommit.zip"; Dir = 'enet'; Sha256 = 'f01da8ea686147d04bb8524d580dc26b44015b9b7f0ddde012a357e2e3a35fde'
        Url = "https://github.com/lsalzman/enet/archive/$enetCommit.zip" },
-    @{ Name = 'zlib-1.3.2.tar.gz'; Dir = 'zlib'; Sha256 = 'bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16'
-       Url = 'https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz' },
-    @{ Name = 'assimp-6.0.5.zip'; Dir = 'assimp'; Sha256 = '89e477e89df739ecc7dd21874897ac2e70c8944eb1074fbdbbdbf4dd2de6a403'
-       Url = 'https://github.com/assimp/assimp/archive/refs/tags/v6.0.5.zip' },
-    @{ Name = '3347c45.patch'; Dir = ''; Sha256 = '6832b7c5a09ac0ab36b431fa1b297fb1cd0b440409a4805d04f30573c1fbf576'
-       Url = 'https://github.com/assimp/assimp/commit/3347c45.patch' },
+    @{ Name = 'zlib-1.4.tar.gz'; Dir = 'zlib'; Sha256 = '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
+       Url = 'https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz' },
+    @{ Name = 'assimp-6.0.6.zip'; Dir = 'assimp'; Sha256 = '951667a2d0f2068456a34ef017645d82e0f3d0eabc36440384fbe3054f665407'
+       Url = 'https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.zip' },
     @{ Name = "libsodium-$sodiumCommit.tar.gz"; Dir = 'sodium'; Sha256 = '54779b792b48232c5b759f1acb78c0c7b7871255667187b84c4f54594e9d5a40'
        Url = "https://github.com/jedisct1/libsodium/archive/$sodiumCommit.tar.gz" },
     @{ Name = "DirectXTK-$dxtkCommit.zip"; Dir = 'dxtk'; Sha256 = '778b4665157da645664fe4f03e450b2b95005ca077f765c5b989a1caa15fe1ea'
@@ -54,7 +52,6 @@ if (-not $vs) { throw 'Visual Studio (C++) not found' }
 $cmake = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 $msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
 foreach ($p in $cmake, $msbuild) { if (-not (Test-Path -LiteralPath $p)) { throw "not found: $p" } }
-$git = (Get-Command git).Source
 
 # ===== 取ってくる・確かめる =====
 $dl = Join-Path $Work 'dl'
@@ -103,13 +100,12 @@ Invoke-Tool $cmake (@('-S', $zlibSrc, '-B', $zlibBuild) + $cmakeArgs + @('-DZLIB
 Invoke-Tool $cmake @('--build', $zlibBuild, '--config', 'Release')
 Invoke-Tool $cmake @('--install', $zlibBuild, '--config', 'Release', '--prefix', $zlibOut)
 
-Invoke-Tool $git @('-C', $assimpSrc, 'apply', '--verbose', (Join-Path $dl '3347c45.patch'))
 $assimpBuild = Join-Path $build 'assimp'
 Invoke-Tool $cmake (@('-S', $assimpSrc, '-B', $assimpBuild) + $cmakeArgs + @(
     '-DBUILD_SHARED_LIBS=OFF',
     '-DASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT=OFF', '-DASSIMP_BUILD_GLTF_IMPORTER=ON', '-DASSIMP_BUILD_OBJ_IMPORTER=ON',
     '-DASSIMP_NO_EXPORT=ON', '-DASSIMP_INSTALL_PDB=OFF',
-    '-DASSIMP_BUILD_ZLIB=OFF', "-DZLIB_INCLUDE_DIR=$zlibOut\include", "-DZLIB_LIBRARY_REL=$zlibOut\lib\zs.lib",
+    '-DASSIMP_BUILD_ZLIB=OFF', "-DZLIB_INCLUDE_DIR=$zlibOut\include", "-DZLIB_LIBRARY_REL=$zlibOut\lib\libzs.lib",
     '-DASSIMP_BUILD_TESTS=OFF', '-DASSIMP_BUILD_ASSIMP_TOOLS=OFF', '-DASSIMP_BUILD_SAMPLES=OFF',
     '-DASSIMP_INSTALL=OFF', '-DASSIMP_WARNINGS_AS_ERRORS=OFF', '-DASSIMP_BUILD_USE_CCACHE=OFF',
     '-DASSIMP_IGNORE_GIT_HASH=ON'))
@@ -139,7 +135,7 @@ Invoke-Tool $msbuild (@((Join-Path $dxtkSrc 'DirectXTK_Desktop_2022_Win10.vcxpro
 $copies = [ordered]@{
     'enet\lib\MT\enet.lib'               = Join-Path $enetBuild 'Release\enet.lib'
     'assimp\lib\MT\assimp-vc143-mt.lib'  = Join-Path $assimpBuild 'lib\Release\assimp-vc143-mt.lib'
-    'assimp\lib\MT\zlib.lib'             = Join-Path $zlibOut 'lib\zs.lib'
+    'assimp\lib\MT\zlib.lib'             = Join-Path $zlibOut 'lib\libzs.lib'
     'libsodium\lib\MT\libsodium.lib'     = Join-Path $sodiumSrc 'bin\x64\Release\v143\static\libsodium.lib'
     'directxtk\lib\MT\DirectXTK_MT.lib'  = Join-Path $dxtkSrc 'Bin\Desktop_2022_Win10\x64\Release\DirectXTK.lib'
     'directxtk\LICENSE.txt'              = Join-Path $dxtkSrc 'LICENSE'

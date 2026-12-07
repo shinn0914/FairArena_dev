@@ -76,7 +76,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.]
 
 
 ----------------------------------------
-libjuice 1.7.4（リリースのコミット b89c792、2026-09-26。RelayServer の STUN の受け口だけが使う）
+libjuice 1.7.5（リリースのコミット 4fa015b、2026-11-20。RelayServer の STUN の受け口だけが使う）
 https://github.com/paullouisageneau/libjuice
 Mozilla Public License 2.0
 ----------------------------------------
@@ -89,7 +89,7 @@ https://mozilla.org/MPL/2.0/ でも読める。]
 
 
 ----------------------------------------
-cpp-httplib 0.64.0（タグ v0.64.0 のコミット 24e58ce、2026-10-29。RelayServer の 443番の中継の WebSocket の受け口と、RankServer の管理ページの HTTP が使う）
+cpp-httplib 0.67.0（タグ v0.67.0 のコミット 7800c3d、2026-11-18。RelayServer の 443番の中継の WebSocket の受け口と、RankServer の管理ページの HTTP が使う）
 https://github.com/yhirose/cpp-httplib
 MIT License
 ----------------------------------------
@@ -107,7 +107,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ----------------------------------------
-Open Asset Import Library (assimp) 6.0.5（上流の修正 3347c45 を当てたもの）
+Open Asset Import Library (assimp) 6.0.6（タグ v6.0.6 のコミット a79ff6b、2026-11-09。前に当てていた上流の修正 3347c45 も入っている）
 https://github.com/assimp/assimp
 BSD 3-Clause License
 ----------------------------------------
@@ -193,9 +193,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.]
 
 assimp は静的ライブラリにしているので、次の部品も assimp と一緒にゲームに入る。
 ライセンスの全文は US_shushoku/thirdparty/assimp/licenses/ にある（tools/build_thirdparty.ps1 が置く）。
-  - zlib 1.3.2（zlib License）: zlib.txt
+  - zlib 1.4（zlib License）: zlib.txt
   - minizip / unzip（zlib License）: minizip.txt
-  - pugixml 1.15（MIT License）: pugixml.txt
+  - pugixml 1.16（MIT License）: pugixml.txt
   - RapidJSON（MIT License）: rapidjson.txt
   - Open3DGC（MIT License）: open3dgc.txt
   - OpenDDL-Parser（MIT License）: openddlparser.txt

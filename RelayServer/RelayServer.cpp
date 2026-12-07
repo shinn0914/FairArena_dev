@@ -247,7 +247,8 @@ namespace
                 if (++idleSec >= IDLE_SEC) { reason = "何も来ない"; ws.close(httplib::ws::CloseStatus::GoingAway, "idle"); break; }
                 continue;
             }
-            if (r == httplib::ws::Fail) break;
+            // httplib 0.67.0 から、stop() が読み待ちの WebSocket を閉じる（1001）。止めの合図の後に Fail で起きたら、止めたのはこちら
+            if (r == httplib::ws::Fail) { if (StopSignal::Requested()) reason = "中継の停止"; break; }
             idleSec = 0;
             if (r == httplib::ws::Text) { reason = "文字のメッセージ"; ws.close(httplib::ws::CloseStatus::UnsupportedData, "binary only"); break; }
             uint16_t port = 0;

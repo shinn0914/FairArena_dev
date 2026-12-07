@@ -20,6 +20,7 @@ namespace UiText
     constexpr const char* GAME_TITLE = "FAIR ARENA";
     constexpr const char* TITLE_START = "クリックまたは Enter でスタート";
     constexpr const char* MODE_HINT = "← → でモードを選ぶ";   // 選べるモードが2つ以上のときだけ出す
+    constexpr const char* TITLE_ESC_HINT = "ESC：オプション / 操作方法";   // タイトルの左上。操作の説明は ESC の画面にある
     constexpr const char* MODE_SOON = "準備中";
 
     /// @brief モードの名前（タイトルのカードと、マッチング中の表示）

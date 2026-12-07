@@ -21,6 +21,10 @@ namespace
     // 画面に出す数字の9行を右の列に置くので、パネルを横に広げ、スライダーは左の列にした（H2。S で Encryption を足した）
     constexpr float PANEL_X = 60.0f, PANEL_Y = 60.0f;
     constexpr float PANEL_W = 1160.0f, PANEL_H = 600.0f;
+    // 見出しのタブ（オプション／操作方法）。右の列（表示・通信の経路）にぶつからない大きさにする。当たりは字のあるあたり
+    constexpr float TAB_X[2] = { 90.0f, 360.0f };
+    constexpr float TAB_Y = PANEL_Y + 26.0f, TAB_W = 240.0f, TAB_H = 60.0f;
+    constexpr float TAB_SCALE = 1.1f;
     constexpr float BAR_X = 100.0f, BAR_W = 460.0f, BAR_H = 14.0f;
     constexpr float BAR_Y[3] = { 260.0f, 390.0f, 520.0f };   ///< 130px 間隔
     constexpr int   SLIDER_COUNT = 3;
@@ -97,6 +101,18 @@ void OptionsOverlay::Update(AudioManager& audio)
     bool  hasCursor = UiParts::CursorToHud(mx, my);
     bool  lb = Input::KeyDown(VK_LBUTTON);
 
+    // 見出しのタブを押した瞬間に、ページを切り替える
+    if (hasCursor && lb && !prevLButton)
+        for (int i = 0; i < 2; ++i)
+            if (mx >= TAB_X[i] && mx <= TAB_X[i] + TAB_W && my >= TAB_Y && my <= TAB_Y + TAB_H) page = i;
+    // 操作方法のページには、押せるものが無い
+    if (page != 0)
+    {
+        dragging = -1;
+        prevLButton = lb;
+        return;
+    }
+
     // 押した瞬間だけ、どのスライダーを掴んだか・どのボタンを押したかを決める
     if (hasCursor && lb && !prevLButton)
     {
@@ -170,9 +186,23 @@ void OptionsOverlay::Draw(Graphics& g)
     g.HudFillScreen(RGBA(0.0f, 0.0f, 0.0f, 0.45f));
     g.HudRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, RGBA(0.08f, 0.09f, 0.12f, 0.95f));
 
-    g.HudText(UiText::OPTIONS, PANEL_X + 30, PANEL_Y + 26, RGBA(1, 1, 1, 1), 1.3f);
+    // 見出しはタブ。見ているページは白で下に線、もう一方は灰色（クリックで切り替える）
+    const char* tabs[2] = { UiText::OPTIONS, UiText::CONTROLS };
+    for (int i = 0; i < 2; ++i)
+    {
+        const bool sel = (page == i);
+        g.HudText(tabs[i], TAB_X[i], TAB_Y, sel ? RGBA(1, 1, 1, 1) : RGBA(0.45f, 0.5f, 0.55f, 1.0f), TAB_SCALE);
+        if (sel) g.HudRect(TAB_X[i], TAB_Y + TAB_H + 4.0f, g.HudMeasure(tabs[i], TAB_SCALE).x, 4.0f, RGBA(0.25f, 0.70f, 1.00f, 1.0f));
+    }
     g.HudText(UiText::OPTIONS_CLOSE, PANEL_X + 30, PANEL_Y + PANEL_H - 70,
         RGBA(0.6f, 0.65f, 0.7f, 1.0f), 0.8f);
+
+    // 操作方法のページ：キーの一覧だけ（見出しはタブにあるので、枠の中には出さない）
+    if (page == 1)
+    {
+        UiParts::ControlsPanel(g, 230.0f, false);
+        return;
+    }
 
     // 試合から抜ける（試合中だけ、版7）。1回押すと赤くなり、文字が確かめる文に変わる
     if (leaveEnabled)

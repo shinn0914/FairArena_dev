@@ -32,8 +32,9 @@ namespace UiParts
 
     /// @brief 操作の説明の枠。GameScene と OptionsOverlay が読むキーをそのまま並べているので、
     ///        そちらを変えたらこちらも合わせること。
-    /// @param top  枠の上端の y
-    inline void ControlsPanel(Graphics& g, float top)
+    /// @param top      枠の上端の y
+    /// @param heading  枠の中に「操作方法」の見出しを出すか（オプションの画面では、タブが見出しなので出さない）
+    inline void ControlsPanel(Graphics& g, float top, bool heading = true)
     {
         static const char* const rows[][2] =
         {
@@ -48,13 +49,14 @@ namespace UiParts
         const float rowH = 36.0f;
         const float w = 480.0f;
         const float x = (SCREEN_W - w) * 0.5f;
-        const float h = 60.0f + rowH * count + 8.0f;
+        const float head = heading ? 60.0f : 20.0f;   // 1行目より上の高さ
+        const float h = head + rowH * count + 8.0f;
 
         g.HudRect(x, top, w, h, Rgba(0.0f, 0.0f, 0.0f, 0.45f));
-        g.HudText(UiText::CONTROLS, x + 24.0f, top + 14.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.7f);
+        if (heading) g.HudText(UiText::CONTROLS, x + 24.0f, top + 14.0f, Rgba(0.6f, 0.65f, 0.75f, 1.0f), 0.7f);
         for (int i = 0; i < count; ++i)
         {
-            float y = top + 60.0f + rowH * i;
+            float y = top + head + rowH * i;
             g.HudText(rows[i][0], x + 40.0f, y, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.75f);
             g.HudText(rows[i][1], x + 270.0f, y, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.75f);
         }

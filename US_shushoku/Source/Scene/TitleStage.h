@@ -8,6 +8,7 @@
 #include "World/Camera.h"
 #include "Network/DemoFile.h"
 #include "Net/Packets.h"
+#include "Scene/TitleEffects.h"
 
 class Graphics;
 class AudioManager;
@@ -29,7 +30,7 @@ public:
 
     void Update(float dt);
 
-    /// @brief 3D を描く（影・空・会場・プレイヤー・弾・銃口の光）。HUD はこの後で TitleScene が描く
+    /// @brief 3D を描く（影・空・会場・プレイヤー・弾・銃口の光・薬莢と火花）。HUD はこの後で TitleScene が描く
     void Draw(Graphics& g);
 
     /// @brief 場面のつなぎ目で画面を暗くする量（0〜1）。TitleScene が HUD で黒を重ねる
@@ -64,6 +65,7 @@ private:
     AudioManager& audio;
     World world;
     Camera camera;
+    TitleEffects effects;   ///< 撃ったときの薬莢と火花
 
     std::vector<DemoFile::Packet> packets;
     std::vector<Round> rounds;

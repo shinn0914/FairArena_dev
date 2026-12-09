@@ -41,6 +41,7 @@ TitleStage::TitleStage(Graphics& g, AudioManager& audioRef)
     world.Initialize(g, MAX_PLAYERS);   // 自分はいないので、4人とも相手として描く
     Billboard::Initialize(g);
     Sky::Initialize(g);
+    effects.Initialize(g);
     LoadDemo(g);
     BeginRound(0);
 }
@@ -82,7 +83,11 @@ void TitleStage::LoadDemo(Graphics& g)
             inRound = false;
         }
     }
-    if (hasMap) world.SetObstacles(map, g);
+    if (hasMap)
+    {
+        world.SetObstacles(map, g);
+        effects.SetObstacles(map);
+    }
 
     // 記録が無い・ラウンドが1つも無いときは、空の会場をカメラが回るだけの場面にする（止まった画面にはしない）。
     // 人は席に割り当てないので描かれない
@@ -126,7 +131,7 @@ void TitleStage::BeginRound(int index)
     endTimer = -1.0f;
     darkness = 1.0f;
 
-    // 全員を出現地点へ（倒れていた人も立ち上がる）。前の場面の弾と、撃っていた度合いは持ち越さない
+    // 全員を出現地点へ（倒れていた人も立ち上がる）。前の場面の弾・薬莢・火花と、撃っていた度合いは持ち越さない
     for (int s = 0; s < MAX_PLAYERS; ++s)
     {
         heat[s] = 0.0f;
@@ -137,6 +142,7 @@ void TitleStage::BeginRound(int index)
         rp->SetYaw(sp.yaw * (DirectX::XM_2PI / 65536.0f));
     }
     world.GetBullets().clear();
+    effects.Clear();
 
     // カメラのレール。見ている点（撃ち合いの真ん中）の周りを、斜め上から回る。点は見ている点からの位置。
     // 場面ごとに、始まりの角度を黄金角（約137.5度）ずつずらし、回る向きを交互に変える。何周しても同じ眺めが続かない
@@ -180,6 +186,7 @@ void TitleStage::Update(float dt)
     }
 
     world.Update(dt, camera);
+    effects.Update(dt);
     UpdateCamera(dt);
 }
 
@@ -200,13 +207,14 @@ void TitleStage::Apply(const DemoFile::Packet& p)
         rp->SetNetworkState({ v.x, v.y, v.z }, v.hp, gs.seq, gs.serverTick, v.yaw, (int16_t)v.pitch);
         if (!v.fired) continue;
 
-        // 撃った：射撃のモーション・曳光弾・小さめの銃声。向きの式は GameScene と同じ（WeaponSim.h の AimDir）
+        // 撃った：射撃のモーション・曳光弾・小さめの銃声・薬莢と火花。向きの式は GameScene と同じ（WeaponSim.h の AimDir）
         rp->OnFired();
         const Vector3 from = rp->GetPosition() + Vector3(0.0f, 1.5f, 0.0f);
         const float yaw = v.yaw * (DirectX::XM_2PI / 65536.0f);
         const float pitch = v.pitch * (DirectX::XM_2PI / 65536.0f);
-        world.GetBullets().emplace_back(from,
-            Vector3(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)), BULLET_SPEED, false);
+        const Vector3 dir(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch));
+        world.GetBullets().emplace_back(from, dir, BULLET_SPEED, false);
+        effects.OnShot(rp->GetMuzzlePosition(), from, dir, BULLET_SPEED);
         audio.Play3D("gunshot", { from.x, from.y, from.z }, GUNSHOT_VOLUME);
         heat[s] += 0.35f;
     }
@@ -278,13 +286,15 @@ void TitleStage::UpdateCamera(float dt)
 
 void TitleStage::Draw(Graphics& g)
 {
-    // GameScene::Draw と同じ順：影の深度 → 空 → 会場とプレイヤーと弾
+    // GameScene::Draw と同じ順：影の深度 → 空 → 会場とプレイヤーと弾。薬莢も影を落とす
     if (g.BeginShadowPass())
     {
         world.Draw(g, camera);
+        effects.DrawCasings(g, camera);
         g.EndShadowPass();
     }
     Sky::Draw(g, camera);
+    effects.DrawCasings(g, camera);   // 曳光弾（World::Draw の最後に描く）より先に。光の後に描くと、手前の光を消してしまう
     world.Draw(g, camera);
 
     // 銃口の光。壁の陰では深度で隠れる
@@ -295,5 +305,6 @@ void TitleStage::Draw(Graphics& g)
         const Vector3 m = rp->GetMuzzlePosition();
         Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.5f, { 1.0f, 0.85f, 0.45f, 1.0f }, rp->GetMuzzleRoll());
     }
+    effects.DrawSparks(g, camera);
     DebugRenderer::Render(g, camera);   // 開発用の当たり判定の箱（試合で ON にしたまま戻ったとき）
 }

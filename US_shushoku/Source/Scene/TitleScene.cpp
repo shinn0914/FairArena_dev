@@ -40,6 +40,16 @@ namespace
         return -1;
     }
 
+    // 選んだカードの弾みと光の帯。バネの形は TitleLogo と同じ（元へ引き戻す力と、揺れを止める力）
+    constexpr float CARD_GROW = 0.06f;           ///< 選んだカードを大きくする割合
+    constexpr float CARD_LIFT = 8.0f;            ///< 選んだカードを持ち上げる量（HUD の画素）
+    constexpr float CARD_SPRING = 320.0f;        ///< バネの強さ
+    constexpr float CARD_DAMPING = 13.0f;        ///< 揺れを止める強さ
+    constexpr float CARD_KICK = 6.0f;            ///< 選び直したときに足す速さ（行き過ぎて戻る弾みを大きくする）
+    constexpr float CARD_STEP = 1.0f / 120.0f;   ///< バネを進める刻み
+    constexpr float CARD_SHINE_TIME = 0.5f;      ///< 光の帯がカードを渡りきる秒数
+    constexpr float CARD_SHINE_MARGIN = 60.0f;   ///< 帯は、カードの左右の端よりこれだけ外から外まで動く
+
     // 接続診断のボタン（右下。開始の案内とは重ならない）
     constexpr float DIAG_X = 1060.0f;
     constexpr float DIAG_Y = 662.0f;
@@ -128,6 +138,33 @@ void TitleScene::MoveSelection(int dir)
     }
 }
 
+void TitleScene::UpdateCards(float dt)
+{
+    dt = (std::min)(dt, 0.1f);
+    // 選ぶモードが変わったら（キー・カーソル・メニューが出たとき）、新しいカードを強めにはじき、光の帯を通し直す
+    const int sel = (int)selected;
+    if (sel != poppedCard)
+    {
+        cardPopSpeed[sel] += CARD_KICK;
+        cardShine = 0.0f;
+        poppedCard = sel;
+    }
+    cardShine += dt;
+
+    // バネ：選んだカードは 1 へ、ほかは 0 へ引き戻す。1/120 秒ずつ進める
+    cardStepLeft += dt;
+    while (cardStepLeft >= CARD_STEP)
+    {
+        for (int i = 0; i < MODE_COUNT; ++i)
+        {
+            const float target = (i == sel) ? 1.0f : 0.0f;
+            cardPopSpeed[i] += (CARD_SPRING * (target - cardPop[i]) - CARD_DAMPING * cardPopSpeed[i]) * CARD_STEP;
+            cardPop[i] += cardPopSpeed[i] * CARD_STEP;
+        }
+        cardStepLeft -= CARD_STEP;
+    }
+}
+
 void TitleScene::Update(float dt, Graphics& g)
 {
     time += dt;
@@ -159,6 +196,7 @@ void TitleScene::Update(float dt, Graphics& g)
 
     stage.Update(dt);   // 背景の試合は、設定画面を開いている間も流し続ける
     logo.Update(dt);
+    UpdateCards(dt);
 
     // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
     const std::string n = PlayerAccount::Get().TakeNotice();
@@ -277,20 +315,35 @@ void TitleScene::Draw(Graphics& g)
     for (int i = 0; i < MODE_COUNT; ++i)
     {
         const GameMode gm = (GameMode)i;
-        const float x = CardX(i);
         const bool sel = (gm == selected);
         const float a = MODE_OPEN[i] ? 1.0f : 0.4f;   // 乗算済みアルファなので色にも掛ける
 
-        if (sel) g.HudRect(x - 3.0f, cardY - 3.0f, CARD_W + 6.0f, cardH + 6.0f, Fade(Rgba(1.0f, 0.85f, 0.4f, 1.0f), m));
-        g.HudRect(x, cardY, CARD_W, cardH, Fade(Rgba(0.0f, 0.0f, 0.0f, sel ? 0.8f : 0.45f), m));
+        // 弾みの分だけ、カードの真ん中を中心に大きくして、少し持ち上げる。字も同じ割合で大きくする
+        const float k = 1.0f + CARD_GROW * cardPop[i];
+        const float w = CARD_W * k;
+        const float h = cardH * k;
+        const float x = CardX(i) + (CARD_W - w) * 0.5f;
+        const float y = cardY + (cardH - h) * 0.5f - CARD_LIFT * cardPop[i];
+
+        // 選んだ直後は、光の帯を左の外から右の外へ通す（動き始めと終わりはゆっくり）
+        float shineX = 0.0f, shine = 0.0f;
+        const float p = cardShine / CARD_SHINE_TIME;
+        if (sel && p > 0.0f && p < 1.0f)
+        {
+            const float e = p * p * (3.0f - 2.0f * p);
+            shineX = x - CARD_SHINE_MARGIN + (w + CARD_SHINE_MARGIN * 2.0f) * e;
+            shine = 0.6f * m;
+        }
+        if (sel) g.HudQuad(x + w * 0.5f, y + h * 0.5f, w + 6.0f, h + 6.0f, Fade(Rgba(1.0f, 0.85f, 0.4f, 1.0f), m), 0.0f);
+        g.HudShineRect(x, y, w, h, Fade(Rgba(0.0f, 0.0f, 0.0f, sel ? 0.8f : 0.45f), m), shineX, shine);
 
         const std::string name = UiText::ModeName(gm);
-        const float nameW = g.HudMeasure(name, 0.9f).x;
-        g.HudText(name, x + (CARD_W - nameW) * 0.5f, cardY + 4.0f, Fade(Rgba(a, a, a, a), m), 0.9f);
+        const float nameW = g.HudMeasure(name, 0.9f * k).x;
+        g.HudText(name, x + (w - nameW) * 0.5f, y + 4.0f * k, Fade(Rgba(a, a, a, a), m), 0.9f * k);
 
         const std::string sub = MODE_OPEN[i] ? UiText::RoundsToWin(RuleOf(gm).roundsToWin) : UiText::MODE_SOON;
-        const float subW = g.HudMeasure(sub, 0.6f).x;
-        g.HudText(sub, x + (CARD_W - subW) * 0.5f, cardY + 47.0f, Fade(Rgba(0.6f * a, 0.65f * a, 0.75f * a, a), m), 0.6f);
+        const float subW = g.HudMeasure(sub, 0.6f * k).x;
+        g.HudText(sub, x + (w - subW) * 0.5f, y + 47.0f * k, Fade(Rgba(0.6f * a, 0.65f * a, 0.75f * a, a), m), 0.6f * k);
 
         // ログインしていれば3行目に、そのモードの段位（判定中なら残りの試合数）。読めていなければ「－」（B2b）
         if (acc.LoggedIn())
@@ -298,8 +351,8 @@ void TitleScene::Draw(Graphics& g)
             const PlayerAccount::ModeInfo& info = acc.Mode(i);
             const std::string rank = !acc.HasMe() ? std::string(UiText::TIER_UNKNOWN)
                 : info.placementsLeft > 0 ? UiText::PlacementShort(info.placementsLeft) : UiText::TierText(info.tier, info.division);
-            const float rankW = g.HudMeasure(rank, 0.55f).x;
-            g.HudText(rank, x + (CARD_W - rankW) * 0.5f, cardY + 80.0f, Fade(Rgba(1.0f * a, 0.85f * a, 0.4f * a, a), m), 0.55f);
+            const float rankW = g.HudMeasure(rank, 0.55f * k).x;
+            g.HudText(rank, x + (w - rankW) * 0.5f, y + 80.0f * k, Fade(Rgba(1.0f * a, 0.85f * a, 0.4f * a, a), m), 0.55f * k);
         }
     }
 

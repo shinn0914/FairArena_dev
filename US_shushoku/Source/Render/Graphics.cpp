@@ -705,16 +705,41 @@ void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::X
     p.bandSlant = 0.8f;
     p.textTop = oy + top * s;
     p.textBottom = oy + bottom * s;
+    DrawWithLogoShader(p, [&] { drawLetters(0.0f, 0.0f, color, true); });
+}
+void Graphics::HudShineRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color, float shineX, float shine)
+{
+    if (!logoPS || !logoCB || shine <= 0.0f)
+    {
+        HudQuad(x + w * 0.5f, y + h * 0.5f, w, h, color, 0.0f);
+        return;
+    }
+    // 帯の位置と板の上下の端を、HUD の座標から実際の画面のピクセルへ（HudLogoText と同じ）。
+    // 色の変化（上から下へ白→銀）は板の色に掛かるので、黒い板では見えず、帯だけが光る
+    float s, ox, oy;
+    HudFit((float)width, (float)height, s, ox, oy);
+    LogoParams p = {};
+    p.bandX = ox + shineX * s;
+    p.bandY = oy + (y + h * 0.5f) * s;
+    p.bandWidth = 30.0f * s;
+    p.bandStrength = shine;
+    p.bandSlant = 0.8f;
+    p.textTop = oy + y * s;
+    p.textBottom = oy + (y + h) * s;
+    DrawWithLogoShader(p, [&] { HudQuad(x + w * 0.5f, y + h * 0.5f, w, h, color, 0.0f); });
+}
+void Graphics::DrawWithLogoShader(const LogoParams& p, const std::function<void()>& draw)
+{
     context->UpdateSubresource(logoCB.Get(), 0, nullptr, &p, 0, 0);
 
-    // いま溜めている HUD をいったん描き切り、ロゴのシェーダーで字を描いてから、元の描き方に戻す
+    // いま溜めている HUD をいったん描き切り、ロゴのシェーダーで描いてから、元の描き方に戻す
     spriteBatch->End();
     spriteBatch->Begin(DirectX::SpriteSortMode_Deferred, nullptr, nullptr, nullptr, nullptr, [this]
         {
             context->PSSetShader(logoPS.Get(), nullptr, 0);
             context->PSSetConstantBuffers(5, 1, logoCB.GetAddressOf());
         }, HudTransform());
-    drawLetters(0.0f, 0.0f, color, true);
+    draw();
     spriteBatch->End();
     BeginHUD();
 }

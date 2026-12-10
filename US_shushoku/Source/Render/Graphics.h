@@ -10,6 +10,7 @@
 #include <SpriteFont.h>
 #include <DirectXColors.h>
 #include <memory>
+#include <functional>
 #include<cmath>
 #include"Render/ShaderUtil.h"
 #include"Collision/Collision.h"
@@ -81,6 +82,10 @@ public:
     ///        BeginHUD と EndHUD の間で呼ぶ（中で HUD の描き方を一度切り替えて、元に戻す）
     void HudLogoText(const std::string& text, float x, float y, DirectX::XMVECTORF32 color, float scale,
         const std::vector<float>& lifts, float shineX, float shine);
+    /// @brief 板（左上 x, y・幅 w・高さ h）を描き、ロゴと同じ斜めの光の帯を板の上にだけ通す（タイトルのモードのカード）。
+    ///        位置は小数のまま描くので、少しずつ大きさを変えてもガタつかない。shineX は帯の真ん中（HUD の座標）、shine は帯の明るさ（0 なら板だけ）。
+    ///        BeginHUD と EndHUD の間で呼ぶ（中で HUD の描き方を一度切り替えて、元に戻す）
+    void HudShineRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color, float shineX, float shine);
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
@@ -196,6 +201,8 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Buffer>      logoCB;   ///< その帯の位置など（LogoParams）
     /// @brief ロゴのシェーダーへ渡す値。LogoPS.hlsl の LogoBuffer と同じ並び（すべて画面のピクセル）
     struct LogoParams { float bandX, bandY, bandWidth, bandStrength, bandSlant, textTop, textBottom, pad; };
+    /// @brief ロゴのシェーダーに p を渡して、draw の中で描く HUD をそのシェーダーで描き、元の描き方に戻す（HudLogoText・HudShineRect）
+    void DrawWithLogoShader(const LogoParams& p, const std::function<void()>& draw);
 
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;

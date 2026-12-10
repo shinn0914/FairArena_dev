@@ -9,6 +9,7 @@
 #include "Network/DemoFile.h"
 #include "Net/Packets.h"
 #include "Scene/TitleEffects.h"
+#include "Scene/TitleFlags.h"
 
 class Graphics;
 class AudioManager;
@@ -29,8 +30,10 @@ public:
     void Restart();
 
     void Update(float dt);
+    /// @brief 旗だけ動かす。イントロの間は試合を止めておくが、旗は風になびかせておく（TitleScene が呼ぶ）
+    void UpdateFlags(float dt) { flags.Update(dt); }
 
-    /// @brief 3D を描く（影・空・会場・プレイヤー・弾・銃口の光・薬莢と火花）。HUD はこの後で TitleScene が描く
+    /// @brief 3D を描く（影・空・会場・旗・プレイヤー・弾・銃口の光・薬莢と火花）。HUD はこの後で TitleScene が描く
     void Draw(Graphics& g);
 
     /// @brief 場面のつなぎ目で画面を暗くする量（0〜1）。TitleScene が HUD で黒を重ねる
@@ -66,6 +69,7 @@ private:
     World world;
     Camera camera;
     TitleEffects effects;   ///< 撃ったときの薬莢と火花
+    TitleFlags flags;       ///< 両チームの側に立てる、風になびく旗
 
     std::vector<DemoFile::Packet> packets;
     std::vector<Round> rounds;

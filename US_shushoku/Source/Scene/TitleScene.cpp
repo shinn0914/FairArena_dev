@@ -139,6 +139,7 @@ void TitleScene::Update(float dt, Graphics& g)
     if (intro)
     {
         intro->Update(dt, g);
+        stage.UpdateFlags(dt);   // 試合は止めても、旗は風になびかせておく
         const bool skip = UiParts::ConfirmHeld()
             || (GetForegroundWindow() == Input::GetWindow() && Input::KeyDown(VK_ESCAPE));
         const bool skipped = skip && !prevSkip;

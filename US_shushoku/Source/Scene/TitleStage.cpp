@@ -42,6 +42,7 @@ TitleStage::TitleStage(Graphics& g, AudioManager& audioRef)
     Billboard::Initialize(g);
     Sky::Initialize(g);
     effects.Initialize(g);
+    flags.Initialize(g);
     LoadDemo(g);
     BeginRound(0);
 }
@@ -164,6 +165,7 @@ void TitleStage::Update(float dt)
 {
     dt = (std::min)(dt, 0.1f);   // ウィンドウのドラッグなどで止まっても、場面を飛ばさない
     sceneTime += dt;
+    flags.Update(dt);
 
     const Round& r = rounds[roundIndex];
     if (endTimer < 0.0f)
@@ -286,14 +288,16 @@ void TitleStage::UpdateCamera(float dt)
 
 void TitleStage::Draw(Graphics& g)
 {
-    // GameScene::Draw と同じ順：影の深度 → 空 → 会場とプレイヤーと弾。薬莢も影を落とす
+    // GameScene::Draw と同じ順：影の深度 → 空 → 会場とプレイヤーと弾。旗と薬莢も影を落とす
     if (g.BeginShadowPass())
     {
         world.Draw(g, camera);
+        flags.Draw(g, camera);
         effects.DrawCasings(g, camera);
         g.EndShadowPass();
     }
     Sky::Draw(g, camera);
+    flags.Draw(g, camera);
     effects.DrawCasings(g, camera);   // 曳光弾（World::Draw の最後に描く）より先に。光の後に描くと、手前の光を消してしまう
     world.Draw(g, camera);
 

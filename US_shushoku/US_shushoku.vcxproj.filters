@@ -204,6 +204,9 @@
     <ClCompile Include="Source\Scene\TitleEffects.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Scene\TitleFlags.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -372,6 +375,9 @@
       <Filter>Source\Scene</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\TitleEffects.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\TitleFlags.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
   </ItemGroup>

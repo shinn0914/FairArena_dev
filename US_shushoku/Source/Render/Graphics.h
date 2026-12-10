@@ -75,6 +75,12 @@ public:
     /// @brief 文字列を大きさ scale で描いたときの、字の上にある点を step ごとに拾う（文字列の左上が 0,0）。
     ///        粒を字の形に集めるのに使う。画面の外に一度描いて読み戻すので、BeginHUD の外で1回だけ呼ぶ
     std::vector<DirectX::XMFLOAT2> HudTextPoints(const std::string& text, float scale, float step);
+    /// @brief タイトルのロゴ用の文字。字の上から下へ、白から青みがかった銀へ色を変え（金属の板のように）、
+    ///        斜めの光の帯を字の形の上にだけ重ねる。右下に薄い影もつける。lifts[i] で i 番目の字だけを上下にずらせる（空なら並べたまま）。
+    ///        shineX は帯の真ん中の位置（HUD の座標）、shine は帯の明るさ（0 で光らない）。
+    ///        BeginHUD と EndHUD の間で呼ぶ（中で HUD の描き方を一度切り替えて、元に戻す）
+    void HudLogoText(const std::string& text, float x, float y, DirectX::XMVECTORF32 color, float scale,
+        const std::vector<float>& lifts, float shineX, float shine);
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
@@ -185,6 +191,10 @@ private:
 
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> vignetteTex; ///< 中心0→周辺1のアルファ勾配
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> glowTex;     ///< 中心1→縁0 の丸い光（HudGlow）
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> logoPS;   ///< ロゴの文字（HudLogoText）：色の変化と光の帯
+    Microsoft::WRL::ComPtr<ID3D11Buffer>      logoCB;   ///< その帯の位置など（LogoParams）
+    /// @brief ロゴのシェーダーへ渡す値。LogoPS.hlsl の LogoBuffer と同じ並び（すべて画面のピクセル）
+    struct LogoParams { float bandX, bandY, bandWidth, bandStrength, bandSlant, textTop, textBottom, pad; };
 
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;

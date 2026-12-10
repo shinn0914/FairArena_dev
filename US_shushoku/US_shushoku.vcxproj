@@ -190,6 +190,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Scene\TitleEffects.cpp" />
     <ClCompile Include="Source\Scene\TitleFlags.cpp" />
     <ClCompile Include="Source\Scene\TitleIntro.cpp" />
+    <ClCompile Include="Source\Scene\TitleLogo.cpp" />
     <ClCompile Include="Source\Scene\TitleStage.cpp" />
     <ClCompile Include="Source\UI\NetStatusHud.cpp" />
     <ClCompile Include="Source\World\Block.cpp" />
@@ -250,6 +251,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Scene\TitleEffects.h" />
     <ClInclude Include="Source\Scene\TitleFlags.h" />
     <ClInclude Include="Source\Scene\TitleIntro.h" />
+    <ClInclude Include="Source\Scene\TitleLogo.h" />
     <ClInclude Include="Source\Scene\TitleStage.h" />
     <ClInclude Include="Source\UI\NetStatusHud.h" />
     <ClInclude Include="Source\UI\TextField.h" />
@@ -308,6 +310,12 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\LogoPS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
     </FxCompile>
     <FxCompile Include="Shaders\ModelPS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>

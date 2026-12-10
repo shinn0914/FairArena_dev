@@ -8,6 +8,7 @@
 #include "UI/OptionsOverlay.h"
 #include "Net/GameMode.h"
 #include "Scene/TitleIntro.h"
+#include "Scene/TitleLogo.h"
 
 class AudioManager;
 class TitleStage;
@@ -47,6 +48,7 @@ private:
     std::unique_ptr<TitleIntro> intro;   ///< 起動したときだけのイントロ。終わるか飛ばしたら消す
     bool prevSkip = true;       ///< 飛ばすキーの立ち上がり用。起動したときに押していたキーでは飛ばさない
     float skipFlash = 0.0f;     ///< 飛ばしたときに重ねる黒（1→0）。黒から明けて会場へ切り替える
+    TitleLogo logo;             ///< ロゴ（ときどき波のように弾む字と、横切る光の帯）。イントロの後から動かす
 
     /// @brief 選べるモードの中で、dir（-1 か +1）の向きに1つ動かす。動かせなければそのまま
     void MoveSelection(int dir);

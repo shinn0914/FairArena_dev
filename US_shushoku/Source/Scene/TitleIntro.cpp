@@ -513,11 +513,11 @@ void TitleIntro::DrawLogo(Graphics& g)
         g.HudQuad(p.x, p.y, size, size, Light(rgb, a), 0.0f);
     }
 
-    // 字。終わりには、メニューのロゴ（TitleScene）とぴったり同じ位置と大きさになる
+    // 字。終わりには、メニューのロゴ（TitleScene）とぴったり同じ位置と大きさ・色になる
     if (fade > 0.0f)
     {
         const float sc = BIG_SCALE * scale;
         const XMFLOAT2 textSize = g.HudMeasure(UiText::GAME_TITLE, sc);
-        g.HudText(UiText::GAME_TITLE, cx - textSize.x * 0.5f, cy - textSize.y * 0.5f, Paint(1.0f, 1.0f, 1.0f, fade), sc);
+        g.HudLogoText(UiText::GAME_TITLE, cx - textSize.x * 0.5f, cy - textSize.y * 0.5f, Paint(1.0f, 1.0f, 1.0f, fade), sc, {}, 0.0f, 0.0f);
     }
 }

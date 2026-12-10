@@ -235,6 +235,15 @@ bool Graphics::Initialize(HWND hwnd)
             L"hud.spritefont の読み込みに失敗", MB_OK);
         throw;
     }
+    // タイトルのロゴの文字（HudLogoText）のシェーダーと、帯の位置などを渡す定数バッファ。作れなければ、ふつうの白い字で描く
+    ShaderUtil::CreatePS(device.Get(), L"LogoPS.hlsl", logoPS.GetAddressOf());
+    {
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(LogoParams);
+        bd.Usage = D3D11_USAGE_DEFAULT;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        device->CreateBuffer(&bd, nullptr, logoCB.GetAddressOf());
+    }
     // 1x1白テクスチャ：HPバーやクロスヘアなど単色矩形をSpriteBatchで描くため
     {
         uint32_t white = 0xFFFFFFFF;
@@ -630,6 +639,70 @@ void Graphics::HudText(const std::string& text, float x, float y,
     spriteFont->DrawString(spriteBatch.get(), w.c_str(),
         DirectX::XMFLOAT2(x, y), color, 0.0f,
         DirectX::XMFLOAT2(0, 0), scale);
+}
+void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::XMVECTORF32 color, float scale,
+    const std::vector<float>& lifts, float shineX, float shine)
+{
+    const std::wstring w = Utf8ToWide(text);
+    if (w.empty()) return;
+    ReportMissingGlyphs(*spriteFont, w);
+
+    // 1字ずつの位置。SpriteFont が文字列を描くときと同じ並べ方（字の左の余白を足し、字の幅と送りの分だけ右へ）。
+    // 1字だけで描くと、SpriteFont は左の余白をもう一度足すので、その分を引いておく
+    std::vector<float> xs;
+    float pen = 0.0f;
+    for (wchar_t c : w)
+    {
+        const DirectX::SpriteFont::Glyph* gl = spriteFont->FindGlyph(c);
+        pen = (std::max)(0.0f, pen + gl->XOffset);
+        xs.push_back(x + (pen - (std::max)(0.0f, gl->XOffset)) * scale);
+        pen += (float)(gl->Subrect.right - gl->Subrect.left) + gl->XAdvance;
+    }
+    auto drawLetters = [&](float dx, float dy, DirectX::FXMVECTOR c, bool lifted)
+        {
+            for (size_t i = 0; i < w.size(); ++i)
+            {
+                const wchar_t one[2] = { w[i], L'\0' };
+                const float lift = (lifted && i < lifts.size()) ? lifts[i] : 0.0f;
+                spriteFont->DrawString(spriteBatch.get(), one, DirectX::XMFLOAT2(xs[i] + dx, y + dy + lift), c,
+                    0.0f, DirectX::XMFLOAT2(0.0f, 0.0f), scale);
+            }
+        };
+
+    // 影：少し右下に、薄い黒で。字が弾んでも影はその場に残す（字が浮いたように見える）
+    drawLetters(1.2f * scale, 1.5f * scale, DirectX::XMVectorSet(0.0f, 0.0f, 0.0f, 0.45f * color.f[3]), false);
+    if (!logoPS || !logoCB)
+    {
+        drawLetters(0.0f, 0.0f, color, true);
+        return;
+    }
+
+    // 帯の位置と、字の上下の端（最初の字の高さ）を、HUD の座標から実際の画面のピクセルへ（シェーダーは画面の位置で色を決める）
+    float s, ox, oy;
+    HudFit((float)width, (float)height, s, ox, oy);
+    const DirectX::SpriteFont::Glyph* cap = spriteFont->FindGlyph(w[0]);
+    const float top = y + cap->YOffset * scale;
+    const float bottom = top + (float)(cap->Subrect.bottom - cap->Subrect.top) * scale;
+    LogoParams p = {};
+    p.bandX = ox + shineX * s;
+    p.bandY = oy + (top + bottom) * 0.5f * s;
+    p.bandWidth = 14.0f * scale * s;
+    p.bandStrength = shine;
+    p.bandSlant = 0.8f;
+    p.textTop = oy + top * s;
+    p.textBottom = oy + bottom * s;
+    context->UpdateSubresource(logoCB.Get(), 0, nullptr, &p, 0, 0);
+
+    // いま溜めている HUD をいったん描き切り、ロゴのシェーダーで字を描いてから、元の描き方に戻す
+    spriteBatch->End();
+    spriteBatch->Begin(DirectX::SpriteSortMode_Deferred, nullptr, nullptr, nullptr, nullptr, [this]
+        {
+            context->PSSetShader(logoPS.Get(), nullptr, 0);
+            context->PSSetConstantBuffers(5, 1, logoCB.GetAddressOf());
+        }, HudTransform());
+    drawLetters(0.0f, 0.0f, color, true);
+    spriteBatch->End();
+    BeginHUD();
 }
 void Graphics::HudRect(float x, float y, float w, float h, DirectX::XMVECTORF32 color)
 {

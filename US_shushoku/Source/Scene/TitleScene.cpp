@@ -158,6 +158,7 @@ void TitleScene::Update(float dt, Graphics& g)
     }
 
     stage.Update(dt);   // 背景の試合は、設定画面を開いている間も流し続ける
+    logo.Update(dt);
 
     // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
     const std::string n = PlayerAccount::Get().TakeNotice();
@@ -266,7 +267,7 @@ void TitleScene::Draw(Graphics& g)
 
     // ロゴは薄い間も半分は残す（何の画面か分かるように）。イントロの間は、通信の絵と粒とロゴをイントロが描く
     if (intro) intro->DrawHud(g);
-    else CenterText(g, UiText::GAME_TITLE, 45.0f, Fade(Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.5f + 0.5f * m), 2.6f);
+    else logo.Draw(g, 45.0f, Fade(Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.5f + 0.5f * m));
 
     // モードのカード（下）。選んでいるカードは明るい縁で囲み、準備中のカードは暗くする。
     // 下の一文は勝ち方。数はサーバーと同じ表（RuleOf）から取る

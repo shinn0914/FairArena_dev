@@ -235,6 +235,17 @@ bool Graphics::Initialize(HWND hwnd)
             L"hud.spritefont の読み込みに失敗", MB_OK);
         throw;
     }
+    // ロゴ専用の大きいフォント（tools\make_logo_font.ps1 で作る）。HUD の字（大きさ 32）をロゴの大きさまで引き伸ばすと
+    // 縁がぼやけてガタつくので、128 で作ってある。読めなくても、HUD の字で描けるので止めない
+    try
+    {
+        logoFont = std::make_unique<DirectX::SpriteFont>(device.Get(), L"assets/Fonts/logo.spritefont");
+        logoFont->SetDefaultCharacter(L'?');
+    }
+    catch (const std::exception&)
+    {
+        Debug::Log("[Font] logo.spritefont を読めないので、ロゴは HUD の字で描く");
+    }
     // タイトルのロゴの文字（HudLogoText）のシェーダーと、帯の位置などを渡す定数バッファ。作れなければ、ふつうの白い字で描く
     ShaderUtil::CreatePS(device.Get(), L"LogoPS.hlsl", logoPS.GetAddressOf());
     {
@@ -645,7 +656,10 @@ void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::X
 {
     const std::wstring w = Utf8ToWide(text);
     if (w.empty()) return;
-    ReportMissingGlyphs(*spriteFont, w);
+    // ロゴ専用のフォントがあれば、それで描く。行の高さの比で縮めて HUD の字と同じ大きさにするので、scale は HUD の字の倍率のまま
+    DirectX::SpriteFont* font = logoFont ? logoFont.get() : spriteFont.get();
+    const float fs = scale * spriteFont->GetLineSpacing() / font->GetLineSpacing();
+    ReportMissingGlyphs(*font, w);
 
     // 1字ずつの位置。SpriteFont が文字列を描くときと同じ並べ方（字の左の余白を足し、字の幅と送りの分だけ右へ）。
     // 1字だけで描くと、SpriteFont は左の余白をもう一度足すので、その分を引いておく
@@ -653,9 +667,9 @@ void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::X
     float pen = 0.0f;
     for (wchar_t c : w)
     {
-        const DirectX::SpriteFont::Glyph* gl = spriteFont->FindGlyph(c);
+        const DirectX::SpriteFont::Glyph* gl = font->FindGlyph(c);
         pen = (std::max)(0.0f, pen + gl->XOffset);
-        xs.push_back(x + (pen - (std::max)(0.0f, gl->XOffset)) * scale);
+        xs.push_back(x + (pen - (std::max)(0.0f, gl->XOffset)) * fs);
         pen += (float)(gl->Subrect.right - gl->Subrect.left) + gl->XAdvance;
     }
     auto drawLetters = [&](float dx, float dy, DirectX::FXMVECTOR c, bool lifted)
@@ -664,8 +678,8 @@ void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::X
             {
                 const wchar_t one[2] = { w[i], L'\0' };
                 const float lift = (lifted && i < lifts.size()) ? lifts[i] : 0.0f;
-                spriteFont->DrawString(spriteBatch.get(), one, DirectX::XMFLOAT2(xs[i] + dx, y + dy + lift), c,
-                    0.0f, DirectX::XMFLOAT2(0.0f, 0.0f), scale);
+                font->DrawString(spriteBatch.get(), one, DirectX::XMFLOAT2(xs[i] + dx, y + dy + lift), c,
+                    0.0f, DirectX::XMFLOAT2(0.0f, 0.0f), fs);
             }
         };
 
@@ -680,9 +694,9 @@ void Graphics::HudLogoText(const std::string& text, float x, float y, DirectX::X
     // 帯の位置と、字の上下の端（最初の字の高さ）を、HUD の座標から実際の画面のピクセルへ（シェーダーは画面の位置で色を決める）
     float s, ox, oy;
     HudFit((float)width, (float)height, s, ox, oy);
-    const DirectX::SpriteFont::Glyph* cap = spriteFont->FindGlyph(w[0]);
-    const float top = y + cap->YOffset * scale;
-    const float bottom = top + (float)(cap->Subrect.bottom - cap->Subrect.top) * scale;
+    const DirectX::SpriteFont::Glyph* cap = font->FindGlyph(w[0]);
+    const float top = y + cap->YOffset * fs;
+    const float bottom = top + (float)(cap->Subrect.bottom - cap->Subrect.top) * fs;
     LogoParams p = {};
     p.bandX = ox + shineX * s;
     p.bandY = oy + (top + bottom) * 0.5f * s;

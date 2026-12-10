@@ -177,6 +177,7 @@ private:
 
     std::unique_ptr<DirectX::SpriteBatch> spriteBatch;
     std::unique_ptr<DirectX::SpriteFont>  spriteFont;
+    std::unique_ptr<DirectX::SpriteFont>  logoFont;   ///< タイトルのロゴ（HudLogoText）だけに使う大きいフォント。無ければ spriteFont を引き伸ばして描く
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> whiteTex; ///< 1x1白：塗り矩形用
 
     /// @brief b2 に送るライト行列（深度パスと影判定で共用）

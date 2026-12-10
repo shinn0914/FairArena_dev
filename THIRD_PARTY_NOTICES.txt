@@ -234,7 +234,7 @@ MIT License
     SOFTWARE]
 
 ----------------------------------------
-Noto Sans JP Bold（HUD のフォント。使う文字だけを hud.spritefont に変換して同梱）
+Noto Sans JP Bold（HUD とタイトルのロゴのフォント。使う文字だけを hud.spritefont・logo.spritefont に変換して同梱）
 https://fonts.google.com/noto/specimen/Noto+Sans+JP
 SIL Open Font License, Version 1.1
 ----------------------------------------

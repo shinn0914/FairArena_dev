@@ -64,6 +64,8 @@ private:
     void BeginRound(int index);
     void Apply(const DemoFile::Packet& p);
     void UpdateCamera(float dt);
+    /// @brief 足音と着弾音を、銃声よりずっと小さく鳴らす（GameScene と同じ鳴らし方）
+    void PlayStepsAndImpacts(float dt);
 
     AudioManager& audio;
     World world;
@@ -92,4 +94,8 @@ private:
     float heat[MAX_PLAYERS] = {};            ///< 撃っている度合い。撃つたびに増え、少しずつ冷める
     float closeIn = 0.0f;                    ///< 撃ち合いに寄る量（0〜1）
     float pullBack = 1.0f;                   ///< 離れている人まで入れるために引く量（1〜2倍）
+
+    // 音
+    float stepTimer[MAX_PLAYERS] = {};       ///< 次の足音までの秒数（席ごと）。0＝止まっている
+    int lastStep = 0;                        ///< 直前に鳴らした足音の番号（0〜4）。同じ音を続けないため
 };

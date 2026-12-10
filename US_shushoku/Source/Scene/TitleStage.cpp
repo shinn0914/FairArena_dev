@@ -1,6 +1,8 @@
 ﻿#include "Scene/TitleStage.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "Render/Graphics.h"
 #include "Render/Sky.h"
@@ -18,7 +20,11 @@ namespace
     constexpr float FADE_TIME = 0.6f;         ///< 暗くなる・明るくなるのにかける秒数
     constexpr float END_HOLD = 0.8f;          ///< ラウンドの終わり（最後の1人が倒れた）を見せてから、暗くし始めるまで
     constexpr float BULLET_SPEED = 250.0f;    ///< 曳光弾の速さ。GameScene と同じ
-    constexpr float GUNSHOT_VOLUME = 0.2f;    ///< 銃声は小さく（タイトルにずっといても、うるさくないように）
+    constexpr float MATCH_VOLUME = 0.5f;                     ///< 試合の音をまとめて下げる割合。BGM の奥でうっすら聞こえるくらいにする
+    constexpr float GUNSHOT_VOLUME = 0.2f * MATCH_VOLUME;    ///< 銃声
+    constexpr float FOOTSTEP_VOLUME = 0.08f * MATCH_VOLUME;  ///< 足音（銃声より小さく）
+    constexpr float IMPACT_VOLUME = 0.06f * MATCH_VOLUME;    ///< 着弾音（足音と同じくらい）
+    constexpr float STEP_INTERVAL = 0.34f;    ///< 足音の間隔（秒）。GameScene と同じ
     constexpr float EMPTY_SCENE_SEC = 20.0f;  ///< 記録が読めないときの場面の長さ（空の会場をカメラが回る）
 
     /// @brief Catmull-Rom 曲線。p1 から p2 までを t（0〜1）でたどる。p0 と p3 は、曲がり方を決める前後の点
@@ -190,6 +196,36 @@ void TitleStage::Update(float dt)
     world.Update(dt, camera);
     effects.Update(dt);
     UpdateCamera(dt);
+    PlayStepsAndImpacts(dt);
+}
+
+void TitleStage::PlayStepsAndImpacts(float dt)
+{
+    // 足音：走っている人の所で、間隔ごとに5種から鳴らす（直前と同じ音は続けない）
+    for (int s = 0; s < MAX_PLAYERS; ++s)
+    {
+        RemotePlayer* rp = world.GetRemotePlayer(s);
+        if (!rp || rp->GetHP() <= 0 || rp->GetSpeed() <= 2.0f)
+        {
+            stepTimer[s] = 0.0f;   // 止まっている
+            continue;
+        }
+        // 走り出したら、最初の足音は少し待ってから。待つ長さを席ごとに変えて、同時に走り出しても重ならないようにする
+        if (stepTimer[s] == 0.0f) stepTimer[s] = STEP_INTERVAL * (0.25f + 0.25f * s);
+        stepTimer[s] -= dt;
+        if (stepTimer[s] > 0.0f) continue;
+        stepTimer[s] = STEP_INTERVAL;
+        int i = rand() % 4;
+        if (i >= lastStep) ++i;   // 直前の番号を飛ばす
+        lastStep = i;
+        char name[16];
+        sprintf_s(name, "footstep_%02d", i + 1);
+        const Vector3 p = rp->GetPosition();
+        audio.Play3D(name, { p.x, p.y, p.z }, FOOTSTEP_VOLUME);
+    }
+    // 着弾音：弾が会場に当たった所で
+    for (const Vector3& p : world.GetImpacts())
+        audio.Play3D("impact", { p.x, p.y, p.z }, IMPACT_VOLUME);
 }
 
 void TitleStage::Apply(const DemoFile::Packet& p)

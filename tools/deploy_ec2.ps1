@@ -121,7 +121,7 @@ try {
         Run 'scp' @('-i', $Key, "$tp/qrcodegen/qrcodegen.cpp", "$tp/qrcodegen/qrcodegen.hpp", "${remote}:~/$tp/qrcodegen/")
         Run 'scp' @('-i', $Key, "$tp/httplib/httplib.h", "${remote}:~/$tp/httplib/")
     }
-    $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh' } | ForEach-Object { "deploy/$($_.Name)" })
+    $dep = @(Get-ChildItem -LiteralPath 'deploy' -File | Where-Object { $_.Extension -in '.service', '.sh', '.conf' } | ForEach-Object { "deploy/$($_.Name)" })
     Run 'scp' (@('-i', $Key) + $dep + @("${remote}:~/deploy/"))
     # PostgreSQL の設定と、切り替え・移す道具（B2-0。remote_deploy.sh も rank-admin と view_grants.sql を使う）
     $pg = @(Get-ChildItem -LiteralPath 'deploy\postgres' -File | ForEach-Object { "deploy/postgres/$($_.Name)" })

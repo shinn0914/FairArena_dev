@@ -360,6 +360,24 @@ namespace
             ADD COLUMN gone_lead       BIGINT,
             ADD COLUMN gone_round      BIGINT;
         )SQL",
+    // ---- 版10：リプレイ（R2）----
+    R"SQL(
+        -- 試合のリプレイ。ファイルはゲームサーバーが置き場所に書き、名前と大きさ・指紋をここに残す。
+        -- ファイルを消しても行は残す（消した時刻と理由）。試合の行が消えると一緒に消える
+        CREATE TABLE replays (
+            match_id    BIGINT PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
+            file        TEXT   NOT NULL,   -- sessionID（16桁の16進）_ポート.farp
+            bytes       BIGINT NOT NULL,
+            sha256      BYTEA  NOT NULL,
+            created_at  BIGINT NOT NULL,   -- 試合の終わり
+            keep_until  BIGINT NOT NULL,   -- これを過ぎたら消す（人14日・全員ボット1日・確かめ待ち90日）
+            hold        BIGINT NOT NULL,   -- 1 ＝ 検知で線を越えた人がいる。確かめ待ち（B2d-4 で BAN か問題なしを決める）
+            s3          BIGINT NOT NULL,   -- 0 送らない・1 S3 へ送る待ち・2 送った（RS-2b、確かめ待ちだけ）
+            deleted_at  BIGINT,            -- ファイルを消した時刻（NULL は置いてある）
+            deleted_why BIGINT             -- 1 期限・2 合計の上限・3 ディスクの空き・4 ファイルが無かった
+        );
+        CREATE INDEX replays_live ON replays(deleted_at, keep_until);
+        )SQL",
             };
 }
 

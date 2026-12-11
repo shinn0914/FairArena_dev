@@ -7,6 +7,7 @@
 #include "HostStats.h"
 #include "LineupDb.h"
 #include "NginxStats.h"
+#include "ReplayDb.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -246,11 +247,12 @@ void Collector::Run()
                 }
                 case AdminType::MatchSummary:
                 {
-                    // 大きさは名乗った版で決まる（版2は検知の分が無く、版3〜5は成績の分が無い）
+                    // 大きさは名乗った版で決まる（版2は検知の分が無く、版3〜5は成績の分が、版6はリプレイの分が無い）
                     AdminMatchSummary s{};
-                    const size_t want = p.linkVersion < 3 ? ADMIN_MATCH_SUMMARY_V2 : p.linkVersion < 6 ? ADMIN_MATCH_SUMMARY_V5 : sizeof(s);
+                    const size_t want = p.linkVersion < 3 ? ADMIN_MATCH_SUMMARY_V2 : p.linkVersion < 6 ? ADMIN_MATCH_SUMMARY_V5 :
+                        p.linkVersion < 7 ? ADMIN_MATCH_SUMMARY_V6 : sizeof(s);
                     if (!MatchMessageOk(p, size, want, "試合の要約")) return;
-                    std::memcpy(&s, body, size);   // 古い版なら、後ろの検知と成績の分は 0 のまま
+                    std::memcpy(&s, body, size);  // 古い版なら、後ろの検知・成績・リプレイの分は 0 のまま
                     if (s.seats == 0 || s.seats > ADMIN_SEATS || s.mode > 2 || s.pairCount > ADMIN_PAIRS || s.detectRules.mode > DETECT_ENFORCE)
                     {
                         BadMatch(p, "試合の要約");
@@ -260,6 +262,9 @@ void Collector::Run()
                     // 版6（B2d-1）は、DB に書き終えてから返事を返す（ゲームサーバーは返事が来るまで送り直す）。
                     // 同じ DB 係に順に渡すので、この後に届く通信量より先に書く。版5までは今までどおり溜めて書く
                     MatchDb::MatchRow row = MatchDb::FromSummary(p.port, s, p.linkVersion >= 6);
+                    // 版7（R2）はリプレイの大きさと指紋も付く。置く期間と確かめ待ちの印は、ここで要約から決める
+                    const bool hasReplay = p.linkVersion >= 7 && s.replayBytes > 0;
+                    const ReplayDb::ReplayRow replay = hasReplay ? ReplayDb::FromSummary(row, s.replayBytes, s.replaySha256) : ReplayDb::ReplayRow{};
                     if (p.linkVersion >= 6 && lineupWorker)
                     {
                         row.fingerprint = Crypto::Sha256(std::string((const char*)body, size));
@@ -267,11 +272,14 @@ void Collector::Run()
                         pa.ack.type = type;
                         pa.ack.sessionId = s.sessionId;
                         pa.ack.port = p.port;
-                        pa.done = lineupWorker->Run([row](Db& db) {
+                        pa.done = lineupWorker->Run([row, replay, hasReplay](Db& db) {
                             Transaction tx(db);
-                            if (MatchDb::Insert(db, row) == MatchDb::Inserted::Different)
+                            const MatchDb::Inserted ins = MatchDb::Insert(db, row);
+                            if (ins == MatchDb::Inserted::Different)
                                 std::printf("[Rank] 試合の要約：同じ試合（%llu・%d）で中身の違う要約が来たので、書きませんでした\n",
                                     (unsigned long long)row.sessionId, row.port);
+                            else if (ins == MatchDb::Inserted::New && hasReplay)
+                                ReplayDb::Insert(db, replay, row.sessionId, row.port);   // 同じトランザクションで（R2）
                             tx.Commit();
                             });
                         p.acks.push_back(std::move(pa));

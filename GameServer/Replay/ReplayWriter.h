@@ -18,8 +18,9 @@ class ReplayWriter
 public:
     ~ReplayWriter();
 
-    /// @brief dir の中に「sessionID（16桁の16進）_ポート.farp」を書き始める。dir が無ければ作る
-    bool Open(const std::string& dir, uint64_t sessionId, uint16_t port, uint16_t protocol);
+    /// @brief dir の中に「sessionID（16桁の16進）_ポート.farp」を書き始める。dir が無ければ作る。
+    ///        ディスクの空きが minFreeBytes を切っていたら書かない（RS-3b。0 なら見ない）
+    bool Open(const std::string& dir, uint64_t sessionId, uint16_t port, uint16_t protocol, uint64_t minFreeBytes = 0);
 
     void Info(const Replay::Info& info);
     /// @brief 全員に配ったパケットを、そのまま残す
@@ -33,13 +34,12 @@ public:
     bool Close(const Replay::EndRec& end);
 
     bool IsOpen() const { return file != nullptr; }
+    /// @brief Close で出来上がった（Bytes と Sha256 が使える）
+    bool Done() const { return done; }
     /// @brief Close の後：出来上がったファイルの大きさ（バイト）と SHA-256
     uint64_t Bytes() const { return bytes; }
     const uint8_t* Sha256() const { return sha; }
     const std::string& Path() const { return finalPath; }
-
-    /// @brief 名前（「sessionID_ポート.farp」）。ランクサーバーも同じ名前で探す
-    static std::string FileName(uint64_t sessionId, uint16_t port);
 
 private:
     void Put(Replay::Rec kind, const void* body, size_t size);
@@ -51,6 +51,7 @@ private:
     crypto_hash_sha256_state state{};
     uint8_t sha[crypto_hash_sha256_BYTES] = {};
     uint64_t bytes = 0;
+    bool done = false;
     std::vector<uint8_t> raw, prevTick, packed;
     int sinceKey = 0;
 };

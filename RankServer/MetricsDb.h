@@ -98,6 +98,8 @@ public:
     void Flush(int64_t now);
     /// @brief 途中の区切りも含めて、全部を DB 係に渡す（止めるとき）
     void FlushAll(int64_t now);
+    /// @brief リプレイの置き場所（R2）。1時間ごとに、期限・合計の上限・ディスクの空きで消す。空なら消さない
+    void SetReplayDir(std::string dir) { replayDir = std::move(dir); }
 
     /// @brief 区切りが過ぎてから、遅れて届く値を待つ時間
     static constexpr int64_t GRACE_MS = 2000;
@@ -139,4 +141,5 @@ private:
     std::vector<MatchDb::DetectRow> detections;   ///< 検知（M4b）
     std::vector<MatchDb::TrafficRow> traffic;     ///< 1人ずつの通信量（A1）
     int64_t nextPurgeMs = 0;
+    std::string replayDir;
 };

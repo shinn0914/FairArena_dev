@@ -108,6 +108,9 @@
     <ClCompile Include="..\RankServer\LineupDb.cpp">
       <Filter>ソース ファイル</Filter>
     </ClCompile>
+    <ClCompile Include="..\RankServer\ReplayDb.cpp">
+      <Filter>ソース ファイル</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestDb.h">

@@ -6,6 +6,8 @@
 #include "MatchDb.h"
 #include "MatchStore.h"
 #include "MetricsDb.h"
+#include "Net/ReplayFile.h"
+#include "ReplayDb.h"
 #include "Schema.h"
 #include "TestDb.h"
 #include "httplib.h"
@@ -14,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <set>
 #include <thread>
 
 /**
@@ -890,6 +893,151 @@ namespace MatchTest
         }
         TestDb::Remove(path);
     }
+
+    /// @brief リプレイの表（表の版10、R2）：置く期間と確かめ待ちの決まり、期限・上限・ディスクの空きで消す、30日で消さない試合
+    void TestReplayDb(Result& r)
+    {
+        const int64_t t0 = 1'800'000'000'000;
+        const int64_t day = ReplayDb::DAY_MS;
+        const uint8_t sha[32] = { 7 };
+        // 決まり（DB なし）。MakeSummary は席0が人・席1がボット
+        {
+            AdminMatchSummary s = MakeSummary(51, t0, true, 100, 10);
+            MatchDb::MatchRow m = MatchDb::FromSummary(7800, s, true);
+            ReplayDb::ReplayRow a = ReplayDb::FromSummary(m, 1000, sha);
+            Check(r, a.file == Replay::FileName(51, 7800) && !a.hold && a.s3 == ReplayDb::S3_NONE && a.keepUntil == t0 + 14 * day,
+                "replay db: 人のいる試合は14日、確かめ待ちにしない");
+            s.seat[0].flags = SEAT_BOT;
+            m = MatchDb::FromSummary(7800, s, true);
+            Check(r, ReplayDb::FromSummary(m, 1000, sha).keepUntil == t0 + day, "replay db: 全員がボットの試合は1日");
+            s.seat[0].flags = 0;
+            s.detectRules.mode = DETECT_ENFORCE;
+            s.detect[1].line = 1;
+            m = MatchDb::FromSummary(7800, s, true);
+            a = ReplayDb::FromSummary(m, 1000, sha);
+            Check(r, a.hold && a.s3 == ReplayDb::S3_PENDING && a.keepUntil == t0 + 90 * day,
+                "replay db: 検知で線を越えた人がいれば、確かめ待ちで90日・S3 へ送る印");
+        }
+
+        const std::string path = TestDb::NewPath("replays");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            // 置き場所のまね。消したら無くなる
+            std::set<std::string> files;
+            auto remove = [&files](const std::string& f) { return files.erase(f) > 0; };
+            const int64_t mb400 = 400LL * 1024 * 1024;
+            w.Run([&](Db& db) {
+                Transaction tx(db);
+                // 試合を4つ（1日ずつ新しい）：人・人・確かめ待ち・ファイルが無い人。どれも 400MB（合計 1.6GB で上限を超える）
+                for (int k = 0; k < 4; ++k)
+                {
+                    AdminMatchSummary s = MakeSummary(60 + k, t0 + k * day, true, 100, 10);
+                    if (k == 2)
+                    {
+                        s.detectRules.mode = DETECT_ENFORCE;
+                        s.detect[0].line = 1;
+                    }
+                    const MatchDb::MatchRow m = MatchDb::FromSummary(7800, s, true);
+                    MatchDb::Insert(db, m);
+                    const ReplayDb::ReplayRow rp = ReplayDb::FromSummary(m, (uint32_t)mb400, sha);
+                    Check(r, ReplayDb::Insert(db, rp, 60 + k, 7800), "replay db: 試合があれば書ける");
+                    Check(r, !ReplayDb::Insert(db, rp, 60 + k, 7800), "replay db: 同じ試合の2回目は書かない");
+                    if (k != 3) files.insert(rp.file);
+                }
+                Check(r, !ReplayDb::Insert(db, ReplayDb::ReplayRow{}, 999, 7800), "replay db: 試合が無ければ書かない");
+                tx.Commit();
+                }).get();
+
+                ReplayDb::Swept s1, s2, s3;
+                const int64_t now = t0 + 3 * day + 1;
+                w.Run([&](Db& db) {
+                    s1 = ReplayDb::Clean(db, now, ~0ull, remove);          // 上限：確かめ待ちでない古い物から 1GB を切るまで
+                    s2 = ReplayDb::Clean(db, now, 1024ull * 1024 * 1024, remove);   // 空き 1GB（1.5GB 未満）：残りの古い物から
+                    s3 = ReplayDb::Clean(db, t0 + 2 * day + 90 * day + 1, ~0ull, remove);   // 90日が過ぎたら確かめ待ちも
+                    }).get();
+                    Check(r, s1.capped == 2 && s1.expired == 0 && s1.disk == 0 && s1.freedBytes == 2 * mb400,
+                        "replay db: 合計が上限を超えたら、確かめ待ちでない古い物から消す");
+                    Check(r, s2.disk == 0 && s2.missing == 1, "replay db: 空きが足りなければ残りの古い物も消す（ファイルが無ければ「無かった」）");
+                    Check(r, s3.expired == 1 && files.empty(), "replay db: 確かめ待ちも、90日が過ぎたら消す");
+                    Check(r, Count(w, "SELECT count(*) FROM replays WHERE deleted_why = 2") == 2 &&
+                        Count(w, "SELECT count(*) FROM replays WHERE deleted_why = 4") == 1 &&
+                        Count(w, "SELECT count(*) FROM replays WHERE deleted_why = 1 AND hold = 1") == 1 &&
+                        Count(w, "SELECT count(*) FROM replays WHERE deleted_at IS NULL") == 0,
+                        "replay db: 消しても行は残り、消した理由が分かる");
+                    w.Run([&](Db& db) {
+                        ReplayDb::ReplayRow back;
+                        Check(r, ReplayDb::Load(db, MatchDb::List(db, 0, 10).front().id, back) && back.deletedAt != 0 && back.sha256.size() == 32,
+                            "replay db: 番号で読める");
+                        }).get();
+
+                        // 30日の片付け：ゲストの古い試合は消すが、アカウントのいる試合と、リプレイを置いている試合は残す（B-4b・R2）
+                        w.Run([&](Db& db) {
+                            Transaction tx(db);
+                            const int64_t old = t0 - 100 * day;
+                            for (int k = 0; k < 3; ++k) MatchDb::Insert(db, MatchDb::FromSummary(7800, MakeSummary(70 + k, old, true, 100, 10), true));
+                            Stmt acc = db.Prepare("INSERT INTO accounts (login_id, display_name, created_at) VALUES ('keep_me', 'keep_me', 0) RETURNING id");
+                            acc.Step();
+                            const int64_t accountId = acc.Int64(0);
+                            db.Prepare("INSERT INTO lineups (session_id, port, mode, created_at, status, created_hash) VALUES (71, 7800, 0, ?, 1, ?)")
+                                .Bind(1, old).BindBlob(2, sha, sizeof(sha)).Run();
+                            db.Prepare("INSERT INTO lineup_seats (session_id, port, seat, account_id, team, is_test) VALUES (71, 7800, 0, ?, 0, 0)")
+                                .Bind(1, accountId).Run();
+                            ReplayDb::ReplayRow live = ReplayDb::FromSummary(MatchDb::FromSummary(7800, MakeSummary(72, old, true, 100, 10), true), 10, sha);
+                            live.keepUntil = t0 + 365 * day;
+                            ReplayDb::Insert(db, live, 72, 7800);
+                            MatchDb::Purge(db, t0 - 50 * day);
+                            tx.Commit();
+                            }).get();
+                            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 70") == 0, "replay db: ゲストだけの古い試合は30日で消す");
+                            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 71") == 1, "replay db: アカウントのいる試合は消さない（戦績）");
+                            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 72") == 1, "replay db: リプレイを置いている試合は消さない");
+        }
+        TestDb::Remove(path);
+    }
+
+    /// @brief 版7の要約は、リプレイの大きさと指紋を付けて届き、DB に行ができる（R2）
+    void TestReplayLink(Result& r)
+    {
+        const std::string path = TestDb::NewPath("replay_link");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            LiveStore live;
+            MetricsRecorder rec(w);
+            Collector col(live, &rec, ".");
+            col.SetLineups(&w);
+            uint16_t port = 0;
+            for (uint16_t p = 48040; p < 48060 && port == 0; ++p)
+                if (col.Start(p)) port = p;
+            Check(r, port != 0, "replay link: 集める係が空いているポートで待ち受けられる");
+            if (port == 0) return;
+
+            AdminLink gs;
+            gs.Configure("[Test]", ServiceKind::GameServer, 7800, 6, 3, 0, "test", port);
+            AdminMatchSummary s = MakeSummary(81, NowMs(), true, 100, 10);
+            s.detectRules.mode = DETECT_ENFORCE;
+            s.detect[0].line = 1;   // 検知で線を越えた（確かめ待ちになる）
+            s.replayBytes = 123456;
+            for (int i = 0; i < 32; ++i) s.replaySha256[i] = (uint8_t)i;
+            gs.SendAcked(AdminType::MatchSummary, s.sessionId, 7800, s);
+            AdminMatchSummary none = MakeSummary(82, NowMs(), true, 100, 10);   // リプレイを書かなかった試合
+            gs.SendAcked(AdminType::MatchSummary, none.sessionId, 7800, none);
+            Check(r, WaitFor(5000.0, [&] { gs.Update(SteadyMs()); }, [&] { return gs.IsOpen() && gs.AckedCount() == 0; }),
+                "replay link: 版7の要約も、DB に書き終えた返事が来て手放す");
+            col.Stop();
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM replays p JOIN matches m ON m.id = p.match_id WHERE m.session_id = 81 "
+                "AND p.bytes = 123456 AND p.hold = 1 AND p.s3 = 1 AND length(p.sha256) = 32 AND p.file = '0000000000000051_7800.farp'") == 1,
+                "replay link: リプレイの大きさ・指紋・名前・確かめ待ちの印が DB に残る");
+            Check(r, Count(w, "SELECT count(*) FROM replays p JOIN matches m ON m.id = p.match_id WHERE m.session_id = 82") == 0 &&
+                Count(w, "SELECT count(*) FROM matches WHERE session_id = 82") == 1,
+                "replay link: リプレイの無い試合は、試合だけ書く");
+        }
+        TestDb::Remove(path);
+    }
 }
 
 void RunMatchTests(Test::Result& r)
@@ -904,4 +1052,6 @@ void RunMatchTests(Test::Result& r)
     MatchTest::TestTrafficDb(r);
     MatchTest::TestResultDb(r);
     MatchTest::TestResultLink(r);
+    MatchTest::TestReplayDb(r);
+    MatchTest::TestReplayLink(r);
 }

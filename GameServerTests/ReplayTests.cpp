@@ -103,7 +103,7 @@ namespace ReplayTest
             Replay::EndRec end{};
             end.winnerTeam = MATCH_VOID;
             end.endReason = END_VOID;
-            Check(r, w.Close(end), "replay: 閉じて名前を付け直せる");
+            Check(r, w.Close(end) && w.Done(), "replay: 閉じて名前を付け直せる（出来上がりの印も立つ）");
             path = w.Path();
             Check(r, fs::exists(path) && !fs::exists(path + ".tmp"), "replay: 出来上がりだけが残り、.tmp は残らない");
             Check(r, path.size() > 26 && path.substr(path.size() - 26) == "000000000000abcd_7800.farp",
@@ -183,6 +183,17 @@ namespace ReplayTest
         }
         Check(r, !fs::exists(dir / "0000000000000099_7801.farp.tmp") && !fs::exists(dir / "0000000000000099_7801.farp"),
             "replay: 閉じずに終わった試合のファイルは残さない");
+
+        // ディスクの空きが下限を切っていたら書かない（RS-3b）。試合は続くので、Close も何もしない
+        {
+            ReplayWriter w;
+            Check(r, !w.Open(dir.string(), 0x98, 7801, PROTOCOL_VERSION, ~0ull) && !w.IsOpen() && !w.Done(),
+                "replay: 空きが下限を切っていたら書き始めない");
+            Replay::EndRec end{};
+            Check(r, !w.Close(end) && w.Bytes() == 0 && !fs::exists(dir / Replay::FileName(0x98, 7801)),
+                "replay: 書かなかった試合は、大きさ 0 でファイルも無い");
+        }
+        Check(r, Replay::FileName(0x1234ABCDull, 7803) == "000000001234abcd_7803.farp", "replay: 名前の形（ランクサーバーも同じ関数で探す）");
 
         std::error_code ec;
         fs::remove_all(dir, ec);

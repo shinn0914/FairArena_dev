@@ -31,7 +31,8 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 ///        4：試合の通信量（MatchTraffic）を足した（A1）。版3のランクサーバーは知らない種類で切るので、ランクサーバーを先に入れる
 ///        5：組んだ知らせ（MatchCreated）・終わりの知らせ（MatchClosed）と、その返事（Ack）を足した（B2c）。ランクサーバーを先に入れる
 ///        6：試合の要約の後ろに1人ずつの成績を足し、要約も返事（Ack）まで持つようにした（B2d-1）。ランクサーバーを先に入れる
-static constexpr uint16_t ADMIN_LINK_VERSION = 6;
+///        7：試合の要約の後ろに、リプレイの大きさと SHA-256 を足した（R2）。ランクサーバーを先に入れる
+static constexpr uint16_t ADMIN_LINK_VERSION = 7;
 
 /// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
 ///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
@@ -350,6 +351,9 @@ struct AdminMatchSummary
     AdminSeatDetect  detect[ADMIN_SEATS];   ///< 席ごとの、試合の終わりの検知の記録
     // ---- ここから版6（B2d-1）。版5までのサーバーは送らない ----
     AdminSeatResult  result[ADMIN_SEATS];   ///< 席ごとの成績
+    // ---- ここから版7（R2）。版6までのサーバーは送らない ----
+    uint32_t replayBytes;                   ///< リプレイの大きさ（0 は書いていない・書けなかった）
+    uint8_t  replaySha256[32];              ///< リプレイの中身の SHA-256（ランクサーバーが置き場所のファイルと突き合わせる）
 };
 
 /// @brief AdminConnEvent::kind
@@ -476,6 +480,8 @@ static constexpr size_t ADMIN_MATCH_LIVE_V2 = offsetof(AdminMatchLive, detectRul
 static constexpr size_t ADMIN_MATCH_SUMMARY_V2 = offsetof(AdminMatchSummary, detectRules);
 /// @brief 版3〜5のサーバーが送る、試合の要約の大きさ（版6で後ろに足した成績の分が無い）
 static constexpr size_t ADMIN_MATCH_SUMMARY_V5 = offsetof(AdminMatchSummary, result);
+/// @brief 版6のサーバーが送る、試合の要約の大きさ（版7で後ろに足したリプレイの分が無い）
+static constexpr size_t ADMIN_MATCH_SUMMARY_V6 = offsetof(AdminMatchSummary, replayBytes);
 
 /// @brief 検知の種類の名前と段（1 ありえない・2 疑わしい・3 数えるだけ）
 struct AdminDetectKindInfo

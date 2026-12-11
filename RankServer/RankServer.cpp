@@ -6,6 +6,7 @@
  *                   [--db-read="接続文字列"] [--db-migrate="接続文字列"]
  *                   [--nginx-status=http://127.0.0.1:8081/nginx_status]（EC2。nginx の状態も集める）
  *                   [--ticket-key=鍵のファイル]（参加券の署名の鍵。EC2 の既定は /etc/fairarena/ticket_sign.der、B2c）
+ *                   [--replay-dir=フォルダー]（リプレイの置き場所。期限・上限・空きで消す。EC2 は /var/lib/fairarena/replays、R2）
  *        RankServer --db=… --create-admin=名前 など（管理者の命令。AdminCli.h）
  *
  *        DB は PostgreSQL。--db は書き込み、--db-read は読み取り、--db-migrate は表を作る・形を上げるときの
@@ -78,6 +79,7 @@ int main(int argc, char** argv)
     bool devNoCert = false;
     std::string nginxStatus;
     std::string ticketKeyPath;   // 空なら既定（EC2 は /etc/fairarena/ticket_sign.der、手元は開発用の鍵）
+    std::string replayDir;       // 空ならリプレイを消さない（R2） 
     const std::vector<std::string> args(argv + 1, argv + argc);
     for (const auto& a : args)
     {
@@ -101,6 +103,7 @@ int main(int argc, char** argv)
         else if (ArgValue(a, "--http-threads", v)) threads = std::atoi(v.c_str());
         else if (ArgValue(a, "--web", v)) webDir = v;
         else if (ArgValue(a, "--nginx-status", v)) nginxStatus = v;
+        else if (ArgValue(a, "--replay-dir", v)) replayDir = v;
         else if (ArgValue(a, "--ticket-key", v)) ticketKeyPath = v;
         else if (a == "--dev-no-cert") devNoCert = true;
         else { std::printf("[Rank] 知らない引数: %s\n", a.c_str()); return 2; }
@@ -136,6 +139,7 @@ int main(int argc, char** argv)
     LiveStore live;
     MatchStore matches;   // 今の試合（M3）
     MetricsRecorder recorder(worker);
+    recorder.SetReplayDir(replayDir);   // リプレイを1時間ごとに片付ける（R2）
     recorder.AddEvent({ NowMs(), "rank", EventLevel::INFO, "rank_start", std::string("ランクサーバーが起動しました（版 ") + version + "）" });
     // 参加券の署名の鍵（B2c）。無ければ参加券を出さない（ログインした人もゲストとして並ぶ）。出来事は集める係を動かす前に入れる
     SignKeyPair ticketKey;

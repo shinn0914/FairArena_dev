@@ -10,12 +10,15 @@ Wants=postgresql.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/opt/fairarena/rank/RankServer "--db=dbname=fairarena user=fairarena_rw" "--db-read=dbname=fairarena user=fairarena_ro" "--db-migrate=dbname=fairarena user=fairarena_owner" --web=/opt/fairarena/rank/web --nginx-status=http://127.0.0.1:8081/nginx_status
+ExecStart=/opt/fairarena/rank/RankServer "--db=dbname=fairarena user=fairarena_rw" "--db-read=dbname=fairarena user=fairarena_ro" "--db-migrate=dbname=fairarena user=fairarena_owner" --web=/opt/fairarena/rank/web --nginx-status=http://127.0.0.1:8081/nginx_status --replay-dir=/var/lib/fairarena/replays
 WorkingDirectory=/opt/fairarena/rank
 Restart=always
 RestartSec=1
 User=fairrank
 Group=fairrank
+# リプレイの置き場所（R2）。ゲームサーバーが書いた物を読み、期限・上限・ディスクの空きで消す
+SupplementaryGroups=fairreplay
+ReadWritePaths=/var/lib/fairarena/replays
 # 書く物は DB だけなので、ファイルは全部読むだけにする（実行ファイルと管理ページのファイルも root の物で、書き換えられない）
 NoNewPrivileges=yes
 ProtectSystem=strict

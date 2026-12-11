@@ -701,7 +701,7 @@ void GameSession::OpenReplay()
 {
     if (replayDir.empty()) return;   // --replay=off
     replayStartMs = NowMs();
-    if (!replay.Open(replayDir, sessionId, replayPort, PROTOCOL_VERSION)) return;
+    if (!replay.Open(replayDir, sessionId, replayPort, PROTOCOL_VERSION, Replay::MIN_FREE_BYTES)) return;   // 空きが少なければ書かない（RS-3b）
     Replay::Info info{};
     info.sessionId = sessionId;
     info.port = replayPort;
@@ -1756,6 +1756,13 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
             p.effDiff10 = Sat16(statEffDiffSum[a][b] / n * 10.0);
             p.ticks = n;
         }
+    }
+
+    // リプレイの大きさと SHA-256（R2、版7）。書かなかった・書けなかった試合は 0 のまま
+    if (replay.Done())
+    {
+        sum.replayBytes = replay.Bytes() > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)replay.Bytes();
+        std::memcpy(sum.replaySha256, replay.Sha256(), sizeof(sum.replaySha256));
     }
 }
 

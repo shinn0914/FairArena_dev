@@ -155,6 +155,7 @@
     <ClCompile Include="..\RankServer\PlayerApi.cpp" />
     <ClCompile Include="..\RankServer\PlayerAuth.cpp" />
     <ClCompile Include="..\RankServer\Qr.cpp" />
+    <ClCompile Include="..\RankServer\ReplayDb.cpp" />
     <ClCompile Include="..\RankServer\Schema.cpp" />
     <ClCompile Include="..\US_shushoku\thirdparty\qrcodegen\qrcodegen.cpp">
       <WarningLevel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">TurnOffAllWarnings</WarningLevel>

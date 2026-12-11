@@ -162,7 +162,7 @@ if ((RANK)); then
     mkdir -p build
     RS_CXX=(nice -n 10 g++ -std=c++17 -O2 --param ggc-min-expand=20 --param ggc-min-heapsize=32768)
     RS_INC=(-I../Shared -I"$TP/httplib" -I"$TP/json" -I"$TP/qrcodegen")
-    RS_SRC=(AdminAuth Collector Crypto Db DbWorker HostStats HttpApi LineupDb LiveStore MatchApi MatchDb MatchStore MetricsApi MetricsDb NginxStats PlayerApi PlayerAuth Qr Schema)
+    RS_SRC=(AdminAuth Collector Crypto Db DbWorker HostStats HttpApi LineupDb LiveStore MatchApi MatchDb MatchStore MetricsApi MetricsDb NginxStats PlayerApi PlayerAuth Qr ReplayDb Schema)
     echo '  ランクサーバー'
     for f in "${RS_SRC[@]}" RankServer AdminCli; do
         "${RS_CXX[@]}" "${RS_INC[@]}" -c "$f.cpp" -o "build/$f.o"
@@ -200,6 +200,19 @@ if ((GS_SWAP)) && draining "${NEW[@]}"; then
         echo '  試合が終わるのを待つか（最長15分）、-Force を付けて試合を切って進めてください。何も入れ替えていません'
         exit 1
     fi
+fi
+
+# リプレイの置き場所（R2）。ゲームサーバー（ec2-user）が書き、ランクサーバー（fairrank）が読んで消す。
+# グループ fairreplay で分け合い、フォルダーに setgid を付けて、書いたファイルもそのグループにする
+sudo groupadd -f fairreplay
+sudo mkdir -p /var/lib/fairarena
+sudo install -d -o root -g fairreplay -m 2770 /var/lib/fairarena/replays
+# ログ（journald）の上限（RS-3b）。中身が変わったときだけ入れて、journald を起こし直す
+if ! tr -d '\r' < ~/deploy/journald-fairarena.conf | cmp -s - /etc/systemd/journald.conf.d/fairarena.conf; then
+    sudo mkdir -p /etc/systemd/journald.conf.d
+    tr -d '\r' < ~/deploy/journald-fairarena.conf | sudo tee /etc/systemd/journald.conf.d/fairarena.conf > /dev/null
+    sudo systemctl restart systemd-journald
+    echo 'ログ（journald）の上限を入れ直しました'
 fi
 
 echo '== systemd の単位'

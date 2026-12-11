@@ -426,10 +426,15 @@ namespace MatchDb
 
     void Purge(Db& db, int64_t before)
     {
-        // 人と組は ON DELETE CASCADE で一緒に消える
-        db.Prepare("DELETE FROM matches WHERE ended_at < ?").Bind(1, before).Run();
-        db.Prepare("DELETE FROM conn_events WHERE ts < ?").Bind(1, before).Run();
-        db.Prepare("DELETE FROM detections WHERE ts < ?").Bind(1, before).Run();
+        // 人と組は ON DELETE CASCADE で一緒に消える。アカウントのいる試合（戦績、B-4b）と、リプレイを置いている試合は残す（R2）
+        db.Prepare("DELETE FROM matches m WHERE m.ended_at < ? "
+            "AND NOT EXISTS (SELECT 1 FROM lineup_seats l WHERE l.session_id = m.session_id AND l.port = m.port AND l.account_id IS NOT NULL) "
+            "AND NOT EXISTS (SELECT 1 FROM replays r WHERE r.match_id = m.id AND r.deleted_at IS NULL)").Bind(1, before).Run();
+        // つながりの出来事と検知は、残した試合の分も残す
+        db.Prepare("DELETE FROM conn_events c WHERE c.ts < ? "
+            "AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.session_id = c.session_id AND m.port = c.port)").Bind(1, before).Run();
+        db.Prepare("DELETE FROM detections d WHERE d.ts < ? "
+            "AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.session_id = d.session_id AND m.port = d.port)").Bind(1, before).Run();
     }
 
     std::vector<MatchRow> List(Db& db, int64_t sinceMs, int limit)

@@ -1,7 +1,10 @@
 ﻿#pragma once
 #include "Net/Packets.h"
+#include <cinttypes>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 /**
@@ -23,6 +26,16 @@ namespace Replay
     static constexpr char MAGIC[4] = { 'F', 'A', 'R', 'P' };
     static constexpr uint16_t FORMAT_VERSION = 1;   ///< 形を変えたら上げる。読む側は知らない版を断る
     static constexpr int KEY_EVERY = 60;            ///< 丸ごとの tick を入れる間隔（tick。1秒）
+    /// @brief ディスクの空きがこれを切ったら、ゲームサーバーはリプレイを書かず、ランクサーバーは古いリプレイから消す（RS-3b）
+    static constexpr uint64_t MIN_FREE_BYTES = 1536ull * 1024 * 1024;
+
+    /// @brief 置き場所の中の名前「sessionID（16桁の16進）_ポート.farp」。ゲームサーバーが書き、ランクサーバーが同じ名前で探す
+    inline std::string FileName(uint64_t sessionId, uint16_t port)
+    {
+        char name[48];
+        std::snprintf(name, sizeof(name), "%016" PRIx64 "_%u.farp", sessionId, (unsigned)port);
+        return name;
+    }
 
     /// @brief 記録の種類。知らない種類は読む側が飛ばす（後ろに足せる）
     enum class Rec : uint8_t

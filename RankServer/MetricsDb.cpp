@@ -3,7 +3,9 @@
  * @brief サーバーの数字を DB に残す・読む。
  */
 #include "MetricsDb.h"
+#include "ReplayDb.h"
 #include <algorithm>
+#include <filesystem>
 #include <cstdio>
 #include <cstring>
 
@@ -315,7 +317,7 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
 {
     // 今たまっている分を仕事に移して渡す（書くのは DB 係のスレッド。終わりは待たない）
     worker.Run([rows = std::move(rows), events = std::move(events), waits = std::move(waits),
-        matches = std::move(matches), conns = std::move(conns), detections = std::move(detections), traffic = std::move(traffic), now, purge](Db& db) {
+        matches = std::move(matches), conns = std::move(conns), detections = std::move(detections), traffic = std::move(traffic), now, purge, dir = replayDir](Db& db) {
         try
         {
             Transaction tx(db);
@@ -366,6 +368,19 @@ void MetricsRecorder::Submit(int64_t now, bool purge)
                 db.Prepare("DELETE FROM events WHERE ts < ?").Bind(1, now - MetricsDb::KEEP_60S_MS).Run();
                 db.Prepare("DELETE FROM lobby_waits WHERE ts < ?").Bind(1, now - MetricsDb::KEEP_60S_MS).Run();
                 MatchDb::Purge(db, now - MetricsDb::KEEP_60S_MS);   // 試合・つながりの出来事・検知も30日（M3・M4b）
+                // リプレイ（R2）：期限・合計の上限・ディスクの空きで消す（R-2a・RS-3b）
+                if (!dir.empty())
+                {
+                    std::error_code ec;
+                    const std::filesystem::space_info sp = std::filesystem::space(dir, ec);
+                    const ReplayDb::Swept sw = ReplayDb::Clean(db, now, ec ? ~0ull : (uint64_t)sp.available, [&dir](const std::string& f) {
+                        std::error_code e;
+                        return std::filesystem::remove(std::filesystem::path(dir) / f, e);
+                        });
+                    if (sw.expired + sw.capped + sw.disk + sw.missing > 0)
+                        std::printf("[Rank] リプレイを消しました：期限 %d・上限 %d・ディスクの空き %d・ファイルが無かった %d（%lld MB）\n",
+                            sw.expired, sw.capped, sw.disk, sw.missing, (long long)(sw.freedBytes / (1024 * 1024)));
+                }
             }
             tx.Commit();
         }

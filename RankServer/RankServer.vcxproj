@@ -161,6 +161,7 @@
     <ClCompile Include="PlayerAuth.cpp" />
     <ClCompile Include="Qr.cpp" />
     <ClCompile Include="RankServer.cpp" />
+    <ClCompile Include="ReplayDb.cpp" />
     <ClCompile Include="Schema.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -184,6 +185,7 @@
     <ClInclude Include="PlayerAuth.h" />
     <ClInclude Include="Pricing.h" />
     <ClInclude Include="Qr.h" />
+    <ClInclude Include="ReplayDb.h" />
     <ClInclude Include="Schema.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

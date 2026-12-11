@@ -20,19 +20,25 @@ ReplayWriter::~ReplayWriter()
     if (file) Abort(nullptr);
 }
 
-std::string ReplayWriter::FileName(uint64_t sessionId, uint16_t port)
-{
-    char name[48];
-    std::snprintf(name, sizeof(name), "%016" PRIx64 "_%u.farp", sessionId, (unsigned)port);
-    return name;
-}
-
-bool ReplayWriter::Open(const std::string& dir, uint64_t sessionId, uint16_t port, uint16_t protocol)
+bool ReplayWriter::Open(const std::string& dir, uint64_t sessionId, uint16_t port, uint16_t protocol, uint64_t minFreeBytes)
 {
     if (file) Abort(nullptr);
+    done = false;
+    bytes = 0;
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    const std::filesystem::path base = std::filesystem::path(dir) / FileName(sessionId, port);
+    // ディスクの空きが少ないときは書かない。試合は止めない（RS-3b。ランクサーバーは古いリプレイから消して空ける）
+    if (minFreeBytes > 0)
+    {
+        const std::filesystem::space_info sp = std::filesystem::space(dir, ec);
+        if (!ec && sp.available < minFreeBytes)
+        {
+            std::cout << "[Replay] ディスクの空きが少ないので、この試合のリプレイは書きません（空き "
+                << sp.available / (1024 * 1024) << "MB）\n";
+            return false;
+        }
+    }
+    const std::filesystem::path base = std::filesystem::path(dir) / Replay::FileName(sessionId, port);
     finalPath = base.string();
     tmpPath = finalPath + ".tmp";
     file = OpenForWrite(tmpPath);
@@ -43,7 +49,6 @@ bool ReplayWriter::Open(const std::string& dir, uint64_t sessionId, uint16_t por
     }
     std::setvbuf(file, nullptr, _IOFBF, 64 * 1024);
     crypto_hash_sha256_init(&state);
-    bytes = 0;
     sinceKey = 0;
     prevTick.clear();
     Replay::FileHead head{};
@@ -112,6 +117,7 @@ bool ReplayWriter::Close(const Replay::EndRec& end)
         std::cout << "[Replay] 書き終えられませんでした: " << tmpPath << "\n";
         std::error_code ec;
         std::filesystem::remove(tmpPath, ec);
+        bytes = 0;
         return false;
     }
     crypto_hash_sha256_final(&state, sha);
@@ -121,8 +127,10 @@ bool ReplayWriter::Close(const Replay::EndRec& end)
     {
         std::cout << "[Replay] 名前を付け直せません: " << finalPath << "（" << ec.message() << "）\n";
         std::filesystem::remove(tmpPath, ec);
+        bytes = 0;
         return false;
     }
+    done = true;
     return true;
 }
 

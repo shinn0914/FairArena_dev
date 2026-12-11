@@ -256,6 +256,12 @@ uint32_t PlayerAccount::LoadMatch(int64_t id)
     return Send(Op::Match, "GET", path.c_str(), "");
 }
 
+uint32_t PlayerAccount::DownloadReplay(int64_t id)
+{
+    const std::string path = "/replays/" + std::to_string(id);
+    return Send(Op::Replay, "GET", path.c_str(), "");
+}
+
 void PlayerAccount::Logout()
 {
     if (token.empty()) return;
@@ -319,7 +325,7 @@ std::string PlayerAccount::ErrorText(const PlayerApiClient::Response& r, Op op) 
 void PlayerAccount::Update()
 {
     static const char* const OP_NAMES[] = { "me", "login", "register", "recover", "display-name", "delete", "logout", "join-ticket",
-        "matches", "match" };
+        "matches", "match", "replay" };
     PlayerApiClient::Response r;
     while (PlayerApiClient::Get().Poll(r))
     {
@@ -457,6 +463,16 @@ void PlayerAccount::Update()
                 res.body = r.body;
             }
             else res.message = ErrorText(r, p.op);
+            break;
+
+        case Op::Replay:
+            // リプレイ（R3b）。本文は JSON ではなくファイルの中身。形は画面が ReplayData で確かめる
+            if (r.status == 200 && p.token == token && !r.body.empty())
+            {
+                res.ok = true;
+                res.body = r.body;
+            }
+            else res.message = (code == "replay_gone") ? std::string(UiText::REP_GONE) : ErrorText(r, p.op);
             break;
         }
         if (expired && p.op != Op::Me)

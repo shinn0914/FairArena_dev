@@ -32,6 +32,10 @@ public:
     /// @brief 補間せず即座に配置する（リスポーン用。バッファをクリアしてスナップ）。
     void SnapTo(const DirectX::SimpleMath::Vector3& pos, int hp);
 
+    /// @brief リプレイの再生（R3b）：補間は再生の係が行うので、決まった姿をそのまま置く（バッファと時計は使わない）。
+    ///        Update は前のフレームとの位置の差で歩きの動きを選ぶ。jumped（時刻を飛ばした）なら差を数えない
+    void SetReplayPose(const DirectX::SimpleMath::Vector3& pos, float yawRadians, float pitchRadians, int hp, bool jumped);
+
     /// @brief 補間のバッファ(ms)。いちばん早く届く場合より、どれだけ前の tick を出しているか。
     ///        ImGui のデバッグ表示と、サーバーへ送る補間の遅れに使う
     double GetBufferMs() const { return clock.BufferMs(); }

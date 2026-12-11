@@ -11,6 +11,7 @@
 #include"Network/SessionStore.h"
 #include"Network/RelayRoute.h"
 #include"Network/PlayerAccount.h"
+#include"Network/ReplayData.h"
 #include"App/DevTools.h"
 #include <string>
 #include <cctype>
@@ -116,6 +117,8 @@ bool Application::Initialize(HINSTANCE hInstance)
     // プレイヤーのアカウント（B2b）。API はロビーと同じ住所（EC2 は 443番の HTTPS、手元は 127.0.0.1:8080）。
     // 保存したログインがあれば、まだ使えるかを裏で確かめ始める
     PlayerAccount::Get().Start(serverIp, profile);
+    // 落としたリプレイの置き場所をサーバーごとに分け、14日より古いものを消す（R3b）
+    ReplayData::Start(serverIp);
 
     uint64_t    resumeSid = 0;
     uint8_t     resumeTok[SESSION_TOKEN_BYTES] = {};

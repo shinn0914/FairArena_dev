@@ -218,6 +218,20 @@ void RemotePlayer::SnapTo(const Vector3& pos, int hp)
     wasHolding = false;
 }
 
+void RemotePlayer::SetReplayPose(const Vector3& pos, float yawRadians, float pitchRadians, int hp, bool jumped)
+{
+    snapshots.clear();   // 補間のバッファは使わない（Update は今の位置のまま置いておく）
+    this->hp = hp;
+    position = pos;
+    yaw = yawRadians;
+    pitch = pitchRadians;
+    if (jumped) prevPos = pos;   // 飛ばした分を走った速さに数えない
+    smoothError = { 0,0,0 };
+    wasHolding = false;
+    bodyAabb = ToAABB(Hitbox::BodyBox(position.x, position.y, position.z));
+    headAabb = ToAABB(Hitbox::HeadBox(position.x, position.y, position.z));
+}
+
 void RemotePlayer::Draw(Graphics& graphics, Camera& camera)
 {
     // 当たり判定の可視化はモデル描画の有無に関わらず出す。

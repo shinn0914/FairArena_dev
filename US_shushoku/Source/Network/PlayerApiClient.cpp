@@ -15,7 +15,7 @@
 
 namespace
 {
-    constexpr size_t MAX_BODY = 64 * 1024;   ///< 返事の本文はこれより長く読まない（/api の返事は数百バイト）
+    constexpr size_t MAX_BODY = 8 * 1024 * 1024;   ///< 返事の本文はこれより長く読まない（JSON は数百バイト、リプレイは 1MB ほど。R3b）
 
     /// @brief 証明書の確認で落ちたときの旗を、要求の印（CONTEXT_VALUE）が指す所へ書く（同期の呼び出しの中で来る。RelayBridge.h と同じ）
     void CALLBACK OnSecureFailure(HINTERNET, DWORD_PTR context, DWORD status, LPVOID info, DWORD length)

@@ -16,6 +16,7 @@
 #include "Scene/DiagScene.h"
 #include "Scene/AccountScene.h"
 #include "Scene/RecordsScene.h"
+#include "Scene/ReplayScene.h"
 #include "Network/PlayerAccount.h"
 #include"App/GameSettings.h"
 
@@ -119,7 +120,21 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         currentScene = std::make_unique<AccountScene>(g);
         break;
     case SceneType::Records:
-        currentScene = std::make_unique<RecordsScene>(g);
+        // 再生の画面から戻ったときは、置いておいた戦績の画面（一覧と選んでいた試合）に戻す
+        if (parkedRecords)
+        {
+            currentScene = std::move(parkedRecords);
+            if (auto records = dynamic_cast<RecordsScene*>(currentScene.get())) records->Resume();
+        }
+        else currentScene = std::make_unique<RecordsScene>(g);
+        break;
+    case SceneType::Replay:
+        if (auto records = dynamic_cast<RecordsScene*>(currentScene.get()))
+        {
+            auto replay = std::make_unique<ReplayScene>(g, audio, records->TakeReplay(), records->ReplayDetail());
+            parkedRecords = std::move(currentScene);
+            currentScene = std::move(replay);
+        }
         break;
     }
 }

@@ -27,6 +27,10 @@ namespace
     constexpr float BACK_Y = 18.0f;
     constexpr float BACK_W = 160.0f;
     constexpr float BACK_H = 44.0f;
+    constexpr float REPLAY_X = DETAIL_X + 20.0f;   ///< リプレイを見るボタン（試合の表の下）
+    constexpr float REPLAY_Y = DETAIL_Y + DETAIL_H - 56.0f;
+    constexpr float REPLAY_W = 230.0f;
+    constexpr float REPLAY_H = 40.0f;
 
     bool Hit(float x, float y, float w, float h, float mx, float my)
     {
@@ -74,6 +78,7 @@ void RecordsScene::Select(int index)
 {
     if (index < 0 || index >= (int)items.size()) return;
     selected = index;
+    replayError.clear();
     if (selected < scroll) scroll = selected;
     if (selected >= scroll + VISIBLE) scroll = selected - VISIBLE + 1;
     RequestDetailIfNeeded();
@@ -84,6 +89,39 @@ void RecordsScene::RequestDetailIfNeeded()
     if (detailTicket != 0 || selected < 0 || selected >= (int)items.size()) return;
     const int64_t id = items[selected].id;
     if (details.find(id) == details.end()) detailTicket = PlayerAccount::Get().LoadMatch(id);
+}
+
+void RecordsScene::Resume()
+{
+    finished = false;
+    next = SceneType::Title;
+    age = 0.0f;
+    prevUp = prevDown = prevClick = true;   // 再生の画面で押していたキーを拾わない
+}
+
+void RecordsScene::OpenReplay()
+{
+    if (replayTicket != 0 || selected < 0 || selected >= (int)items.size()) return;
+    const auto found = details.find(items[selected].id);
+    if (found == details.end() || !found->second.replay) return;
+    replayError.clear();
+    // 前に落としたものがあれば、それを読む（2回目からは落とさない）
+    ReplayData::Match m;
+    if (ReplayData::Load(found->first, m))
+    {
+        PlayReplay(std::move(m), found->second);
+        return;
+    }
+    replayId = found->first;
+    replayTicket = PlayerAccount::Get().DownloadReplay(replayId);
+}
+
+void RecordsScene::PlayReplay(ReplayData::Match&& m, const MatchRecords::Detail& d)
+{
+    replay = std::move(m);
+    replayDetail = d;
+    next = SceneType::Replay;
+    finished = true;
 }
 
 void RecordsScene::Update(float dt, Graphics&)
@@ -115,6 +153,20 @@ void RecordsScene::Update(float dt, Graphics&)
         else error = res.message.empty() ? std::string(UiText::REC_ERROR) : res.message;
         RequestDetailIfNeeded();   // 待っている間に選び直していたら、その試合の表を頼む
     }
+    if (replayTicket != 0 && acc.TakeResult(replayTicket, res))
+    {
+        // 落としたリプレイは、形を確かめてから置き、そのまま再生の画面へ
+        replayTicket = 0;
+        ReplayData::Match m;
+        const auto found = details.find(replayId);
+        if (!res.ok) replayError = res.message.empty() ? std::string(UiText::REP_BROKEN) : res.message;
+        else if (found == details.end() || !ReplayData::Save(replayId, res.body, m)) replayError = UiText::REP_BROKEN;
+        else
+        {
+            PlayReplay(std::move(m), found->second);
+            return;
+        }
+    }
     if (!acc.LoggedIn() && error.empty()) error = UiText::REC_NEED_LOGIN;   // ログインが切れた
 
     // ほかの窓で押したキーとクリックは拾わない（Input::KeyDown はほかの窓の分も拾う）
@@ -132,6 +184,7 @@ void RecordsScene::Update(float dt, Graphics&)
     {
         if (e.ch == 0x1B) { finished = true; return; }    // Esc
         if (e.ch == 0x0D && hasMore) RequestList();      // Enter：もっと見る
+        if (e.ch == L'r' || e.ch == L'R') OpenReplay();  // R：リプレイ
     }
     if (upPressed) Select((std::max)(0, selected - 1));
     if (downPressed) Select(selected + 1);
@@ -140,6 +193,7 @@ void RecordsScene::Update(float dt, Graphics&)
     if (clicked && UiParts::CursorToHud(mx, my))
     {
         if (Hit(BACK_X, BACK_Y, BACK_W, BACK_H, mx, my)) { finished = true; return; }
+        if (Hit(REPLAY_X, REPLAY_Y, REPLAY_W, REPLAY_H, mx, my)) OpenReplay();
         if (Hit(LIST_X, LIST_Y, LIST_W, ROW_H * (VISIBLE + 1), mx, my))
         {
             const int row = scroll + (int)((my - LIST_Y) / ROW_H);
@@ -172,7 +226,7 @@ void RecordsScene::Draw(Graphics& g)
         backHot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), 0.6f);
 
     DrawList(g, mx, my);
-    DrawDetail(g);
+    DrawDetail(g, mx, my);
 
     CenterText(g, UiText::REC_KEYS, 680.0f, GRAY, 0.45f);
     g.EndHUD();
@@ -224,7 +278,7 @@ void RecordsScene::DrawList(Graphics& g, float mx, float my) const
     }
 }
 
-void RecordsScene::DrawDetail(Graphics& g) const
+void RecordsScene::DrawDetail(Graphics& g, float mx, float my) const
 {
     using namespace UiParts;
     const auto WHITE = Rgba(1.0f, 1.0f, 1.0f, 1.0f);
@@ -282,10 +336,20 @@ void RecordsScene::DrawDetail(Graphics& g) const
         y += 52.0f;
     }
 
-    // リプレイ（再生は R3b）
-    const float ry = DETAIL_Y + DETAIL_H - 44.0f;
-    if (d.replay)
-        g.HudText(std::string(UiText::REC_REPLAY_YES) + "（" + UiText::RecKb(d.replayBytes) + "）    " + UiText::REC_REPLAY_SOON,
-            x, ry, Rgba(0.55f, 0.8f, 1.0f, 1.0f), 0.45f);
-    else g.HudText(UiText::REC_REPLAY_NO, x, ry, GRAY, 0.45f);
+    // リプレイ：見るボタン（R キーでも）。右に大きさ、落としている間と開けなかったときはその知らせ
+    if (!d.replay)
+    {
+        g.HudText(UiText::REC_REPLAY_NO, x, DETAIL_Y + DETAIL_H - 44.0f, GRAY, 0.45f);
+        return;
+    }
+    const bool hot = (replayTicket == 0) && Hit(REPLAY_X, REPLAY_Y, REPLAY_W, REPLAY_H, mx, my);
+    g.HudRect(REPLAY_X, REPLAY_Y, REPLAY_W, REPLAY_H, hot ? Rgba(0.2f, 0.45f, 0.75f, 0.95f) : Rgba(0.12f, 0.3f, 0.55f, 0.85f));
+    g.HudText(UiText::REC_REPLAY_WATCH, REPLAY_X + (REPLAY_W - g.HudMeasure(UiText::REC_REPLAY_WATCH, 0.5f).x) * 0.5f,
+        REPLAY_Y + 6.0f, WHITE, 0.5f);
+    const std::string note = (replayTicket != 0) ? std::string(UiText::REC_REPLAY_DOWNLOADING)
+        : !replayError.empty() ? replayError : UiText::RecKb(d.replayBytes);
+    float ns = 0.42f;   // 長い知らせは、パネルに収まるまで小さくする
+    const float nw = g.HudMeasure(note, ns).x;
+    if (nw > 320.0f) ns *= 320.0f / nw;
+    g.HudText(note, REPLAY_X + REPLAY_W + 16.0f, REPLAY_Y + 10.0f, replayError.empty() ? GRAY : Rgba(1.0f, 0.55f, 0.5f, 1.0f), ns);
 }

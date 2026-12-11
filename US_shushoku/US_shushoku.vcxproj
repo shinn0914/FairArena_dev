@@ -184,11 +184,13 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Network\PlayerAccount.cpp" />
     <ClCompile Include="Source\Network\PlayerApiClient.cpp" />
     <ClCompile Include="Source\Network\RelayRoute.cpp" />
+    <ClCompile Include="Source\Network\ReplayData.cpp" />
     <ClCompile Include="Source\Render\Billboard.cpp" />
     <ClCompile Include="Source\Render\Sky.cpp" />
     <ClCompile Include="Source\Scene\AccountScene.cpp" />
     <ClCompile Include="Source\Scene\DiagScene.cpp" />
     <ClCompile Include="Source\Scene\RecordsScene.cpp" />
+    <ClCompile Include="Source\Scene\ReplayScene.cpp" />
     <ClCompile Include="Source\Scene\TitleEffects.cpp" />
     <ClCompile Include="Source\Scene\TitleFlags.cpp" />
     <ClCompile Include="Source\Scene\TitleIntro.cpp" />
@@ -248,11 +250,13 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Network\PlayerAccount.h" />
     <ClInclude Include="Source\Network\PlayerApiClient.h" />
     <ClInclude Include="Source\Network\RelayRoute.h" />
+    <ClInclude Include="Source\Network\ReplayData.h" />
     <ClInclude Include="Source\Render\Billboard.h" />
     <ClInclude Include="Source\Render\Sky.h" />
     <ClInclude Include="Source\Scene\AccountScene.h" />
     <ClInclude Include="Source\Scene\DiagScene.h" />
     <ClInclude Include="Source\Scene\RecordsScene.h" />
+    <ClInclude Include="Source\Scene\ReplayScene.h" />
     <ClInclude Include="Source\Scene\TitleEffects.h" />
     <ClInclude Include="Source\Scene\TitleFlags.h" />
     <ClInclude Include="Source\Scene\TitleIntro.h" />

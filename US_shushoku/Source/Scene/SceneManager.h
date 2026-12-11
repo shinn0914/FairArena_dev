@@ -25,6 +25,7 @@ class SceneManager
 private:
 	AudioManager audio;   ///< アプリで1つ。シーンより長生きさせる
 	std::unique_ptr<Scene> currentScene;
+	std::unique_ptr<Scene> parkedRecords;   ///< 再生を見ている間、置いておく戦績の画面（R3b）
 	/// @brief タイトルの背景で流す試合。初めてタイトルを開いたときに作り、その後は使い回す（モデルと記録を読み直さない）
 	std::unique_ptr<TitleStage> titleStage;
 

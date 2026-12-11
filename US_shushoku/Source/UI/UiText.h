@@ -420,9 +420,24 @@ namespace UiText
     constexpr const char* REC_MINUTES = "分";
     constexpr const char* REC_SECONDS = "秒";
     constexpr const char* REC_REPLAY_MARK = "リプレイ";
-    constexpr const char* REC_REPLAY_YES = "リプレイ：あり";
     constexpr const char* REC_REPLAY_NO = "リプレイ：なし（期限が過ぎたか、残せなかった試合）";
-    constexpr const char* REC_REPLAY_SOON = "再生の画面は次の更新で入ります";
-    constexpr const char* REC_KEYS = "↑↓：選ぶ　Enter：もっと見る　Esc：戻る";
+    constexpr const char* REC_REPLAY_WATCH = "R  リプレイを見る";
+    constexpr const char* REC_REPLAY_DOWNLOADING = "リプレイを落としています…";
+    constexpr const char* REC_KEYS = "↑↓：選ぶ　Enter：もっと見る　R：リプレイ　Esc：戻る";
     inline std::string RecKb(int64_t bytes) { return std::to_string((bytes + 1023) / 1024) + " KB"; }
+
+    // リプレイの再生（R3b）
+    constexpr const char* REP_TITLE = "リプレイ";
+    constexpr const char* REP_GONE = "リプレイの期限が過ぎました";
+    constexpr const char* REP_BROKEN = "リプレイを読めませんでした";
+    constexpr const char* REP_PAUSED = "一時停止";
+    constexpr const char* REP_DOWN = "倒れています";
+    constexpr const char* REP_AWAY = "不在";
+    constexpr const char* REP_MATCH_END = "試合終了";
+    constexpr const char* REP_FREE_CAM = "自由なカメラ";
+    constexpr const char* REP_FREE_KEYS = "右ボタンを押しながら動かす：向き　WASD：移動　Q E：上下　Shift：速く";
+    constexpr const char* REP_KEYS = "Space：止める・再生　← →：5秒　[ ]：速さ　1〜4：視点　F：自由なカメラ　Esc：戻る";
+    inline std::string RepRound(int n) { return "ラウンド " + std::to_string(n); }
+    inline std::string RepRoundEnd(int n) { return "ラウンド " + std::to_string(n) + " 終了"; }
+    inline std::string RepSpeed(float s) { return s == 0.25f ? "×0.25" : s == 0.5f ? "×0.5" : "×" + std::to_string((int)s); }
 }

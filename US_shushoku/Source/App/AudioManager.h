@@ -24,6 +24,8 @@ public:
     bool Load(const std::string& name, const wchar_t* path, bool positional = false);
     /// @brief プログラムで作った波形（16bit・モノラル）を名前付きで読み込む。タイトルの効果音に使う
     bool LoadPcm(const std::string& name, const std::vector<int16_t>& samples, int sampleRate);
+    /// @brief メモリーの上の波形（形式は format）を名前付きで読み込む。波形は写して持つ。タイトルの曲に使う
+    bool LoadWave(const std::string& name, const WAVEFORMATEX& format, const uint8_t* wave, size_t bytes);
 
     /// @brief 2D再生（自分の銃声・UI音など）。pitch は音の高さ（-1〜1。1 で1オクターブ上がり、長さは半分になる）
     void Play(const std::string& name, float volume = 1.0f, float pitch = 0.0f);

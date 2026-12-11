@@ -76,31 +76,38 @@ bool AudioManager::Load(const std::string& name, const wchar_t* path, bool posit
 
 bool AudioManager::LoadPcm(const std::string& name, const std::vector<int16_t>& samples, int sampleRate)
 {
-    if (!engine || samples.empty()) return false;
+    // 16bit・モノラルの形式を作って、LoadWave で読み込む
+    WAVEFORMATEX wfx{};
+    wfx.wFormatTag = WAVE_FORMAT_PCM;
+    wfx.nChannels = 1;
+    wfx.nSamplesPerSec = (DWORD)sampleRate;
+    wfx.wBitsPerSample = 16;
+    wfx.nBlockAlign = 2;   // 1標本のバイト数（16bit × 1ch）
+    wfx.nAvgBytesPerSec = (DWORD)sampleRate * 2;
+    return LoadWave(name, wfx, reinterpret_cast<const uint8_t*>(samples.data()), samples.size() * sizeof(int16_t));
+}
+
+bool AudioManager::LoadWave(const std::string& name, const WAVEFORMATEX& format, const uint8_t* wave, size_t bytes)
+{
+    if (!engine || bytes == 0) return false;
     try
     {
         // SoundEffect には、形式（WAVEFORMATEX）と波形を1つの領域に並べて渡す（領域は SoundEffect が持ち続ける）
-        const size_t bytes = samples.size() * sizeof(int16_t);
         auto data = std::make_unique<uint8_t[]>(sizeof(WAVEFORMATEX) + bytes);
         WAVEFORMATEX* wfx = reinterpret_cast<WAVEFORMATEX*>(data.get());
-        wfx->wFormatTag = WAVE_FORMAT_PCM;
-        wfx->nChannels = 1;
-        wfx->nSamplesPerSec = (DWORD)sampleRate;
-        wfx->wBitsPerSample = 16;
-        wfx->nBlockAlign = 2;   // 1標本のバイト数（16bit × 1ch）
-        wfx->nAvgBytesPerSec = (DWORD)sampleRate * 2;
+        *wfx = format;
         wfx->cbSize = 0;
-        uint8_t* wave = data.get() + sizeof(WAVEFORMATEX);
-        memcpy(wave, samples.data(), bytes);
+        uint8_t* start = data.get() + sizeof(WAVEFORMATEX);
+        memcpy(start, wave, bytes);
 
         Entry e;
-        e.sfx = std::make_unique<SoundEffect>(engine.get(), data, wfx, wave, bytes);
+        e.sfx = std::make_unique<SoundEffect>(engine.get(), data, wfx, start, bytes);
         sounds[name] = std::move(e);
         return true;
     }
     catch (const std::exception& ex)
     {
-        Debug::Log("[Audio] 作った音の読み込み失敗 " + name + " : " + ex.what());
+        Debug::Log("[Audio] メモリーの音の読み込み失敗 " + name + " : " + ex.what());
         return false;
     }
 }

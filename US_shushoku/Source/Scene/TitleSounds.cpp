@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <fstream>
 #include <initializer_list>
 #include <vector>
 #include <DirectXMath.h>
@@ -65,6 +67,40 @@ namespace
             pcm[i] = (int16_t)(std::clamp(mix[i], -1.0f, 1.0f) * 32767.0f);
         return pcm;
     }
+
+    // 曲のファイル（tools/pack_bgm.ps1 が作る .dat）。素材の規約で、ゲームから音のファイルとして簡単に取り出せないように、
+    // 16bit の波形に鍵を XOR で重ねてある。頭の 12 バイトは「FAM1」・1秒あたりの標本の数・チャンネルの数・0
+    constexpr char MUSIC_MAGIC[4] = { 'F', 'A', 'M', '1' };
+    constexpr size_t MUSIC_HEADER = 12;
+    constexpr char MUSIC_KEY[] = "FAIR ARENA";   ///< pack_bgm.ps1 と同じ鍵
+    constexpr size_t MUSIC_KEY_LEN = sizeof(MUSIC_KEY) - 1;
+
+    /// @brief 曲のファイルを読み、鍵を外して読み込む。ファイルが無い・形が違うときは false
+    bool LoadMusic(AudioManager& audio, const char* name, const wchar_t* path)
+    {
+        std::ifstream fs(path, std::ios::binary | std::ios::ate);
+        if (!fs) return false;
+        std::vector<uint8_t> bytes((size_t)fs.tellg());
+        fs.seekg(0);
+        fs.read(reinterpret_cast<char*>(bytes.data()), (std::streamsize)bytes.size());
+        if (!fs || bytes.size() <= MUSIC_HEADER || memcmp(bytes.data(), MUSIC_MAGIC, 4) != 0) return false;
+
+        uint32_t rate = 0;
+        uint16_t channels = 0;
+        memcpy(&rate, bytes.data() + 4, 4);
+        memcpy(&channels, bytes.data() + 8, 2);
+        for (size_t i = MUSIC_HEADER; i < bytes.size(); ++i)
+            bytes[i] ^= (uint8_t)MUSIC_KEY[(i - MUSIC_HEADER) % MUSIC_KEY_LEN];
+
+        WAVEFORMATEX wfx{};
+        wfx.wFormatTag = WAVE_FORMAT_PCM;
+        wfx.nChannels = channels;
+        wfx.nSamplesPerSec = rate;
+        wfx.wBitsPerSample = 16;
+        wfx.nBlockAlign = (WORD)(channels * 2);   // 1標本のバイト数（16bit × チャンネルの数）
+        wfx.nAvgBytesPerSec = rate * wfx.nBlockAlign;
+        return audio.LoadWave(name, wfx, bytes.data() + MUSIC_HEADER, bytes.size() - MUSIC_HEADER);
+    }
 }
 
 void TitleSounds::Load(AudioManager& audio)
@@ -99,6 +135,6 @@ void TitleSounds::Load(AudioManager& audio)
         { true, 0.0f, 6000.0f, 6000.0f, 0.6f, 0.0005f, 0.008f },
         { false, 0.0f, 2400.0f, 1600.0f, 0.3f, 0.0005f, 0.015f } }), RATE);
 
-    // 曲：フリーの素材を wav にしたもの。ファイルが無ければ鳴らさない（公開しているリポジトリには入れない）
-    audio.Load(MUSIC, L"assets/Sound/title_bgm.wav");
+    // 曲：フリーの素材（OpenTracks）を .dat にしたもの。ファイルが無ければ鳴らさない（公開しているリポジトリには入れない）
+    LoadMusic(audio, MUSIC, L"assets/Sound/title_bgm.dat");
 }

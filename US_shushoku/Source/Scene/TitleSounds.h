@@ -1,7 +1,7 @@
 ﻿/**
  * @file TitleSounds.h
  * @brief タイトルの演出の効果音。音のファイルは使わず、正弦波とノイズを重ねてプログラムで作る。
- *        曲（BGM）だけはフリーの素材を wav にして読む。
+ *        曲（BGM）だけはフリーの素材を使い、tools/pack_bgm.ps1 で、そのままでは聞けない .dat にして読む。
  */
 #pragma once
 
@@ -17,7 +17,7 @@ namespace TitleSounds
     constexpr const char* CHIME = "title_chime";       ///< キーン。ロゴができたとき・光の帯が横切るとき（高くして）
     constexpr const char* CLICK = "title_click";       ///< カチッ。モードのカードを選び直したとき
 
-    constexpr const char* MUSIC = "title_bgm";   ///< 曲（assets/Sound/title_bgm.wav）
+    constexpr const char* MUSIC = "title_bgm";   ///< 曲（assets/Sound/title_bgm.dat）
     constexpr float MUSIC_VOLUME = 0.5f;         ///< 曲の大きさ（タイトルの音の主役。背景の試合の音はこの奥でうっすら）
     constexpr float MUSIC_FADE_IN = 3.0f;        ///< 曲を上げていく秒数
     constexpr float MUSIC_FADE_OUT = 1.5f;       ///< 試合へ行くときに、曲を下げていく秒数

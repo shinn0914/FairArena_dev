@@ -13,6 +13,7 @@
 #include<cmath>
 #include<cstdlib>
 #include<cstdio>
+#include <algorithm>
 
 
  /// @brief 胴体被弾時のダメージ量
@@ -89,6 +90,7 @@ void GameSession::Start()
     // そのモードを遊べないマップなら使わない（出現地点が決まっていない）
     if (forcedPattern >= 0 && MapSupports((uint8_t)forcedPattern, mode)) activePattern = (uint8_t)forcedPattern;
     ApplyMapPattern(activePattern);
+    OpenReplay();   // リプレイを書き始める（R1）。マップと名前より先に
     stats.Start(playerCount, team);   // 成績を数え始める（B2d-1）。ResetRound の前に
     ResetRound();
     // MapData を GameStart より先に送る。クライアントは GameStart を受け取ったときに、
@@ -605,6 +607,7 @@ void GameSession::SendPlayerConn(int slot, uint8_t state)
     PlayerConnPacket pc{};
     pc.slot = (uint8_t)slot;
     pc.state = state;
+    ReplayPacket(&pc, sizeof(pc));   // リプレイ（R1）
     // 本人と、いない人には送らない（戻った人には Reconnect でまとめて送る）
     for (int i = 0; i < playerCount; ++i)
     {
@@ -642,6 +645,14 @@ void GameSession::ApplyKicks()
         anyOut = true;
         std::cout << "[Detect] p" << i << " を試合から外しました（理由 " << (int)kickReason[i] << "）\n";
         AddConnEvent(i, CONN_OUT, CONN_KICKED, 0);
+        if (replay.IsOpen())
+        {
+            Replay::KickRec k{};
+            k.at = ReplayNow();
+            k.seat = (uint8_t)i;
+            k.reason = kickReason[i];
+            replay.Kick(k);   // リプレイ（R1）
+        }
         SendPlayerConn(i, PCONN_KICKED);   // ほかの人へ（キルログに「P2 が試合から外されました」）
     }
     // ありえない入力（段1）で外したら、試合ごと終える。勝ちも負けもない（VALORANT と同じ考え方、B2d-1）。
@@ -684,6 +695,80 @@ void GameSession::RoundEnded()
         alive[i] = players[i].alive;
     }
     stats.RoundEnd(present, alive);
+}
+
+void GameSession::OpenReplay()
+{
+    if (replayDir.empty()) return;   // --replay=off
+    replayStartMs = NowMs();
+    if (!replay.Open(replayDir, sessionId, replayPort, PROTOCOL_VERSION)) return;
+    Replay::Info info{};
+    info.sessionId = sessionId;
+    info.port = replayPort;
+    info.mode = (uint8_t)mode;
+    info.seats = (uint8_t)playerCount;
+    info.startUnixMs = startedUnixMs;
+    for (int i = 0; i < playerCount; ++i) info.team[i] = team[i];
+    info.mapPattern = activePattern;
+    info.detectMode = (uint8_t)detectMode;
+    replay.Info(info);
+    // 席ごとの表示名（ゲストは空。B2c）
+    PlayerNamesPacket pn{};
+    std::memcpy(pn.names, names, sizeof(pn.names));
+    ReplayPacket(&pn, sizeof(pn));
+}
+
+Replay::Stamp GameSession::ReplayNow() const
+{
+    Replay::Stamp at{};
+    const double ms = NowMs() - replayStartMs;
+    at.ms = ms > 0.0 ? (uint32_t)ms : 0;
+    at.tick = serverSimTick;
+    return at;
+}
+
+void GameSession::ReplayPacket(const void* data, size_t size)
+{
+    if (replay.IsOpen()) replay.Packet(ReplayNow(), data, size);
+}
+
+void GameSession::RecordTick(const GameStatePacket& s)
+{
+    if (!replay.IsOpen()) return;
+    Replay::TickHead head{};
+    head.at = ReplayNow();
+    head.at.tick = s.serverTick;
+    head.roundRemainTicks = s.roundRemainTicks;
+    head.seats = (uint8_t)playerCount;
+    Replay::SeatTick seats[MAX_PLAYERS] = {};
+    for (int i = 0; i < playerCount; ++i)
+    {
+        Replay::SeatTick& t = seats[i];
+        t.view = s.players[i];
+        t.buttons = lastInput[i].buttons;
+        t.ammo = (uint8_t)std::clamp(weapon[i].ammo, 0, 255);
+        t.flags = (uint8_t)((dropped[i] ? Replay::SEAT_GONE : 0) |
+            (weapon[i].reloadEndTick > serverSimTick ? Replay::SEAT_RELOADING : 0));
+        // 画面に出していた tick の申告が、この tick からどれだけ前か。再生で「その人に見えていたもの」を描く
+        if (viewTick[i] == 0) t.viewBack = Replay::NO_VIEW;
+        else
+        {
+            const int64_t back = (int64_t)s.serverTick * VIEW_TICK_ONE - (int64_t)viewTick[i];
+            t.viewBack = (uint16_t)std::clamp<int64_t>(back, 0, Replay::NO_VIEW - 1);
+        }
+    }
+    replay.Tick(head, seats);
+}
+
+void GameSession::CloseReplay()
+{
+    if (!replay.IsOpen()) return;
+    Replay::EndRec end{};
+    end.at = ReplayNow();
+    end.winnerTeam = winnerTeam;
+    end.endReason = endReason;
+    if (replay.Close(end))
+        std::cout << "[Replay] 書きました: " << replay.Path() << "（" << replay.Bytes() << " バイト）\n";
 }
 
 bool GameSession::DownAbsentPlayers()
@@ -819,6 +904,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
     }
     // 送るのは人数分だけ。1対1は 107B、4人は 143B
     const size_t wireSize = GameStateWireSize(playerCount);
+    RecordTick(shared);   // リプレイ（R1）：全員に同じ部分と、サーバーだけが知る入力
 
     for (int i = 0; i < playerCount; ++i)
     {
@@ -1046,6 +1132,17 @@ void GameSession::NoteDetect(int slot, Detect::Kind kind, const std::string& det
         MatchReport::CopyName(e.detail, detail.c_str());
         detections.push_back(e);
         if (detections.size() > 64) detections.erase(detections.begin());   // 普通は毎ループ取り出されるので溜まらない
+        if (replay.IsOpen())
+        {
+            Replay::DetectRec r{};
+            r.at = ReplayNow();
+            r.seat = e.seat;
+            r.kind = e.kind;
+            r.stage = e.stage;
+            r.flags = e.flags;
+            r.count = e.count;
+            replay.Detect(r);   // リプレイ（R1）
+        }
     }
 }
 
@@ -1160,6 +1257,7 @@ void GameSession::BroadcastMapData()
     for (int i = 0; i < pkt.count; ++i) pkt.obstacles[i] = obs[i];
     // 全席の出現地点。クライアントは自分の出現地点と向き、相手を置き直す場所に使う（step4）
     for (int i = 0; i < MAX_PLAYERS; ++i) pkt.spawns[i] = MapSpawn(activePattern, mode, i);
+    ReplayPacket(&pkt, sizeof(pkt));   // リプレイ（R1）
     for (int i = 0; i < playerCount; ++i) {
         // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
         if (!peers[i] || dropped[i]) continue;
@@ -1320,6 +1418,7 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
         hit.damage = hits[j].damage; hit.isHeadshot = isHead[j]; hit.remainingHP = hits[j].remainingHp;
         // 撃った側の tick 番号。クライアントは自分の命中予測とこの番号で突き合わせる
         hit.fireTick = s.fireTick;
+        ReplayPacket(&hit, sizeof(hit));   // リプレイ（R1）
         for (int p = 0; p < playerCount; ++p)
             QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, now);
         // 当たった2人は、しばらく交戦のまま（ATD を出入りで揺らさない、step6）
@@ -1336,6 +1435,7 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
 
 void GameSession::QueueToAll(const void* data, size_t size)
 {
+    ReplayPacket(data, size);   // リプレイ（R1）：ラウンドの終わり
     double now = NowMs();
     for (int p = 0; p < playerCount; ++p)
         QueueDown(p, data, size, ENET_PACKET_FLAG_RELIABLE, now);
@@ -1343,6 +1443,7 @@ void GameSession::QueueToAll(const void* data, size_t size)
 
 void GameSession::SendToAll(const void* data, size_t size)
 {
+    ReplayPacket(data, size);   // リプレイ（R1）：ラウンドの始まり・試合の終わり
     for (int i = 0; i < playerCount; ++i)
     {
         // 切断中の席へは送らない。ENet はピアの構造体を使い回すので、別の接続に届いてしまう
@@ -1354,6 +1455,7 @@ void GameSession::SendToAll(const void* data, size_t size)
 
 void GameSession::SendToPresent(const void* data, size_t size)
 {
+    ReplayPacket(data, size);   // リプレイ（R1）：猶予が切れたときの試合の終わり
     // 猶予が切れたときの決着は、ルールがここで GameEnd を送る。管理ページの要約に勝ちを残す（M3）
     if (size >= sizeof(GameEndPacket) && ((const uint8_t*)data)[0] == (uint8_t)PacketType::GameEnd)
     {
@@ -1384,6 +1486,7 @@ void GameSession::CloseMatch()
         if (!resultSet) endReason = (endHint == END_SCORE) ? END_CLOSED : endHint;
     }
     finished = true;
+    CloseReplay();   // リプレイを閉じる（R1）。勝ちと終わり方が決まった後に
 }
 
 void GameSession::FinishMatch(const GameEndPacket& gp)

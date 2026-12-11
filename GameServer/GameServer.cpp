@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include<cstdio>
 #include <string>
+#include <filesystem>
 #include "GameSession.h"
 #include "Sim/DeterminismTest.h"
 #include "Link/ServiceMessages.h"
@@ -96,6 +97,8 @@ bool GameSession::allowDevPackets = false;   ///< --allow-devで有効
 int GameSession::forcedPattern = -1;         ///< --map=N（--allow-dev のときだけ）
 bool GameSession::atdEnabled = true;         ///< --atd=off で止める（--allow-dev のときだけ、step6）
 Detect::Mode GameSession::detectMode = Detect::Mode::Record;   ///< --detect=off|record|enforce（M4。既定は記録だけ）
+std::string GameSession::replayDir;          ///< --replay-dir（R1）。main で既定を入れる。--replay=off なら空
+uint16_t GameSession::replayPort = 0;        ///< リプレイの名前に使うポート（main で入れる）
 
 static double NowMs()
 {
@@ -441,6 +444,8 @@ int main(int argc, char** argv)
     int         mapArg = -1;                   ///< --map=N。--allow-dev が無ければ使わない
     bool        atdOff = false;                ///< --atd=off。--allow-dev が無ければ使わない（step6）
     std::string signKeyPath;                   ///< --sign-key。無ければ ~/keys/server_sign.der か開発用の鍵
+    std::string replayDirArg;                  ///< --replay-dir。無ければ実行ファイルの隣の replays（R1）
+    bool        replayOff = false;             ///< --replay=off。リプレイを書かない
 
     // 検証用: 猶予の長さを変える。短縮すれば30秒待たずに済み、
     // 伸ばせばアプリ再起動からの復帰も試せる。
@@ -504,9 +509,24 @@ int main(int argc, char** argv)
             if (Detect::ParseMode(a.substr(9), m)) GameSession::detectMode = m;
             else std::cout << "[GameServer] --detect は off・record・enforce のどれかです（記録だけのままにしました）\n";
         }
+        else if (a.rfind("--replay-dir=", 0) == 0)
+        {
+            replayDirArg = a.substr(13);
+        }
+        else if (a == "--replay=off")
+        {
+            replayOff = true;
+        }
     }
     std::cout << "[GameServer] 検知: " << Detect::ModeName(GameSession::detectMode)
         << (GameSession::detectMode == Detect::Mode::Enforce ? "（外す線を越えた人を外す）" : "") << "\n";
+
+    // リプレイ（R1）。既定は実行ファイルの隣の replays。--replay=off なら書かない
+    GameSession::replayPort = gamePort;
+    if (!replayOff)
+        GameSession::replayDir = !replayDirArg.empty() ? replayDirArg
+        : (std::filesystem::path(argv[0]).parent_path() / "replays").string();
+    std::cout << "[GameServer] リプレイ: " << (replayOff ? std::string("書かない") : GameSession::replayDir) << "\n";
 
     // 握手で署名する鍵。読めなければ起動しない（クライアントが誰もつなげなくなるので、黙って続けない）
     SignKeyPair signKey;

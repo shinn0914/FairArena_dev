@@ -144,6 +144,7 @@
     <ClCompile Include="Fps\ShotJudge.cpp" />
     <ClCompile Include="GameServer.cpp" />
     <ClCompile Include="GameSession.cpp" />
+    <ClCompile Include="Replay\ReplayWriter.cpp" />
     <ClCompile Include="Rules\RoundRules.cpp" />
     <ClCompile Include="ServerPlayer.cpp" />
   </ItemGroup>
@@ -153,6 +154,7 @@
     <ClInclude Include="Fps\ShotJudge.h" />
     <ClInclude Include="GameSession.h" />
     <ClInclude Include="MapPatterns.h" />
+    <ClInclude Include="Replay\ReplayWriter.h" />
     <ClInclude Include="Rules\MatchRules.h" />
     <ClInclude Include="Rules\RoundRules.h" />
     <ClInclude Include="ServerPlayer.h" />

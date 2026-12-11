@@ -21,6 +21,7 @@
   <ItemGroup>
     <ClCompile Include="..\GameServer\Fps\Detector.cpp" />
     <ClCompile Include="..\GameServer\Fps\ShotJudge.cpp" />
+    <ClCompile Include="..\GameServer\Replay\ReplayWriter.cpp" />
     <ClCompile Include="..\GameServer\Rules\RoundRules.cpp" />
     <ClCompile Include="..\GameServer\ServerPlayer.cpp" />
     <ClCompile Include="ClientStatsTests.cpp" />
@@ -32,6 +33,7 @@
     <ClCompile Include="MatchStatsTests.cpp" />
     <ClCompile Include="MigrateTests.cpp" />
     <ClCompile Include="RelayTests.cpp" />
+    <ClCompile Include="ReplayTests.cpp" />
     <ClCompile Include="RulesTests.cpp" />
     <ClCompile Include="SecureTests.cpp" />
     <ClCompile Include="ShotJudgeTests.cpp" />

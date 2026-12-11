@@ -30,7 +30,7 @@
 
   EC2 のフォルダーの並びはリポジトリと同じなので、#include "Sim/..." / "Net/..." / "Link/..."
   は -I../Shared で通る:
-    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer
+    ~/Shared/{Sim,Net,Link}  ~/GameServer(/Rules,/Fps,/Replay)  ~/GameServerTests  ~/MatchMakingServer  ~/LobbyServer
     ~/RelayServer  ~/US_shushoku/thirdparty/libjuice/{include,src}  ~/US_shushoku/thirdparty/httplib  ~/deploy(/postgres)
     ~/RankServer(/web.new/vendor)  ~/RankServerTests  ~/US_shushoku/thirdparty/{json/nlohmann,qrcodegen}
   ランクサーバーはビルドした後 /opt/fairarena/rank に入れ、OS の利用者 fairrank で動かす（DB は同じ EC2 の PostgreSQL）。
@@ -69,7 +69,7 @@ try {
     $rank = $Target -in 'All', 'Rank'    
 
     "== prepare folders"
-    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/US_shushoku/thirdparty/httplib ~/deploy/postgres ~/RankServer/web.new/vendor ~/RankServerTests ~/US_shushoku/thirdparty/json/nlohmann ~/US_shushoku/thirdparty/qrcodegen && rm -rf ~/RankServer/web.new/*.* ~/RankServer/web.new/vendor/*')
+    Run 'ssh' @('-i', $Key, $remote, 'mkdir -p ~/Shared/Sim ~/Shared/Net ~/Shared/Link ~/GameServer/Rules ~/GameServer/Fps ~/GameServer/Replay ~/GameServerTests ~/MatchMakingServer ~/LobbyServer ~/RelayServer ~/US_shushoku/thirdparty/libjuice/include/juice ~/US_shushoku/thirdparty/libjuice/src ~/US_shushoku/thirdparty/httplib ~/deploy/postgres ~/RankServer/web.new/vendor ~/RankServerTests ~/US_shushoku/thirdparty/json/nlohmann ~/US_shushoku/thirdparty/qrcodegen && rm -rf ~/RankServer/web.new/*.* ~/RankServer/web.new/vendor/*')
 
     "== copy sources"
     foreach ($dir in 'Sim', 'Net', 'Link') {
@@ -85,6 +85,9 @@ try {
         # 弾の当たり判定（step2b）と、デプロイの前に走らせる自己試験
         $fps = @(Get-ChildItem -LiteralPath 'GameServer\Fps' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Fps/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $fps + @("${remote}:~/GameServer/Fps/"))
+        # 試合のリプレイを書く係（R1）
+        $replay = @(Get-ChildItem -LiteralPath 'GameServer\Replay' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServer/Replay/$($_.Name)" })
+        Run 'scp' (@('-i', $Key) + $replay + @("${remote}:~/GameServer/Replay/"))        
         $tests = @(Get-ChildItem -LiteralPath 'GameServerTests' -File | Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { "GameServerTests/$($_.Name)" })
         Run 'scp' (@('-i', $Key) + $tests + @("${remote}:~/GameServerTests/"))
     }

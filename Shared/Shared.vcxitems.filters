@@ -108,5 +108,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\JoinTicket.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\ReplayFile.h">
+      <Filter>Net</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

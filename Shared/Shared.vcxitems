@@ -47,6 +47,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\Packets.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayBridge.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\RelayFrame.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Net\ReplayFile.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureChannel.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SecureEnet.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\SessionToken.h" />

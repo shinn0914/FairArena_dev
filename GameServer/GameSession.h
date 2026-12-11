@@ -18,6 +18,7 @@
 #include "Fps/ShotJudge.h"
 #include "Fps/Detector.h"
 #include "Fps/MatchStats.h"
+#include "Replay/ReplayWriter.h"
 
 /**
  * @class GameSession
@@ -117,6 +118,11 @@ public:
     /// @brief チートの検知のモード（M4）。GameServer の --detect=off|record|enforce。
     ///        既定は記録だけ（数えてログと管理ページに出す）。enforce は外す線を越えた人を試合から外す（M4e）
     static Detect::Mode detectMode;
+    /// @brief リプレイを書くフォルダー（R1）。GameServer の --replay-dir。空なら書かない（--replay=off）
+    static std::string replayDir;
+    /// @brief このゲームサーバーのポート。リプレイの名前（sessionID_ポート.farp）に使う
+    static uint16_t replayPort;
+
 
     /// @brief その tick の入力がキューに無く、前の入力を使い回した tick 数。
     ///        回線でどれだけ入力が失われているかを直接表す。
@@ -306,6 +312,20 @@ private:
     MatchStats stats;   ///< 1人ずつの成績（B2d-1）。要約の後ろに付けてランクサーバーへ送る
     /// @brief 抜けた・切れた・外れたときの、いちばん多いチームの得点と消化したラウンドを成績に残す
     void NoteGone(int slot);
+
+    // --- リプレイ（R1）。試合中に書き、終わったら名前を付け直す ---
+    ReplayWriter replay;
+    double replayStartMs = 0.0;   ///< 書き始めた時刻（記録の ms の基準）
+    /// @brief 書き始める（Start で、マップと名前より先に）
+    void OpenReplay();
+    /// @brief 今の記録の時刻（試合の始まりからの ms と、シムの tick）
+    Replay::Stamp ReplayNow() const;
+    /// @brief 全員に配ったパケットを残す
+    void ReplayPacket(const void* data, size_t size);
+    /// @brief 毎 tick の全員の見た目と、サーバーだけが知る入力を残す（BroadcastGameState で）
+    void RecordTick(const GameStatePacket& s);
+    /// @brief 終わりを書いて閉じる（CloseMatch で）
+    void CloseReplay();
     /// @brief この tick の分を数える（UpdateAdaptiveTimeDelay の最後で呼ぶ）
     void CountAtdStats();
     /// @brief 試合全体の集計をログへ出す（FinishMatch で呼ぶ）

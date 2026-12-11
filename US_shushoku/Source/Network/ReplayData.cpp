@@ -38,6 +38,15 @@ namespace
         fs::create_directories(dir, ec);
         return dir / (std::to_wstring(matchId) + L".farp");
     }
+
+    /// @brief ファイルを丸ごと読んで ReplayData::Parse に渡す
+    bool ReadFile(const fs::path& path, ReplayData::Match& out)
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return false;
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return ReplayData::Parse(bytes, out);
+    }
 }
 
 namespace ReplayData
@@ -46,6 +55,13 @@ namespace ReplayData
     {
         const auto it = std::upper_bound(frames.begin(), frames.end(), ms,
             [](uint32_t v, const Frame& f) { return v < f.ms; });
+        return it == frames.begin() ? 0 : (size_t)(it - frames.begin()) - 1;
+    }
+
+    size_t Match::FrameAtTick(double tick) const
+    {
+        const auto it = std::upper_bound(frames.begin(), frames.end(), tick,
+            [](double v, const Frame& f) { return v < (double)f.tick; });
         return it == frames.begin() ? 0 : (size_t)(it - frames.begin()) - 1;
     }
 
@@ -159,9 +175,25 @@ namespace ReplayData
                     out.scores.push_back(s);
                     break;
                 }
+                case PacketType::PlayerConn:
+                {
+                    PlayerConnPacket pc{};
+                    if (n < sizeof(pc)) break;
+                    std::memcpy(&pc, p, sizeof(pc));
+                    out.conns.push_back(Conn{ at.ms, pc.slot, pc.state });
+                    break;
+                }
                 default:
                     break;
                 }
+                break;
+            }
+            case Replay::Rec::Detect:
+            {
+                Replay::DetectRec d{};
+                if (len < sizeof(d)) break;
+                std::memcpy(&d, body, sizeof(d));
+                out.detections.push_back(Detection{ d.at.ms, d.seat, d.kind, d.stage, d.flags, d.count });
                 break;
             }
             case Replay::Rec::End:
@@ -175,7 +207,7 @@ namespace ReplayData
                 break;
             }
             default:
-                break;   // 検知・外した（R3c で使う）、知らない種類
+                break;   // 外した（つながりの知らせの PlayerConn で分かる）、知らない種類
             }
             });
         if (!ok || out.frames.empty()) return false;
@@ -207,10 +239,12 @@ namespace ReplayData
 
     bool Load(int64_t matchId, Match& out)
     {
-        std::ifstream in(PathOf(matchId), std::ios::binary);
-        if (!in) return false;
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        return Parse(bytes, out);
+        return ReadFile(PathOf(matchId), out);
+    }
+
+    bool LoadFile(const std::string& path, Match& out)
+    {
+        return ReadFile(fs::path(path), out);
     }
 
     bool Save(int64_t matchId, const std::string& bytes, Match& out)

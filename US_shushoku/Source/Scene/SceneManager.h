@@ -71,6 +71,9 @@ public:
 	 */
 	void ChangeScene(SceneType type, Graphics& g, NetworkManager& net, const std::string& serverIp);
 
+	/// @brief 起動の引数 --replay=<ファイル> のリプレイを開く（R3c。管理ページで落とした物）。読めなければ false
+	bool OpenReplayFile(const std::string& path, Graphics& g, NetworkManager& net, const std::string& serverIp);
+
 	/// @brief 現在のシーンポインタを返す。
 	Scene* GetCurrentScene();
 

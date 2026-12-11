@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "Net/Packets.h"
 #include <cinttypes>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -132,6 +133,7 @@ namespace Replay
     static constexpr uint16_t NO_VIEW = 0xFFFF;
     static constexpr size_t RECORD_HEAD = 3;       ///< 記録の頭（種類と長さ）
     static constexpr size_t MAX_BODY = 0xFFFF;     ///< 1つの記録の中身の上限
+    static constexpr uint8_t DETECT_MODE_HIDDEN = 0xFF;   ///< プレイヤーに配る版の Info::detectMode（伏せてある。R3c）
 
     static_assert(sizeof(FileHead) == 8, "replay file head changed");
     static_assert(sizeof(SeatTick) == 23, "replay seat tick changed");
@@ -234,6 +236,38 @@ namespace Replay
                 visit(kind, body, len);
             }
             p += len;
+        }
+        return true;
+    }
+
+    /**
+     * @brief プレイヤーに配る版を作る（R3c）。検知の記録（Detect）を抜き、Info の検知のモードを伏せる。
+     *        検知は管理者だけが見る（ずるをする人に、どこで見つかったかを教えない）。外した（Kick）は試合の中でも知らせているので残す。
+     *        TickDelta は1つ前の tick の記録との差なので、間のほかの記録を抜いても読める。形が壊れていたら false
+     */
+    inline bool ForPlayers(const std::string& in, std::string& out)
+    {
+        out.clear();
+        FileHead head{};
+        if (in.size() < sizeof(head)) return false;
+        std::memcpy(&head, in.data(), sizeof(head));
+        if (std::memcmp(head.magic, MAGIC, sizeof(MAGIC)) != 0 || head.version != FORMAT_VERSION) return false;
+        out.reserve(in.size());
+        out.append(in, 0, sizeof(head));
+        size_t p = sizeof(head);
+        while (p < in.size())
+        {
+            if (in.size() - p < RECORD_HEAD) return false;
+            const Rec kind = (Rec)(uint8_t)in[p];
+            const size_t len = (size_t)(uint8_t)in[p + 1] | ((size_t)(uint8_t)in[p + 2] << 8);
+            if (len > in.size() - p - RECORD_HEAD) return false;
+            if (kind != Rec::Detect)
+            {
+                const size_t at = out.size() + RECORD_HEAD;
+                out.append(in, p, RECORD_HEAD + len);
+                if (kind == Rec::Info && len >= sizeof(Info)) out[at + offsetof(Info, detectMode)] = (char)DETECT_MODE_HIDDEN;
+            }
+            p += RECORD_HEAD + len;
         }
         return true;
     }

@@ -146,6 +146,16 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g, NetworkManager& net,
     ChangeScene(type, g);
 }
 
+bool SceneManager::OpenReplayFile(const std::string& path, Graphics& g, NetworkManager& net, const std::string& ip)
+{
+    network = &net;   // Esc でタイトルへ行くときに使う
+    serverIp = ip;
+    ReplayData::Match m;
+    if (!ReplayData::LoadFile(path, m)) return false;
+    currentScene = std::make_unique<ReplayScene>(g, audio, std::move(m), MatchRecords::Detail{}, true);
+    return true;
+}
+
 Scene* SceneManager::GetCurrentScene()
 {
     return currentScene.get();

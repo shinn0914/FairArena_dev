@@ -74,6 +74,7 @@ bool Application::Initialize(HINSTANCE hInstance)
     std::string quick;   // 開発用：タイトルを飛ばすモード（duel / team / ffa）。空なら飛ばさない
     bool forceRelay = false;   // 443番の中継を必ず使う（N2b。UDP が通る回線で中継を試すとき）
     std::string proxy;         // 中継の WebSocket をこのプロキシ（host:port）だけに通す。空なら Windows の設定
+    std::string replayFile;    // 開くリプレイのファイル（--replay=。管理ページで落とした物。R3c）
 #if DEV_TOOLS
     // デバッグ専用の引数（--profile は上の ProfileFromArgs で読んだので、ここでは飛ばすだけ）
     for (int i = 1; i < __argc; ++i)
@@ -92,6 +93,7 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
         // 試験用：直接の UDP が届かない回線のまね（lobby・game・all）。自動で中継へ切り替わるのを確かめる（N2b）
         if (a.rfind("--block-udp=", 0) == 0) { RelayRoute::SetTestBlockUdp(a.substr(12)); continue; }
+        if (a.rfind("--replay=", 0) == 0) { replayFile = a.substr(9); continue; }   // リプレイを開く（R3c）
         serverIp = a;
     }
 #else
@@ -104,6 +106,8 @@ bool Application::Initialize(HINSTANCE hInstance)
         // 製品でも使う：中継と UDP の比べっこ、プロキシの回線の試験（N2b）
         if (a == "--force-relay") { forceRelay = true; continue; }
         if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
+        // 製品でも使う：管理ページで落としたリプレイを開く（R3c）
+        if (a.rfind("--replay=", 0) == 0) { replayFile = a.substr(9); continue; }
         serverIp = a;
 }
 #endif
@@ -125,7 +129,15 @@ bool Application::Initialize(HINSTANCE hInstance)
     std::string resumeHost;
     uint16_t    resumePort = 0;
     GameMode    resumeMode = GameMode::Duel;
-    if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, resumeMode, 60))
+    // --replay=<ファイル>：リプレイを開く（R3c）。Esc でタイトルへ。読めなければ知らせて、いつもどおり始める
+    const bool replayOpened = !replayFile.empty() && sceneManager.OpenReplayFile(replayFile, graphics, network, serverIp);
+    if (!replayFile.empty() && !replayOpened)
+        MessageBoxW(window.GetHWND(), L"リプレイを読めませんでした（ファイルが無いか、形が違います）", L"FAIR ARENA", MB_OK | MB_ICONWARNING);
+    if (replayOpened)
+    {
+        Debug::Log("[Application] リプレイを開きました: " + replayFile);
+    }
+    else if (SessionStore::Load(resumeSid, resumeTok, resumeHost, resumePort, resumeMode, 60))
     {
         // 進行中の試合が残っている。タイトルを飛ばして、戻るか抜けるかを聞く画面へ（版7）。
         // 繋ぎ直す先は記録したゲームサーバー。serverIp（ロビー）は変えない

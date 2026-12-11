@@ -198,6 +198,70 @@ namespace ReplayTest
         std::error_code ec;
         fs::remove_all(dir, ec);
     }
+
+    /// @brief プレイヤーに配る版（R3c）：検知の記録だけを抜き、検知のモードを伏せる。tick の差分は抜いた後も同じに読める
+    void TestForPlayers(Result& r)
+    {
+        const fs::path dir = fs::temp_directory_path() / ("fa_replay_players_" + std::to_string(randombytes_random()));
+        ReplayWriter w;
+        w.Open(dir.string(), 0x77, 7800, PROTOCOL_VERSION);
+        Replay::Info info{};
+        info.seats = 2;
+        info.detectMode = 2;
+        w.Info(info);
+        for (uint32_t t = 0; t < 90; ++t)
+        {
+            Replay::TickHead h{};
+            h.at.ms = t * 16;
+            h.at.tick = t;
+            h.seats = 2;
+            Replay::SeatTick s[MAX_PLAYERS] = {};
+            s[1].view.x = 0.1f * (float)t;
+            s[1].viewBack = (uint16_t)(t * 5);
+            w.Tick(h, s);
+            if (t == 70)   // 丸ごと（60）と次の丸ごとの間の、差分の途中に検知と外した
+            {
+                Replay::DetectRec d{};
+                d.seat = 1;
+                d.kind = 5;
+                d.count = 3;
+                w.Detect(d);
+                Replay::KickRec k{};
+                k.seat = 1;
+                w.Kick(k);
+            }
+        }
+        Replay::EndRec end{};
+        w.Close(end);
+        const std::vector<uint8_t> raw = ReadAll(w.Path());
+        const std::string file(raw.begin(), raw.end());
+
+        // 読んだ物を種類ごとに数え、tick の中身はつなげて比べる
+        struct Seen { int detects = 0, kicks = 0, ticks = 0; uint8_t mode = 0; std::string tickBytes; };
+        auto scan = [](const std::string& s, Seen& out) {
+            return Replay::Read((const uint8_t*)s.data(), s.size(), [&](Replay::Rec kind, const uint8_t* body, size_t len) {
+                if (kind == Replay::Rec::Info && len >= sizeof(Replay::Info)) out.mode = body[offsetof(Replay::Info, detectMode)];
+                if (kind == Replay::Rec::Detect) ++out.detects;
+                if (kind == Replay::Rec::Kick) ++out.kicks;
+                if (kind == Replay::Rec::TickKey) { ++out.ticks; out.tickBytes.append((const char*)body, len); }
+                });
+            };
+        std::string sent;
+        Seen before, after;
+        Check(r, Replay::ForPlayers(file, sent) && scan(file, before) && scan(sent, after), "replay: プレイヤーに配る版を作れて、読める");
+        Check(r, before.detects == 1 && after.detects == 0 && after.kicks == 1 && before.mode == 2 && after.mode == Replay::DETECT_MODE_HIDDEN,
+            "replay: 配る版は検知の記録が無く、検知のモードは伏せてある（外したは残る）");
+        Check(r, after.ticks == 90 && after.tickBytes == before.tickBytes, "replay: 検知を抜いても、差分の tick は全部同じに戻せる");
+        Check(r, sent.size() == file.size() - Replay::RECORD_HEAD - sizeof(Replay::DetectRec), "replay: 抜いたのは検知の記録だけ");
+        std::string again;
+        Check(r, Replay::ForPlayers(sent, again) && again == sent, "replay: 配る版をもう一度通しても変わらない");
+        std::string cut = file.substr(0, file.size() - 2), bad = file;
+        bad[0] = 'X';
+        Check(r, !Replay::ForPlayers(cut, again) && !Replay::ForPlayers(bad, again) && !Replay::ForPlayers("FA", again),
+            "replay: 途中で切れた物・印が違う物は断る");
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
 }
 
 /// @brief リプレイの自己試験を全部走らせる
@@ -205,4 +269,5 @@ void RunReplayTests(Test::Result& r)
 {
     ReplayTest::TestPack(r);
     ReplayTest::TestWriteRead(r);
+    ReplayTest::TestForPlayers(r);
 }

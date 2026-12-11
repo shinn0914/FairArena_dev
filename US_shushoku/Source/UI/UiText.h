@@ -436,8 +436,32 @@ namespace UiText
     constexpr const char* REP_MATCH_END = "試合終了";
     constexpr const char* REP_FREE_CAM = "自由なカメラ";
     constexpr const char* REP_FREE_KEYS = "右ボタンを押しながら動かす：向き　WASD：移動　Q E：上下　Shift：速く";
-    constexpr const char* REP_KEYS = "Space：止める・再生　← →：5秒　[ ]：速さ　1〜4：視点　F：自由なカメラ　Esc：戻る";
+    constexpr const char* REP_KEYS = "Space：止める・再生　← →：5秒　[ ]：速さ　1〜4：視点　V：見えていたもの　F：自由なカメラ　Esc：戻る";
     inline std::string RepRound(int n) { return "ラウンド " + std::to_string(n); }
     inline std::string RepRoundEnd(int n) { return "ラウンド " + std::to_string(n) + " 終了"; }
     inline std::string RepSpeed(float s) { return s == 0.25f ? "×0.25" : s == 0.5f ? "×0.5" : "×" + std::to_string((int)s); }
+
+    // リプレイ：その人に見えていたもの・検知・ファイルから開く（R3c）
+    constexpr const char* REP_SEEN_NONE = "見えていたもの：申告が無いので、本当の位置で描いています";
+    inline std::string RepSeen(const std::string& name, int ms)
+    {
+        return "見えていたもの：" + name + " の画面（" + std::to_string(ms) + " ms 前）　光：本当の位置";
+    }
+    inline std::string RepMatchId(const std::string& hex) { return "試合 " + hex; }
+    /// @brief 検知の種類の名前。並びはゲームサーバーの Detect::Kind（GameServer/Fps/Detector.h）と管理ページと同じ
+    inline const char* RepDetectName(int kind)
+    {
+        static const char* const NAMES[] = { "上下の向きが範囲外", "使っていないボタン", "バッファの申告が上限を超える",
+            "届く前の tick を申告", "時間の改造", "古い tick の申告", "入力の詰め込み" };
+        return (kind >= 0 && kind < 7) ? NAMES[kind] : "知らない検知";
+    }
+    inline std::string RepDetectLine(const std::string& name, int kind, uint32_t count, bool line, bool kicked)
+    {
+        std::string s = name + "：" + RepDetectName(kind) + "（" + std::to_string(count) + "回目）";
+        if (kicked) s += "　外した";
+        else if (line) s += "　外す線を越えた";
+        return s;
+    }
+    inline std::string RepDetectCount(int n) { return "検知 " + std::to_string(n); }
+    inline const char* RepDetectMode(int mode) { return mode == 2 ? "検知：外す" : mode == 1 ? "検知：記録だけ" : "検知：切"; }
 }

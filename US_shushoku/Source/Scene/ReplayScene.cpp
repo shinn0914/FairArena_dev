@@ -11,6 +11,7 @@
 #include "App/AudioManager.h"
 #include "App/GameSettings.h"
 #include "App/Input.h"
+#include "Link/AdminMessages.h"
 #include "Render/Billboard.h"
 #include "Render/Graphics.h"
 #include "Render/Sky.h"
@@ -40,6 +41,8 @@ namespace
     constexpr float ANGLE = DirectX::XM_2PI / 65536.0f;   ///< Angle16 の値 → ラジアン
     constexpr float TL_X = 140.0f, TL_Y = 664.0f, TL_W = 1000.0f, TL_H = 8.0f;   ///< 時間の帯
     constexpr float SEAT_X = 40.0f, SEAT_Y = 110.0f, SEAT_W = 230.0f, SEAT_H = 40.0f;   ///< 左の席の一覧
+    constexpr double TICK_MS = 1000.0 / 60.0;   ///< 1 tick（60 tick/秒）
+    constexpr float DET_Y = TL_Y + TL_H + 2.0f;   ///< 検知の印（時間の帯の下）
 
     bool Hit(float x, float y, float w, float h, float mx, float my)
     {
@@ -52,6 +55,26 @@ namespace
         return UiParts::Rgba(r * a, g * a, b * a, a);
     }
 
+    /// @brief 2つの tick の間（割合 t）の、席 s の位置と向き（Angle16 の値）。b が無ければ a のまま
+    void PoseOf(const ReplayData::Frame& a, const ReplayData::Frame* b, float t, int s, Vector3& pos, float& yaw, float& pitch)
+    {
+        const PlayerView& va = a.seat[s].view;
+        pos = Vector3(va.x, va.y, va.z);
+        yaw = va.yaw;
+        pitch = (int16_t)va.pitch;
+        if (!b || s >= b->seats) return;
+        const PlayerView& vb = b->seat[s].view;
+        pos = Vector3::Lerp(pos, Vector3(vb.x, vb.y, vb.z), t);
+        yaw += (int16_t)(uint16_t)(vb.yaw - va.yaw) * t;   // 一周するので、近い回り方で
+        pitch += ((int16_t)vb.pitch - (int16_t)va.pitch) * t;
+    }
+
+    /// @brief 検知の段の色（1 ありえない・2 疑わしい・3 数えるだけ）
+    DirectX::XMVECTORF32 StageColor(int stage, float a)
+    {
+        return stage == 1 ? Fade(0.9f, 0.25f, 0.2f, a) : stage == 2 ? Fade(0.95f, 0.55f, 0.15f, a) : Fade(0.6f, 0.55f, 0.3f, a);
+    }
+
     /// @brief 時刻の文字（「1:23」）
     std::string Clock(double ms)
     {
@@ -62,13 +85,15 @@ namespace
     }
 }
 
-ReplayScene::ReplayScene(Graphics& g, AudioManager& audioRef, ReplayData::Match&& m, const MatchRecords::Detail& d)
-    : audio(audioRef), match(std::move(m)), detail(d)
+ReplayScene::ReplayScene(Graphics& g, AudioManager& audioRef, ReplayData::Match&& m, const MatchRecords::Detail& d, bool file)
+    : audio(audioRef), match(std::move(m)), detail(d), fromFile(file)
 {
     mode = (GameMode)match.info.mode;
     seats = (std::min)((int)match.info.seats, (int)MAX_PLAYERS);
     for (const MatchRecords::Seat& s : detail.seats)
         if (s.me) mySeat = s.seat;
+    for (const ReplayData::Detection& e : match.detections)   // 検知は管理者のファイルだけにある
+        if (e.seat >= 0 && e.seat < MAX_PLAYERS) ++detectCount[e.seat];
 
     world.Initialize(g, MAX_PLAYERS);   // 4人とも相手として描く（TitleStage と同じ）
     viewModel.Load(g, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
@@ -109,23 +134,44 @@ void ReplayScene::ApplyPose(bool jumped)
     if (i + 1 < match.frames.size() && nowMs > a.ms && match.frames[i + 1].ms - a.ms <= MAX_GAP_MS)
         b = &match.frames[i + 1];
     const float t = b ? (float)((nowMs - a.ms) / (double)(b->ms - a.ms)) : 0.0f;
+
+    // その人に見えていたもの（R3c）：見ている人が画面に出していた tick（申告）の所に、ほかの人を置く。
+    // 申告が無いときと、ラウンドの始まりより前にさかのぼるときは、本当の所のまま
+    const ReplayData::Frame* sa = nullptr;
+    const ReplayData::Frame* sb = nullptr;
+    float st = 0.0f;
+    seenMs = -1;
+    if (seen && viewSeat >= 0 && viewSeat < a.seats && a.seat[viewSeat].viewBack != Replay::NO_VIEW)
+    {
+        const double back = a.seat[viewSeat].viewBack / (double)VIEW_TICK_ONE;
+        const double tick = a.tick + (b ? t * (double)(b->tick - a.tick) : 0.0) - back;
+        const size_t j = match.FrameAtTick(tick);
+        const ReplayData::Frame& fa = match.frames[j];
+        if (fa.tick <= tick && match.RoundAt(fa.ms) == match.RoundAt(a.ms))
+        {
+            sa = &fa;
+            if (j + 1 < match.frames.size() && match.frames[j + 1].tick == fa.tick + 1) sb = &match.frames[j + 1];
+            st = sb ? (float)(tick - fa.tick) : 0.0f;
+            seenMs = (int)(back * TICK_MS + 0.5);
+        }
+    }
+
     for (int s = 0; s < seats && s < a.seats; ++s)
     {
         RemotePlayer* rp = world.GetRemotePlayer(s);
         if (!rp) continue;
-        const PlayerView& va = a.seat[s].view;
-        Vector3 pos(va.x, va.y, va.z);
-        float yaw = va.yaw;
-        float pitch = (int16_t)va.pitch;
-        if (b && s < b->seats)
+        Vector3 pos;
+        float yaw = 0.0f, pitch = 0.0f;
+        PoseOf(a, b, t, s, pos, yaw, pitch);
+        int hp = (a.seat[s].flags & Replay::SEAT_GONE) ? 0 : a.seat[s].view.hp;   // いない人は描かない
+        truePos[s] = pos;
+        trueAlive[s] = hp > 0;
+        if (sa && s != viewSeat && s < sa->seats)
         {
-            const PlayerView& vb = b->seat[s].view;
-            pos = Vector3::Lerp(pos, Vector3(vb.x, vb.y, vb.z), t);
-            yaw += (int16_t)(uint16_t)(vb.yaw - va.yaw) * t;   // 一周するので、近い回り方で
-            pitch += ((int16_t)vb.pitch - (int16_t)va.pitch) * t;
+            PoseOf(*sa, sb, st, s, pos, yaw, pitch);
+            hp = (sa->seat[s].flags & Replay::SEAT_GONE) ? 0 : sa->seat[s].view.hp;
         }
-        const bool away = (a.seat[s].flags & Replay::SEAT_GONE) != 0;   // いない人は描かない
-        rp->SetReplayPose(pos, yaw * ANGLE, pitch * ANGLE, away ? 0 : va.hp, jumped);
+        rp->SetReplayPose(pos, yaw * ANGLE, pitch * ANGLE, hp, jumped);
     }
 }
 
@@ -192,8 +238,11 @@ void ReplayScene::Update(float dt, Graphics&)
 {
     dt = (std::min)(dt, 0.1f);
     age += dt;
+    const int seatBefore = viewSeat;
+    const bool seenBefore = seen;
     HandleInput(dt);
     if (finished) return;
+    if (viewSeat != seatBefore || seen != seenBefore) ApplyPose(true);   // 見えていたものは、誰の目かで変わる（止めていても置き直す）
 
     // 止めている間は、人も弾も止める（飛ばしたときの姿は Seek で置いてある）
     const float playDt = paused ? 0.0f : dt * SPEEDS[speedIndex];
@@ -241,6 +290,7 @@ void ReplayScene::HandleInput(float dt)
         if (e.ch == L'[') speedIndex = (std::max)(0, speedIndex - 1);
         if (e.ch == L']') speedIndex = (std::min)(SPEED_COUNT - 1, speedIndex + 1);
         if (e.ch >= L'1' && e.ch < L'1' + seats) viewSeat = e.ch - L'1';
+        if (e.ch == L'v' || e.ch == L'V') seen = !seen;   // その人に見えていたもの（R3c）
         if (e.ch == L'f' || e.ch == L'F')
         {
             if (viewSeat >= 0)
@@ -283,11 +333,19 @@ void ReplayScene::HandleInput(float dt)
         freePos.y = std::clamp(freePos.y, -0.5f, 30.0f);
     }
 
-    // 時間の帯：キルの印を押したらその少し前へ、帯を押したまま動かしたらその時刻へ。左の席を押したらその人の目へ
+    // 時間の帯：キルの印を押したらその少し前へ、帯を押したまま動かしたらその時刻へ。左の席を押したらその人の目へ。
+    // 検知の印（管理者のファイル）を押したら、その少し前へ飛んで、検知された人の目へ
     float mx = 0.0f, my = 0.0f;
     if (!click || !UiParts::CursorToHud(mx, my)) return;
     if (clicked)
     {
+        const int d = DetectionAt(mx, my);
+        if (d >= 0)
+        {
+            Seek(match.detections[d].ms - KILL_LEAD_MS);
+            if (match.detections[d].seat < seats) viewSeat = match.detections[d].seat;
+            return;
+        }
         for (const ReplayData::Kill& k : match.kills)
         {
             if (fabsf(TimelineX(k.ms) - mx) <= 4.0f && my >= TL_Y - 18.0f && my < TL_Y)
@@ -356,6 +414,19 @@ void ReplayScene::Draw(Graphics& g)
     }
     effects.DrawSparks(g, camera);
 
+    // 見えていたものを出しているときは、本当の位置に光の印（壁の向こうでも見えるよう、深度を消してから描く）
+    if (seenMs >= 0)
+    {
+        g.ClearDepth();
+        for (int s = 0; s < seats; ++s)
+        {
+            if (s == viewSeat || !trueAlive[s]) continue;
+            const Vector3& p = truePos[s];
+            Billboard::Draw(g, camera, { p.x, p.y + 1.0f, p.z }, 0.7f,
+                IsAlly(s) ? DirectX::XMFLOAT4{ 0.3f, 0.6f, 1.0f, 1.0f } : DirectX::XMFLOAT4{ 1.0f, 0.35f, 0.3f, 1.0f });
+        }
+    }
+
     // その人の目で見ているときは、試合と同じく手前に銃（倒れている間は出さない）
     RemotePlayer* watched = (viewSeat >= 0) ? world.GetRemotePlayer(viewSeat) : nullptr;
     if (watched && watched->GetHP() > 0 && viewModel.IsLoaded())
@@ -392,8 +463,21 @@ void ReplayScene::DrawHud(Graphics& g, float mx, float my)
 
     // 左上：リプレイ・モード・マップ・日時
     g.HudText(UiText::REP_TITLE, 40.0f, 14.0f, WHITE, 0.8f);
-    g.HudText(std::string(MatchRecords::ModeLabel(detail.mode)) + "  " + detail.map + "  " + MatchRecords::DateText(detail.endedAt),
-        40.0f, 62.0f, GRAY, 0.42f);
+    if (fromFile)
+    {
+        // ファイルから（管理者）：試合の表が無いので、リプレイの中の番号と始まった時刻。検知のモードも
+        char id[24];
+        sprintf_s(id, "%016llx", (unsigned long long)match.info.sessionId);
+        const char* modeText = mode == GameMode::Team ? UiText::REC_MODE_TEAM : mode == GameMode::FreeForAll ? UiText::REC_MODE_FFA : UiText::REC_MODE_DUEL;
+        g.HudText(std::string(modeText) + "  " + UiText::RepMatchId(id) + "  " + MatchRecords::DateText(match.info.startUnixMs), 40.0f, 62.0f, GRAY, 0.42f);
+        if (match.info.detectMode != Replay::DETECT_MODE_HIDDEN)
+            g.HudText(UiText::RepDetectMode(match.info.detectMode), 40.0f, 84.0f, GRAY, 0.42f);
+    }
+    else
+    {
+        g.HudText(std::string(MatchRecords::ModeLabel(detail.mode)) + "  " + detail.map + "  " + MatchRecords::DateText(detail.endedAt),
+            40.0f, 62.0f, GRAY, 0.42f);
+    }
 
     // 上の真ん中：チームごとの取ったラウンド（自分のチームは青、ほかは赤）
     const auto score = match.ScoreAt(now);
@@ -432,6 +516,8 @@ void ReplayScene::DrawHud(Graphics& g, float mx, float my)
         mid += buf;
     }
     CenterText(g, mid, 60.0f, WHITE, 0.55f);
+    if (seen && viewSeat >= 0)   // その人に見えていたもの（R3c）
+        CenterText(g, seenMs >= 0 ? UiText::RepSeen(NameOf(viewSeat), seenMs) : std::string(UiText::REP_SEEN_NONE), 92.0f, GOLD, 0.45f);
     if (!inRound)
     {
         const bool over = (round + 1 >= (int)match.rounds.size());
@@ -488,24 +574,60 @@ void ReplayScene::DrawSeats(Graphics& g)
         g.HudText(std::to_string(s + 1), x + 14.0f, y + 4.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.45f);
         g.HudText(NameOf(s), x + 40.0f, y + 4.0f, tc, 0.45f);
         if (away) g.HudText(UiText::REP_AWAY, x + SEAT_W - 50.0f, y + 6.0f, tc, 0.4f);
+        if (fromFile && detectCount[s] > 0)   // 検知の数（管理者のファイル）
+        {
+            const std::string n = UiText::RepDetectCount(detectCount[s]);
+            g.HudText(n, x + SEAT_W - 8.0f - g.HudMeasure(n, 0.34f).x, y + 18.0f, Rgba(1.0f, 0.6f, 0.2f, 1.0f), 0.34f);
+        }
         g.HudRect(x + 40.0f, y + SEAT_H - 9.0f, (SEAT_W - 52.0f) * hp / 100.0f, 4.0f, Rgba(0.4f, 0.85f, 0.45f, 1.0f));
     }
 }
 
 void ReplayScene::DrawKillFeed(Graphics& g)
 {
-    // 右上：直前の5秒のキル（試合の画面と同じ形。新しいものが上、最後の 0.5 秒で薄くなる）
+    // 右上：直前の5秒のキル（試合の画面と同じ形。新しいものが上、最後の 0.5 秒で薄くなる）。
+    // つながりの知らせ（灰色）と、管理者のファイルでは検知（段の色）も混ぜる（R3c）
     const uint32_t now = (uint32_t)nowMs;
     const float w = 280.0f, h = 30.0f, x = 1260.0f - w, scale = 0.5f;
+    struct Item { uint32_t ms; int type; size_t i; };   // type：0 キル・1 つながり・2 検知
+    std::vector<Item> items;
+    auto collect = [&](uint32_t ms, int type, size_t i) { if (ms <= now && now - ms < KILL_FEED_MS) items.push_back(Item{ ms, type, i }); };
+    for (size_t i = 0; i < match.kills.size(); ++i) collect(match.kills[i].ms, 0, i);
+    for (size_t i = 0; i < match.conns.size(); ++i) collect(match.conns[i].ms, 1, i);
+    if (fromFile) for (size_t i = 0; i < match.detections.size(); ++i) collect(match.detections[i].ms, 2, i);
+    std::stable_sort(items.begin(), items.end(), [](const Item& l, const Item& r) { return l.ms > r.ms; });
     int row = 0;
-    for (size_t i = match.kills.size(); i-- > 0 && row < KILL_FEED_MAX;)
+    for (const Item& it : items)
     {
-        const ReplayData::Kill& k = match.kills[i];
-        if (k.ms > now) continue;
-        if (now - k.ms >= KILL_FEED_MS) break;
-        const float age = (now - k.ms) / 1000.0f;
+        if (row >= KILL_FEED_MAX) break;
+        const float age = (now - it.ms) / 1000.0f;
         const float a = (age > 4.5f) ? (5.0f - age) / 0.5f : 1.0f;
         const float y = 16.0f + row * (h + 6.0f);
+        if (it.type != 0)
+        {
+            // つながり・検知の行：文が長ければ帯を左へ伸ばす（試合の画面と同じ）
+            std::string text;
+            DirectX::XMVECTORF32 band;
+            if (it.type == 1)
+            {
+                const ReplayData::Conn& c = match.conns[it.i];
+                text = UiText::ConnLine(NameOf(c.seat), c.state);
+                band = Fade(0.24f, 0.26f, 0.31f, a);
+            }
+            else
+            {
+                const ReplayData::Detection& e = match.detections[it.i];
+                text = UiText::RepDetectLine(NameOf(e.seat), e.kind, e.count, (e.flags & DETECT_LINE) != 0, (e.flags & DETECT_KICKED) != 0);
+                band = StageColor(e.stage, a);
+            }
+            const float tw = g.HudMeasure(text, scale).x + 24.0f;
+            const float cw = (tw > w) ? tw : w;
+            g.HudRect(1260.0f - cw, y, cw, h, band);
+            g.HudText(text, 1260.0f - cw + 12.0f, y + 1.0f, Fade(1.0f, 1.0f, 1.0f, a), scale);
+            ++row;
+            continue;
+        }
+        const ReplayData::Kill& k = match.kills[it.i];
         if (k.shooter == mySeat || k.target == mySeat)   // 自分が絡む行は金の枠
             g.HudRect(x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, Fade(0.94f, 0.75f, 0.25f, a));
         g.HudRect(x, y, w, h, IsAlly(k.shooter) ? Fade(0.18f, 0.5f, 0.84f, a) : Fade(0.84f, 0.27f, 0.23f, a));
@@ -542,6 +664,15 @@ void ReplayScene::DrawTimeline(Graphics& g, float mx, float my)
         g.HudRect(x - 2.0f, TL_Y - (hot ? 16.0f : 12.0f), 4.0f, hot ? 12.0f : 8.0f,
             IsAlly(k.shooter) ? Rgba(0.35f, 0.6f, 1.0f, 1.0f) : Rgba(1.0f, 0.4f, 0.35f, 1.0f));
     }
+    if (fromFile)   // 検知の印（帯の下。外す線を越えたものは長く）
+    {
+        for (const ReplayData::Detection& e : match.detections)
+        {
+            const float x = TimelineX(e.ms);
+            const bool big = (e.flags & (DETECT_LINE | DETECT_KICKED)) != 0;
+            g.HudRect(x - 2.0f, DET_Y, 4.0f, big ? 12.0f : 7.0f, StageColor(e.stage, 1.0f));
+        }
+    }
     g.HudRect(TimelineX(nowMs) - 3.0f, TL_Y - 5.0f, 6.0f, TL_H + 10.0f, WHITE);   // 今の所
 
     // 今の時刻（左）と長さ（右）、速さ（帯の右上）
@@ -550,13 +681,25 @@ void ReplayScene::DrawTimeline(Graphics& g, float mx, float my)
     std::string state = UiText::RepSpeed(SPEEDS[speedIndex]);
     if (paused) state = std::string(UiText::REP_PAUSED) + "    " + state;
     g.HudText(state, TL_X + TL_W - g.HudMeasure(state, 0.45f).x, TL_Y - 42.0f, paused ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : GRAY, 0.45f);
-    // カーソルを帯に乗せたら、その時刻
-    if (Hit(TL_X, TL_Y - 6.0f, TL_W, TL_H + 18.0f, mx, my))
+    // カーソルを帯に乗せたら、その時刻。検知の印の上なら、その中身
+    const int d = DetectionAt(mx, my);
+    if (d >= 0)
+    {
+        const ReplayData::Detection& e = match.detections[d];
+        const std::string at = Clock(e.ms - startMs) + "  " +
+            UiText::RepDetectLine(NameOf(e.seat), e.kind, e.count, (e.flags & DETECT_LINE) != 0, (e.flags & DETECT_KICKED) != 0);
+        const float tx = std::clamp(mx - g.HudMeasure(at, 0.4f).x * 0.5f, 20.0f, 1260.0f - g.HudMeasure(at, 0.4f).x);
+        g.HudText(at, tx, TL_Y - 40.0f, Rgba(1.0f, 0.7f, 0.35f, 1.0f), 0.4f);
+    }
+    else if (Hit(TL_X, TL_Y - 6.0f, TL_W, TL_H + 18.0f, mx, my))
     {
         const std::string at = Clock((mx - TL_X) / TL_W * (match.endMs - startMs));
         g.HudText(at, mx - g.HudMeasure(at, 0.4f).x * 0.5f, TL_Y - 40.0f, GRAY, 0.4f);
     }
-    CenterText(g, UiText::REP_KEYS, TL_Y + 22.0f, GRAY, 0.4f);
+    float ks = 0.4f;   // 操作の行は、画面の幅に収まるまで小さくする
+    const float kw = g.HudMeasure(UiText::REP_KEYS, ks).x;
+    if (kw > 1200.0f) ks *= 1200.0f / kw;
+    CenterText(g, UiText::REP_KEYS, TL_Y + 22.0f, GRAY, ks);
 }
 
 std::string ReplayScene::NameOf(int seat) const
@@ -579,6 +722,14 @@ bool ReplayScene::IsAlly(int seat) const
     // 自分のチームを味方（青）にする。4人戦は自分だけ
     const int me = (mySeat >= 0) ? mySeat : 0;
     return TeamOf(mode, (uint8_t)seat) == TeamOf(mode, (uint8_t)me);
+}
+
+int ReplayScene::DetectionAt(float mx, float my) const
+{
+    if (!fromFile || my < TL_Y + TL_H || my > DET_Y + 14.0f) return -1;
+    for (size_t i = 0; i < match.detections.size(); ++i)
+        if (fabsf(TimelineX(match.detections[i].ms) - mx) <= 4.0f) return (int)i;
+    return -1;
 }
 
 float ReplayScene::TimelineX(double ms) const

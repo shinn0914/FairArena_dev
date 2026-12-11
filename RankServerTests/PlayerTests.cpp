@@ -9,6 +9,7 @@
 #include "httplib.h"
 #include "nlohmann/json.hpp"
 #include "../GameServerTests/TestCheck.h"
+#include "Net/ReplayFile.h"
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -279,8 +280,35 @@ namespace PlayerTest
                 s.result[1].goneRound = GONE_NEVER;
                 return s;
                 };
-            // リプレイのファイル（中身は何でもよい。指紋で確かめる）
-            const std::string data = "FARP replay bytes for the API test";
+            // リプレイのファイル：頭・試合の情報（検知のモードは外す）・検知1件・終わり。
+            // プレイヤーには検知の記録を抜き、検知のモードを伏せた版（sent）が届く（R3c）
+            auto record = [](std::string& out, Replay::Rec kind, const void* body, size_t len) {
+                out += (char)kind;
+                out += (char)(len & 0xFF);
+                out += (char)(len >> 8);
+                out.append((const char*)body, len);
+                };
+            Replay::FileHead fileHead{};
+            std::memcpy(fileHead.magic, Replay::MAGIC, sizeof(fileHead.magic));
+            fileHead.version = Replay::FORMAT_VERSION;
+            fileHead.protocol = PROTOCOL_VERSION;
+            Replay::Info replayInfo{};
+            replayInfo.sessionId = 101;
+            replayInfo.port = 7800;
+            replayInfo.seats = 2;
+            replayInfo.detectMode = 2;
+            Replay::DetectRec detected{};
+            detected.seat = 1;
+            detected.kind = 5;
+            detected.count = 3;
+            const Replay::EndRec replayEnd{};
+            std::string data((const char*)&fileHead, sizeof(fileHead)), sent = data;
+            record(data, Replay::Rec::Info, &replayInfo, sizeof(replayInfo));
+            record(data, Replay::Rec::Detect, &detected, sizeof(detected));
+            record(data, Replay::Rec::End, &replayEnd, sizeof(replayEnd));
+            replayInfo.detectMode = Replay::DETECT_MODE_HIDDEN;
+            record(sent, Replay::Rec::Info, &replayInfo, sizeof(replayInfo));
+            record(sent, Replay::Rec::End, &replayEnd, sizeof(replayEnd));
             const Crypto::Bytes sha = Crypto::Sha256(data);
             int64_t idWin = 0, idLose = 0, idB = 0;
             std::string file;
@@ -384,10 +412,10 @@ namespace PlayerTest
                 Check(r, error(get("/matches/" + std::to_string(idWin), tokB)) == "not_found", "records: いなかった試合の表は 404");
                 Check(r, error(get("/matches/x1", tokA)) == "bad_request", "records: 番号でない番号は 400");
 
-                // リプレイ：中身と指紋を確かめてから返す
+                // リプレイ：中身と指紋を確かめてから、検知の記録を抜いて返す（R3c）
                 const auto rep = get("/replays/" + std::to_string(idWin), tokA);
-                Check(r, status(rep) == 200 && rep->body == data && rep->get_header_value("X-Replay-Sha256") == Crypto::ToHex(sha),
-                    "records: リプレイを落とせて、指紋が付く");
+                Check(r, status(rep) == 200 && rep->body == sent && rep->get_header_value("X-Replay-Sha256") == Crypto::ToHex(Crypto::Sha256(sent)),
+                    "records: リプレイを落とせて、検知の記録は抜いてあり、渡した中身の指紋が付く");
                 Check(r, error(get("/replays/" + std::to_string(idWin), tokB)) == "not_found", "records: いなかった試合のリプレイは 404");
                 Check(r, error(get("/replays/" + std::to_string(idLose), tokA)) == "replay_gone", "records: リプレイの無い試合は replay_gone");
                 {

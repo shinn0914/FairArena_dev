@@ -9,6 +9,7 @@
 #include "httplib.h"
 #include "nlohmann/json.hpp"
 #include "Net/Packets.h"
+#include "Net/ReplayFile.h"
 #include "ReplayDb.h"
 #include <cstdio>
 #include <filesystem>
@@ -362,7 +363,7 @@ void PlayerApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
             { "replay", { { "available", replayBytes > 0 }, { "bytes", replayBytes } } }, { "players", players } });
         });
 
-    // リプレイを落とす（R2b）：その試合にいた人だけ（R-4a）。置き場所のファイルを、DB の大きさと指紋で確かめてから返す
+    // リプレイを落とす（R2b）：その試合にいた人だけ（R-4a）。置き場所のファイルを、DB の大きさと指紋で確かめてから返す（検知の記録は抜く。R3c）
     svr.Get(api + "/replays/:id", [c](const httplib::Request& req, httplib::Response& res) {
         const auto a = RequirePlayer(c, req, res);
         if (!a) return;
@@ -386,8 +387,16 @@ void PlayerApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
             SendJson(res, 500, { { "error", "replay_corrupt" } });
             return;
         }
+        // プレイヤーには検知の記録を抜いた版を渡す（R3c）。検知は管理者だけが見る
+        std::string sent;
+        if (!Replay::ForPlayers(data, sent))
+        {
+            std::printf("[Rank] リプレイの形が読めません（試合 %lld、%s）\n", (long long)id, rp.file.c_str());
+            SendJson(res, 500, { { "error", "replay_corrupt" } });
+            return;
+        }
         res.set_header("Content-Disposition", "attachment; filename=\"" + rp.file + "\"");
-        res.set_header("X-Replay-Sha256", Crypto::ToHex(sha));
-        res.set_content(std::move(data), "application/octet-stream");
+        res.set_header("X-Replay-Sha256", Crypto::ToHex(Crypto::Sha256(sent)));   // 渡す中身の指紋
+        res.set_content(std::move(sent), "application/octet-stream");
         });
 }

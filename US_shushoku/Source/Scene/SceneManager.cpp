@@ -15,6 +15,7 @@
 #include "Scene/MatchmakingScene.h"
 #include "Scene/DiagScene.h"
 #include "Scene/AccountScene.h"
+#include "Scene/RecordsScene.h"
 #include "Network/PlayerAccount.h"
 #include"App/GameSettings.h"
 
@@ -116,6 +117,9 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         break;
     case SceneType::Account:
         currentScene = std::make_unique<AccountScene>(g);
+        break;
+    case SceneType::Records:
+        currentScene = std::make_unique<RecordsScene>(g);
         break;
     }
 }

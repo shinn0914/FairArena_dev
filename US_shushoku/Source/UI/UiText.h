@@ -384,4 +384,45 @@ namespace UiText
     inline std::string Rank(int n) { return std::to_string(n) + "位"; }
     inline std::string BackToTitleIn(int sec) { return std::to_string(sec) + " 秒後にタイトルへ戻ります"; }
     constexpr const char* RESULT_CONFIRM = "クリックまたは Enter でタイトルへ";
+
+    // ---- 戦績（R3a）。タイトルの右上のボタンから開く ----
+    constexpr const char* REC_BUTTON = "戦績";
+    constexpr const char* REC_TITLE = "戦績";
+    constexpr const char* REC_NEED_LOGIN = "ログインすると戦績を見られます";
+    constexpr const char* REC_LOADING = "読み込んでいます…";
+    constexpr const char* REC_EMPTY = "まだ試合がありません（ログインして遊んだ試合が残ります）";
+    constexpr const char* REC_ERROR = "戦績を読めませんでした";
+    constexpr const char* REC_MORE = "もっと見る";
+    constexpr const char* REC_BACK = "戻る";
+    constexpr const char* REC_PICK = "左の一覧から試合を選んでください";
+    constexpr const char* REC_COL_NAME = "名前";
+    constexpr const char* REC_COL_KILLS = "キル";
+    constexpr const char* REC_COL_DEATHS = "デス";
+    constexpr const char* REC_COL_DAMAGE = "ダメージ";
+    constexpr const char* REC_COL_ASSISTS = "アシスト";
+    constexpr const char* REC_COL_FIRST = "先制";
+    constexpr const char* REC_COL_ACCURACY = "命中率";
+    constexpr const char* REC_GUEST = "ゲスト";
+    constexpr const char* REC_BOT = "ボット";
+    constexpr const char* REC_ME = "（自分）";
+    constexpr const char* REC_WIN = "勝ち";
+    constexpr const char* REC_LOSE = "負け";
+    constexpr const char* REC_DRAW = "引き分け";
+    constexpr const char* REC_VOID = "打ち切り";
+    constexpr const char* REC_NONE = "結果なし";
+    constexpr const char* REC_MODE_DUEL = "1対1";
+    constexpr const char* REC_MODE_TEAM = "2対2";
+    constexpr const char* REC_MODE_FFA = "4人戦";
+    constexpr const char* REC_OUT_LEFT = "抜けた";
+    constexpr const char* REC_OUT_DROPPED = "切れた";
+    constexpr const char* REC_OUT_OUT = "外れた";
+    constexpr const char* REC_OUT_KICKED = "外された";
+    constexpr const char* REC_MINUTES = "分";
+    constexpr const char* REC_SECONDS = "秒";
+    constexpr const char* REC_REPLAY_MARK = "リプレイ";
+    constexpr const char* REC_REPLAY_YES = "リプレイ：あり";
+    constexpr const char* REC_REPLAY_NO = "リプレイ：なし（期限が過ぎたか、残せなかった試合）";
+    constexpr const char* REC_REPLAY_SOON = "再生の画面は次の更新で入ります";
+    constexpr const char* REC_KEYS = "↑↓：選ぶ　Enter：もっと見る　Esc：戻る";
+    inline std::string RecKb(int64_t bytes) { return std::to_string((bytes + 1023) / 1024) + " KB"; }
 }

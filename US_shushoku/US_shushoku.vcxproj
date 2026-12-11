@@ -180,6 +180,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\App\AudioManager.cpp" />
     <ClCompile Include="Source\Network\ConnectionDiag.cpp" />
     <ClCompile Include="Source\Network\DemoFile.cpp" />
+    <ClCompile Include="Source\Network\MatchRecords.cpp" />
     <ClCompile Include="Source\Network\PlayerAccount.cpp" />
     <ClCompile Include="Source\Network\PlayerApiClient.cpp" />
     <ClCompile Include="Source\Network\RelayRoute.cpp" />
@@ -187,6 +188,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Render\Sky.cpp" />
     <ClCompile Include="Source\Scene\AccountScene.cpp" />
     <ClCompile Include="Source\Scene\DiagScene.cpp" />
+    <ClCompile Include="Source\Scene\RecordsScene.cpp" />
     <ClCompile Include="Source\Scene\TitleEffects.cpp" />
     <ClCompile Include="Source\Scene\TitleFlags.cpp" />
     <ClCompile Include="Source\Scene\TitleIntro.cpp" />
@@ -242,6 +244,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\App\AudioManager.h" />
     <ClInclude Include="Source\Network\ConnectionDiag.h" />
     <ClInclude Include="Source\Network\DemoFile.h" />
+    <ClInclude Include="Source\Network\MatchRecords.h" />
     <ClInclude Include="Source\Network\PlayerAccount.h" />
     <ClInclude Include="Source\Network\PlayerApiClient.h" />
     <ClInclude Include="Source\Network\RelayRoute.h" />
@@ -249,6 +252,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Render\Sky.h" />
     <ClInclude Include="Source\Scene\AccountScene.h" />
     <ClInclude Include="Source\Scene\DiagScene.h" />
+    <ClInclude Include="Source\Scene\RecordsScene.h" />
     <ClInclude Include="Source\Scene\TitleEffects.h" />
     <ClInclude Include="Source\Scene\TitleFlags.h" />
     <ClInclude Include="Source\Scene\TitleIntro.h" />

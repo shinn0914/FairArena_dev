@@ -35,6 +35,7 @@ public:
         std::string recoveryCode;   ///< 登録・復旧で ok のとき（見せるのは1回だけ）
         std::vector<uint8_t> ticket;   ///< 参加券で ok のとき（JoinQueue の後ろにそのまま付ける。B2c）
         bool inMatch = false;          ///< 参加券を断られた理由が「試合中」（B2c）
+        std::string body;              ///< 戦績（R3a）で ok のとき、返事の JSON をそのまま（MatchRecords で読む）
     };
 
     static PlayerAccount& Get();
@@ -66,13 +67,17 @@ public:
     uint32_t Delete(const std::string& password);
     /// @brief 並ぶ前に参加券をもらう（B2c）。ok なら Result::ticket、試合中なら Result::inMatch
     uint32_t RequestJoinTicket(GameMode mode);
+    /// @brief 自分の戦績を20件（R3a）。before は前のページの最後の試合の番号（0 なら新しい方から）。ok なら Result::body に JSON
+    uint32_t ListMatches(int64_t before);
+    /// @brief 試合の表（R3a）。ok なら Result::body に JSON
+    uint32_t LoadMatch(int64_t id);
     /// @brief ログアウト。手元はすぐにログアウトし、サーバーへは知らせるだけ（つながらなくてもログアウトできる）
     void Logout();
     /// @brief 頼んだことが終わっていれば結果を out に入れて true（取り出せるのは1回だけ）
     bool TakeResult(uint32_t ticket, Result& out);
 
 private:
-    enum class Op { Me, Login, Register, Recover, Rename, Delete, Logout, Ticket };
+    enum class Op { Me, Login, Register, Recover, Rename, Delete, Logout, Ticket, Matches, Match };
     struct PendingOp
     {
         Op op = Op::Me;

@@ -243,6 +243,19 @@ uint32_t PlayerAccount::RequestJoinTicket(GameMode mode)
     return Send(Op::Ticket, "POST", "/join-ticket", body.dump());
 }
 
+uint32_t PlayerAccount::ListMatches(int64_t before)
+{
+    std::string path = "/matches?limit=20";
+    if (before > 0) path += "&before=" + std::to_string(before);
+    return Send(Op::Matches, "GET", path.c_str(), "");
+}
+
+uint32_t PlayerAccount::LoadMatch(int64_t id)
+{
+    const std::string path = "/matches/" + std::to_string(id);
+    return Send(Op::Match, "GET", path.c_str(), "");
+}
+
 void PlayerAccount::Logout()
 {
     if (token.empty()) return;
@@ -305,7 +318,8 @@ std::string PlayerAccount::ErrorText(const PlayerApiClient::Response& r, Op op) 
 
 void PlayerAccount::Update()
 {
-    static const char* const OP_NAMES[] = { "me", "login", "register", "recover", "display-name", "delete", "logout", "join-ticket" };
+    static const char* const OP_NAMES[] = { "me", "login", "register", "recover", "display-name", "delete", "logout", "join-ticket",
+        "matches", "match" };
     PlayerApiClient::Response r;
     while (PlayerApiClient::Get().Poll(r))
     {
@@ -432,6 +446,17 @@ void PlayerAccount::Update()
                 res.inMatch = (ErrorCode(j) == "in_match");
                 res.message = ErrorText(r, p.op);
             }
+            break;
+
+        case Op::Matches:
+        case Op::Match:
+            // 戦績（R3a）。中身は画面が MatchRecords で読む
+            if (ok && p.token == token)
+            {
+                res.ok = true;
+                res.body = r.body;
+            }
+            else res.message = ErrorText(r, p.op);
             break;
         }
         if (expired && p.op != Op::Me)

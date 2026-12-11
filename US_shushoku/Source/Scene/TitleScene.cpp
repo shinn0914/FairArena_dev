@@ -82,6 +82,18 @@ namespace
         return mx >= ACC_X && mx <= ACC_X + ACC_W && my >= ACC_Y && my <= ACC_Y + ACC_H;
     }
 
+    // 戦績のボタン（右上、アカウントのボタンの左。R3a）
+    constexpr float REC_W = 150.0f;
+    constexpr float REC_X = ACC_X - 12.0f - REC_W;
+
+    /// @brief カーソルが戦績のボタンに乗っているか
+    bool HoveredRecords()
+    {
+        float mx = 0.0f, my = 0.0f;
+        if (!UiParts::CursorToHud(mx, my)) return false;
+        return mx >= REC_X && mx <= REC_X + REC_W && my >= ACC_Y && my <= ACC_Y + ACC_H;
+    }
+
     // ESC のボタン（左上。オプションと操作方法を開く）。右上のアカウントのボタンと高さをそろえる
     constexpr float ESC_X = 30.0f;
     constexpr float ESC_W = 350.0f;
@@ -268,8 +280,22 @@ void TitleScene::Update(float dt, Graphics& g)
     if (pressed)
     {
         const bool clickedClosed = Input::KeyDown(VK_LBUTTON) && hover >= 0 && !MODE_OPEN[hover];
+        // 右上の「戦績」をクリックしたときは、戦績の画面へ（R3a）。ログインしていなければ案内だけ出す
+        if (Input::KeyDown(VK_LBUTTON) && front && HoveredRecords())
+        {
+            if (PlayerAccount::Get().LoggedIn())
+            {
+                toRecords = true;
+                finished = true;
+            }
+            else
+            {
+                notice = UiText::REC_NEED_LOGIN;
+                noticeLeft = 4.0f;
+            }
+        }
         // 右上のボタンをクリックしたときは、マッチングではなくアカウントの画面へ（B2b）
-        if (Input::KeyDown(VK_LBUTTON) && front && HoveredAccount())
+        else if (Input::KeyDown(VK_LBUTTON) && front && HoveredAccount())
         {
             toAccount = true;
             finished = true;
@@ -392,6 +418,14 @@ void TitleScene::Draw(Graphics& g)
     g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
         Fade(hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), m), 0.6f);
 
+    // 戦績のボタン（右上、アカウントの左。R3a）。ログインしていないときは薄く出し、押すと案内する
+    const bool recHot = front && HoveredRecords();
+    const bool recOn = acc.LoggedIn();
+    g.HudRect(REC_X, ACC_Y, REC_W, ACC_H, Fade(Rgba(0.0f, 0.0f, 0.0f, recHot ? 0.8f : 0.45f), m));
+    const float recW = g.HudMeasure(UiText::REC_BUTTON, 0.6f).x;
+    g.HudText(UiText::REC_BUTTON, REC_X + (REC_W - recW) * 0.5f, ACC_Y + 4.0f,
+        Fade(recHot && recOn ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : recOn ? Rgba(0.8f, 0.82f, 0.88f, 1.0f) : Rgba(0.45f, 0.47f, 0.52f, 1.0f), m), 0.6f);
+
     // アカウントのボタン（右上。B2b）。ログインしていれば表示名、していなければ「ログイン / 新規登録」
     const bool accHot = front && HoveredAccount();
     g.HudRect(ACC_X, ACC_Y, ACC_W, ACC_H, Fade(Rgba(0.0f, 0.0f, 0.0f, accHot ? 0.8f : 0.45f), m));
@@ -417,6 +451,7 @@ void TitleScene::Draw(Graphics& g)
 
 SceneType TitleScene::GetNextScene() const
 {
+    if (toRecords) return SceneType::Records;
     if (toAccount) return SceneType::Account;
     return toDiag ? SceneType::Diagnostics : SceneType::Matchmaking;
 }

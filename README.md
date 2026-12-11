@@ -130,10 +130,14 @@ Debug でビルドしてから `bot_test.bat` を実行すると、次のもの�
 
 手元の管理ページは http://127.0.0.1:8080/admin/ です。
 
-## 効果音について
+## 音について
 
-効果音は[効果音ラボ](https://soundeffect-lab.info/)のものを使っています。
-規約で効果音ファイルの再配布が禁止されているため、このリポジトリには入れていません（`US_shushoku/assets/Sound/` は空です）。
+- BGM：「Dooo」作曲 table_1（[OpenTracks（旧 DOVA-SYNDROME）](https://opentracks.com/bgm/detail/8940)）
+- 試合の効果音：[効果音ラボ](https://soundeffect-lab.info/)
+- タイトルの演出の効果音：プログラムで正弦波とノイズから合成（`US_shushoku/Source/Scene/TitleSounds.cpp`）
+
+BGM と効果音ラボの音は、規約で音のファイルだけを配ることが禁止されているため、このリポジトリには入れていません（`US_shushoku/assets/Sound/` は空です）。
+BGM は、ダウンロードした曲を `tools/pack_bgm.ps1` で `title_bgm.dat` に変換して置きます。規約に合わせて、そのままでは音のファイルとして開けない形にしています。
 音のファイルがなくてもゲームは動きます。
 
 ## クレジット

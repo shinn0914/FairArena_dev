@@ -16,6 +16,9 @@
  *          POST /api/me/display-name     （トークン）display_name
  *          POST /api/me/delete           （トークン）password
  *          POST /api/join-ticket         （トークン）mode → ticket（署名した参加券の16進）・expires_in。試合中なら in_match（B2c）
+ *          GET  /api/matches             （トークン）?before=番号&limit=件数 → 自分のいた試合（新しい順、ゲストの試合は無い）（R2b）
+ *          GET  /api/matches/<番号>      （トークン）→ 全員の表と結果・リプレイがあるか。その試合にいた人だけ（ほかは 404）（R2b）
+ *          GET  /api/replays/<番号>      （トークン）→ リプレイのファイル（DB の大きさと指紋で確かめてから）。消えていたら replay_gone（R2b）
  */
 namespace PlayerApi
 {

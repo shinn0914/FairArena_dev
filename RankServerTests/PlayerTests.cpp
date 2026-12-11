@@ -1,6 +1,9 @@
-﻿#include "HttpApi.h"
+﻿#include "Crypto.h"
+#include "HttpApi.h"
+#include "MatchDb.h"
 #include "PlayerApi.h"
 #include "PlayerAuth.h"
+#include "ReplayDb.h"
 #include "Schema.h"
 #include "TestDb.h"
 #include "httplib.h"
@@ -9,6 +12,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -225,6 +231,182 @@ namespace PlayerTest
     }
 
     /// @brief 時刻を進めて：保存するログインが延びる・止めが5分で解ける・保存しないログインは12時間で切れる
+    /// @brief 戦績とリプレイの API（R2b）：自分のいた試合だけ見える・全員の表・ページ送り・リプレイを確かめてから返す
+    void TestRecords(Result& r)
+    {
+        const std::string path = TestDb::NewPath("player_records");
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("fa_replay_api_" + std::to_string(NowMs()));
+        std::filesystem::create_directories(dir);
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            DbReader reader(path);
+            const int64_t t0 = 1'800'000'000'000;
+            PlayerAuth::Register(w, reader, "Rec_A", "rec-pass-a", "RecA", t0);
+            PlayerAuth::Register(w, reader, "Rec_B", "rec-pass-b", "RecB", t0);
+            const std::string tokA = PlayerAuth::Login(w, reader, "Rec_A", "rec-pass-a", false, "1.1.1.1", NowMs()).token;
+            const std::string tokB = PlayerAuth::Login(w, reader, "Rec_B", "rec-pass-b", false, "1.1.1.2", NowMs()).token;
+
+            // 1対1の要約（席0 がチーム0、席1 がチーム1）
+            auto summary = [t0](uint64_t sid, uint8_t winner) {
+                AdminMatchSummary s{};
+                s.sessionId = sid;
+                s.startedMs = t0 - 120000;
+                s.endedMs = t0;
+                s.mode = 0;
+                s.seats = 2;
+                s.endReason = END_SCORE;
+                s.winnerTeam = winner;
+                s.rounds = 6;
+                s.teamRounds[0] = 5;
+                s.teamRounds[1] = 1;
+                std::memcpy(s.map, "Ledge", 5);
+                s.seat[0].team = 0;
+                s.seat[0].kills = 5;
+                s.seat[0].deaths = 1;
+                s.seat[1].team = 1;
+                s.seat[1].kills = 1;
+                s.seat[1].deaths = 5;
+                s.result[0].damage = 520;
+                s.result[0].firstKills = 3;
+                s.result[0].hits = 40;
+                s.result[0].fired = 90;
+                s.result[0].roundsIn = 6;
+                s.result[0].goneRound = GONE_NEVER;
+                s.result[1].damage = 130;
+                s.result[1].roundsIn = 6;
+                s.result[1].goneRound = GONE_NEVER;
+                return s;
+                };
+            // リプレイのファイル（中身は何でもよい。指紋で確かめる）
+            const std::string data = "FARP replay bytes for the API test";
+            const Crypto::Bytes sha = Crypto::Sha256(data);
+            int64_t idWin = 0, idLose = 0, idB = 0;
+            std::string file;
+            w.Run([&](Db& db) {
+                Transaction tx(db);
+                const int64_t accA = [&] { Stmt st = db.Prepare("SELECT id FROM accounts WHERE login_id = 'Rec_A'"); st.Step(); return st.Int64(0); }();
+                const int64_t accB = [&] { Stmt st = db.Prepare("SELECT id FROM accounts WHERE login_id = 'Rec_B'"); st.Step(); return st.Int64(0); }();
+                // 試合 101：A（席0）が勝ち、席1 はゲスト。リプレイあり。試合 102：A が負け。試合 103：B だけ
+                const uint64_t sids[3] = { 101, 102, 103 };
+                const uint8_t winners[3] = { 0, 1, 0 };
+                for (int k = 0; k < 3; ++k)
+                {
+                    const MatchDb::MatchRow row = MatchDb::FromSummary(7800, summary(sids[k], winners[k]), true);
+                    MatchDb::Insert(db, row);
+                    db.Prepare("INSERT INTO lineups (session_id, port, mode, created_at, status, created_hash) VALUES (?, 7800, 0, ?, 1, ?)")
+                        .Bind(1, (int64_t)sids[k]).Bind(2, t0).BindBlob(3, sha.data(), sha.size()).Run();
+                    db.Prepare("INSERT INTO lineup_seats (session_id, port, seat, account_id, team, is_test) VALUES (?, 7800, 0, ?, 0, 0)")
+                        .Bind(1, (int64_t)sids[k]).Bind(2, k == 2 ? accB : accA).Run();
+                    db.Prepare("INSERT INTO lineup_seats (session_id, port, seat, account_id, team, is_test) VALUES (?, 7800, 1, NULL, 1, 0)")
+                        .Bind(1, (int64_t)sids[k]).Run();
+                    if (k == 0)
+                    {
+                        const ReplayDb::ReplayRow rp = ReplayDb::FromSummary(row, (uint32_t)data.size(), sha.data());
+                        ReplayDb::Insert(db, rp, sids[k], 7800);
+                        file = rp.file;
+                    }
+                }
+                Stmt ids = db.Prepare("SELECT session_id, id FROM matches ORDER BY session_id");
+                while (ids.Step()) (ids.Int64(0) == 101 ? idWin : ids.Int64(0) == 102 ? idLose : idB) = ids.Int64(1);
+                tx.Commit();
+                }).get();
+                {
+                    std::ofstream out(dir / file, std::ios::binary);
+                    out << data;
+                }
+
+                HttpApi::Context ctx;
+                ctx.reader = &reader;
+                ctx.worker = &w;
+                ctx.startedMs = NowMs();
+                ctx.version = "test";
+                ctx.replayDir = dir.string();
+                httplib::Server svr;
+                HttpApi::Configure(svr, 4);
+                HttpApi::Register(svr, ctx);
+                PlayerApi::Register(svr, ctx);
+                const int port = svr.bind_to_any_port("127.0.0.1");
+                std::thread th([&] { svr.listen_after_bind(); });
+                svr.wait_until_ready();
+                httplib::Client cli("127.0.0.1", port);
+                cli.set_connection_timeout(2, 0);
+                cli.set_read_timeout(10, 0);
+                auto get = [&](const std::string& p, const std::string& token) {
+                    httplib::Headers h;
+                    if (!token.empty()) h.emplace("Authorization", "Bearer " + token);
+                    return cli.Get(std::string(PlayerApi::PREFIX) + p, h);
+                    };
+                auto body = [](const httplib::Result& res) { return res ? json::parse(res->body, nullptr, false) : json(); };
+                auto status = [](const httplib::Result& res) { return res ? res->status : -1; };
+                auto error = [&](const httplib::Result& res) {
+                    const json j = body(res);
+                    return j.is_object() && j.contains("error") && j["error"].is_string() ? j["error"].get<std::string>() : std::string();
+                    };
+
+                // 一覧：自分のいた試合だけ、新しい順
+                const json listA = body(get("/matches", tokA));
+                Check(r, listA.is_object() && listA["matches"].size() == 2 && listA["matches"][0]["id"] == idLose && listA["matches"][1]["id"] == idWin,
+                    "records: 自分のいた試合だけが新しい順に出る");
+                if (listA.is_object() && listA["matches"].size() == 2)
+                {
+                    const json& win = listA["matches"][1];
+                    Check(r, win["result"] == "win" && win["replay"] == true && win["mode"] == "1v1" && win["map"] == "Ledge" &&
+                        win["me"]["damage"] == 520 && win["me"]["first_kills"] == 3 && win["me"]["outcome"] == "played" &&
+                        win["team_rounds"][0] == 5 && win["team_rounds"][1] == 1,
+                        "records: 結果・自分の成績・リプレイがあるかが分かる");
+                    Check(r, listA["matches"][0]["result"] == "lose" && listA["matches"][0]["replay"] == false, "records: 負けとリプレイの無い試合");
+                }
+                const json page = body(get("/matches?limit=1", tokA));
+                const json next = body(get("/matches?before=" + std::to_string(idLose), tokA));
+                Check(r, page["matches"].size() == 1 && page["matches"][0]["id"] == idLose && next["matches"].size() == 1 && next["matches"][0]["id"] == idWin,
+                    "records: limit と before でページを送れる");
+                const json listB = body(get("/matches", tokB));
+                Check(r, listB["matches"].size() == 1 && listB["matches"][0]["id"] == idB, "records: ほかの人の一覧には、自分の試合だけ");
+                Check(r, status(get("/matches", "")) == 401 && error(get("/matches?limit=abc", tokA)) == "bad_request",
+                    "records: ログインが要る・数でない数は 400");
+
+                // 試合の表：その試合にいた人だけ
+                const json detail = body(get("/matches/" + std::to_string(idWin), tokA));
+                Check(r, detail.is_object() && detail["result"] == "win" && detail["end"] == "score" && detail["replay"]["available"] == true &&
+                    detail["replay"]["bytes"] == (int64_t)data.size() && detail["players"].size() == 2,
+                    "records: 試合の表に結果とリプレイの大きさが出る");
+                if (detail.is_object() && detail["players"].size() == 2)
+                {
+                    const json& p0 = detail["players"][0];
+                    const json& p1 = detail["players"][1];
+                    Check(r, p0["me"] == true && p0["name"] == "RecA" && p0["guest"] == false && p0["kills"] == 5 && p0["damage"] == 520,
+                        "records: 自分の行には表示名と成績");
+                    Check(r, p1["me"] == false && p1["guest"] == true && p1["name"].is_null() && !p1.contains("account_id"),
+                        "records: ゲストの行は名前なし・アカウントの番号は出さない");
+                }
+                Check(r, error(get("/matches/" + std::to_string(idWin), tokB)) == "not_found", "records: いなかった試合の表は 404");
+                Check(r, error(get("/matches/x1", tokA)) == "bad_request", "records: 番号でない番号は 400");
+
+                // リプレイ：中身と指紋を確かめてから返す
+                const auto rep = get("/replays/" + std::to_string(idWin), tokA);
+                Check(r, status(rep) == 200 && rep->body == data && rep->get_header_value("X-Replay-Sha256") == Crypto::ToHex(sha),
+                    "records: リプレイを落とせて、指紋が付く");
+                Check(r, error(get("/replays/" + std::to_string(idWin), tokB)) == "not_found", "records: いなかった試合のリプレイは 404");
+                Check(r, error(get("/replays/" + std::to_string(idLose), tokA)) == "replay_gone", "records: リプレイの無い試合は replay_gone");
+                {
+                    std::ofstream out(dir / file, std::ios::binary | std::ios::app);
+                    out << "x";
+                }
+                Check(r, error(get("/replays/" + std::to_string(idWin), tokA)) == "replay_corrupt", "records: 中身が DB と合わなければ返さない");
+                w.Run([&](Db& db) { db.Prepare("UPDATE replays SET deleted_at = 1, deleted_why = 1").Run(); }).get();
+                Check(r, error(get("/replays/" + std::to_string(idWin), tokA)) == "replay_gone", "records: 消したリプレイは replay_gone");
+
+                svr.stop();
+                th.join();
+                reader.CloseThisThread();
+        }
+        TestDb::Remove(path);
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+
     void TestTimes(Result& r)
     {
         const std::string path = TestDb::NewPath("player_times");
@@ -279,6 +461,7 @@ void RunPlayerTests(Test::Result& r)
     PlayerAuth::UseFastHashForTests(true);   // Argon2id を一番軽い強さで（試験の速さのため）
     PlayerTest::TestRules(r);
     PlayerTest::TestFlow(r);
+    PlayerTest::TestRecords(r);
     PlayerTest::TestTimes(r);
     PlayerAuth::UseFastHashForTests(false);
 }

@@ -174,6 +174,7 @@ int main(int argc, char** argv)
     ctx.matches = &matches;
 
     if (hasTicketKey) ctx.ticketKey = &ticketKey;   // 参加券の署名の鍵（B2c）
+    ctx.replayDir = replayDir;   // リプレイを落とす API（R2b）
     if (devNoCert)
         std::printf("[Rank] 注意：--dev-no-cert で、機器の証明書を確かめません。手元の開発だけで使ってください\n");
 

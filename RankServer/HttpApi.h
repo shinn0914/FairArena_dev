@@ -32,6 +32,7 @@ namespace HttpApi
         LiveStore* live = nullptr;     ///< 各サーバーと機械の今の数字（MetricsApi が読む） 
         MatchStore* matches = nullptr;  ///< 今の試合（MatchApi が読む。M3）
         const SignKeyPair* ticketKey = nullptr;   ///< 参加券の署名の鍵（PlayerApi が使う。B2c）。nullptr なら参加券を出さない
+        std::string replayDir;          ///< リプレイの置き場所（PlayerApi が落とすときに読む。R2b）。空なら落とせない
     };
 
     /// @brief API の頭

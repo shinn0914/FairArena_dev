@@ -1,5 +1,7 @@
 ﻿#include "App/AudioManager.h"
 #include "App/Debug.h"
+#include <algorithm>
+#include <cstring>
 
 using namespace DirectX;
 
@@ -28,12 +30,25 @@ bool AudioManager::Initialize()
     return true;
 }
 
-void AudioManager::Update()
+void AudioManager::Update(float dt)
 {
     if (!engine) return;
     // 失敗しても致命的でない限り無音のまま継続する（ゲームは止めない）
     if (!engine->Update() && engine->IsCriticalError())
         Debug::Log("[Audio] クリティカルエラー");
+
+    // 曲の音量を、向かっている音量へ近づける。下げきったら止める
+    if (music)
+    {
+        if (musicVolume < musicTarget) musicVolume = (std::min)(musicTarget, musicVolume + musicRate * dt);
+        else musicVolume = (std::max)(musicTarget, musicVolume - musicRate * dt);
+        music->SetVolume(musicVolume);
+        if (musicTarget <= 0.0f && musicVolume <= 0.0f)
+        {
+            music.reset();
+            musicName.clear();
+        }
+    }
 }
 
 bool AudioManager::Load(const std::string& name, const wchar_t* path, bool positional)
@@ -59,11 +74,42 @@ bool AudioManager::Load(const std::string& name, const wchar_t* path, bool posit
     }
 }
 
-void AudioManager::Play(const std::string& name, float volume)
+bool AudioManager::LoadPcm(const std::string& name, const std::vector<int16_t>& samples, int sampleRate)
+{
+    if (!engine || samples.empty()) return false;
+    try
+    {
+        // SoundEffect には、形式（WAVEFORMATEX）と波形を1つの領域に並べて渡す（領域は SoundEffect が持ち続ける）
+        const size_t bytes = samples.size() * sizeof(int16_t);
+        auto data = std::make_unique<uint8_t[]>(sizeof(WAVEFORMATEX) + bytes);
+        WAVEFORMATEX* wfx = reinterpret_cast<WAVEFORMATEX*>(data.get());
+        wfx->wFormatTag = WAVE_FORMAT_PCM;
+        wfx->nChannels = 1;
+        wfx->nSamplesPerSec = (DWORD)sampleRate;
+        wfx->wBitsPerSample = 16;
+        wfx->nBlockAlign = 2;   // 1標本のバイト数（16bit × 1ch）
+        wfx->nAvgBytesPerSec = (DWORD)sampleRate * 2;
+        wfx->cbSize = 0;
+        uint8_t* wave = data.get() + sizeof(WAVEFORMATEX);
+        memcpy(wave, samples.data(), bytes);
+
+        Entry e;
+        e.sfx = std::make_unique<SoundEffect>(engine.get(), data, wfx, wave, bytes);
+        sounds[name] = std::move(e);
+        return true;
+    }
+    catch (const std::exception& ex)
+    {
+        Debug::Log("[Audio] 作った音の読み込み失敗 " + name + " : " + ex.what());
+        return false;
+    }
+}
+
+void AudioManager::Play(const std::string& name, float volume, float pitch)
 {
     auto it = sounds.find(name);
     if (it == sounds.end() || !it->second.sfx) return;
-    it->second.sfx->Play(volume, 0.0f, 0.0f);   // 音量、音の高さ、左右の位置
+    it->second.sfx->Play(volume, pitch, 0.0f);   // 音量、音の高さ、左右の位置
 }
 
 void AudioManager::Play3D(const std::string& name, const XMFLOAT3& pos, float volume)
@@ -95,4 +141,29 @@ void AudioManager::SetMasterVolume(float volume)
 {
     if (!engine) return;
     engine->SetMasterVolume(volume);
+}
+
+void AudioManager::PlayMusic(const std::string& name, float volume, float fadeIn)
+{
+    if (music && musicName == name && musicTarget > 0.0f) return;   // もう流している
+    auto it = sounds.find(name);
+    if (it == sounds.end() || !it->second.sfx) return;   // 曲のファイルが無いときは鳴らさない
+    if (!music || musicName != name)
+    {
+        music = it->second.sfx->CreateInstance();
+        musicName = name;
+        musicVolume = 0.0f;
+        music->SetVolume(0.0f);
+        music->Play(true);   // true＝くり返す
+    }
+    // 下げている途中なら、今の音量から上げ直す
+    musicTarget = volume;
+    musicRate = volume / (std::max)(fadeIn, 0.01f);
+}
+
+void AudioManager::StopMusic(float fadeOut)
+{
+    if (!music) return;
+    musicTarget = 0.0f;
+    musicRate = musicVolume / (std::max)(fadeOut, 0.01f);
 }

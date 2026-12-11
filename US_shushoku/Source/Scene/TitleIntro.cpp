@@ -7,6 +7,8 @@
 #include "UI/UiParts.h"
 #include "UI/UiText.h"
 #include "Net/GameMode.h"
+#include "App/AudioManager.h"
+#include "Scene/TitleSounds.h"
 
 using namespace DirectX;
 using namespace DirectX::SimpleMath;
@@ -17,6 +19,7 @@ namespace
     constexpr float ROUND_AT[2] = { 9.5f, 11.4f };   ///< 公平の待ちを見せる2回。入力が端末を出る時刻
     constexpr float LOGO_AT = 13.0f;                 ///< 粒が噴き出し始める
     constexpr float DIVE_AT = 19.0f;                 ///< カメラが降り始め、ロゴが上へ動き始める
+    constexpr float LOGO_DONE = 15.0f;               ///< 粒がほぼロゴに集まりきる（「キーン」を鳴らす）
 
     constexpr int LATENCY_MS[4] = { 12, 38, 71, 95 };   ///< 席ごとの遅延（見せるための数字）
     constexpr float MAX_TRIP = 0.25f + 95.0f / 95.0f;   ///< いちばん遅い人の片道（秒）
@@ -137,8 +140,8 @@ namespace
     }
 }
 
-TitleIntro::TitleIntro(Graphics& g, TitleStage& stageRef)
-    : stage(stageRef)
+TitleIntro::TitleIntro(Graphics& g, TitleStage& stageRef, AudioManager& audioRef)
+    : stage(stageRef), audio(audioRef)
 {
     // 端末は4人の出現地点の上。同じチームの2人は出現地点が 4m しか離れておらず、上から見ると端末と数字が重なるので、
     // 横（x）だけ3倍に広げて置く。線は、上から見て曲がっているのが分かるよう、4本とも同じ回る向きへ横にふくらませる
@@ -178,7 +181,9 @@ TitleIntro::TitleIntro(Graphics& g, TitleStage& stageRef)
 
 void TitleIntro::Update(float dt, Graphics& g)
 {
+    const float prev = time;
     time = (std::min)(LENGTH, time + (std::min)(dt, 0.1f));   // 窓のドラッグなどで止まっても、場面を飛ばさない
+    PlaySounds(prev);
     ApplyCamera();
 
     // サーバーの HUD の位置。粒はここから噴き出す
@@ -202,6 +207,31 @@ void TitleIntro::Update(float dt, Graphics& g)
     {
         StepParticles(simTime);
         simTime += STEP;
+    }
+}
+
+void TitleIntro::PlaySounds(float prev)
+{
+    using namespace TitleSounds;
+    // prev から今の時刻の間に来た時刻で、1回だけ鳴らす
+    auto at = [&](float t) { return prev < t && t <= time; };
+
+    for (int k = 1; k <= 3; ++k)   // サーバーの呼びかけの輪（1秒ごと）。低くした「ピッ」を、輪と一緒にだんだん大きく
+        if (at((float)k)) audio.Play(PING, 0.1f * k, -1.0f);
+    for (int i = 0; i < 4; ++i)    // 端末がつながった
+        if (at(ConnectedAt(i))) audio.Play(CONNECT, 0.4f);
+    for (float r : ROUND_AT)
+    {
+        for (int i = 0; i < 4; ++i)   // 入力がサーバーに着いた。遅い人ほど後に着くので、だんだん高く
+            if (at(r + TripSec(i))) audio.Play(PING, 0.3f, -0.6f + 0.2f * i);
+        if (at(BurstAt(r))) audio.Play(SYNC, 0.5f);   // 全員そろって、一斉に返す
+    }
+    if (at(LOGO_AT)) audio.Play(WHOOSH, 0.5f);    // 粒が噴き出す
+    if (at(LOGO_DONE)) audio.Play(CHIME, 0.45f);  // ロゴができた
+    if (at(DIVE_AT))
+    {
+        audio.Play(WHOOSH, 0.3f, -1.0f);           // カメラが降りる（低く、長く）
+        audio.PlayMusic(MUSIC, MUSIC_VOLUME, MUSIC_FADE_IN);
     }
 }
 

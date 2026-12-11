@@ -3,6 +3,8 @@
 #include <cstring>
 #include "Render/Graphics.h"
 #include "UI/UiText.h"
+#include "App/AudioManager.h"
+#include "Scene/TitleSounds.h"
 
 namespace
 {
@@ -17,14 +19,18 @@ namespace
     constexpr float SPRING = 260.0f;        ///< バネの強さ（元の位置へ引き戻す）
     constexpr float DAMPING = 9.0f;         ///< 揺れを止める強さ
     constexpr float STEP = 1.0f / 120.0f;   ///< バネを進める刻み
+    constexpr float GLINT_VOLUME = 0.12f;   ///< 光の帯の音の大きさ（くり返すので小さく）
 }
 
-void TitleLogo::Update(float dt)
+void TitleLogo::Update(float dt, AudioManager& audio)
 {
     dt = (std::min)(dt, 0.1f);
     if (letters.empty()) letters.resize(strlen(UiText::GAME_TITLE));
 
+    const float prev = time;
     time += dt;
+    // 光の帯が横切り始めたら、1オクターブ上げた「キーン」を小さく
+    if (prev < SHINE_AT && time >= SHINE_AT) audio.Play(TitleSounds::CHIME, GLINT_VOLUME, 1.0f);
     if (time >= CYCLE)   // 一回りしたら、次の波のために「はじいた」の印を消す
     {
         time -= CYCLE;

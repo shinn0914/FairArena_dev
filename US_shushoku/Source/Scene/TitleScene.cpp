@@ -3,6 +3,8 @@
 #include "App/Input.h"
 #include"UI/UiText.h"
 #include "Network/PlayerAccount.h"
+#include "App/AudioManager.h"
+#include "Scene/TitleSounds.h"
 #include <algorithm>
 #include <cmath>
 
@@ -49,6 +51,8 @@ namespace
     constexpr float CARD_STEP = 1.0f / 120.0f;   ///< バネを進める刻み
     constexpr float CARD_SHINE_TIME = 0.5f;      ///< 光の帯がカードを渡りきる秒数
     constexpr float CARD_SHINE_MARGIN = 60.0f;   ///< 帯は、カードの左右の端よりこれだけ外から外まで動く
+    constexpr float CLICK_VOLUME = 0.35f;        ///< カードを選び直したときの音の大きさ
+    constexpr float START_VOLUME = 0.4f;         ///< 決めたときの音の大きさ
 
     // 接続診断のボタン（右下。開始の案内とは重ならない）
     constexpr float DIAG_X = 1060.0f;
@@ -124,7 +128,7 @@ TitleScene::TitleScene(Graphics& graphics, GameMode initialMode, AudioManager& a
     PlayerAccount::Get().RefreshMe(10.0f);
 
     // 起動して初めのタイトルだけ、イントロを流す
-    if (withIntro) intro = std::make_unique<TitleIntro>(graphics, stage);
+    if (withIntro) intro = std::make_unique<TitleIntro>(graphics, stage, audio);
 }
 
 void TitleScene::MoveSelection(int dir)
@@ -145,6 +149,7 @@ void TitleScene::UpdateCards(float dt)
     const int sel = (int)selected;
     if (sel != poppedCard)
     {
+        if (poppedCard >= 0) audio.Play(TitleSounds::CLICK, CLICK_VOLUME);   // メニューが出たときは鳴らさない
         cardPopSpeed[sel] += CARD_KICK;
         cardShine = 0.0f;
         poppedCard = sel;
@@ -194,8 +199,10 @@ void TitleScene::Update(float dt, Graphics& g)
         return;
     }
 
+    // 曲：イントロが無いとき・飛ばしたときは、ここで流し始める（流していれば何もしない。イントロではカメラが降りるときに流す）
+    audio.PlayMusic(TitleSounds::MUSIC, TitleSounds::MUSIC_VOLUME, TitleSounds::MUSIC_FADE_IN);
     stage.Update(dt);   // 背景の試合は、設定画面を開いている間も流し続ける
-    logo.Update(dt);
+    logo.Update(dt, audio);
     UpdateCards(dt);
 
     // ログインが切れた・ログアウトした・削除した、の知らせを右上に6秒出す（B2b）
@@ -277,6 +284,7 @@ void TitleScene::Update(float dt, Graphics& g)
         else if (Input::KeyDown(VK_LBUTTON) && front && HoveredEsc())
             options.Open();
         else if (!clickedClosed) finished = true;
+        if (finished) audio.Play(TitleSounds::SYNC, START_VOLUME);
     }
 }
 

@@ -191,6 +191,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Scene\TitleFlags.cpp" />
     <ClCompile Include="Source\Scene\TitleIntro.cpp" />
     <ClCompile Include="Source\Scene\TitleLogo.cpp" />
+    <ClCompile Include="Source\Scene\TitleSounds.cpp" />
     <ClCompile Include="Source\Scene\TitleStage.cpp" />
     <ClCompile Include="Source\UI\NetStatusHud.cpp" />
     <ClCompile Include="Source\World\Block.cpp" />
@@ -252,6 +253,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Scene\TitleFlags.h" />
     <ClInclude Include="Source\Scene\TitleIntro.h" />
     <ClInclude Include="Source\Scene\TitleLogo.h" />
+    <ClInclude Include="Source\Scene\TitleSounds.h" />
     <ClInclude Include="Source\Scene\TitleStage.h" />
     <ClInclude Include="Source\UI\NetStatusHud.h" />
     <ClInclude Include="Source\UI\TextField.h" />

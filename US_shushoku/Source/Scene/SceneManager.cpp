@@ -6,6 +6,7 @@
 #include "Scene/Scene.h"
 #include "Scene/TitleScene.h"
 #include "Scene/TitleStage.h"
+#include "Scene/TitleSounds.h"
 #include "Scene/GameScene.h"
 #include "Scene/ResultScene.h"
 #include "Network/NetworkManager.h"
@@ -39,6 +40,7 @@ void SceneManager::InitializeAudio()
     audio.Load("win", L"assets/Sound/win.wav");
     audio.Load("lose", L"assets/Sound/lose.wav");
     audio.Load("impact", L"assets/Sound/impact.wav", true);   // 3D（モノラル）
+    TitleSounds::Load(audio);   // タイトルの演出の効果音（プログラムで作る）と曲
     audio.SetMasterVolume(GameSettings::Get().masterVolume);
 }
 
@@ -51,7 +53,7 @@ void SceneManager::Update(float dt, Graphics& g)
 {
     if (!currentScene) return;
 
-    audio.Update();   // シーンに関係なくエンジンを回す
+    audio.Update(dt);   // シーンに関係なくエンジンを回す
     PlayerAccount::Get().Update();   // ログインの返事を処理する（どの画面でも。B2b）
     
     currentScene->Update(dt, g);
@@ -102,6 +104,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);
         break;
     case SceneType::Game:
+        audio.StopMusic(TitleSounds::MUSIC_FADE_OUT);   // タイトルの曲は、試合に入ったら下げて止める
         currentScene = std::make_unique<GameScene>(g, *network, audio, serverIp, resumeNextGame, selectedMode);
         resumeNextGame = false;
         break;

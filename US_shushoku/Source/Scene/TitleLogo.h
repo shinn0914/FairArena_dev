@@ -7,6 +7,7 @@
 #include <DirectXMath.h>
 
 class Graphics;
+class AudioManager;
 
 /**
  * @class TitleLogo
@@ -17,7 +18,8 @@ class Graphics;
 class TitleLogo
 {
 public:
-    void Update(float dt);
+    /// @brief 時刻を進める。光の帯が横切り始めたら、小さく「キーン」を鳴らす
+    void Update(float dt, AudioManager& audio);
     /// @brief 画面の横の真ん中にそろえ、上の端を y にして描く。color の a でロゴの濃さを変える（帯の明るさも合わせる）
     void Draw(Graphics& g, float y, DirectX::XMVECTORF32 color);
 

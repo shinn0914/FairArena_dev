@@ -12,6 +12,7 @@
 
 class Graphics;
 class TitleStage;
+class AudioManager;
 
 /**
  * @class TitleIntro
@@ -25,7 +26,8 @@ public:
     static constexpr float LENGTH = 23.0f;   ///< イントロの長さ（秒）
 
     /// @param stage 背景の試合。カメラを借り、出現地点とモードを読む（イントロの間は止まっている）
-    TitleIntro(Graphics& g, TitleStage& stage);
+    /// @param audio 演出の効果音と曲を鳴らす先
+    TitleIntro(Graphics& g, TitleStage& stage, AudioManager& audio);
 
     /// @brief 時刻を進め、カメラと粒を動かす
     void Update(float dt, Graphics& g);
@@ -55,6 +57,8 @@ private:
     /// @brief ロゴの真ん中（HUD）と、大きいロゴに対する倍率。時刻 t で、画面の真ん中からメニューのロゴの位置へ動く
     void LogoTarget(float t, float& cx, float& cy, float& scale) const;
     void ApplyCamera();
+    /// @brief prev から今の時刻までに来た出来事の音を鳴らす（通信の音・ロゴの音・曲の始まり）
+    void PlaySounds(float prev);
     void StartParticles(float fromX, float fromY);
     void StepParticles(float t);
     float Random();   ///< 0〜1。毎回同じ並びになる（見本と同じ種）
@@ -64,6 +68,7 @@ private:
     void DrawLogo(Graphics& g);
 
     TitleStage& stage;
+    AudioManager& audio;
     float time = 0.0f;
 
     DirectX::SimpleMath::Vector3 terminal[4];       ///< 4人の端末（出現地点の頭の上）

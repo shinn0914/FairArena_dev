@@ -1,0 +1,44 @@
+#!/bin/bash
+# R2c（RS-2b）：検知で確かめ待ちになった試合のリプレイを、S3 の replays/ にも置く。replay-to-s3.timer が1時間ごとに動かす。
+# ・DB の replays で s3 = 1（送る待ち）かつ置き場所にまだある物を送り、S3 に SHA-256 を確かめさせて（--checksum-sha256）、s3 = 2 にする
+# ・EC2 のロールは書くだけで消せない。S3 では replays/ のライフサイクルが90日で消す（コンソールで設定する）
+# ・利用者 fairrank で動く（DB の fairarena_rw に入れる。グループ fairreplay で置き場所を読める）
+# 試しに1つ送る（DB は変えない）：
+#   sudo systemd-run --uid=fairrank --gid=fairrank -p SupplementaryGroups=fairreplay -p Environment=HOME=/tmp --wait --pipe \
+#       /usr/local/libexec/fairarena/replay-to-s3 --test <試合の番号>
+set -euo pipefail
+. /etc/fairarena/backup.env
+DIR=/var/lib/fairarena/replays
+PSQL=(psql "dbname=fairarena user=fairarena_rw" -X -q -At -F '|' -v ON_ERROR_STOP=1)
+
+# 1つ送る。名前は「16桁の16進_ポート.farp」の形だけを通す（DB の中身でも、そのままパスに使わない）
+send() {
+    local file=$1 sha64=$2
+    [[ "$file" =~ ^[0-9a-f]{16}_[0-9]+\.farp$ ]] || { echo "  名前の形が違うので送りません: $file"; return 1; }
+    [ -f "$DIR/$file" ] || { echo "  置き場所にありません: $file"; return 1; }
+    aws s3api put-object --bucket "$BACKUP_BUCKET" --key "replays/$file" --body "$DIR/$file" \
+        --checksum-algorithm SHA256 --checksum-sha256 "$sha64" --output text --query ChecksumSHA256 > /dev/null
+}
+
+if [ "${1:-}" = --test ]; then
+    id=${2:?試合の番号を指定してください}
+    [[ "$id" =~ ^[0-9]+$ ]] || { echo '試合の番号は数字です'; exit 1; }
+    row=$("${PSQL[@]}" -c "SELECT file, encode(sha256, 'base64') FROM replays WHERE match_id = $id AND deleted_at IS NULL")
+    [ -n "$row" ] || { echo "試合 $id のリプレイは置き場所にありません"; exit 1; }
+    send "${row%%|*}" "${row#*|}" && echo "試合 $id のリプレイを S3 に送りました（試し。DB は変えていない）"
+    exit
+fi
+
+sent=0
+failed=0
+while IFS='|' read -r id file sha64; do
+    [ -n "$id" ] || continue
+    if send "$file" "$sha64"; then
+        "${PSQL[@]}" -c "UPDATE replays SET s3 = 2 WHERE match_id = $id"
+        sent=$((sent + 1))
+    else
+        failed=$((failed + 1))
+    fi
+done < <("${PSQL[@]}" -c "SELECT match_id, file, encode(sha256, 'base64') FROM replays WHERE s3 = 1 AND deleted_at IS NULL ORDER BY match_id LIMIT 100")
+if [ $((sent + failed)) -gt 0 ]; then echo "確かめ待ちのリプレイを S3 へ：送った $sent・送れなかった $failed"; fi
+[ "$failed" -eq 0 ]

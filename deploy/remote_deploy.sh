@@ -269,6 +269,16 @@ if ((RANK)); then
         rm -rf ~/RankServer/web.new
         tr -d '\r' < ~/deploy/postgres/rank-admin | sudo tee "$RK/rank-admin" > /dev/null
         sudo chmod 755 "$RK/rank-admin"
+        # 確かめ待ちのリプレイを S3 にも置く（R2c、RS-2b）。控えのバケットの設定（setup_backup.sh）があるときだけ
+        if [ -f /etc/fairarena/backup.env ]; then
+            sudo install -d -m 755 /usr/local/libexec/fairarena
+            sudo install -m 755 ~/deploy/postgres/replay-to-s3 /usr/local/libexec/fairarena/replay-to-s3
+            for f in replay-to-s3.service replay-to-s3.timer; do
+                tr -d '\r' < ~/deploy/postgres/$f | sudo tee "/etc/systemd/system/$f" > /dev/null
+            done
+            sudo systemctl daemon-reload
+            sudo systemctl enable --quiet --now replay-to-s3.timer
+        fi        
         if ((RESTART)) || ! cmp -s ~/RankServer/RankServer.new "$RK/RankServer" || ! systemctl is-active --quiet rankserver; then
             if [ -f "$RK/RankServer" ]; then sudo cp -f "$RK/RankServer" "$RK/RankServer.prev"; fi
             sudo install -m 755 ~/RankServer/RankServer.new "$RK/RankServer"

@@ -1,0 +1,15 @@
+# R2c（RS-2b）：確かめ待ちのリプレイを S3 へ送る。replay-to-s3.timer が1時間ごとに起こす（remote_deploy.sh が入れる）
+[Unit]
+Description=Send held replays to S3
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=fairrank
+Group=fairrank
+SupplementaryGroups=fairreplay
+Environment=HOME=/tmp
+PrivateTmp=yes
+ExecStart=/usr/local/libexec/fairarena/replay-to-s3
+Nice=10
+IOSchedulingClass=idle

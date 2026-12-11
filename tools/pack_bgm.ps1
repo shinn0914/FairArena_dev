@@ -1,4 +1,4 @@
-# タイトルの曲（BGM）を、ゲームが読む形（US_shushoku\assets\Sound\title_bgm.dat）にする。
+﻿# タイトルの曲（BGM）を、ゲームが読む形（US_shushoku\assets\Sound\title_bgm.dat）にする。
 # 素材の規約（OpenTracks）で、ゲームから音のファイルとして簡単に取り出せないようにするため、
 # ffmpeg で 44.1kHz・ステレオ・16bit の波形に直し、鍵を XOR で重ねて書き出す（戻すのは TitleSounds.cpp の LoadMusic）。
 # 使い方（リポジトリの一番上で）：pwsh -File tools\pack_bgm.ps1 -In "ダウンロードした曲.mp3"

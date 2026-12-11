@@ -1,0 +1,11 @@
+# R2c（RS-2b）：1時間ごと。止まっていた間の分は、起動したときに送る（Persistent）
+[Unit]
+Description=Hourly send of held replays to S3
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

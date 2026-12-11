@@ -765,6 +765,131 @@ namespace MatchTest
         }
         TestDb::Remove(path);
     }
+
+    /// @brief 成績（表の版9、B2d-1）：版6の要約は成績と指紋を残し、版5までの要約は NULL のまま。指紋で送り直しを見分ける
+    void TestResultDb(Result& r)
+    {
+        const std::string path = TestDb::NewPath("results");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            AdminMatchSummary s = MakeSummary(31, 1'800'000'000'000, true, 100, 10);
+            AdminSeatResult& g = s.result[0];
+            g.damage = 1234;
+            g.hits = 20;
+            g.headHits = 5;
+            g.fired = 80;
+            g.assists = 2;
+            g.firstKills = 3;
+            g.roundsIn = 7;
+            g.roundsSurvived = 4;
+            g.goneRound = GONE_NEVER;
+            s.result[1].goneLead = 4;
+            s.result[1].goneRound = 6;
+            MatchDb::MatchRow m = MatchDb::FromSummary(7800, s, true);
+            m.fingerprint = { 1, 2, 3 };
+            MatchDb::MatchRow changed = m;
+            changed.fingerprint = { 9 };
+            const MatchDb::MatchRow old = MatchDb::FromSummary(7801, s);   // 版5までの要約（成績なし）
+            w.Run([&](Db& db) {
+                Transaction tx(db);
+                Check(r, MatchDb::Insert(db, m) == MatchDb::Inserted::New, "result: 初めての要約は書く");
+                Check(r, MatchDb::Insert(db, m) == MatchDb::Inserted::Same, "result: 同じ指紋の送り直しは、同じと分かる");
+                Check(r, MatchDb::Insert(db, changed) == MatchDb::Inserted::Different, "result: 同じ試合で指紋が違えば、違うと分かる（書かない）");
+                Check(r, MatchDb::Insert(db, old) == MatchDb::Inserted::New, "result: 版5までの要約（指紋なし）も書く");
+                tx.Commit();
+                }).get();
+                Check(r, Count(w, "SELECT count(*) FROM matches WHERE fingerprint IS NOT NULL") == 1, "result: 指紋は版6の要約だけに残る");
+                w.Run([&](Db& db) {
+                    for (const MatchDb::MatchRow& x : MatchDb::List(db, 0, 10))
+                    {
+                        if (x.port == 7800)
+                        {
+                            const MatchDb::PlayerRow& a = x.players[0];
+                            const MatchDb::PlayerRow& b = x.players[1];
+                            Check(r, a.hasResult && a.damage == 1234 && a.hits == 20 && a.headHits == 5 && a.fired == 80 &&
+                                a.assists == 2 && a.firstKills == 3 && a.roundsIn == 7 && a.roundsSurvived == 4 && a.goneRound == -1,
+                                "result: 版6の要約の成績が読める（最後までいた人の抜けたときは -1）");
+                            Check(r, b.hasResult && b.goneLead == 4 && b.goneRound == 6, "result: 抜けたときの得点と消化したラウンドが読める");
+                        }
+                        else
+                        {
+                            Check(r, !x.players[0].hasResult && x.players[0].goneRound == -1, "result: 版5までの要約は、成績が無いと読める");
+                        }
+                    }
+                    }).get();
+        }
+        TestDb::Remove(path);
+    }
+
+    /// @brief 版6の要約は、DB に書き終えてから返事が来る。版5の短い要約も受ける（B2d-1）
+    void TestResultLink(Result& r)
+    {
+        const std::string path = TestDb::NewPath("result_link");
+        {
+            DbWorker w;
+            w.Start(path);
+            w.Run([](Db& db) { Schema::Migrate(db); }).get();
+            LiveStore live;
+            MetricsRecorder rec(w);
+            Collector col(live, &rec, ".");
+            col.SetLineups(&w);
+            uint16_t port = 0;
+            for (uint16_t p = 48000; p < 48020 && port == 0; ++p)
+                if (col.Start(p)) port = p;
+            Check(r, port != 0, "result link: 集める係が空いているポートで待ち受けられる");
+            if (port == 0) return;
+
+            // まだつながっていない間に、要約（返事まで持つ）と通信量（溜める）を渡す。つながったら要約が先に届く
+            AdminLink gs;
+            gs.Configure("[Test]", ServiceKind::GameServer, 7800, 6, 3, 0, "test", port);
+            AdminMatchSummary s = MakeSummary(41, NowMs(), true, 100, 10);
+            s.result[0].damage = 500;
+            s.result[0].goneRound = GONE_NEVER;
+            s.result[1].goneRound = GONE_NEVER;
+            gs.SendAcked(AdminType::MatchSummary, s.sessionId, 7800, s);
+            gs.SendRecord(AdminType::MatchTraffic, MakeTraffic(41, 0));
+            Check(r, WaitFor(5000.0, [&] { gs.Update(SteadyMs()); }, [&] { return gs.IsOpen() && gs.AckedCount() == 0; }),
+                "result link: 版6の要約は、DB に書き終えた返事が来て手放す");
+
+            // 版5のゲームサーバー（青緑の入れ替えで残る古い組）は、成績の分の無い要約を送る（返事は返さない）
+            TcpLink::Connector v5;
+            AdminHello h5{};
+            h5.linkVersion = 5;
+            h5.kind = ServiceKind::GameServer;
+            h5.port = 7805;
+            h5.instanceId = 5;
+            const AdminMatchSummary s5 = MakeSummary(42, NowMs(), true, 100, 10);
+            v5.SetTarget("127.0.0.1", port);
+            bool sent5 = false;
+            auto step = [&] {
+                const double now = SteadyMs();
+                if (!sent5 && v5.Update(now))
+                {
+                    v5.Link().SendMsg((uint8_t)AdminType::Hello, h5, now);
+                    v5.Link().Send((uint8_t)AdminType::MatchSummary, &s5, ADMIN_MATCH_SUMMARY_V5, now);
+                    sent5 = true;
+                }
+                if (sent5) v5.Link().Poll(now, [](uint8_t, const uint8_t*, size_t) {});
+                };
+            WaitFor(3000.0, step, [&] { return sent5; });
+            WaitFor(500.0, step, [] { return false; });
+            Check(r, sent5 && v5.Link().IsOpen(), "result link: 版5の、成績の分の無い要約も受ける");
+
+            col.Stop();
+            w.Run([](Db&) {}).get();
+            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 41 AND fingerprint IS NOT NULL") == 1 &&
+                Count(w, "SELECT count(*) FROM match_players p JOIN matches m ON m.id = p.match_id WHERE m.session_id = 41 AND p.damage = 500") == 1,
+                "result link: 版6の要約は、成績と指紋が DB に残る");
+            Check(r, Count(w, "SELECT count(*) FROM match_traffic t JOIN matches m ON m.id = t.match_id WHERE m.session_id = 41") == 1,
+                "result link: つながる前に溜めた通信量も、要約の後に書けて残る");
+            Check(r, Count(w, "SELECT count(*) FROM matches WHERE session_id = 42 AND port = 7805 AND fingerprint IS NULL") == 1 &&
+                Count(w, "SELECT count(*) FROM match_players p JOIN matches m ON m.id = p.match_id WHERE m.session_id = 42 AND p.damage IS NULL") == 2,
+                "result link: 版5の要約は、成績と指紋が NULL のまま残る");
+        }
+        TestDb::Remove(path);
+    }
 }
 
 void RunMatchTests(Test::Result& r)
@@ -777,4 +902,6 @@ void RunMatchTests(Test::Result& r)
     MatchTest::TestDetectDb(r);
     MatchTest::TestDetectLink(r);
     MatchTest::TestTrafficDb(r);
+    MatchTest::TestResultDb(r);
+    MatchTest::TestResultLink(r);
 }

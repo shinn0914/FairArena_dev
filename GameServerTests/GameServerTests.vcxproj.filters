@@ -28,6 +28,7 @@
     <ClCompile Include="MatchReportTests.cpp" />
     <ClCompile Include="DetectorTests.cpp" />
     <ClCompile Include="..\GameServer\Fps\Detector.cpp" />
+    <ClCompile Include="MatchStatsTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

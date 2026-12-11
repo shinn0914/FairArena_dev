@@ -17,6 +17,7 @@
 #include "Rules/MatchRules.h"
 #include "Fps/ShotJudge.h"
 #include "Fps/Detector.h"
+#include "Fps/MatchStats.h"
 
 /**
  * @class GameSession
@@ -209,6 +210,7 @@ private:
     void    SendToPresent(const void* data, size_t size) override;
     void    FinishMatch(const GameEndPacket& result) override;
     void    CloseMatch() override;
+    void    RoundEnded() override;
 
     /// @brief その接続が座っている席。どの席でもなければ -1
     int  SlotOf(const ENetPeer* p) const;
@@ -301,6 +303,9 @@ private:
     double   statEffDiffSum[MAX_PLAYERS][MAX_PLAYERS] = {};  ///< 交戦中の、ATD の後の実効の遅延の差の合計(ms)
     int      statKills[MAX_PLAYERS] = {};                  ///< 倒した数
     int      statDeaths[MAX_PLAYERS] = {};                 ///< 倒された数
+    MatchStats stats;   ///< 1人ずつの成績（B2d-1）。要約の後ろに付けてランクサーバーへ送る
+    /// @brief 抜けた・切れた・外れたときの、いちばん多いチームの得点と消化したラウンドを成績に残す
+    void NoteGone(int slot);
     /// @brief この tick の分を数える（UpdateAdaptiveTimeDelay の最後で呼ぶ）
     void CountAtdStats();
     /// @brief 試合全体の集計をログへ出す（FinishMatch で呼ぶ）

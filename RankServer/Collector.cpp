@@ -246,16 +246,37 @@ void Collector::Run()
                 }
                 case AdminType::MatchSummary:
                 {
+                    // 大きさは名乗った版で決まる（版2は検知の分が無く、版3〜5は成績の分が無い）
                     AdminMatchSummary s{};
-                    if (!MatchMessageOk(p, size, sizeof(s), "試合の要約", ADMIN_MATCH_SUMMARY_V2)) return;
-                    std::memcpy(&s, body, size);   // 版2なら、後ろの検知の分は 0 のまま
+                    const size_t want = p.linkVersion < 3 ? ADMIN_MATCH_SUMMARY_V2 : p.linkVersion < 6 ? ADMIN_MATCH_SUMMARY_V5 : sizeof(s);
+                    if (!MatchMessageOk(p, size, want, "試合の要約")) return;
+                    std::memcpy(&s, body, size);   // 古い版なら、後ろの検知と成績の分は 0 のまま
                     if (s.seats == 0 || s.seats > ADMIN_SEATS || s.mode > 2 || s.pairCount > ADMIN_PAIRS || s.detectRules.mode > DETECT_ENFORCE)
                     {
                         BadMatch(p, "試合の要約");
                         return;
                     }
                     if (matches) matches->OnSummary(s.sessionId);   // 終わったので、今の試合の一覧から外す
-                    if (recorder) recorder->AddMatch(MatchDb::FromSummary(p.port, s));
+                    // 版6（B2d-1）は、DB に書き終えてから返事を返す（ゲームサーバーは返事が来るまで送り直す）。
+                    // 同じ DB 係に順に渡すので、この後に届く通信量より先に書く。版5までは今までどおり溜めて書く
+                    MatchDb::MatchRow row = MatchDb::FromSummary(p.port, s, p.linkVersion >= 6);
+                    if (p.linkVersion >= 6 && lineupWorker)
+                    {
+                        row.fingerprint = Crypto::Sha256(std::string((const char*)body, size));
+                        PendingAck pa;
+                        pa.ack.type = type;
+                        pa.ack.sessionId = s.sessionId;
+                        pa.ack.port = p.port;
+                        pa.done = lineupWorker->Run([row](Db& db) {
+                            Transaction tx(db);
+                            if (MatchDb::Insert(db, row) == MatchDb::Inserted::Different)
+                                std::printf("[Rank] 試合の要約：同じ試合（%llu・%d）で中身の違う要約が来たので、書きませんでした\n",
+                                    (unsigned long long)row.sessionId, row.port);
+                            tx.Commit();
+                            });
+                        p.acks.push_back(std::move(pa));
+                    }
+                    else if (recorder) recorder->AddMatch(std::move(row));
                     break;
                 }
                 case AdminType::ConnEvent:
@@ -348,7 +369,7 @@ void Collector::Run()
                 }
                 });
 
-                // 書き終えた知らせに返事を返す（版5、B2c）。書けなかった（DB の不具合）ときは返さず、マッチメイカーの送り直しを待つ
+                // 書き終えた知らせに返事を返す（版5、B2c・版6、B2d-1）。書けなかった（DB の不具合）ときは返さず、送り直しを待つ
                 while (!p.acks.empty() && p.acks.front().done.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
                 {
                     PendingAck pa = std::move(p.acks.front());
@@ -360,7 +381,7 @@ void Collector::Run()
                     }
                     catch (const DbError& e)
                     {
-                        std::printf("[Rank] 管理の連絡口：組んだ試合を DB に書けません（返事を返さず、送り直しを待ちます）: %s\n", e.what());
+                        std::printf("[Rank] 管理の連絡口：%s の知らせを DB に書けません（返事を返さず、送り直しを待ちます）: %s\n", Name(p.kind, p.port).c_str(), e.what());
                     }
                 }
 

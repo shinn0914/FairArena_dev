@@ -149,6 +149,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Fps\Detector.h" />
+    <ClInclude Include="Fps\MatchStats.h" />
     <ClInclude Include="Fps\ShotJudge.h" />
     <ClInclude Include="GameSession.h" />
     <ClInclude Include="MapPatterns.h" />

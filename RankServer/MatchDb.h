@@ -41,6 +41,11 @@ namespace MatchDb
         double speedMax = 0;     ///< いちばん速かった窓（倍。0 はまだ比べていない）
         int oldViewMax = 0;      ///< 窓の中の古い申告の回数の最大
         int detectLine = 0;      ///< 外す線を越えた種類 + 1（0 は越えていない）
+        // ---- 成績（表の版9、B2d-1）。版5までのゲームサーバーの試合は hasResult が false ----
+        bool hasResult = false;
+        int damage = 0, hits = 0, headHits = 0, fired = 0, assists = 0, firstKills = 0;
+        int roundsIn = 0, roundsSurvived = 0;
+        int goneLead = -1, goneRound = -1;   ///< 最後に抜けた・切れた・外れたときの得点と消化したラウンド（-1 は最後までいた）
     };
 
     /// @brief 交戦した2人組（match_atd_pairs の1行）
@@ -66,6 +71,7 @@ namespace MatchDb
         int      seats = 0;
         std::vector<PlayerRow> players;
         std::vector<PairRow> pairs;
+        std::vector<uint8_t> fingerprint;   ///< 書くときだけ：要約の中身の SHA-256（版6のゲームサーバーから。空なら残さない）
     };
 
     /// @brief つながりの出来事1件（conn_events の1行）
@@ -90,13 +96,20 @@ namespace MatchDb
         int64_t  matchId = 0;   ///< 読むときだけ：その試合が終わっていれば matches の番号（まだなら 0）
     };
 
-    /// @brief 届いた形から、書く形にする（数を ms・%・度に戻し、名前の欄を文字列にする）
-    MatchRow FromSummary(uint16_t port, const AdminMatchSummary& s);
+    /// @brief 届いた形から、書く形にする（数を ms・%・度に戻し、名前の欄を文字列にする）。
+    ///        hasResult は、後ろに成績が付いている（版6のゲームサーバー）
+    MatchRow FromSummary(uint16_t port, const AdminMatchSummary& s, bool hasResult = false);
     ConnRow  FromConn(uint16_t port, const AdminConnEvent& e);
     DetectRow FromDetection(uint16_t port, const AdminDetection& d);
 
+    enum class Inserted
+    {
+        New,         ///< 初めての試合。書いた
+        Same,        ///< 同じ試合がもうある（送り直し）。何もしない
+        Different,   ///< 同じ試合（セッション・ポート）で、指紋（中身）が違う。何もしない（B2d-1）
+    };
     /// @brief 試合を1つ書く（呼ぶ側のトランザクションの中で）。同じセッションとポートがもうあれば何もしない
-    void Insert(Db& db, const MatchRow& m);
+    Inserted Insert(Db& db, const MatchRow& m);
     /// @brief つながりの出来事を1件書く（呼ぶ側のトランザクションの中で）
     void InsertConn(Db& db, const ConnRow& c);
     /// @brief 検知を1件書く（呼ぶ側のトランザクションの中で）

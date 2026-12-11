@@ -44,6 +44,8 @@ public:
     virtual void FinishMatch(const GameEndPacket& result) = 0;
     /// @brief 試合を閉じる。残っている接続を切り、終わったことにする
     virtual void CloseMatch() = 0;
+    /// @brief ラウンドが終わった（勝ちを数えた後、次のラウンドか試合の終わりの前）。成績を数える（B2d-1）
+    virtual void RoundEnded() {}
 };
 
 /**

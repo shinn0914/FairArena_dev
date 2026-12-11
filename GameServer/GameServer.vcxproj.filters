@@ -22,6 +22,7 @@
     </ClInclude>
     <ClInclude Include="Fps\ShotJudge.h" />
     <ClInclude Include="Fps\Detector.h" />
+    <ClInclude Include="Fps\MatchStats.h" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Rules">

@@ -89,6 +89,7 @@ void GameSession::Start()
     // そのモードを遊べないマップなら使わない（出現地点が決まっていない）
     if (forcedPattern >= 0 && MapSupports((uint8_t)forcedPattern, mode)) activePattern = (uint8_t)forcedPattern;
     ApplyMapPattern(activePattern);
+    stats.Start(playerCount, team);   // 成績を数え始める（B2d-1）。ResetRound の前に
     ResetRound();
     // MapData を GameStart より先に送る。クライアントは GameStart を受け取ったときに、
     // MapData に載った出現地点へ自分を置く（step4）。同じ信頼の通り道なので順番は保たれる
@@ -503,6 +504,7 @@ void GameSession::OnDisconnect(ENetPeer* peer)
     // 管理ページ：切れた回数と時刻（戻るまでの長さを出す。M3）
     ++drops[slot];
     dropAtMs[slot] = NowMs();
+    NoteGone(slot);   // 成績：切れたときの得点（B2d-1）
 
     // ほかの人へ知らせる（キルログに「P2 の接続が切れました」。止めないモードでは、これが無いと毎ラウンド倒れているようにしか見えない）
     SendPlayerConn(slot, PCONN_DROPPED);
@@ -550,6 +552,7 @@ void GameSession::Leave(int slot, uint8_t reason)
     {
         dropped[slot] = true;
         dropAtMs[slot] = NowMs();
+        NoteGone(slot);   // 成績：抜けたときの得点（B2d-1）。切れた後に「戻らない」を選んだなら、切れたときの分のまま
         peerIds[slot] = 0;
         if (peers[slot] && peers[slot]->state == ENET_PEER_STATE_CONNECTED) enet_peer_disconnect_later(peers[slot], 0);
     }
@@ -612,12 +615,14 @@ void GameSession::SendPlayerConn(int slot, uint8_t state)
 
 void GameSession::ApplyKicks()
 {
-    bool anyOut = false;
+    bool anyOut = false, anyImpossible = false;
     for (int i = 0; i < playerCount; ++i)
     {
         if (!kickPending[i]) continue;
         kickPending[i] = false;
         if (out[i]) continue;   // もう外れている
+        if (kickReason[i] == KICK_INVALID_INPUT) anyImpossible = true;
+        NoteGone(i);   // 成績：外れたときの得点（B2d-1）
         // 理由を伝えてから切る（信頼する送り方。disconnect_later なので、Kicked が届いてから切れる）
         if (!dropped[i] && peers[i])
         {
@@ -639,13 +644,46 @@ void GameSession::ApplyKicks()
         AddConnEvent(i, CONN_OUT, CONN_KICKED, 0);
         SendPlayerConn(i, PCONN_KICKED);   // ほかの人へ（キルログに「P2 が試合から外されました」）
     }
-    // 残りで続けるか、決着させるかはルールが決める（猶予切れと同じ）
+    // ありえない入力（段1）で外したら、試合ごと終える。勝ちも負けもない（VALORANT と同じ考え方、B2d-1）。
+    // 外した人とほかの人の結果の扱いは、ランクサーバーが要約の終わり方（END_VOID）を見て決める
+    if (anyImpossible)
+    {
+        std::cout << "[Detect] ありえない入力で外したので、試合を終えます\n";
+        endHint = END_VOID;
+        GameEndPacket gp{};
+        gp.winnerTeam = MATCH_VOID;
+        FinishMatch(gp);
+        return;
+    }
+    // 疑わしい操作（段2）なら、残りで続けるか、決着させるかはルールが決める（猶予切れと同じ）
     if (anyOut)
     {
         endHint = END_OUT;
         rules->OnPlayerOut(*this);
         if (!finished) endHint = END_SCORE;
     }
+}
+
+void GameSession::NoteGone(int slot)
+{
+    ResumeSessionPacket rp{};
+    rules->FillResume(rp);
+    int lead = 0;
+    for (int t = 0; t < MAX_TEAMS; ++t)
+        if (rp.teamRounds[t] > lead) lead = rp.teamRounds[t];
+    stats.Gone(slot, lead, rules->RoundsPlayed());
+}
+
+void GameSession::RoundEnded()
+{
+    // ラウンドの終わりに試合にいた人（切れていない。抜けた・外れた人も dropped）と、生き残っていた人
+    bool present[MAX_PLAYERS] = {}, alive[MAX_PLAYERS] = {};
+    for (int i = 0; i < playerCount; ++i)
+    {
+        present[i] = !dropped[i];
+        alive[i] = players[i].alive;
+    }
+    stats.RoundEnd(present, alive);
 }
 
 bool GameSession::DownAbsentPlayers()
@@ -1254,6 +1292,7 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
     int  n = 0;
     for (int k = 0; k < count; ++k)
     {
+        stats.Fired(shots[k].shooter);   // 成績：撃った弾（B2d-1）
         const ShotHit h = FindShotTarget(shots[k]);
         if (h.target < 0) continue;
         const WeaponDef& wd = GetWeaponDef(shots[k].weaponId);
@@ -1285,8 +1324,9 @@ void GameSession::ResolveShots(const PendingShot* shots, int count)
             QueueDown(p, &hit, sizeof(hit), ENET_PACKET_FLAG_RELIABLE, now);
         // 当たった2人は、しばらく交戦のまま（ATD を出入りで揺らさない、step6）
         HoldEngageOnHit(s.shooter, hits[j].target);
-        // 計測（step6b）：倒した・倒されたを数える。HP が 0 になった当たりがキル
-        if (hits[j].remainingHp == 0) { ++statKills[s.shooter]; ++statDeaths[hits[j].target]; }
+        // 計測（step6b）：倒した・倒されたを数える。HP を 0 にした1発だけがキル（同じ tick に重ねて当たっても1回）
+        if (hits[j].killed) { ++statKills[s.shooter]; ++statDeaths[hits[j].target]; }
+        stats.Hit(s.shooter, hits[j].target, isHead[j], hits[j].dealt, hits[j].killed);   // 成績（B2d-1）
     }
 
     // 4) 誰かが倒れたら、ルールに1回だけ知らせる。ラウンドを終えるかどうかはルールが決める
@@ -1572,6 +1612,7 @@ void GameSession::FillSummary(AdminMatchSummary& sum) const
         s.stallMaxMs = Sat16(stallMaxMs[i]);
         seatAccum[i].Fill(s);
         Detect::FillAdmin(detect[i], 0, sum.detect[i]);   // 試合の終わりの検知の記録（M4b）
+        stats.Fill(i, sum.result[i]);                     // 成績（B2d-1）
         // ATD（[ATDSTAT] と同じ値）
         s.downAvgMs = Sat16(statTicks ? statDownSum[i] / statTicks : 0.0);
         s.atdAvgMs = Sat16(statEngagedTicks[i] ? statDelaySum[i] / statEngagedTicks[i] : 0.0);
@@ -1867,6 +1908,7 @@ void GameSession::ResetRound()
         starveRun[i] = 0;            // 番号を組み直すので連続カウントも畳む
         outLastTick[i] = 0;          // 合間の直前に届いて捨てた入力を、上りのロスと数えないよう数え直す（H2）
     }
+    stats.RoundStart();   // 成績のアシストとファーストキルは、ラウンドごとに数え直す（B2d-1）
 
     // ATD と交戦はラウンドごとに始め直す
     for (int i = 0; i < MAX_PLAYERS; ++i)

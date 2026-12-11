@@ -129,6 +129,15 @@ namespace ShotJudgeTest
         int downed = ApplyHits(two, 2, players, 2);
         Check(r, two[0].remainingHp == 5 && two[1].remainingHp == 0, "apply: 2発目で HP が 0 になる（0 より下にはならない）");
         Check(r, downed == 1 && !players[1].alive, "apply: 2発受けた人は1回だけ倒れる");
+        Check(r, two[0].dealt == 10 && two[1].dealt == 5 && !two[0].killed && two[1].killed,
+            "apply: ダメージは実際に減らした分（倒した後の余りは入れない）。キルは HP を 0 にした1発");
+
+        // 同じ tick に、もう HP が 0 の人へ重ねて当たった（成績のキルを2回数えない、B2d-1）
+        players[0].hp = 30;
+        LandedHit over[2] = { { 0, 40, 0 }, { 0, 40, 0 } };
+        ApplyHits(over, 2, players, 2);
+        Check(r, over[0].killed && !over[1].killed && over[0].dealt == 30 && over[1].dealt == 0,
+            "apply: 倒れる人に重ねて当たっても、キルとダメージは1発目の分だけ");
     }
 
     /// @brief 撃った人が申告した巻き戻しを、信用する範囲に収める（E part 2）

@@ -26,6 +26,7 @@ void RunTickClockTests(Test::Result& r);
 void RunClientStatsTests(Test::Result& r);
 void RunMatchReportTests(Test::Result& r);
 void RunDetectorTests(Test::Result& r);
+void RunMatchStatsTests(Test::Result& r);
 
 int main()
 {
@@ -49,6 +50,7 @@ int main()
     RunClientStatsTests(r);
     RunMatchReportTests(r);
     RunDetectorTests(r);
+    RunMatchStatsTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

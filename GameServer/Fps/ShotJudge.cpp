@@ -52,9 +52,12 @@ int ApplyHits(LandedHit* hits, int hitCount, ServerPlayer* players, int playerCo
     for (int k = 0; k < hitCount; ++k)
     {
         ServerPlayer& p = players[hits[k].target];
+        const int before = p.hp;
         p.hp -= hits[k].damage;
         if (p.hp < 0) p.hp = 0;
         hits[k].remainingHp = p.hp;
+        hits[k].dealt = before - p.hp;                   // 成績のダメージ（B2d-1）
+        hits[k].killed = before > 0 && p.hp == 0;        // キルはこの1発だけ（同じ tick に重ねて当たっても1回）
     }
 
     // HP が 0 になった人を、まとめて倒す

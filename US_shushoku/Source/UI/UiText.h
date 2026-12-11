@@ -371,6 +371,8 @@ namespace UiText
     constexpr const char* RESULT_KICKED_REASON = "不正な操作が見つかったため、この試合には戻れません";
     constexpr const char* RESULT_LEFT = "試合から抜けました";                  // 版7：自分で抜けた
     constexpr const char* RESULT_LEFT_REASON = "この試合には戻れません（試合はほかの人で続きます）";
+    constexpr const char* RESULT_VOID = "試合が打ち切られました";              // B2d-1：誰かのありえない入力で、試合ごと終わった（勝ち負けなし）
+    constexpr const char* RESULT_VOID_REASON = "不正な操作が見つかったプレイヤーがいたため、勝敗なしで終わりました";
     // 「接続が切れました」「試合中止」の理由（A2）
     constexpr const char* REASON_GAVE_UP = "時間内にサーバーへ戻れませんでした";
     constexpr const char* REASON_MATCH_OVER = "戻ろうとしたときには、試合はもう終わっていました";

@@ -21,7 +21,7 @@ static_assert(sizeof(AdminSeatTraffic) <= TcpLink::MAX_PAYLOAD, "AdminSeatTraffi
  *
  *        使い方：起動したら Configure、ループの中で毎回 Update、1秒ごとの集計で SendMetrics、
  *        何か起きたら SendEvent、停止の合図で終わるときに SendBye。試合の様子は SendLive、要約とつながりの出来事は SendRecord（版2）。
- *        マッチメイカーの組んだ知らせ・終わりの知らせは SendAcked（ランクサーバーの返事が来るまで持って送り直す、版5）。
+ *        マッチメイカーの組んだ知らせ・終わりの知らせと、ゲームサーバーの試合の要約は SendAcked（ランクサーバーの返事が来るまで持って送り直す、版5・版6）。 
  *        出来事と記録は、つながっていない間も直近の MAX_QUEUED 件まで持ち、つながったら送る（数字と様子は捨てる）。
  *        つながらない・切れた間は何も送らず、間隔を広げてつなぎ直す（1 → 2 → 4 → 5秒）。
  *        ランクサーバーが止まっていても、呼んだ側のループは止まらない（待たない読み書き）。
@@ -60,10 +60,17 @@ public:
     void Update(double nowMs)
     {
         if (!configured) return;
+        lastNowMs = nowMs;
         if (connector.Update(nowMs))
         {
             connector.Link().SendMsg((uint8_t)AdminType::Hello, hello, nowMs);
             std::printf("%s 管理の連絡口（ランクサーバー 127.0.0.1:%u）につながりました\n", logTag, (unsigned)connector.Port());
+            // 返事待ちの物を先に、全部送り直す（版5）。試合の要約を、溜めていた通信量より先に届ける（版6）
+            for (Acked& a : acked)
+            {
+                connector.Link().Send((uint8_t)a.type, a.data.data(), a.data.size(), nowMs);
+                a.sentMs = nowMs;
+            }
             // つながっていない間に溜めた出来事と記録を、起きた順に送る
             if (!queued.empty())
             {
@@ -73,7 +80,6 @@ public:
             }
             std::fflush(stdout);
             connected = true;
-            for (Acked& a : acked) a.sentMs = -1.0;   // 返事待ちの物は、つながり直したら全部送り直す（版5）
         }
         // ランクサーバーが返すのは、返事待ちの知らせへの Ack だけ（版5）。ほかは読み捨てる
         connector.Link().Poll(nowMs, [this](uint8_t type, const uint8_t* body, size_t size) {
@@ -164,6 +170,12 @@ public:
         a.port = port;
         a.data.resize(sizeof(T));
         std::memcpy(a.data.data(), &body, sizeof(T));
+        // つながっていれば今すぐ送る。この後に SendRecord で送る物（要約の後の通信量）より先に届く（版6）
+        if (connector.Link().IsOpen())
+        {
+            connector.Link().Send((uint8_t)a.type, a.data.data(), a.data.size(), lastNowMs);
+            a.sentMs = lastNowMs;
+        }
         acked.push_back(std::move(a));
         if (acked.size() > MAX_ACKED)
         {
@@ -241,6 +253,7 @@ private:
     std::deque<Queued> queued;   ///< つながっていない間の出来事と記録
     std::deque<Acked> acked;     ///< 返事待ちの知らせ（版5）
     const char* logTag = "";
+    double lastNowMs = 0.0;   ///< 最後に Update に渡された時刻（SendAcked がすぐ送るときに使う）
     bool configured = false;
     bool connected = false;
 };

@@ -342,6 +342,24 @@ namespace
         -- 先の方のクライアントに「別の場所でログインした」と返す（期限が過ぎたら、ログインのときに片付ける）
         ALTER TABLE account_sessions ADD COLUMN replaced_at BIGINT;
         )SQL",
+                // ---- 版9：1人ずつの成績（B2d-1）----
+                R"SQL(
+        -- 要約の中身の指紋（SHA-256）。版6のゲームサーバーは返事が来るまで送り直すので、2回目以降と見分ける（古い試合は NULL）
+        ALTER TABLE matches ADD COLUMN fingerprint BYTEA;
+        -- 成績。版5までのゲームサーバーの試合は NULL。gone_* は最後に抜けた・切れた・外れたときの、いちばん多いチームの得点と
+        -- 消化したラウンド（最後までいたら NULL）
+        ALTER TABLE match_players
+            ADD COLUMN damage          BIGINT,
+            ADD COLUMN hits            BIGINT,
+            ADD COLUMN head_hits       BIGINT,
+            ADD COLUMN fired           BIGINT,
+            ADD COLUMN assists         BIGINT,
+            ADD COLUMN first_kills     BIGINT,
+            ADD COLUMN rounds_in       BIGINT,
+            ADD COLUMN rounds_survived BIGINT,
+            ADD COLUMN gone_lead       BIGINT,
+            ADD COLUMN gone_round      BIGINT;
+        )SQL",
             };
 }
 

@@ -89,8 +89,9 @@ namespace
         "rtt_avg_ms, rtt_max_ms, up_loss_pct, down_loss_pct, jitter_ms, fps_avg, fps_min, stat_seconds, "
         "down_avg_ms, atd_avg_ms, engaged_ticks, shots, declared, clamped, view_diff, view_abs, rewind, "
         "guesses, holds, judged, move_miss, fire_miss, aim_miss, aim_err_deg, "
-        "detect_counts, speed_max, old_view_max, detect_line";
-    constexpr int PLAYER_COL_COUNT = 38;
+        "detect_counts, speed_max, old_view_max, detect_line, "
+        "damage, hits, head_hits, fired, assists, first_kills, rounds_in, rounds_survived, gone_lead, gone_round";
+    constexpr int PLAYER_COL_COUNT = 48;
 
     /// @brief matches の列（id を先頭に読む）
     const char* const MATCH_COLS =
@@ -137,6 +138,24 @@ namespace
         p.speedMax = st.Double(c + 35);
         p.oldViewMax = (int)st.Int64(c + 36);
         p.detectLine = (int)st.Int64(c + 37);
+        // 成績（表の版9）。NULL は版5までのゲームサーバーの試合
+        p.hasResult = !st.IsNull(c + 38);
+        if (p.hasResult)
+        {
+            p.damage = (int)st.Int64(c + 38);
+            p.hits = (int)st.Int64(c + 39);
+            p.headHits = (int)st.Int64(c + 40);
+            p.fired = (int)st.Int64(c + 41);
+            p.assists = (int)st.Int64(c + 42);
+            p.firstKills = (int)st.Int64(c + 43);
+            p.roundsIn = (int)st.Int64(c + 44);
+            p.roundsSurvived = (int)st.Int64(c + 45);
+            if (!st.IsNull(c + 47))
+            {
+                p.goneLead = (int)st.Int64(c + 46);
+                p.goneRound = (int)st.Int64(c + 47);
+            }
+        }
         return p;
     }
 
@@ -195,7 +214,7 @@ namespace MatchDb
         return u;
     }
 
-    MatchRow FromSummary(uint16_t port, const AdminMatchSummary& s)
+    MatchRow FromSummary(uint16_t port, const AdminMatchSummary& s, bool hasResult)
     {
         MatchRow m;
         m.sessionId = s.sessionId;
@@ -258,6 +277,25 @@ namespace MatchDb
                 p.oldViewMax = d.oldViewMax;
                 p.detectLine = d.line;
             }
+            // 成績（版6のゲームサーバーだけ、B2d-1）
+            if (hasResult)
+            {
+                const AdminSeatResult& g = s.result[i];
+                p.hasResult = true;
+                p.damage = g.damage;
+                p.hits = g.hits;
+                p.headHits = g.headHits;
+                p.fired = g.fired;
+                p.assists = g.assists;
+                p.firstKills = g.firstKills;
+                p.roundsIn = g.roundsIn;
+                p.roundsSurvived = g.roundsSurvived;
+                if (g.goneRound != GONE_NEVER)
+                {
+                    p.goneLead = g.goneLead;
+                    p.goneRound = g.goneRound;
+                }
+            }
             m.players.push_back(p);
         }
         for (int k = 0; k < s.pairCount && k < ADMIN_PAIRS; ++k)
@@ -304,18 +342,29 @@ namespace MatchDb
         return r;
     }
 
-    void Insert(Db& db, const MatchRow& m)
+    Inserted Insert(Db& db, const MatchRow& m)
     {
         uint8_t tr[ADMIN_SEATS];
         for (int t = 0; t < ADMIN_SEATS; ++t) tr[t] = (uint8_t)std::clamp(m.teamRounds[t], 0, 255);
         Stmt st = db.Prepare(
             "INSERT INTO matches (session_id, port, mode, map, started_at, ended_at, end_reason, winner_team, rounds, "
-            "team_rounds, atd_on, seats) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "team_rounds, atd_on, seats, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (session_id, port) DO NOTHING RETURNING id");
         st.Bind(1, ToDb(m.sessionId)).Bind(2, m.port).Bind(3, m.mode).Bind(4, m.map).Bind(5, m.startedMs)
             .Bind(6, m.endedMs).Bind(7, m.endReason).Bind(8, m.winnerTeam).Bind(9, m.rounds)
             .BindBlob(10, tr, sizeof(tr)).Bind(11, m.atdOn ? 1 : 0).Bind(12, m.seats);
-        if (!st.Step()) return;   // 同じ試合がもうある（つながり直したときの送り直し）。足していないので番号も返らない
+        if (m.fingerprint.empty()) st.BindNull(13);
+        else st.BindBlob(13, m.fingerprint.data(), m.fingerprint.size());
+        if (!st.Step())
+        {
+            // 同じ試合がもうある（送り直し）。足していないので番号も返らない。
+            // 指紋が両方にあれば、中身が同じかを見る（どちらかに無ければ、古い送り方なので同じと見る。B2d-1）
+            if (m.fingerprint.empty()) return Inserted::Same;
+            Stmt old = db.Prepare("SELECT fingerprint FROM matches WHERE session_id = ? AND port = ?");
+            old.Bind(1, ToDb(m.sessionId)).Bind(2, m.port);
+            if (!old.Step() || old.IsNull(0)) return Inserted::Same;
+            return old.Blob(0) == m.fingerprint ? Inserted::Same : Inserted::Different;
+        }
         const int64_t id = st.Int64(0);
 
         std::string sql = std::string("INSERT INTO match_players (match_id, ") + PLAYER_COLS + ") VALUES (?";
@@ -337,6 +386,14 @@ namespace MatchDb
                 .Bind(37, p.speedMax).Bind(38, p.oldViewMax).Bind(39, p.detectLine);
             if (p.detected) sp.BindBlob(36, dc.data(), dc.size());
             else sp.BindNull(36);   // 数えていない
+            // 成績（表の版9）。版5までのゲームサーバーの試合は NULL、最後までいた人の gone_* も NULL
+            if (p.hasResult)
+                sp.Bind(40, p.damage).Bind(41, p.hits).Bind(42, p.headHits).Bind(43, p.fired).Bind(44, p.assists)
+                .Bind(45, p.firstKills).Bind(46, p.roundsIn).Bind(47, p.roundsSurvived);
+            else
+                for (int k = 40; k <= 47; ++k) sp.BindNull(k);
+            if (p.hasResult && p.goneRound >= 0) sp.Bind(48, p.goneLead).Bind(49, p.goneRound);
+            else sp.BindNull(48).BindNull(49);
             sp.Run();
             sp.Reset();
         }
@@ -349,6 +406,7 @@ namespace MatchDb
             pp.Run();
             pp.Reset();
         }
+        return Inserted::New;
     }
 
     void InsertConn(Db& db, const ConnRow& c)

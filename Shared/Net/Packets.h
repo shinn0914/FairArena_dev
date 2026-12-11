@@ -169,6 +169,9 @@ struct GameEndPacket
 /// @brief GameEndPacket::winnerTeam：引き分けで試合が終わった
 ///        （得点が並んだままラウンドの上限に届いた）。並びは変えていない。
 static constexpr uint8_t MATCH_DRAW = 0xFF;
+/// @brief GameEndPacket::winnerTeam：ありえない入力（段1）で誰かを外したので、試合ごと終えた。勝ちも負けもない（B2d-1）。
+///        版を上げずに足した。今までのクライアントは自分のチームと違うので「負け」と出す
+static constexpr uint8_t MATCH_VOID = 0xFE;
 
 /**
  * @struct PeerStatusPacket

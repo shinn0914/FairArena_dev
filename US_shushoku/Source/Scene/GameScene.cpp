@@ -517,6 +517,11 @@ void GameScene::SetNetworkCallbacks()
                 // win/lose のどちらを鳴らしても誤った結果を伝えてしまう
                 resulttype = ResultType::Draw;
             }
+            else if (winnerTeam == MATCH_VOID)
+            {
+                // 誰かのありえない入力で、試合ごと終わった（B2d-1）。勝ち負けが無いので音も鳴らさない
+                resulttype = ResultType::Void;
+            }
             else
             {
                 bool won = (winnerTeam == MyTeam());

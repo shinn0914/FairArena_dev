@@ -76,6 +76,9 @@ static bool g_draining = false;
 /// @brief 最後の試合が終わってから終了するまで待つ時間。決着のパケットを届けきるため
 static constexpr double DRAIN_LINGER_MS = 3000.0;
 
+/// @brief 止めるとき、試合の結果（要約）にランクサーバーの返事が来るまで待つ上限（B2d-1）。来なければ結果を捨てて終える
+static constexpr double DRAIN_ACK_WAIT_MS = 120000.0;
+
 /// @brief 引っ越し（N3）の、接続ごとの状態。ENet のピアの並びと同じ番号で持つ（鍵は握手ごとに作り直す）
 static std::vector<MigratePeerState> g_migrate;
 
@@ -886,12 +889,12 @@ int main(int argc, char** argv)
 
         sessions.erase(
             std::remove_if(sessions.begin(), sessions.end(),
-                [&admin](GameSession* s) {
+                [&admin, gamePort](GameSession* s) {
                     if (!s->IsFinished()) return false;
-                    // 管理ページ：試合の要約（M3）。ランクサーバーが止まっていれば溜めて、つながったら送る
+                    // 試合の要約と成績（M3・B2d-1）。ランクサーバーが DB に書き終えた返事（Ack）が来るまで持って送り直す
                     AdminMatchSummary sum;
                     s->FillSummary(sum);
-                    admin.SendRecord(AdminType::MatchSummary, sum);
+                    admin.SendAcked(AdminType::MatchSummary, sum.sessionId, gamePort, sum);
                     // 1人ずつの通信量（A1）。要約の後に、席ごとに1つずつ。ログにも合計を出す（計測で ENet の全体の数字と比べる）
                     AdminSeatTraffic t;
                     for (int seat = 0; s->FillTraffic(seat, t); ++seat)
@@ -946,7 +949,21 @@ int main(int argc, char** argv)
                         lingerUntilMs = now + DRAIN_LINGER_MS;
                         std::cout << "[GameServer] 試合が0になりました。終了します\n";
                     }
-                    if (now >= lingerUntilMs || server->connectedPeers == 0) break;
+                    if (now >= lingerUntilMs || server->connectedPeers == 0)
+                    {
+                        // 試合の結果は、ランクサーバーが DB に書き終えた返事を待ってから終える（B2d-1）
+                        if (admin.AckedCount() == 0) break;
+                        if (now >= lingerUntilMs + DRAIN_ACK_WAIT_MS)
+                        {
+                            std::cout << "[GameServer] ランクサーバーの返事が来ないまま終了します（結果 " << admin.AckedCount() << " 件は残りません）\n";
+                            break;
+                        }
+                        if (now - drainLogMs >= 10000.0)
+                        {
+                            drainLogMs = now;
+                            std::cout << "[GameServer] 試合の結果 " << admin.AckedCount() << " 件の、ランクサーバーの返事を待っています\n";
+                        }
+                    }
                 }
             }
         }

@@ -49,6 +49,8 @@ struct LandedHit
     int target = 0;        ///< 当たった席
     int damage = 0;
     int remainingHp = 0;   ///< ApplyHits が書き込む：この1発を受けた後の HP
+    int dealt = 0;         ///< ApplyHits が書き込む：実際に減らした HP（倒した後の余りは入れない。B2d-1）
+    bool killed = false;   ///< ApplyHits が書き込む：この1発で HP が 0 になった（同じ tick の2発目以降は false）
 };
 
 /// @brief 1 tick 分の当たりをまとめて HP に反映する。HP が 0 になった人は、全部の弾を

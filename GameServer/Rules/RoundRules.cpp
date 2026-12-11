@@ -208,6 +208,7 @@ void RoundRules::EndRound(MatchContext& m, int winnerTeam)
 
     // winnerTeam < 0 は引き分け。どのチームのスコアも加算しない
     if (winnerTeam >= 0 && winnerTeam < MAX_TEAMS) teamRounds[winnerTeam]++;
+    m.RoundEnded();   // 生き残り・試合にいた数を成績に数える（B2d-1）
 
     // ラウンド終了を全員へ通知。ヒット結果と同じ下りのキューに通す。直接送ると、
     // 遅延が掛かっている時にラウンド終了がキルのヒット結果を追い越し、

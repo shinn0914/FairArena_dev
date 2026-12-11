@@ -50,6 +50,7 @@ namespace RulesTest
             closed = true;
         }
         void CloseMatch() override { closed = true; }
+        void RoundEnded() override { ++roundEndedCalls; }
 
         // 試験が書き換える試合の様子
         bool alive[MAX_PLAYERS];
@@ -61,6 +62,7 @@ namespace RulesTest
         // ルールから届いたもの
         int  respawns = 0;       ///< RespawnAll の回数
         int  roundEnds = 0;      ///< RoundEnd の数
+        int  roundEndedCalls = 0;   ///< RoundEnded の回数（成績を数える合図、B2d-1）
         int  roundStarts = 0;    ///< RoundStart の数
         int  gameEnds = 0;       ///< GameEnd の数（FinishMatch も含む）
         int  presentSends = 0;   ///< SendToPresent の回数
@@ -130,6 +132,7 @@ namespace RulesTest
 
         Kill(m, *rules, 1);
         Check(r, m.roundEnds == 1 && m.lastRoundEnd.roundWinnerTeam == 0, "duel: 席1を倒すとチーム0がラウンドを取る");
+        Check(r, m.roundEndedCalls == 1, "duel: ラウンドが終わると、成績を数える合図が1回届く");
         Check(r, rules->InInterval(), "duel: ラウンドの後は合間になる");
         Check(r, FinishInterval(m, *rules) && m.respawns == 1 && m.roundStarts == 1,
             "duel: 合間が明けると全員が戻り、次のラウンドが始まる");
@@ -156,6 +159,7 @@ namespace RulesTest
         Check(r, !m.finished, "duel: 先取数の1つ手前では試合は終わらない");
         Kill(m, *rules, 1);
         Check(r, m.finished && m.gameEnds == 1 && m.lastGameEnd.winnerTeam == 0, "duel: 先取数に届いたチーム0の勝ち");
+        Check(r, m.roundEndedCalls == m.roundEnds, "duel: 試合が終わる最後のラウンドも、成績を数える合図が届く");
         Check(r, !rules->InInterval(), "duel: 試合が終わったら合間に入らない");
     }
 

@@ -22,6 +22,7 @@ namespace
         case ResultType::Cancelled:  return UiText::RESULT_CANCELLED;
         case ResultType::Kicked:     return UiText::RESULT_KICKED;
         case ResultType::Left:       return UiText::RESULT_LEFT;
+        case ResultType::Void:       return UiText::RESULT_VOID;
         }
         return "";
     }
@@ -38,6 +39,7 @@ namespace
         case ResultType::Cancelled:  return "CANCELLED";
         case ResultType::Kicked:     return "KICKED";
         case ResultType::Left:       return "LEFT";
+        case ResultType::Void:       return "VOID";
         }
         return "UNKNOWN";
     }
@@ -139,6 +141,11 @@ void ResultScene::Draw(Graphics& g)
     else if (summary.type == ResultType::Left)
     {
         CenterText(g, UiText::RESULT_LEFT_REASON, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
+    }
+    // 誰かのありえない入力で試合ごと終わったときも、スコアの代わりに理由を出す（B2d-1）
+    else if (summary.type == ResultType::Void)
+    {
+        CenterText(g, UiText::RESULT_VOID_REASON, 330.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.8f);
     }
     // 試合が始まらなかったときはスコアが無いので出さない
     else if (summary.type != ResultType::Cancelled)

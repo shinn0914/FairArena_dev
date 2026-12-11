@@ -13,6 +13,7 @@
  *        ゲームサーバーは、試合の終わりに席ごとの通信量 MatchTraffic も送る（版4、A1）。
  *        マッチメイカーは、試合を組んだ知らせ MatchCreated と、終わりの知らせ MatchClosed を送る（版5、B2c）。
  *        ランクサーバーが返すのは、この2つを DB に書き終えたときの Ack だけ（ほかは版が違えば切るだけ）。
+ *        ゲームサーバーは、要約の後ろに1人ずつの成績を足し、要約も Ack が来るまで持って送り直す（版6、B2d-1）。
  *        ランクサーバーが止まっていても、各サーバーは今までどおり動き、つながっていない間の数字は捨てる。
  *
  *        Metrics の中身は、Hello の kind で決まる構造体1つ（どれも最初に AdminProc を持つ）。
@@ -29,7 +30,8 @@ static constexpr uint16_t ADMIN_LINK_PORT = 7791;
 ///        3：検知（Detection）を足し、試合の様子と要約の後ろに検知のモードと席ごとの検知の数を足した（M4）
 ///        4：試合の通信量（MatchTraffic）を足した（A1）。版3のランクサーバーは知らない種類で切るので、ランクサーバーを先に入れる
 ///        5：組んだ知らせ（MatchCreated）・終わりの知らせ（MatchClosed）と、その返事（Ack）を足した（B2c）。ランクサーバーを先に入れる
-static constexpr uint16_t ADMIN_LINK_VERSION = 5;
+///        6：試合の要約の後ろに1人ずつの成績を足し、要約も返事（Ack）まで持つようにした（B2d-1）。ランクサーバーを先に入れる
+static constexpr uint16_t ADMIN_LINK_VERSION = 6;
 
 /// @brief ランクサーバーが受ける、いちばん古い版。版2は種類を足しただけなので、版1のサーバー
 ///        （青緑の入れ替えで残っている古い組など）からの数字もそのまま受ける
@@ -53,13 +55,13 @@ enum class AdminType : uint8_t
     Bye = 3,        ///< 停止の合図で終わるときに1回（中身なし）。来ないまま切れたら「止まっている」
     Event = 4,      ///< 起きたとき（AdminEventHead ＋ 文）。つながっていない間の分は、つながったら送る
     MatchLive = 5,      ///< ゲームサーバーだけ：試合ごとに毎秒（AdminMatchLive）。つながっていない間は捨てる（版2）
-    MatchSummary = 6,   ///< ゲームサーバーだけ：試合の終わりに1回（AdminMatchSummary）。つながっていない間は溜める（版2）
+    MatchSummary = 6,   ///< ゲームサーバーだけ：試合の終わりに1回（AdminMatchSummary）。つながっていない間は溜める（版2）。版6から Ack まで持つ
     ConnEvent = 7,      ///< ゲームサーバーだけ：切断・復帰・猶予切れ・引っ越し（AdminConnEvent）。溜める（版2）
     Detection = 8,      ///< ゲームサーバーだけ：検知（AdminDetection）。種類ごとに最初の数回と、外す線を越えたとき。溜める（版3）
     MatchTraffic = 9,   ///< ゲームサーバーだけ：試合の終わりに席ごとに1つ（AdminSeatTraffic）。要約の後に送る。溜める（版4、A1）
     MatchCreated = 10,  ///< マッチメイカーだけ：試合を組み、ゲームサーバーが予約を受けた（AdminMatchCreated）。Ack まで持つ（版5、B2c）
     MatchClosed = 11,   ///< マッチメイカーだけ：その試合が終わった・そろわないまま消えた（AdminMatchClosed）。Ack まで持つ（版5）
-    Ack = 12,           ///< ランクサーバー → マッチメイカー：上の2つを DB に書き終えた（AdminAck）（版5）
+    Ack = 12,           ///< ランクサーバー → マッチメイカー：上の2つを DB に書き終えた（AdminAck）（版5）。ゲームサーバーへは試合の要約（版6）
 };
 
 /// @brief 出来事の文の長さの上限（バイト）
@@ -307,8 +309,27 @@ static constexpr uint8_t END_SCORE = 0;     ///< 先取かラウンドの上限�
 static constexpr uint8_t END_GRACE = 1;     ///< 切断の猶予が切れた
 static constexpr uint8_t END_OUT = 2;       ///< 外れた人が出て、残りが1チームになった
 static constexpr uint8_t END_CLOSED = 3;    ///< 結果を出さずに閉じた（全員いなくなった）
+static constexpr uint8_t END_VOID = 4;      ///< ありえない入力（段1）で外したので、試合ごと終えた（勝ちなし、B2d-1）
 /// @brief AdminMatchSummary::winnerTeam：勝ちが決まらずに閉じた（0xFF は引き分け＝MATCH_DRAW）
 static constexpr uint8_t WINNER_NONE = 0xFE;
+
+/// @brief AdminSeatResult::goneRound：試合の終わりまでいた
+static constexpr uint8_t GONE_NEVER = 0xFF;
+
+/// @brief 1人分の成績（版6、B2d-1）。ランクの計算と戦績に使う
+struct AdminSeatResult
+{
+    uint16_t damage;          ///< 与えたダメージ（倒した後の余りは入れない）
+    uint16_t hits, headHits;  ///< 当てた弾・そのうち頭
+    uint16_t fired;           ///< 撃った弾
+    uint16_t assists;         ///< 自分が削った敵を、同じラウンドに味方が倒した（4人戦は味方がいないので 0）
+    uint8_t  firstKills;      ///< ラウンドの最初のキル
+    uint8_t  roundsIn;        ///< ラウンドの終わりに試合にいた数（成績をラウンドで割るときの数）
+    uint8_t  roundsSurvived;  ///< そのうち生き残っていた数
+    uint8_t  goneLead;        ///< 最後に抜けた・切れた・外れたときの、いちばん多いチームの得点
+    uint8_t  goneRound;       ///< そのときの消化したラウンド（GONE_NEVER は最後までいた）
+    uint8_t  pad;
+};
 
 /// @brief 試合の要約（試合の終わりに1回）。ランクの R5 の試合結果に広げられる形（同じセッション・席・成績）
 struct AdminMatchSummary
@@ -327,6 +348,8 @@ struct AdminMatchSummary
     // ---- ここから版3（M4）。版2のサーバーは送らないので、ランクサーバーは 0 のまま読む ----
     AdminDetectRules detectRules;           ///< 検知のモードと外す線
     AdminSeatDetect  detect[ADMIN_SEATS];   ///< 席ごとの、試合の終わりの検知の記録
+    // ---- ここから版6（B2d-1）。版5までのサーバーは送らない ----
+    AdminSeatResult  result[ADMIN_SEATS];   ///< 席ごとの成績
 };
 
 /// @brief AdminConnEvent::kind
@@ -439,7 +462,7 @@ struct AdminMatchClosed
 /// @brief 返事。どの知らせを書き終えたか（種類・セッション・ポートで見分ける）
 struct AdminAck
 {
-    uint8_t  type;        ///< AdminType::MatchCreated か MatchClosed
+    uint8_t  type;        ///< AdminType::MatchCreated か MatchClosed。ゲームサーバーへは MatchSummary（版6）
     uint8_t  pad;
     uint16_t port;
     uint8_t  pad2[4];
@@ -451,6 +474,8 @@ struct AdminAck
 /// @brief 版2のサーバーが送る、試合の様子と要約の大きさ（版3で後ろに足した検知の分が無い）
 static constexpr size_t ADMIN_MATCH_LIVE_V2 = offsetof(AdminMatchLive, detectRules);
 static constexpr size_t ADMIN_MATCH_SUMMARY_V2 = offsetof(AdminMatchSummary, detectRules);
+/// @brief 版3〜5のサーバーが送る、試合の要約の大きさ（版6で後ろに足した成績の分が無い）
+static constexpr size_t ADMIN_MATCH_SUMMARY_V5 = offsetof(AdminMatchSummary, result);
 
 /// @brief 検知の種類の名前と段（1 ありえない・2 疑わしい・3 数えるだけ）
 struct AdminDetectKindInfo

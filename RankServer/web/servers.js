@@ -18,7 +18,7 @@ const FIELDS = {
   players: ['遊んでいる人', '人', 0], accepting: ['受付中', '', 0], in_kbps: ['受信', 'KB/秒', 1], out_kbps: ['送信', 'KB/秒', 1],
   in_pps: ['受信', 'パケット/秒', 0], out_pps: ['送信', 'パケット/秒', 0], starve: ['入力の推測', '回/秒', 0], hold: ['入力の待ち', '回/秒', 0],
   clients: ['つないでいる人', '人', 0], mm_connected: ['マッチメイカーにつながっている', '', 0],
-  queued_duel: ['並び（1対1）', '人', 0], queued_team: ['並び（2対2）', '人', 0], queued_ffa: ['並び（個人戦）', '人', 0],
+  queued_duel: ['並び（1対1）', '人', 0], queued_team: ['並び（2対2）', '人', 0], queued_ffa: ['並び（4人戦）', '人', 0],
   matched: ['組めた', '人/秒', 1], rej_version: ['断った（版）', '人/秒', 1], rej_mode: ['断った（モード）', '人/秒', 1],
   rej_no_server: ['断った（置けない）', '人/秒', 1], rej_maintenance: ['断った（受付停止）', '人/秒', 1],
   lobbies: ['ロビー', '', 0], servers: ['ゲームサーバー', '', 0], tickets: ['券', '枚', 0], waiting: ['相手を待つ券', '枚', 0],
@@ -53,7 +53,7 @@ const CHARTS = {
   lobby: [
     CPU, MEM,
     { title: 'つないでいる人', lines: [line('clients', '人')] },
-    { title: '並んでいる人', lines: [line('queued_duel', '1対1'), line('queued_team', '2対2'), line('queued_ffa', '個人戦')] },
+    { title: '並んでいる人', lines: [line('queued_duel', '1対1'), line('queued_team', '2対2'), line('queued_ffa', '4人戦')] },
     { title: '組めた・断った（人/秒）', lines: [line('matched', '組めた'), line('rej_version', '版'), line('rej_mode', 'モード'),
                                              line('rej_no_server', '置けない'), line('rej_maintenance', '受付停止')] },
   ],

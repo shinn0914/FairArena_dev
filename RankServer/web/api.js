@@ -98,7 +98,7 @@ export function sortServices(list) {
 // ---- 試合（M3）----
 
 export const MODE_NAMES = { duel: '1対1', team: '2対2', ffa: '4人戦' };
-export const END_NAMES = { score: '決着', grace: '切断の猶予切れ', out: '外れた人が出て決着', closed: '結果なしで閉じた' };
+export const END_NAMES = { score: '決着', grace: '切断の猶予切れ', out: '外れた人が出て決着', closed: '結果なしで閉じた', void: '検知で打ち切り（勝ち負けなし）' };
 // 接続の言葉は、ゲームの画面とエラーフローの図にそろえる（A2：接続が切れた・引っ越し・再接続・猶予・443番の中継）
 export const OUTCOME_NAMES = { played: '最後まで', dropped: '接続が切れたまま', out: '猶予切れで外れた', kicked: '検知で外した', left: '自分で抜けた' };
 export const SEAT_STATE_NAMES = { playing: '遊んでいる', dropped: '接続が切れている（戻れる）', out: '外れた', left: '自分で抜けた' };

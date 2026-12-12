@@ -92,6 +92,7 @@ namespace
         case END_GRACE:  return "grace";
         case END_OUT:    return "out";
         case END_CLOSED: return "closed";
+        case END_VOID:   return "void";     // 段1で外して試合ごと終えた（勝ち負けなし、B2d-1）
         default:         return "score";
         }
     }

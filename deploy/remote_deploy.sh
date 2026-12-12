@@ -112,7 +112,12 @@ if ((RANK)); then
         echo '  PostgreSQL が入っていないか、動いていません。先に .\tools\setup_postgres_ec2.ps1 を実行してください。何も入れ替えていません'
         exit 1
     fi
-    echo "  $(rpm -q postgresql18-server)  $(rpm -q libpq-devel)"
+    # ランクサーバーと自己試験のビルドは g++ が 530MB ほど使う。スワップが無いと、日がたって空きが減ったときに EC2 ごと固まる（2026-12-13）
+    if [ -z "$(swapon --show --noheadings)" ]; then
+        echo '  スワップがありません。先に bash ~/deploy/setup_swap.sh を実行してください。何も入れ替えていません'
+        exit 1
+    fi
+    echo "  $(rpm -q postgresql18-server)  $(rpm -q libpq-devel)  スワップ $(free -m | awk '/^Swap:/ {print $2}')MB"
 fi
 
 echo '== ビルド'
@@ -155,7 +160,7 @@ fi
 if ((RANK)); then
     # ランクサーバー（RankServer）と自己試験。DB は PostgreSQL（dnf の libpq-devel の libpq でつなぐ）。
     # 同じ .o をサーバーと自己試験の両方に使う（t3.micro で json.hpp を2回組み立てない）。
-    # json.hpp と httplib.h を読むファイルは g++ が 700MB 近く使う（メモリ 912MB・スワップなし）ので、
+    # json.hpp と httplib.h を読むファイルは g++ が 700MB 近く使う（メモリ 912MB。スワップ 1GB は逃げ場で、普段は使わない）ので、
     # GCC の片付けを早めて 530MB ほどに抑え（少し遅くなる）、ゲームのサーバーより後回しにする（nice）
     TP=~/US_shushoku/thirdparty
     cd ~/RankServer

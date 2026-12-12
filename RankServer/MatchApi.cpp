@@ -3,15 +3,18 @@
  * @brief 試合と回線と公平さの API。
  */
 #include "MatchApi.h"
+#include "Crypto.h"
 #include "MatchDb.h"
 #include "MatchStore.h"
 #include "MetricsDb.h"
 #include "Net/GameMode.h"
+#include "ReplayDb.h"
 #include "httplib.h"
 #include "nlohmann/json.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -467,6 +470,25 @@ namespace
         }
         return j;
     }
+
+    /**
+     * @brief 試合のリプレイ（R4）。書かなかった試合は null。available は今落とせるか
+     *        （置き場所のあるランクサーバーで、まだ消していない。ファイルがあるかは落とすときに確かめる）
+     */
+    json ReplayJson(Db& db, int64_t matchId, bool hasDir)
+    {
+        ReplayDb::ReplayRow r;
+        if (!ReplayDb::Load(db, matchId, r)) return nullptr;
+        static const char* const S3[] = { "none", "pending", "sent" };
+        static const char* const WHY[] = { "", "expired", "cap", "disk", "missing" };
+        return {
+            { "file", r.file }, { "bytes", r.bytes }, { "created", r.createdAt }, { "keep_until", r.keepUntil },
+            { "hold", r.hold }, { "s3", (r.s3 >= 0 && r.s3 <= 2) ? S3[r.s3] : "none" },
+            { "deleted", r.deletedAt },
+            { "deleted_why", (r.deletedWhy >= 1 && r.deletedWhy <= 4) ? json(WHY[r.deletedWhy]) : json(nullptr) },
+            { "available", hasDir && r.deletedAt == 0 },
+        };
+    }
 }
 
 void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
@@ -561,7 +583,37 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         json traffic = json::array();   // 1人ずつの通信量（A1）。版3のゲームサーバーの試合では空
         for (const MatchDb::TrafficRow& t : MatchDb::LoadTrafficOf(c->reader->Get(), id)) traffic.push_back(TrafficJson(t));
         j["traffic"] = traffic;
+        j["replay"] = ReplayJson(c->reader->Get(), id, !c->replayDir.empty());   // R4
         Send(res, 200, j);
+        });
+
+    // リプレイを落とす（R4・R-5a）：管理者には、検知の記録も入ったそのままのファイル。置き場所のファイルを DB の大きさと指紋で確かめてから返す
+    svr.Get(api + "/replays/:id", [c](const httplib::Request& req, httplib::Response& res) {
+        if (!HttpApi::RequireLogin(*c, req, res)) return;
+        const auto it = req.path_params.find("id");
+        const int64_t id = it != req.path_params.end() ? std::atoll(it->second.c_str()) : 0;
+        if (id <= 0)
+        {
+            Send(res, 400, { { "error", "bad_request" } });
+            return;
+        }
+        ReplayDb::ReplayRow rp;
+        std::string data;
+        const ReplayDb::FileCheck fc = ReplayDb::Load(c->reader->Get(), id, rp) ? ReplayDb::ReadFile(c->replayDir, rp, data) : ReplayDb::FileCheck::Gone;
+        if (fc == ReplayDb::FileCheck::Gone)
+        {
+            Send(res, 404, { { "error", "replay_gone" } });   // 書かなかった・消した
+            return;
+        }
+        if (fc == ReplayDb::FileCheck::Corrupt)
+        {
+            std::printf("[Rank] リプレイの中身が DB と合いません（試合 %lld、%s）\n", (long long)id, rp.file.c_str());
+            Send(res, 500, { { "error", "replay_corrupt" } });
+            return;
+        }
+        res.set_header("Content-Disposition", "attachment; filename=\"" + rp.file + "\"");
+        res.set_header("X-Replay-Sha256", Crypto::ToHex(rp.sha256));
+        res.set_content(std::move(data), "application/octet-stream");
         });
 
     // 範囲の中に終わった試合の通信量の、モードごとのまとめ（A1）。?range=（無ければ 24h）
@@ -665,7 +717,8 @@ void MatchApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         int64_t matchId = 0;
         MatchDb::PlayerRow p;
         if (MatchDb::LoadPlayerOf(c->reader->Get(), sid, seat, matchId, p))
-            j["match"] = { { "id", matchId }, { "bot", (p.flags & SEAT_BOT) != 0 }, { "detect", PlayerDetectJson(p) } };
+            j["match"] = { { "id", matchId }, { "bot", (p.flags & SEAT_BOT) != 0 }, { "detect", PlayerDetectJson(p) },
+                           { "replay", ReplayJson(c->reader->Get(), matchId, !c->replayDir.empty()) } };   // R4
         json list = json::array();
         for (const MatchDb::DetectRow& d : MatchDb::LoadDetectionsOf(c->reader->Get(), sid, seat)) list.push_back(DetectJson(d));
         if (j["live"].is_null() && j["match"].is_null() && list.empty())

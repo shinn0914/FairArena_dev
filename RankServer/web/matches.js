@@ -2,12 +2,13 @@
 // 今の試合は2秒ごとに /matches/live を読む。1試合1枚の札（試合が多いときは1試合1行の表）の「推移」を押すと、
 // 下にその試合の1人ずつの推移のグラフを開く（開いている試合の分だけ /matches/live/{セッション} を読む）。
 // 終わった試合とつながりの出来事は、範囲（1時間〜30日）を変えたときと30秒ごとに読み直す。終わった試合の行を押すと、下に詳しい中身を開く。
-// 席ごとの検知（M4c）も出す（詳しくは「検知」の画面）。
+// 席ごとの検知（M4c）も出す（詳しくは「検知」の画面）。終わった試合のリプレイを落とし、開く命令をコピーできる（R4）。
 import { api, getJson, AuthError, el, setFacts, fmtTime, fmtNum, fmtDuration, serviceName, MODE_NAMES, END_NAMES,
          OUTCOME_NAMES, SEAT_STATE_NAMES, PHASE_NAMES, CONN_NAMES, LIMITS, level, seatName, teamName, shortSession,
          detectCell } from './api.js';
 import { LineChart, BarChart, toPoints } from './charts.js';
 import { renderTraffic } from './traffic.js';
+import { renderReplay } from './replay.js';
 
 const $ = (id) => document.getElementById(id);
 const CARD_MAX = 8;   // これより多い試合は、札ではなく1試合1行の表にする
@@ -473,6 +474,7 @@ function renderEndedDetail(m) {
     ['終わり方', END_NAMES[m.end_reason] || m.end_reason], ['ATD', m.atd_on ? 'あり' : 'なし（計測）'],
     ['ゲームサーバー', String(m.port)], ['試合', m.session],
   ]);
+  renderReplay($('mt-ed-replay'), m.id, m.replay, ctxRef);   // R4  
 
   const tbody = $('mt-ed-players');
   tbody.replaceChildren();

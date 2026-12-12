@@ -80,6 +80,7 @@ nav, .segmented { flex-wrap: wrap; }
 nav button, .segmented button { white-space: nowrap; }   /* 狭い画面で、ボタンの字が1字ずつ折り返さないように */
 h3 { font-size: 14px; margin: 12px 0 6px; }
 button.quiet { background: transparent; color: var(--accent); white-space: nowrap; }
+button:disabled { opacity: 0.5; cursor: default; }
 label.check { display: flex; flex-direction: row; gap: 6px; align-items: center; }
 .matches { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); }
 .match { border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; min-width: 0; }
@@ -103,6 +104,12 @@ tr.open td { box-shadow: inset 0 -2px 0 var(--accent); }
 /* 検知（M4c） */
 .meters { display: grid; grid-template-columns: max-content minmax(120px, 200px) 1fr; gap: 6px 12px; align-items: center; margin: 8px 0; }
 .meters:empty { display: none; }
+/* リプレイ（R4）：落とすボタン・開く命令・この機械の場所 */
+.replay { display: grid; gap: 8px; }
+.replay-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.replay-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+code.command { display: block; font-family: Consolas, monospace; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line);
+               border-radius: 4px; background: var(--bg); overflow-wrap: anywhere; user-select: all; }
 progress { width: 100%; height: 12px; accent-color: var(--accent); }
 progress.full { accent-color: var(--bad); }
 td.detect { white-space: nowrap; }

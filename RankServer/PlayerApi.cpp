@@ -12,9 +12,6 @@
 #include "Net/ReplayFile.h"
 #include "ReplayDb.h"
 #include <cstdio>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 
 using json = nlohmann::json;
 
@@ -372,16 +369,14 @@ void PlayerApi::Register(httplib::Server& svr, const HttpApi::Context& ctx)
         Db& db = c->reader->Get();
         if (!PlayedIn(db, a->accountId, id)) { SendJson(res, 404, { { "error", "not_found" } }); return; }
         ReplayDb::ReplayRow rp;
-        if (c->replayDir.empty() || !ReplayDb::Load(db, id, rp) || rp.deletedAt != 0)
+        std::string data;
+        const ReplayDb::FileCheck fc = ReplayDb::Load(db, id, rp) ? ReplayDb::ReadFile(c->replayDir, rp, data) : ReplayDb::FileCheck::Gone;
+        if (fc == ReplayDb::FileCheck::Gone)
         {
             SendJson(res, 404, { { "error", "replay_gone" } });   // 書かなかった・期限で消した
             return;
         }
-        std::ifstream in(std::filesystem::path(c->replayDir) / rp.file, std::ios::binary);
-        if (!in) { SendJson(res, 404, { { "error", "replay_gone" } }); return; }
-        std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const Crypto::Bytes sha = Crypto::Sha256(data);
-        if ((int64_t)data.size() != rp.bytes || sha != rp.sha256)
+        if (fc == ReplayDb::FileCheck::Corrupt)
         {
             std::printf("[Rank] リプレイの中身が DB と合いません（試合 %lld、%s）\n", (long long)id, rp.file.c_str());
             SendJson(res, 500, { { "error", "replay_corrupt" } });

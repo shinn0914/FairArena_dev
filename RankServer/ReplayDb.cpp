@@ -1,5 +1,9 @@
 ﻿#include "ReplayDb.h"
 #include "Net/ReplayFile.h"
+#include "Crypto.h"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 namespace ReplayDb
 {
@@ -72,6 +76,17 @@ namespace ReplayDb
         out.deletedAt = st.IsNull(8) ? 0 : st.Int64(8);
         out.deletedWhy = st.IsNull(9) ? 0 : (int)st.Int64(9);
         return true;
+    }
+
+    FileCheck ReadFile(const std::string& dir, const ReplayRow& r, std::string& out)
+    {
+        out.clear();
+        if (dir.empty() || r.deletedAt != 0) return FileCheck::Gone;
+        std::ifstream in(std::filesystem::path(dir) / r.file, std::ios::binary);
+        if (!in) return FileCheck::Gone;
+        out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if ((int64_t)out.size() != r.bytes || Crypto::Sha256(out) != r.sha256) return FileCheck::Corrupt;
+        return FileCheck::Ok;
     }
 
     Swept Clean(Db& db, int64_t now, uint64_t freeBytes, const std::function<bool(const std::string&)>& remove)

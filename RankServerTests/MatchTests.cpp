@@ -16,6 +16,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <thread>
 
@@ -657,6 +659,20 @@ namespace MatchTest
                 rec.FlushAll(now);
                 w.Run([](Db&) {}).get();
 
+                // リプレイ（R4）：置き場所に1つ置き、DB に行を書く（席0が線を越えたので確かめ待ち）
+                const std::filesystem::path replayDir = std::filesystem::temp_directory_path() / ("fa_admin_replay_" + Crypto::ToHex(Crypto::RandomBytes(4)));
+                std::filesystem::create_directories(replayDir);
+                const std::string replayData = "FARP admin replay (detections stay in)";
+                const Crypto::Bytes replaySha = Crypto::Sha256(replayData);
+                const std::string replayFile = Replay::FileName(bigSid, 7800);
+                {
+                    std::ofstream out(replayDir / replayFile, std::ios::binary);
+                    out << replayData;
+                }
+                w.Run([&](Db& db) {
+                    ReplayDb::Insert(db, ReplayDb::FromSummary(MatchDb::FromSummary(7800, sum), (uint32_t)replayData.size(), replaySha.data()), bigSid, 7800);
+                    }).get();
+
                 MatchStore matches;
                 matches.OnLive(7801, MakeLive(bigSid - 1, now - 60000, 40), now - 1000);
                 AdminMatchLive lv = MakeLive(bigSid - 1, now - 60000, 45);
@@ -676,6 +692,7 @@ namespace MatchTest
                 ctx.devNoCert = true;
                 ctx.live = &live;
                 ctx.matches = &matches;
+                ctx.replayDir = replayDir.string();
 
                 httplib::Server svr;
                 HttpApi::Configure(svr, 2);
@@ -763,8 +780,39 @@ namespace MatchTest
                 Check(r, j["players"][0]["detect"]["counts"]["stuffing"] == 2 && j["players"][1]["detect"]["line"].is_null(),
                     "api: 終わった試合にも検知が出る");
 
+                // リプレイ（R4）：試合と検知の中身に置き場所の様子、管理者はそのままのファイルを落とせる
+                Check(r, j["replay"]["file"] == replayFile && j["replay"]["bytes"] == (int64_t)replayData.size() && j["replay"]["hold"] == true &&
+                    j["replay"]["s3"] == "pending" && j["replay"]["deleted"] == 0 && j["replay"]["deleted_why"].is_null() &&
+                    j["replay"]["available"] == true && j["replay"]["keep_until"] == j["ended"].get<int64_t>() + ReplayDb::KEEP_HOLD_MS,
+                    "api: 終わった試合にリプレイの様子（大きさ・確かめ待ち・S3・消す日）");
+                j = get("/detections/" + std::to_string(bigSid) + "/0", st);
+                Check(r, st == 200 && j["match"]["replay"]["file"] == replayFile && j["match"]["replay"]["available"] == true,
+                    "api: 終わった試合の1人の検知にもリプレイの様子");
+                auto noLoginReplay = cli.Get(api + "/replays/" + std::to_string(id));
+                Check(r, noLoginReplay&& noLoginReplay->status == 401, "api: リプレイを落とすのもログインが要る");
+                auto rep = cli.Get(api + "/replays/" + std::to_string(id), auth);
+                Check(r, rep&& rep->status == 200 && rep->body == replayData &&
+                    rep->get_header_value("X-Replay-Sha256") == Crypto::ToHex(replaySha) &&
+                    rep->get_header_value("Content-Disposition") == "attachment; filename=\"" + replayFile + "\"",
+                    "api: 管理者はリプレイをそのまま落とせて、指紋と名前が付く");
+                get("/replays/0", st);
+                Check(r, st == 400, "api: リプレイの番号が数でなければ 400");
+                j = get("/replays/999999", st);
+                Check(r, st == 404 && j["error"] == "replay_gone", "api: リプレイの無い試合は 404");
+                {
+                    std::ofstream out(replayDir / replayFile, std::ios::binary);
+                    out << "FARP admin replay (detections stay in?)";   // 中身が DB の指紋と合わない
+                }
+                j = get("/replays/" + std::to_string(id), st);
+                Check(r, st == 500 && j["error"] == "replay_corrupt", "api: 中身が DB と合わないリプレイは渡さない");
+                std::filesystem::remove(replayDir / replayFile);
+                j = get("/replays/" + std::to_string(id), st);
+                Check(r, st == 404 && j["error"] == "replay_gone", "api: ファイルが無いリプレイは 404");
+
                 svr.stop();
                 th.join();
+                std::error_code ec;
+                std::filesystem::remove_all(replayDir, ec);
         }
         TestDb::Remove(path);
     }

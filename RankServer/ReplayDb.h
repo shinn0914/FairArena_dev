@@ -49,6 +49,14 @@ namespace ReplayDb
     /// @brief 試合の番号で読む
     bool Load(Db& db, int64_t matchId, ReplayRow& out);
 
+    /// @brief ReadFile の結果（R4）
+    enum class FileCheck { Ok, Gone, Corrupt };
+    /**
+     * @brief 置き場所（dir）のファイルを読み、DB の大きさと指紋で確かめる（プレイヤーと管理者が落とすとき。R4）。
+     *        置き場所が無い・消した行・ファイルが無いときは Gone、中身が DB と合わないときは Corrupt
+     */
+    FileCheck ReadFile(const std::string& dir, const ReplayRow& r, std::string& out);
+
     /// @brief Clean で消した数
     struct Swept
     {

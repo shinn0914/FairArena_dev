@@ -1,8 +1,10 @@
 // 「検知」の画面（M4c）：範囲（1時間〜30日）の中に終わった試合の、種類ごとのまとめ（人とボットを分ける）と、
 // 検知の一覧（/detections）。一覧の行を押すと、その人の記録と、今の試合なら線までの近さ、終わった試合なら終わりの数を
 // 開く（/detections/{セッション}/{席}）。一覧は範囲を変えたときと30秒ごと、開いた人が試合中の間は3秒ごとに読み直す。
+// 終わった試合なら、リプレイを落として、その人に見えていたものを確かめられる（R4）。
 import { api, getJson, AuthError, el, setFacts, fmtTime, fmtNum, serviceName, seatName, shortSession,
          DETECT_KINDS, DETECT_NAMES, DETECT_SHORT, DETECT_STAGES, STAGE_NAMES, DETECT_LINES, DETECT_MODE_NAMES } from './api.js';
+import { renderReplay } from './replay.js';
 
 const $ = (id) => document.getElementById(id);
 const RANGES = ['1h', '6h', '24h', '7d', '30d'];
@@ -230,6 +232,11 @@ function renderDetail(j) {
     ['いちばん速かった窓', d && d.speed_max !== null ? `${fmtNum(d.speed_max, 3)} 倍` : '-'],
     ['窓の中の古い申告の最大', d ? `${d.old_view_max} 回` : '-'],
   ]);
+
+  // 終わった試合のリプレイ（R4）。試合中はまだ書いていない（終わってから書く）ので出さない
+  const showReplay = !!match && !live;
+  $('dt-d-replay-box').hidden = !showReplay;
+  if (showReplay) renderReplay($('dt-d-replay'), match.id, match.replay, ctxRef);
 
   // 線までの近さ（試合中だけ。線の数はゲームサーバーが送ってくる）
   const box = $('dt-d-meters');

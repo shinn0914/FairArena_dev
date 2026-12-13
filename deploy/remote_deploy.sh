@@ -112,12 +112,14 @@ if ((RANK)); then
         echo '  PostgreSQL が入っていないか、動いていません。先に .\tools\setup_postgres_ec2.ps1 を実行してください。何も入れ替えていません'
         exit 1
     fi
-    # ランクサーバーと自己試験のビルドは g++ が 530MB ほど使う。スワップが無いと、日がたって空きが減ったときに EC2 ごと固まる（2026-12-13）
-    if [ -z "$(swapon --show --noheadings)" ]; then
-        echo '  スワップがありません。先に bash ~/deploy/setup_swap.sh を実行してください。何も入れ替えていません'
-        exit 1
-    fi
     echo "  $(rpm -q postgresql18-server)  $(rpm -q libpq-devel)  スワップ $(free -m | awk '/^Swap:/ {print $2}')MB"
+fi
+
+# ビルドは g++ がメモリを多く使う（ランクサーバーと自己試験は 530MB ほど。中継も httplib.h を読む）。
+# スワップが無いと、日がたって空きが減ったときに EC2 ごと固まる（2026-12-13）。どの対象でも、無ければ止める
+if [ -z "$(swapon --show --noheadings)" ]; then
+    echo '  スワップがありません。先に bash ~/deploy/setup_swap.sh を実行してください。何も入れ替えていません'
+    exit 1
 fi
 
 echo '== ビルド'

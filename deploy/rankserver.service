@@ -24,9 +24,11 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-# ゲームのサーバーより後回しにし（Nice）、メモリを使いすぎたら止める（t3.micro は 912MB しかない）
+# ゲームのサーバーより後回しにし（Nice）、メモリを使いすぎたら止める（t3.micro は 912MB しかない）。
+# スワップへも逃がさない（逃がすと、漏れても止まらずにビルドの逃げ場を使い切る）
 Nice=10
 MemoryMax=128M
+MemorySwapMax=0
 
 [Install]
 WantedBy=multi-user.target

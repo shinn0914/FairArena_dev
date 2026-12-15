@@ -355,7 +355,7 @@ void RangeScene::Draw(Graphics& g)
 {
     using namespace UiParts;
 
-    // 影の深度パス → 空 → 世界（床・壁・箱・的・曳光弾）。GameScene と同じ順
+    // 影の深度パス → 世界（床・壁・箱・的・空・曳光弾）。GameScene と同じ順
     if (g.BeginShadowPass())
     {
         world.Draw(g, camera);
@@ -364,7 +364,6 @@ void RangeScene::Draw(Graphics& g)
     const float kick = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;   // 銃の反動
     const Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
     world.SetGunMuzzle(gunMuzzle);   // 自分の弾の線は、ここから描く
-    Sky::Draw(g, camera);
     world.Draw(g, camera);
 
     // 手前の銃（いつも最前面）と、銃口の光

@@ -324,7 +324,7 @@ void TitleStage::UpdateCamera(float dt)
 
 void TitleStage::Draw(Graphics& g)
 {
-    // GameScene::Draw と同じ順：影の深度 → 空 → 会場とプレイヤーと弾。旗と薬莢も影を落とす
+    // GameScene::Draw と同じ順：影の深度 → 会場とプレイヤーと空と弾。旗と薬莢も影を落とす
     if (g.BeginShadowPass())
     {
         world.Draw(g, camera);
@@ -332,7 +332,6 @@ void TitleStage::Draw(Graphics& g)
         effects.DrawCasings(g, camera);
         g.EndShadowPass();
     }
-    Sky::Draw(g, camera);
     flags.Draw(g, camera);
     effects.DrawCasings(g, camera);   // 曳光弾（World::Draw の最後に描く）より先に。光の後に描くと、手前の光を消してしまう
     world.Draw(g, camera);

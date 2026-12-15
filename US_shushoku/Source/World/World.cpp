@@ -9,6 +9,7 @@
 #include "App/Debug.h"
 #include "App/PerfLog.h"
 #include "Render/DebugRenderer.h"
+#include "Render/Sky.h"
 #include "Sim/Fixed.h"
 #include "Sim/Hitbox.h"
 
@@ -101,6 +102,7 @@ void World::Draw(Graphics& graphics, Camera& camera)
         if (r && r->GetHP() > 0 && s != hiddenSlot) r->Draw(graphics, camera);
     }
 
+    Sky::Draw(graphics, camera);       // 空は、会場に隠れず残った所だけに描く
     bulletFx.Draw(graphics, camera);   // 弾痕と曳光弾。深度を書かないので最後に描く
 }
 

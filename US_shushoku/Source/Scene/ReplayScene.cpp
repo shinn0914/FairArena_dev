@@ -383,7 +383,7 @@ void ReplayScene::UpdateCamera()
 
 void ReplayScene::Draw(Graphics& g)
 {
-    // TitleStage と同じ順：影の深度 → 空 → 会場とプレイヤーと弾
+    // TitleStage と同じ順：影の深度 → 会場とプレイヤーと空と弾
     if (g.BeginShadowPass())
     {
         world.Draw(g, camera);
@@ -393,7 +393,6 @@ void ReplayScene::Draw(Graphics& g)
     const float kick = recoil / RECOIL_TIME;   // 手前の銃の反動
     const Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
     world.SetGunMuzzle(gunMuzzle);   // 目で見ている人の弾の線は、ここから描く
-    Sky::Draw(g, camera);
     effects.DrawCasings(g, camera);
     world.Draw(g, camera);
     for (int s = 0; s < seats; ++s)   // 銃口の光

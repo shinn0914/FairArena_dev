@@ -42,9 +42,6 @@
     <ClCompile Include="Source\Render\Billboard.cpp">
       <Filter>Source\Render</Filter>
     </ClCompile>
-    <ClCompile Include="Source\World\Block.cpp">
-      <Filter>Source\World</Filter>
-    </ClCompile>
     <ClCompile Include="Source\World\Camera.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
@@ -119,9 +116,6 @@
     </ClCompile>
     <ClCompile Include="Source\Network\NetworkManager.cpp">
       <Filter>Source\Network</Filter>
-    </ClCompile>
-    <ClCompile Include="Source\World\Obstacle.cpp">
-      <Filter>Source\World</Filter>
     </ClCompile>
     <ClCompile Include="Source\UI\OptionsOverlay.cpp">
       <Filter>Source\UI</Filter>
@@ -228,6 +222,9 @@
     <ClCompile Include="Source\World\BulletFx.cpp">
       <Filter>Source\World</Filter>
     </ClCompile>
+    <ClCompile Include="Source\World\MapMesh.cpp">
+      <Filter>Source\World</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -238,9 +235,6 @@
     </ClInclude>
     <ClInclude Include="Source\Render\Billboard.h">
       <Filter>Source\Render</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\World\Block.h">
-      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\World\Camera.h">
       <Filter>Source\World</Filter>
@@ -298,9 +292,6 @@
     </ClInclude>
     <ClInclude Include="Source\Network\NetworkManager.h">
       <Filter>Source\Network</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\World\Obstacle.h">
-      <Filter>Source\World</Filter>
     </ClInclude>
     <ClInclude Include="Source\UI\OptionsOverlay.h">
       <Filter>Source\UI</Filter>
@@ -428,6 +419,9 @@
     <ClInclude Include="Source\World\BulletFx.h">
       <Filter>Source\World</Filter>
     </ClInclude>
+    <ClInclude Include="Source\World\MapMesh.h">
+      <Filter>Source\World</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="Shaders\BillboardPS.hlsl">
@@ -466,9 +460,30 @@
     <FxCompile Include="Shaders\MarkPS.hlsl">
       <Filter>Shaders</Filter>
     </FxCompile>
+    <FxCompile Include="Shaders\MapBakePS.hlsl">
+      <Filter>Shaders</Filter>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapBakeVS.hlsl">
+      <Filter>Shaders</Filter>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapFastPS.hlsl">
+      <Filter>Shaders</Filter>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapPS.hlsl">
+      <Filter>Shaders</Filter>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapVS.hlsl">
+      <Filter>Shaders</Filter>
+    </FxCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\Common.hlsli">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\MapLight.hlsli">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="Shaders\MapPattern.hlsli">
       <Filter>Shaders</Filter>
     </None>
     <None Include="packages.config" />

@@ -9,7 +9,7 @@
 
 class Graphics;
 
-/// @brief 空の球。シーンでいちばん先に、深度を読まず書かずに描くので、どの物よりも奥に見える。
+/// @brief 空の球。深度はいちばん奥なので、ほかの物に隠れず残った所だけに描く（隠れる所の雲は計算しない）。
 ///        球はいつもカメラの位置に置く（どこへ歩いても、空は遠いまま）。影は落とさない。
 ///        太陽の向きは、影を落とす光（Common.hlsli の LIGHT_DIR）と同じにしてある。
 ///        シェーダーと球は全体で1つ（static）。
@@ -19,7 +19,7 @@ public:
     /// @brief シェーダーと球を用意する。何度呼んでも初回だけ効く
     static void Initialize(Graphics& graphics);
 
-    /// @brief 空を描く。シーンのほかの物より先に呼ぶこと（影の深度パスの中では何もしない）
+    /// @brief 空を描く。透けない物を全部描いた後、弾や光より前に呼ぶ（World::Draw が呼ぶ。影の深度パスの中では何もしない）
     static void Draw(Graphics& graphics, Camera& camera);
 
 private:

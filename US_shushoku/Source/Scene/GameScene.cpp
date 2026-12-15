@@ -1204,7 +1204,6 @@ void GameScene::Draw(Graphics& g)
     const float kick = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
     const DirectX::SimpleMath::Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
     world.SetGunMuzzle(gunMuzzle);   // 自分の弾の線は、ここから描く
-    Sky::Draw(g, camera);   // 空はいちばん先に描く（深度を使わないので、後から描く物が全部上に乗る）
     world.Draw(g, camera);
     // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
     for (int s = 0; s < MAX_PLAYERS; ++s)

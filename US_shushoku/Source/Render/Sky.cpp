@@ -80,11 +80,11 @@ void Sky::Initialize(Graphics& g)
     data.pSysMem = idx.data();
     dev->CreateBuffer(&bd, &data, s_ib.GetAddressOf());
 
-    // 深度は読まず書かない。いちばん先に描くので、後から描く物が全部上に乗る
+    // まだ何も描かれていない所（深度がいちばん奥のまま）だけに描く。書き込みはしない
     D3D11_DEPTH_STENCIL_DESC ds = {};
-    ds.DepthEnable = FALSE;
+    ds.DepthEnable = TRUE;
     ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-    ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
+    ds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
     dev->CreateDepthStencilState(&ds, s_noDepth.GetAddressOf());
 
     // 球の内側から見るので、面の裏表で消えないよう両面描画にする

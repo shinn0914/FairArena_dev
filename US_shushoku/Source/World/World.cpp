@@ -4,27 +4,18 @@
  *        クライアント側の RemotePlayer 衝突処理は持たない。
  */
 #include "World/World.h"
-#include <algorithm>
 #include "Render/Graphics.h"
 #include "World/Block.h"
 #include "World/Player.h"
 #include "App/Debug.h"
 #include "App/PerfLog.h"
-#include "Render/Billboard.h"
+#include "Sim/Hitbox.h"
 
 using namespace DirectX::SimpleMath;
 
-namespace
-{
-    /// 曳光弾の見た目。長さは1tickの移動量(250/60 = 4.17)より長くして線が途切れないようにする
-    constexpr float TRACER_LENGTH = 8.0f;
-    constexpr float TRACER_WIDTH = 0.08f;        ///< 相手の弾。横から見るので細くて良い
-    constexpr float TRACER_WIDTH_LOCAL = 0.18f;  ///< 自分の弾。ほぼ真正面から見るので太くしないと潰れる
-    const DirectX::XMFLOAT4 TRACER_COLOR{ 1.0f, 0.85f, 0.4f, 0.9f };
-}
-
 void World::Initialize(Graphics& graphics, int remoteCount)
 {
+    bulletFx.Initialize(graphics);
     const double perfStart = PerfLog::NowMs();   // 読み込みの時間を測る（床と壁・相手の模型）
 
     // 地面
@@ -76,6 +67,11 @@ void World::SetObstacles(const MapDataPacket& p, Graphics& g)
     obstacles.clear();
     for (int i = 0; i < p.count; ++i)
         obstacles.push_back(std::make_unique<Obstacle>(g, p.obstacles[i]));
+
+    // 弾の見た目も、同じ箱で止める
+    std::vector<Collision::AABB> boxes;
+    for (auto& o : obstacles) boxes.push_back(o->GetAABB());
+    bulletFx.SetBoxes(boxes);
 }
 
 void World::Update(float deltaTime, Camera& camera)
@@ -85,51 +81,33 @@ void World::Update(float deltaTime, Camera& camera)
     for (int s = 0; s < MAX_PLAYERS; ++s)
         if (RemotePlayer* r = GetRemotePlayer(s)) r->Update(deltaTime);
 
-    // 死んだ弾の破棄は「次フレームの頭」で行う。当たったフレームのうちに消すと
-    // その弾は一度も Draw に渡らず、壁際の曳光弾が丸ごと出なくなる
-    bullets.erase(
-        std::remove_if(bullets.begin(), bullets.end(),
-            [](const Bullet& b) { return b.IsDead(); }),
-        bullets.end());
+    bulletFx.Update(deltaTime);
+}
 
-    // 着弾位置は毎フレーム作り直す
-    impacts.clear();
+void World::Fire(int slot, const Vector3& eye, const Vector3& muzzle, const Vector3& dir, float speed, bool local)
+{
+    BulletFx::Hit hit = bulletFx.FindWall(eye, dir);
 
-    // ブロック・障害物に当たった弾は破棄し、着弾音を鳴らす位置を残す
-    for (auto& bullet : bullets)
+    // 壁より手前に、当たりうる人がいればそこで止める。箱は当たりの判定と同じ（Sim/Hitbox.h）
+    for (int s = 0; s < RuleOf(gameMode).players; ++s)
     {
-        // 「今フレームで実際に通った線分」で判定する。移動後の位置からさらに
-        // 1フレーム先を見ていると、弾速250では壁の4〜8ユニット手前で破棄されてしまう
-        Vector3 prev = bullet.Getposition();
-        bullet.Update(deltaTime);
-        Vector3 now = bullet.Getposition();
-
-        if (bullet.IsDead()) continue;   // 寿命切れ。次フレームの頭で消える
-
-        Collision::Segment ray{ prev, now };
-
-        bool hit = false;
-        for (auto& block : blocks)
+        if (s == slot || TeamOf(gameMode, (uint8_t)s) == TeamOf(gameMode, (uint8_t)slot)) continue;
+        RemotePlayer* r = GetRemotePlayer(s);
+        const bool self = (s == ownSlot);
+        if (self ? player->GetHP() <= 0 : (!r || r->GetHP() <= 0)) continue;
+        const Vector3 p = self ? player->GetPosition() : r->GetPosition();
+        for (const Hitbox::Box& box : { Hitbox::HeadBox(p.x, p.y, p.z), Hitbox::BodyBox(p.x, p.y, p.z) })
         {
-            if (Collision::IntersectRayAABB(ray, block->GetAABB())) { hit = true; break; }
-        }
-        if (!hit)
-        {
-            for (auto& o : obstacles)
-            {
-                if (Collision::IntersectRayAABB(ray, o->GetAABB())) { hit = true; break; }
-            }
-        }
-
-        if (hit)
-        {
-            bullet.Destroy();
-            // IntersectRayAABB は交点を返さないので線分の終端で代用する。
-            // 壁を最大 4.17 units(=250/60) 越えるが、曳光弾は深度テストで壁に
-            // 隠されるため、見た目には壁で止まって見える。音の定位もこの距離なら実用上問題ない
-            impacts.push_back(now);
+            const float d = Hitbox::RayHitDist(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, hit.dist, box);
+            if (d < 0.0f) continue;
+            hit.dist = d;
+            hit.axis = -1;
         }
     }
+
+    // 相手の銃口は、最後に描いたときの位置。まだ描いていないと離れた所を指すので、そのときは目から出す
+    const bool drawn = (muzzle - eye).LengthSquared() < 4.0f;
+    bulletFx.Fire(eye, drawn ? muzzle : eye, dir, hit, speed, local);
 }
 
 void World::Draw(Graphics& graphics, Camera& camera)
@@ -148,29 +126,7 @@ void World::Draw(Graphics& graphics, Camera& camera)
         if (r && r->GetHP() > 0 && s != hiddenSlot) r->Draw(graphics, camera);
     }
 
-    // 曳光弾。弾の現在位置から後方へ線を伸ばすが、発射点より手前へは伸ばさない。
-    // 打ち切らないと発射直後に尾がカメラの後ろへ突き抜けて視界を塞ぐ
-    for (auto& bullet : bullets)
-    {
-        Vector3 head = bullet.Getposition();
-        Vector3 vel = bullet.GetVelocity();
-
-        float speed = vel.Length();
-        if (speed < 1e-4f) continue;
-        Vector3 dir = vel / speed;
-
-        Vector3 origin = bullet.GetOrigin();
-        Vector3 tail = origin;
-        if ((head - origin).Length() > TRACER_LENGTH)
-            tail = head - dir * TRACER_LENGTH;
-
-        // 自分の弾は視線とほぼ平行で画面上の太さが潰れるので、太さを変えて補う
-        float width = bullet.IsLocal() ? TRACER_WIDTH_LOCAL : TRACER_WIDTH;
-
-        Billboard::DrawStretched(graphics, camera,
-            { tail.x, tail.y, tail.z }, { head.x, head.y, head.z },
-            width, TRACER_COLOR);
-    }
+    bulletFx.Draw(graphics, camera);   // 弾痕と曳光弾。深度を書かないので最後に描く
 }
 
 Player* World::GetPlayer()
@@ -181,11 +137,6 @@ Player* World::GetPlayer()
 Vector3 World::GetPlayerPosition() const
 {
     return player->GetPosition();
-}
-
-std::vector<Bullet>& World::GetBullets()
-{
-    return bullets;
 }
 
 RemotePlayer* World::GetRemotePlayer(int slot)
@@ -205,6 +156,8 @@ void World::AssignRemotePlayers(int mySlot, GameMode mode)
 {
     // 自分以外の席に、順に相手を1人ずつ割り当てる。チームが同じなら味方。
     // 自分がいない（mySlot が -1。タイトルで試合を流す）ときは、チーム 0 を味方の色にする
+    ownSlot = mySlot;
+    gameMode = mode;
     const uint8_t myTeam = (mySlot >= 0) ? TeamOf(mode, (uint8_t)mySlot) : 0;
     int next = 0;
     for (int s = 0; s < MAX_PLAYERS; ++s)

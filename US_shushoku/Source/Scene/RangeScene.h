@@ -67,8 +67,6 @@ private:
     void JudgeShot(const FireEvent& fire);
     /// @brief 記録を消す（F5）
     void ResetStats();
-    /// @brief 手前の銃の銃口（GameScene::MuzzleWorldPos と同じ式）
-    DirectX::SimpleMath::Vector3 MuzzleWorldPos();
 
     AudioManager& audio;
     World world;

@@ -38,6 +38,45 @@ inline DirectX::SimpleMath::Vector3 TracerDir(const PlayerView& v, float speed)
     return ToVector(ShotDir(v.yaw, v.pitch, (uint8_t)(v.fired - 1), VisualSpread(Spread::Angle(s))));
 }
 
+/// @brief 画面の手前の銃の置き方と、その銃口（試合・射撃場・リプレイで共通）
+namespace ViewGun
+{
+    constexpr float FOV = 45.0f;          ///< 手前の銃だけの縦の視野角。世界の視野角を変えても銃の見え方は変わらない
+    constexpr float FLASH_SIZE = 0.07f;   ///< 銃口の光の大きさ（Muzzle が返す近さに合わせた値）
+
+    /// @brief カメラから見た、銃の置き方
+    /// @param kick 反動。撃った瞬間が 1、戻ると 0
+    inline DirectX::XMMATRIX Place(float kick)
+    {
+        using namespace DirectX;
+        return XMMatrixScaling(0.10f, 0.10f, 0.10f) *
+            XMMatrixRotationY(-XM_PIDIV2 + 0.1f) *
+            XMMatrixRotationX(-kick * 0.12f) *                         // 銃口を跳ね上げる
+            XMMatrixTranslation(0.18f, -0.15f, 0.35f - kick * 0.06f);  // 後ろへ引く
+    }
+
+    /// @brief 世界の視野角で描くと、画面でちょうど銃の先に重なる位置（ワールド座標）。銃口の光と、弾の線の出どころに使う
+    inline DirectX::SimpleMath::Vector3 Muzzle(const Camera& camera, float aspect, float kick)
+    {
+        using namespace DirectX;
+        const XMVECTOR TIP = XMVectorSet(2.92f, 0.54f, 0.0f, 1.0f);   // 模型（AssaultRifle_1.obj）の銃身の先
+        XMFLOAT3 v;
+        XMStoreFloat3(&v, XMVector3Transform(TIP, Place(kick)));
+
+        // 銃と世界では視野角が違い、同じ位置でも画面の別の所に映る。その比だけ横と縦を広げる
+        XMFLOAT4X4 gun, scene;
+        XMStoreFloat4x4(&gun, camera.GetProjectionMatrixFov(aspect, FOV));
+        XMStoreFloat4x4(&scene, camera.GetProjectionMatrix(aspect));
+        v.x *= gun._11 / scene._11;
+        v.y *= gun._22 / scene._22;
+
+        // 視線に沿って近くへ寄せる（画面での位置は変わらない）。遠いままだと、壁のそばで壁の中に入って隠れる
+        const float s = 0.3f / v.z;
+        return XMVector3Transform(XMVectorSet(v.x * s, v.y * s, v.z * s, 1.0f),
+            XMMatrixInverse(nullptr, camera.GetViewMatrix()));
+    }
+}
+
 /**
  * @class ShotFeel
  * @brief 自分の視点の跳ねと、照準の開き。毎フレーム、今の状態から決めた行き先へなめらかに寄せる

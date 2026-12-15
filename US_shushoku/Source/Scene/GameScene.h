@@ -56,10 +56,6 @@ private:
     /// @brief NetworkManager のコールバックをセットする。
     void SetNetworkCallbacks();
 
-    /// @brief ビューモデルの銃口のワールド位置。
-    ///        マズルフラッシュと曳光弾の発射点で共有する（ズレると不自然になる）。
-    DirectX::SimpleMath::Vector3 MuzzleWorldPos();
-
     World          world;
     Camera         camera;
     NetworkManager& network;
@@ -307,9 +303,6 @@ private:
     DirectX::SimpleMath::Vector3 reconcileError{ 0.0f, 0.0f, 0.0f };
     static constexpr float RECONCILE_TAU = 0.08f;   ///< 誤差が 1/e になるまで(s)
     static constexpr float RECONCILE_SNAP = 2.0f;   ///< これ以上は隠さず即座に合わせる
-
-    /// @brief ビューモデル専用の垂直FOV。世界のFOVを変えても銃の見え方を固定する
-    static constexpr float VIEWMODEL_FOV = 45.0f;
 
     bool showSimDebug = false;   ///< RECON / dtMax / spd の HUD 表示
     

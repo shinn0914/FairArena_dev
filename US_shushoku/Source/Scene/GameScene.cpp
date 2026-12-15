@@ -286,11 +286,11 @@ void GameScene::SetNetworkCallbacks()
                         muzzleTimer = MUZZLE_TIME;
                         muzzleRoll = (float)(rand() % 628) * 0.01f;
                     }
-                    world.GetBullets().emplace_back(
-                        watched ? MuzzleWorldPos() : DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
+                    world.Fire(s, { rp.x, rp.y + 1.5f, rp.z },
+                        remote->GetMuzzlePosition(),
                         TracerDir(rv, remote->GetSpeed()),   // リコイルはサーバーのレイと同じ、ばらつきは見た目だけ
                         BULLET_SPEED,
-                        watched);       // 観戦している人の弾は、自分の弾と同じく太く描く
+                        watched);       // 観戦している人の弾は、自分の弾と同じ見え方にする
                 }
             }
             atdDelta = p.atdDeltaMs;
@@ -574,7 +574,7 @@ void GameScene::SetNetworkCallbacks()
 
             // 相手の出現位置を即時反映（倒れていた人も HP 100 で立ち上がる）
             SnapRemotesToSpawn();
-            world.GetBullets().clear();   // インターバル中は Update が止まるので空中で固まる
+            world.ClearShots();   // インターバル中は Update が止まるので空中で固まる。弾痕も次のラウンドへ残さない
             hpGhost = 100.0f; hpGhostDelay = 0.0f;
             damageTimer = 0.0f;   // 赤ビネットはラウンドを跨いで残さない
             // killTimer / hitMarkTimer はキル演出そのものなので消さない。
@@ -986,11 +986,10 @@ void GameScene::Update(float dt, Graphics& g)
             // 走りながら・跳びながらの弾はばらつく。本当の向きはサーバーしか知らないので、曳光弾は見た目だけ
             const int32_t spread = Spread::Angle(simState);
             if (spread > 0) fire.dir = ShotDir(in.yaw, in.pitch, fire.recoil, VisualSpread(spread));
-            world.GetBullets().emplace_back(
-                MuzzleWorldPos(),
-                ToVector(fire.dir),
-                BULLET_SPEED,
-                true);          // 自分の弾。曳光弾を太く描く
+            // 弾は目から飛ぶ（サーバーの判定と同じ）。線は手前の銃の銃口から、その着弾点へ伸びる
+            const DirectX::SimpleMath::Vector3 eye = ToVector(simState.pos)
+                + DirectX::SimpleMath::Vector3(0.0f, SimConst::EYE_HEIGHT.ToFloat(), 0.0f);
+            world.Fire(playerID, eye, eye, ToVector(fire.dir), BULLET_SPEED, true);
 
             // 当たりの予測。simTick はこの入力の tick 番号（サーバーが fireTick として返す値）
             PredictHit(simTick, fire, spread > 0);
@@ -1193,21 +1192,6 @@ void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire, bool scatte
     audio.Play("hit", 0.6f);
 }
 
-DirectX::SimpleMath::Vector3 GameScene::MuzzleWorldPos()
-{
-    using namespace DirectX::SimpleMath;
-
-    auto cp = camera.GetPosition();
-    auto cf = camera.GetForward();
-
-    Vector3 fwd(cf.x, cf.y, cf.z);                fwd.Normalize();
-    Vector3 right = Vector3(0, 1, 0).Cross(fwd);  right.Normalize();
-
-    // ビューモデルの銃口。localOffset の平行移動(0.18, -0.15, 0.35)に対応する実測値
-    return Vector3(cp.x, cp.y, cp.z)
-        + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
-}
-
 void GameScene::Draw(Graphics& g)
 {
     // 影の深度パス：ライト視点でシーンをもう一度描いて深度だけ焼く
@@ -1216,6 +1200,10 @@ void GameScene::Draw(Graphics& g)
         world.Draw(g, camera);
         g.EndShadowPass();
     }
+    // 反動：撃った瞬間に最大、RECOIL_TIME かけて元へ戻る
+    const float kick = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
+    const DirectX::SimpleMath::Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
+    world.SetGunMuzzle(gunMuzzle);   // 自分の弾の線は、ここから描く
     Sky::Draw(g, camera);   // 空はいちばん先に描く（深度を使わないので、後から描く物が全部上に乗る）
     world.Draw(g, camera);
     // 相手のマズルフラッシュ。壁の陰にいるときは深度で隠れる
@@ -1233,23 +1221,14 @@ void GameScene::Draw(Graphics& g)
     const bool showGun = !selfDown || SpectateTarget() != nullptr;
     if (viewModel.IsLoaded() && showGun)
     {
-        using namespace DirectX;
-        // 反動：撃った瞬間に最大、RECOIL_TIME かけて元へ戻る
-        float k = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
-        XMMATRIX localOffset =
-            XMMatrixScaling(0.10f, 0.10f, 0.10f) *
-            XMMatrixRotationY(-XM_PIDIV2 + 0.1f) *
-            XMMatrixRotationX(-k * 0.12f) *                  // 銃口を跳ね上げる
-            XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);  // 後ろへ引く
-        XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
+        const DirectX::XMMATRIX camWorld = DirectX::XMMatrixInverse(nullptr, camera.GetViewMatrix());
         g.ClearDepth();                                      // 銃を常に手前に
-        viewModel.Draw(g, camera, localOffset * camWorld, VIEWMODEL_FOV);
+        viewModel.Draw(g, camera, ViewGun::Place(kick) * camWorld, ViewGun::FOV);
         // 自分のマズルフラッシュ。銃に隠されないようもう一度深度を捨てる
         if (muzzleTimer > 0.0f)
         {
-            DirectX::SimpleMath::Vector3 m = MuzzleWorldPos();
             g.ClearDepth();
-            Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f,
+            Billboard::Draw(g, camera, gunMuzzle, ViewGun::FLASH_SIZE,
                 { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
         }
     }
@@ -1593,13 +1572,6 @@ void GameScene::Draw(Graphics& g)
 
         g.EndHUD();
     }
-    // 弾のデバッグ表示
-    for (auto& bullet : world.GetBullets())
-    {
-        DebugRenderer::DrawAABB(
-            Collision::SetAABB(bullet.Getposition(), 0.2f, 0.2f, 0.2f));
-    }
-
 }
 
 std::string GameScene::NameOf(int slot) const

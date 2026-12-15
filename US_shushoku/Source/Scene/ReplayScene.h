@@ -45,8 +45,6 @@ private:
     void DrawKillFeed(Graphics& g);
     void DrawTimeline(Graphics& g, float mx, float my);
 
-    /// @brief 手前の銃の銃口（GameScene::MuzzleWorldPos と同じ式）
-    DirectX::SimpleMath::Vector3 ViewMuzzle() const;
     std::string NameOf(int seat) const;
     bool IsAlly(int seat) const;
     float TimelineX(double ms) const;

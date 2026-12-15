@@ -35,7 +35,6 @@ namespace
     constexpr float BULLET_SPEED = 250.0f;    ///< 曳光弾の速さ（GameScene と同じ）
     constexpr float RECOIL_TIME = 0.08f;      ///< 銃の跳ね上げが戻るまで（GameScene と同じ）
     constexpr float FLASH_TIME = 0.045f;      ///< 銃口が光っている時間（GameScene と同じ）
-    constexpr float VIEWMODEL_FOV = 45.0f;
     constexpr float STEP_INTERVAL = 0.34f;    ///< 足音の間隔（GameScene と同じ）
     constexpr float FREE_SPEED = 8.0f;        ///< 自由なカメラの速さ（毎秒）
     constexpr float MIN_AGE = 0.3f;           ///< 開いてすぐのクリック・キーは拾わない
@@ -121,7 +120,7 @@ void ReplayScene::Seek(double ms)
 {
     nowMs = std::clamp(ms, startMs, (double)match.endMs);
     lastFrame = match.FrameAt((uint32_t)nowMs);
-    world.GetBullets().clear();   // 飛んでいた弾と薬莢は持ち越さない
+    world.ClearShots();   // 飛んでいた弾・弾痕・薬莢は持ち越さない
     effects.Clear();
     ApplyPose(true);
 }
@@ -191,13 +190,13 @@ void ReplayScene::PlayShots(size_t from, size_t to)
             rp->OnFired();
             if (s == viewSeat)
             {
-                // 目で見ている人の弾は、試合と同じく手前の銃から太く出し、銃を跳ねさせる
-                world.GetBullets().emplace_back(ViewMuzzle(), dir, BULLET_SPEED, true);
+                // 目で見ている人の弾は、試合と同じく手前の銃から出し、銃を跳ねさせる
+                world.Fire(s, eye, eye, dir, BULLET_SPEED, true);
                 recoil = RECOIL_TIME;
             }
             else
             {
-                world.GetBullets().emplace_back(eye, dir, BULLET_SPEED, false);
+                world.Fire(s, eye, rp->GetMuzzlePosition(), dir, BULLET_SPEED, false);
                 effects.OnShot(rp->GetMuzzlePosition(), eye, dir, BULLET_SPEED);
             }
             audio.Play3D("gunshot", { eye.x, eye.y, eye.z }, 0.6f);
@@ -382,15 +381,6 @@ void ReplayScene::UpdateCamera()
     audio.SetListener({ p.x, p.y, p.z }, { f.x, f.y, f.z });
 }
 
-Vector3 ReplayScene::ViewMuzzle() const
-{
-    Vector3 fwd = camera.GetForward();
-    fwd.Normalize();
-    Vector3 right = Vector3(0.0f, 1.0f, 0.0f).Cross(fwd);
-    right.Normalize();
-    return camera.GetPosition() + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
-}
-
 void ReplayScene::Draw(Graphics& g)
 {
     // TitleStage と同じ順：影の深度 → 空 → 会場とプレイヤーと弾
@@ -400,6 +390,9 @@ void ReplayScene::Draw(Graphics& g)
         effects.DrawCasings(g, camera);
         g.EndShadowPass();
     }
+    const float kick = recoil / RECOIL_TIME;   // 手前の銃の反動
+    const Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
+    world.SetGunMuzzle(gunMuzzle);   // 目で見ている人の弾の線は、ここから描く
     Sky::Draw(g, camera);
     effects.DrawCasings(g, camera);
     world.Draw(g, camera);
@@ -429,17 +422,13 @@ void ReplayScene::Draw(Graphics& g)
     RemotePlayer* watched = (viewSeat >= 0) ? world.GetRemotePlayer(viewSeat) : nullptr;
     if (watched && watched->GetHP() > 0 && viewModel.IsLoaded())
     {
-        using namespace DirectX;
-        const float k = recoil / RECOIL_TIME;
-        const XMMATRIX local = XMMatrixScaling(0.10f, 0.10f, 0.10f) * XMMatrixRotationY(-XM_PIDIV2 + 0.1f)
-            * XMMatrixRotationX(-k * 0.12f) * XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);
+        const DirectX::XMMATRIX camWorld = DirectX::XMMatrixInverse(nullptr, camera.GetViewMatrix());
         g.ClearDepth();
-        viewModel.Draw(g, camera, local * XMMatrixInverse(nullptr, camera.GetViewMatrix()), VIEWMODEL_FOV);
+        viewModel.Draw(g, camera, ViewGun::Place(kick) * camWorld, ViewGun::FOV);
         if (recoil > RECOIL_TIME - FLASH_TIME)
         {
-            const Vector3 m = ViewMuzzle();
             g.ClearDepth();
-            Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f, { 1.0f, 0.90f, 0.55f, 1.0f }, 0.0f);
+            Billboard::Draw(g, camera, gunMuzzle, ViewGun::FLASH_SIZE, { 1.0f, 0.90f, 0.55f, 1.0f }, 0.0f);
         }
     }
 

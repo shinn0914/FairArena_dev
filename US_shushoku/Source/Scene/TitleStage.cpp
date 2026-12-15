@@ -148,7 +148,7 @@ void TitleStage::BeginRound(int index)
         rp->SnapTo({ (float)sp.x, -1.0f, (float)sp.z }, 100);
         rp->SetYaw(sp.yaw * (DirectX::XM_2PI / 65536.0f));
     }
-    world.GetBullets().clear();
+    world.ClearShots();
     effects.Clear();
 
     // カメラのレール。見ている点（撃ち合いの真ん中）の周りを、斜め上から回る。点は見ている点からの位置。
@@ -251,7 +251,7 @@ void TitleStage::Apply(const DemoFile::Packet& p)
         const float yaw = v.yaw * (DirectX::XM_2PI / 65536.0f);
         const float pitch = v.pitch * (DirectX::XM_2PI / 65536.0f);
         const Vector3 dir(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch));
-        world.GetBullets().emplace_back(from, dir, BULLET_SPEED, false);
+        world.Fire(s, from, rp->GetMuzzlePosition(), dir, BULLET_SPEED, false);
         effects.OnShot(rp->GetMuzzlePosition(), from, dir, BULLET_SPEED);
         audio.Play3D("gunshot", { from.x, from.y, from.z }, GUNSHOT_VOLUME);
         heat[s] += 0.35f;

@@ -26,7 +26,6 @@ namespace
     constexpr float RECOIL_TIME = 0.08f;     ///< 銃の跳ね上げが戻りきるまで(s)
     constexpr float MUZZLE_TIME = 0.045f;    ///< 銃口が光っている時間(s)
     constexpr float BULLET_SPEED = 250.0f;   ///< 見た目の弾の速さ。判定はすぐに決めるので飾り
-    constexpr float VIEWMODEL_FOV = 45.0f;   ///< 手前の銃だけの視野角
     constexpr float RESPAWN_TIME = 1.5f;     ///< 倒した的が戻るまで(s)
     constexpr float TARGET_YAW = DirectX::XM_PI;   ///< 的の向き。-Z（撃つ人の側）を向く
 
@@ -124,6 +123,7 @@ void RangeScene::SetBanner(const std::string& text, int dots)
 void RangeScene::ResetStats()
 {
     shots = hits = heads = kills = 0;
+    world.ClearShots();   // 弾痕も消す
 }
 
 void RangeScene::UpdateTargets(float dt)
@@ -203,7 +203,9 @@ void RangeScene::StepTick()
         muzzleTimer = MUZZLE_TIME;
         muzzleRoll = (float)(rand() % 628) * 0.01f;
         audio.Play("gunshot", 0.7f);
-        world.GetBullets().emplace_back(MuzzleWorldPos(), ToVector(fire.dir), BULLET_SPEED, true);
+        // 弾は目から飛ぶ（下の JudgeShot と同じ）。線は手前の銃の銃口から、その着弾点へ伸びる
+        const Vector3 eye = ToVector(simState.pos) + Vector3(0.0f, SimConst::EYE_HEIGHT.ToFloat(), 0.0f);
+        world.Fire(0, eye, eye, ToVector(fire.dir), BULLET_SPEED, true);
         JudgeShot(fire);
     }
 }
@@ -349,16 +351,6 @@ void RangeScene::Update(float dt, Graphics& g)
     if (muzzleTimer > 0.0f) muzzleTimer -= dt;
 }
 
-Vector3 RangeScene::MuzzleWorldPos()
-{
-    const Vector3 cp = camera.GetPosition();
-    Vector3 fwd = camera.GetForward();
-    fwd.Normalize();
-    Vector3 right = Vector3(0.0f, 1.0f, 0.0f).Cross(fwd);
-    right.Normalize();
-    return cp + fwd * 0.55f + right * 0.16f + Vector3(0.0f, -0.10f, 0.0f);
-}
-
 void RangeScene::Draw(Graphics& g)
 {
     using namespace UiParts;
@@ -369,27 +361,22 @@ void RangeScene::Draw(Graphics& g)
         world.Draw(g, camera);
         g.EndShadowPass();
     }
+    const float kick = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;   // 銃の反動
+    const Vector3 gunMuzzle = ViewGun::Muzzle(camera, g.GetAspectRatio(), kick);
+    world.SetGunMuzzle(gunMuzzle);   // 自分の弾の線は、ここから描く
     Sky::Draw(g, camera);
     world.Draw(g, camera);
 
     // 手前の銃（いつも最前面）と、銃口の光
     if (viewModel.IsLoaded())
     {
-        using namespace DirectX;
-        const float k = (recoilTimer > 0.0f) ? (recoilTimer / RECOIL_TIME) : 0.0f;
-        const XMMATRIX localOffset =
-            XMMatrixScaling(0.10f, 0.10f, 0.10f) *
-            XMMatrixRotationY(-XM_PIDIV2 + 0.1f) *
-            XMMatrixRotationX(-k * 0.12f) *
-            XMMatrixTranslation(0.18f, -0.15f, 0.35f - k * 0.06f);
-        const XMMATRIX camWorld = XMMatrixInverse(nullptr, camera.GetViewMatrix());
+        const DirectX::XMMATRIX camWorld = DirectX::XMMatrixInverse(nullptr, camera.GetViewMatrix());
         g.ClearDepth();
-        viewModel.Draw(g, camera, localOffset * camWorld, VIEWMODEL_FOV);
+        viewModel.Draw(g, camera, ViewGun::Place(kick) * camWorld, ViewGun::FOV);
         if (muzzleTimer > 0.0f)
         {
-            const Vector3 m = MuzzleWorldPos();
             g.ClearDepth();
-            Billboard::Draw(g, camera, { m.x, m.y, m.z }, 0.22f, { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
+            Billboard::Draw(g, camera, gunMuzzle, ViewGun::FLASH_SIZE, { 1.0f, 0.90f, 0.55f, 1.0f }, muzzleRoll);
         }
     }
 

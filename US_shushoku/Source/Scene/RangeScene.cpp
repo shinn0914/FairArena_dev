@@ -58,7 +58,7 @@ namespace
     constexpr float PANEL_X = 20.0f;
     constexpr float PANEL_Y = 16.0f;
     constexpr float PANEL_W = 400.0f;
-    constexpr float PANEL_H = 196.0f;
+    constexpr float PANEL_H = 236.0f;
 }
 
 RangeScene::RangeScene(Graphics& g, AudioManager& audioRef)
@@ -180,7 +180,10 @@ void RangeScene::StepTick()
     SimStep(simState, in, simWorld);
     // 射撃場では予備の弾が減らない（リロードで使った分を、毎 tick 戻す）
     weapon.reserve = GetWeaponDef(weapon.weaponId).startReserve;
-    const FireEvent fire = WeaponStep(weapon, in, simTick + 1);
+    FireEvent fire = WeaponStep(weapon, in, simTick + 1);
+    // 走りながら・跳びながらの弾はばらつく。サーバーがいないので、ここで決める
+    const int32_t spread = Spread::Angle(simState);
+    if (fire.fired && spread > 0) fire.dir = ShotDir(in.yaw, in.pitch, fire.recoil, VisualSpread(spread));
 
     // 撃とうとしたが弾が無い（押した瞬間だけ鳴らす）
     const bool shootNow = (in.buttons & BTN_SHOOT) != 0;
@@ -200,7 +203,7 @@ void RangeScene::StepTick()
         muzzleTimer = MUZZLE_TIME;
         muzzleRoll = (float)(rand() % 628) * 0.01f;
         audio.Play("gunshot", 0.7f);
-        world.GetBullets().emplace_back(MuzzleWorldPos(), camera.GetForward(), BULLET_SPEED, true);
+        world.GetBullets().emplace_back(MuzzleWorldPos(), ToVector(fire.dir), BULLET_SPEED, true);
         JudgeShot(fire);
     }
 }
@@ -310,6 +313,7 @@ void RangeScene::Update(float dt, Graphics& g)
     const Vector3 p = world.GetPlayerPosition();
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
+    feel.Update(dt, camera, simState, weapon, simTick + 1, true);
 
     // 聞き手＝カメラ
     const Vector3 lp = camera.GetPosition();
@@ -392,7 +396,7 @@ void RangeScene::Draw(Graphics& g)
     DebugRenderer::Render(g, camera);
 
     g.BeginHUD();
-    g.HudCrosshair();
+    g.HudCrosshair(feel.CrosshairGap(camera, g.GetAspectRatio()));
     const float cx = 640.0f, cy = 360.0f;
 
     // ヒットマーカー：照準を囲む4本の斜めの線。頭は橙、胴は白（GameScene と同じ形）
@@ -438,6 +442,11 @@ void RangeScene::Draw(Graphics& g)
     g.HudText(UiText::RangeHits(hits, shots), PANEL_X + 16.0f, PANEL_Y + 62.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
     g.HudText(UiText::RangeHeads(heads, hits), PANEL_X + 16.0f, PANEL_Y + 102.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
     g.HudText(UiText::RangeKills(kills), PANEL_X + 16.0f, PANEL_Y + 142.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
+    // 今の速さ。まっすぐ撃てる速さまで落ちて、足が地面に着いている間は緑にする（逆キーで止まる練習の目安）
+    const float speed = FxLength({ simState.vel.x, FX_ZERO, simState.vel.z }).ToFloat();
+    const bool steady = simState.onGround && speed < SimConst::ACCURATE_SPEED.ToFloat();
+    g.HudText(UiText::RangeSpeed(speed), PANEL_X + 16.0f, PANEL_Y + 182.0f,
+        steady ? Rgba(0.4f, 1.0f, 0.5f, 1.0f) : Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
 
     // マッチングを待つ間：上の真ん中に「探しています」を出す。点の数で幅が変わらないように、点3つの幅で左端を決める
     if (!banner.empty())

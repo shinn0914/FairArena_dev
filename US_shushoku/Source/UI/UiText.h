@@ -10,6 +10,7 @@
  */
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include "Net/GameMode.h"
 #include "Net/Packets.h"
@@ -477,6 +478,13 @@ namespace UiText
     inline std::string RangeHits(int hits, int shots) { return "命中 " + std::to_string(hits) + " / " + std::to_string(shots) + RangePercent(hits, shots); }
     inline std::string RangeHeads(int heads, int hits) { return "HS " + std::to_string(heads) + RangePercent(heads, hits); }
     inline std::string RangeKills(int kills) { return "キル " + std::to_string(kills); }
+    /// @brief 今の動く速さを、小数1桁で
+    inline std::string RangeSpeed(float speed)
+    {
+        char b[32];
+        snprintf(b, sizeof(b), "速さ %.1f", speed);
+        return b;
+    }
 
     // ---- マッチングを待つ間の射撃場。マッチングの画面で F を押すと入る。探すのは裏で続く ----
     constexpr const char* SEARCH_RANGE = "F：射撃場で待つ（探すのは続きます）";   // マッチングの画面の案内

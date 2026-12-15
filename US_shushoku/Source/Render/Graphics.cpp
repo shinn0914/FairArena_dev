@@ -880,11 +880,13 @@ void Graphics::DrawTextUI(const std::string& text, int x, int y)
         DirectX::XMFLOAT2((float)x, (float)y), DirectX::Colors::White);
     spriteBatch->End();
 }
-void Graphics::HudCrosshair()
+void Graphics::HudCrosshair(float gap)
 {
-    const float cx = 640.0f, cy = 360.0f, len = 10.0f, th = 2.0f;
-    HudRect(cx - len, cy - th * 0.5f, len * 2, th, DirectX::Colors::White);
-    HudRect(cx - th * 0.5f, cy - len, th, len * 2, DirectX::Colors::White);
+    const float cx = 640.0f, cy = 360.0f, len = 8.0f, th = 2.0f;
+    HudRect(cx - gap - len, cy - th * 0.5f, len, th, DirectX::Colors::White);   // 左
+    HudRect(cx + gap, cy - th * 0.5f, len, th, DirectX::Colors::White);         // 右
+    HudRect(cx - th * 0.5f, cy - gap - len, th, len, DirectX::Colors::White);   // 上
+    HudRect(cx - th * 0.5f, cy + gap, th, len, DirectX::Colors::White);         // 下
 }
 
 void Graphics::ClearDepth()

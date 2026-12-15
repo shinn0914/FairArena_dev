@@ -15,6 +15,7 @@
 #include "Render/Billboard.h"
 #include "Render/Graphics.h"
 #include "Render/Sky.h"
+#include "Scene/ShotFeel.h"
 #include "Scene/TitleSounds.h"
 #include "UI/UiParts.h"
 #include "UI/UiText.h"
@@ -185,10 +186,7 @@ void ReplayScene::PlayShots(size_t from, size_t to)
             const PlayerView& v = f.seat[s].view;
             RemotePlayer* rp = world.GetRemotePlayer(s);
             if (!v.fired || !rp) continue;
-            // 向きの式は GameScene と同じ（WeaponSim.h の AimDir）
-            const float yaw = v.yaw * ANGLE;
-            const float pitch = (int16_t)v.pitch * ANGLE;
-            const Vector3 dir(sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch));
+            const Vector3 dir = TracerDir(v, rp->GetSpeed());   // 試合で見えるのと同じ作り方
             const Vector3 eye(v.x, v.y + 1.5f, v.z);
             rp->OnFired();
             if (s == viewSeat)

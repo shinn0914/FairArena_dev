@@ -7,6 +7,7 @@
 #include <string>
 #include "Scene/Scene.h"
 #include "Scene/SceneType.h"
+#include "Scene/ShotFeel.h"
 #include "World/World.h"
 #include "World/Camera.h"
 #include "Render/Model.h"
@@ -90,6 +91,7 @@ private:
     int kills = 0;   ///< 倒した数
 
     // 見た目と音（GameScene と同じ使い方）
+    ShotFeel feel;                ///< 視点の跳ねと照準の開き
     float recoilTimer = 0.0f;     ///< 銃の跳ね上げの残り(s)
     float muzzleTimer = 0.0f;     ///< 銃口の光の残り(s)
     float muzzleRoll = 0.0f;      ///< 銃口の光の向き(rad)。撃つたびに変える

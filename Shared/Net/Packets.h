@@ -18,7 +18,10 @@
 ///           2対2・4人戦は切れた人の席を試合の終わりまで空けておく（GameStart の graceMs が 0）
 ///        PlayerConn（サーバー → クライアント）は版を上げずに足した。今までのクライアントとボットは、
 ///        知らない種類のパケットを読み捨てるので、知らせが出ないだけで遊べる（N3 の引っ越しと同じ考え方）
-static constexpr uint16_t PROTOCOL_VERSION = 7;
+///        8：シムの決まり（動きの加速と摩擦、ダメージ、リコイル、ばらつき）を変えた。片方だけ古いと予測と
+///           判定が食い違うので、版で断る。パケットの大きさは同じで、AuthState の詰め物の1つを wRecoil に、
+///           PlayerView の fired を「撃ったか」から「撃ったときのリコイルの進み」に変えた
+static constexpr uint16_t PROTOCOL_VERSION = 8;
 
 #pragma pack(push,1)
 
@@ -103,7 +106,8 @@ struct AuthState
 	int32_t  wReserve;       ///< WeaponState.reserve の値
 	uint8_t  wWeaponId;      ///< WeaponState.weaponId の値
 	uint8_t  wPrevReload;    ///< WeaponState.prevReload の値（0/1）
-	uint8_t  wpad[2];        ///< 並びを分かりやすくする詰め物
+	uint8_t  wRecoil;        ///< WeaponState.recoil の値
+	uint8_t  wpad;           ///< 並びを分かりやすくする詰め物
 };
 
 /// @brief GameState に載せる1人分の見た目（全員に同じ内容を送る）。
@@ -113,7 +117,7 @@ struct PlayerView
 	uint16_t yaw;           ///< 向き（Angle16 raw）。モデル描画用
 	uint16_t pitch;         ///< 上下の向き（Angle16 raw）。曳光弾の向きに使う
 	uint8_t  hp;            ///< 0〜100
-	uint8_t  fired;         ///< この配信区間で発砲したか（銃声/エフェクト用）
+	uint8_t  fired;         ///< この配信区間で発砲したか（銃声/エフェクト用）。0 は撃っていない、撃ったら 1＋リコイルの進み
 };
 
 /**

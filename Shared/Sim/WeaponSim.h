@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "Sim/FixedMath.h"
 #include "Sim/MoveSim.h"   // Angle16, SimInput, FxVec3, BTN_*
+#include "Sim/Recoil.h"
 
 // 武器の種類ごとの定義（データ）。連射・弾数・リロード・ダメージをまとめる。
 // 武器を増やすときは下の defs 配列に1行足すだけ。シムのコードは変更不要。
@@ -19,8 +20,8 @@ struct WeaponDef
 inline const WeaponDef& GetWeaponDef(uint8_t id)
 {
     static const WeaponDef defs[] = {
-        // 0: ライフル（現行相当。旧 WeaponData の値）
-        { 30, 90, 6, 120, 10, 30 },
+        // 0: ライフル。胴4発・頭2発・頭1発＋胴1発で倒れる（版8。前は胴10・頭30）
+        { 30, 90, 6, 120, 25, 75 },
         // 将来の例) 1: SMG -> { 25, 100, 3, 90, 8, 24 },
     };
     int n = (int)(sizeof(defs) / sizeof(defs[0]));
@@ -37,6 +38,7 @@ struct WeaponState
     uint32_t nextFireTick = 0;    // この tick 以降でないと撃てない
     uint32_t reloadEndTick = 0;   // リロード完了 tick（0 = リロードしていない）
     bool     prevReload = false;  // リロードボタンの立ち上がり検出用
+    uint8_t  recoil = 0;          // 最後に撃った後の、リコイルの進み（8 で1発分。今の値は Recoil::Now で出す）
 };
 
 // weaponId に応じて弾数を初期化する（ラウンド開始・武器切替時に呼ぶ）。
@@ -49,6 +51,7 @@ inline void WeaponInit(WeaponState& w, uint8_t id)
     w.nextFireTick = 0;
     w.reloadEndTick = 0;
     w.prevReload = false;
+    w.recoil = 0;
 }
 
 // 1tick 分の射撃イベント（この tick に発砲が成立したか）。
@@ -56,7 +59,8 @@ inline void WeaponInit(WeaponState& w, uint8_t id)
 struct FireEvent
 {
     bool   fired = false;   // この tick に発砲したか
-    FxVec3 dir{};           // 発砲方向（yaw/pitch から生成、正規化済み）
+    FxVec3 dir{};           // 発砲方向（yaw/pitch とリコイルから生成、正規化済み。ばらつきは入っていない）
+    uint8_t recoil = 0;     // 撃ったときのリコイルの進み
 };
 
 // yaw/pitch から発砲方向ベクトルを作る（決定論・整数三角関数）。
@@ -66,6 +70,16 @@ inline FxVec3 AimDir(Angle16 yaw, Angle16 pitch)
     Fixed cp = FxCos(pitch);
     FxVec3 d{ FxSin(yaw) * cp, FxSin(pitch), FxCos(yaw) * cp };
     return FxNormalize(d);
+}
+
+// 狙った向きに、リコイルとばらつきのずれを足した、弾の飛ぶ向き。上下は真上と真下で止める。
+inline FxVec3 ShotDir(Angle16 yaw, Angle16 pitch, uint8_t recoil, const AimOffset& spread = {})
+{
+    const AimOffset kick = Recoil::At(recoil);
+    int32_t p = (int16_t)pitch + kick.pitch + spread.pitch;
+    if (p > ANGLE_QUARTER) p = ANGLE_QUARTER;
+    if (p < -(int32_t)ANGLE_QUARTER) p = -(int32_t)ANGLE_QUARTER;
+    return AimDir((Angle16)(yaw + kick.yaw + spread.yaw), (Angle16)p);
 }
 
 // 武器状態を 1tick 進める。移動の SimStep と同じく純関数・固定tick。
@@ -103,10 +117,12 @@ inline FireEvent WeaponStep(WeaponState& w, const SimInput& in, uint32_t tick)
     bool shootBtn = (in.buttons & BTN_SHOOT) != 0;
     if (shootBtn && !reloading && w.ammo > 0 && tick >= w.nextFireTick)
     {
-        w.ammo--;
-        w.nextFireTick = tick + d.fireInterval;
         ev.fired = true;
-        ev.dir = AimDir(in.yaw, in.pitch);
+        ev.recoil = Recoil::Now(w.recoil, w.nextFireTick, tick);
+        ev.dir = ShotDir(in.yaw, in.pitch, ev.recoil);
+        w.ammo--;
+        w.recoil = Recoil::Add(ev.recoil);
+        w.nextFireTick = tick + d.fireInterval;
     }
 
     return ev;

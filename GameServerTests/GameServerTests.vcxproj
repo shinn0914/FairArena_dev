@@ -32,6 +32,7 @@
     <ClCompile Include="MatchReportTests.cpp" />
     <ClCompile Include="MatchStatsTests.cpp" />
     <ClCompile Include="MigrateTests.cpp" />
+    <ClCompile Include="MoveSimTests.cpp" />
     <ClCompile Include="RelayTests.cpp" />
     <ClCompile Include="ReplayTests.cpp" />
     <ClCompile Include="RulesTests.cpp" />

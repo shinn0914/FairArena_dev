@@ -269,8 +269,6 @@ void GameScene::SetNetworkCallbacks()
                 // 向きも位置と一緒に渡し、位置と同じ時刻に補間する（step4b）
                 remote->SetNetworkState({ rv.x, rv.y, rv.z }, rv.hp, p.seq, p.serverTick,
                     rv.yaw, (int16_t)rv.pitch);
-                uint16_t ryawRaw = rv.yaw;
-                uint16_t rpitchRaw = rv.pitch;
                 // 相手が発砲したら視覚用の弾を出す（当たり判定はサーバー権威なので見た目のみ）
                 uint8_t rFired = rv.fired;
                 if (rFired && !inInterval)
@@ -278,13 +276,6 @@ void GameScene::SetNetworkCallbacks()
                     remote->OnFired();                 // 射撃モーション
                     auto rp = remote->GetPosition();
                     audio.Play3D("gunshot", { rp.x, rp.y + 1.5f, rp.z }, 1.0f);
-
-                    // Angle16 は uint16 だが pitch は負を取る。sin/cos は周期的なので
-                    // 符号を戻さずそのまま換算しても向きは一致する。
-                    // 式は WeaponSim.h の AimDir と同じ＝サーバーが実際に使ったレイと揃う
-                    float ryaw = ryawRaw * (6.283185307179586f / 65536.0f);
-                    float rpitch = rpitchRaw * (6.283185307179586f / 65536.0f);
-                    float cp = cosf(rpitch);
 
                     // 観戦している人の弾は、自分が撃ったときと同じく画面の銃から出す。
                     // 銃を跳ねさせ、銃口も光らせる
@@ -297,7 +288,7 @@ void GameScene::SetNetworkCallbacks()
                     }
                     world.GetBullets().emplace_back(
                         watched ? MuzzleWorldPos() : DirectX::SimpleMath::Vector3(rp.x, rp.y + 1.5f, rp.z),
-                        DirectX::SimpleMath::Vector3(sinf(ryaw) * cp, sinf(rpitch), cosf(ryaw) * cp),
+                        TracerDir(rv, remote->GetSpeed()),   // リコイルはサーバーのレイと同じ、ばらつきは見た目だけ
                         BULLET_SPEED,
                         watched);       // 観戦している人の弾は、自分の弾と同じく太く描く
                 }
@@ -325,6 +316,7 @@ void GameScene::SetNetworkCallbacks()
                 authW.nextFireTick = p.auth.wNextFireTick;
                 authW.reloadEndTick = p.auth.wReloadEndTick;
                 authW.prevReload = (p.auth.wPrevReload != 0);
+                authW.recoil = p.auth.wRecoil;
 
                 if (resyncPending)
                 {
@@ -373,7 +365,8 @@ void GameScene::SetNetworkCallbacks()
                         && mineW.reserve == authW.reserve
                         && mineW.nextFireTick == authW.nextFireTick
                         && mineW.reloadEndTick == authW.reloadEndTick
-                        && mineW.prevReload == authW.prevReload;
+                        && mineW.prevReload == authW.prevReload
+                        && mineW.recoil == authW.recoil;
                     bool match = !tooOld && moveMatch && wpnMatch;
 
                     if (!match)
@@ -479,7 +472,7 @@ void GameScene::SetNetworkCallbacks()
                 }
                 else
                 {
-                    if (known)
+                    if (known && e.why != 4)   // ばらつく射撃は、はじめから予測していない
                     {
                         hitPred.late++;
                         // 診断用：予測が外れた理由ごとに数える。縁（縮めた分）以外なら、
@@ -990,14 +983,17 @@ void GameScene::Update(float dt, Graphics& g)
             muzzleTimer = MUZZLE_TIME;
             muzzleRoll = (float)(rand() % 628) * 0.01f;
             audio.Play("gunshot", 0.7f);
+            // 走りながら・跳びながらの弾はばらつく。本当の向きはサーバーしか知らないので、曳光弾は見た目だけ
+            const int32_t spread = Spread::Angle(simState);
+            if (spread > 0) fire.dir = ShotDir(in.yaw, in.pitch, fire.recoil, VisualSpread(spread));
             world.GetBullets().emplace_back(
                 MuzzleWorldPos(),
-                camera.GetForward(),
+                ToVector(fire.dir),
                 BULLET_SPEED,
                 true);          // 自分の弾。曳光弾を太く描く
 
             // 当たりの予測。simTick はこの入力の tick 番号（サーバーが fireTick として返す値）
-            PredictHit(simTick, fire);
+            PredictHit(simTick, fire, spread > 0);
         }
     }
     // 補正誤差を指数減衰させ、見た目だけ滑らかに追いつかせる。
@@ -1016,6 +1012,7 @@ void GameScene::Update(float dt, Graphics& g)
     auto p = world.GetPlayerPosition();
     camera.SetPosition({ p.x, p.y + 1.5f, p.z });
     camera.Update(dt);
+    feel.Update(dt, camera, simState, weaponSim, simTick + 1, !selfDown && !inInterval);
 
     // 倒れた後：しばらくは倒れた場所の視点のまま（見回せる）。そのあと味方
     // （4人戦は生きている全員）の目の位置から観戦する。見ていた人が倒れたら次の人へ
@@ -1110,20 +1107,21 @@ void GameScene::Update(float dt, Graphics& g)
     else hpGhost = hpNow;   // 回復・リスポーン時は即追従
 }
 
-void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire)
+void GameScene::PredictHit(uint32_t fireTick, const FireEvent& fire, bool scattered)
 {
     ShotEntry& e = shotLog[fireTick % SHOT_LOG];
     e.tick = fireTick;
     e.predicted = 0;
     e.why = 0;
     e.state = SHOT_PENDING;
+    if (scattered) { e.why = 4; return; }   // 当たりは、サーバーの確定が届いたときに出す（予測の成績にも入れない）
     hitPred.shots++;
 
     // サーバーの FindShotTarget（判定は Fps/ShotJudge と同じ手順を、今この画面に見えている相手に対して行う。
     // サーバーはラグ補償で「撃った側が見ていた位置」へ巻き戻して判定するので、
     // 同じものを見ていることになる。
     // 原点は予測中の自分の目。向きは決定論シムの fire.dir で、サーバーが使う値と同じ
-    // （曳光弾の描画に使うカメラの向きとは、丸めの分だけ違う）
+    // （リコイルも入っている。ばらつく射撃は、上で予測をやめている）
     Fixed eyeY = simState.pos.y;
     eyeY += SimConst::EYE_HEIGHT;
     const float ox = simState.pos.x.ToFloat();
@@ -1349,7 +1347,7 @@ void GameScene::Draw(Graphics& g)
         g.BeginHUD();
 
         DrawAllyMarkers(g);   // ほかの表示より下に敷く
-        if (showGun) g.HudCrosshair();   // 倒れた場所の視点の間は、照準も出さない
+        if (showGun) g.HudCrosshair(feel.CrosshairGap(camera, g.GetAspectRatio()));   // 倒れた場所の視点の間は、照準も出さない
         const float cx = 640.0f, cy = 360.0f;
 
         // ① ヒットマーカー：クロスヘアを囲む4本の斜線

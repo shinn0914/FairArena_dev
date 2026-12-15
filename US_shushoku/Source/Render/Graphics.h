@@ -89,7 +89,8 @@ public:
 
     DirectX::XMFLOAT2 HudMeasure(const std::string& text, float scale = 1.0f);
     void DrawTextUI(const std::string& text, int x, int y);
-    void HudCrosshair();
+    /// @brief 照準。4本の線で、gap は真ん中から線までのすき間（HUD の座標）。走ると開く（Scene/ShotFeel.h）
+    void HudCrosshair(float gap = 4.0f);
 
     void ClearDepth();
 

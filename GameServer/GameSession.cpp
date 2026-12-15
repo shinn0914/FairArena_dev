@@ -16,11 +16,6 @@
 #include <algorithm>
 
 
- /// @brief 胴体被弾時のダメージ量
-static constexpr int BODY_DAMAGE = 10;
-
-/// @brief 頭部被弾時のダメージ量
-static constexpr int HEAD_DAMAGE = 30;
 
 // 下りの遅延キューは GameStatePacket の大きさの枠に入れて運ぶ
 static_assert(sizeof(HitResultPacket) <= sizeof(GameStatePacket), "HitResultPacket must fit DelayedPacket");
@@ -900,7 +895,7 @@ void GameSession::BroadcastGameState(ENetHost* host)
         v.yaw = (uint16_t)lastInput[p].yaw;
         v.pitch = (uint16_t)lastInput[p].pitch;
         v.hp = (uint8_t)(players[p].hp > 0 ? players[p].hp : 0);
-        v.fired = firedFlag[p] ? 1 : 0;
+        v.fired = firedFlag[p];
     }
     // 送るのは人数分だけ。1対1は 107B、4人は 143B
     const size_t wireSize = GameStateWireSize(playerCount);
@@ -942,13 +937,14 @@ void GameSession::BroadcastGameState(ENetHost* host)
         pkt.auth.wReserve = weapon[i].reserve;
         pkt.auth.wWeaponId = weapon[i].weaponId;
         pkt.auth.wPrevReload = weapon[i].prevReload ? 1 : 0;
+        pkt.auth.wRecoil = weapon[i].recoil;
 
         // ATD と NetSim の下り遅延は QueueDown の中で掛かる
         QueueDown(i, &pkt, wireSize, ENET_PACKET_FLAG_UNSEQUENCED, now);
     }
 
     // 全員分のパケットを作り終えてからクリアする
-    for (int i = 0; i < playerCount; ++i) firedFlag[i] = false;
+    for (int i = 0; i < playerCount; ++i) firedFlag[i] = 0;
 }
 
 void GameSession::QueueDown(int i, const void* data, size_t size, uint32_t flags, double nowMs)
@@ -1955,13 +1951,17 @@ void GameSession::TickSim()
                     s.shooter = i;
                     s.eye = simState[i].pos;
                     s.eye.y += SimConst::EYE_HEIGHT;
-                    s.dir = fire.dir;
+                    s.dir = fire.dir;   // リコイルは入っている
+                    // 走りながら・跳びながらの弾はばらつく。乱数は libsodium で引くので、クライアントは先読みできない
+                    const int32_t spread = Spread::Angle(simState[i]);
+                    if (spread > 0)
+                        s.dir = ShotDir(in.yaw, in.pitch, fire.recoil, Spread::Roll(spread, randombytes_random(), randombytes_random()));
                     s.weaponId = weapon[i].weaponId;
                     s.fireTick = nextTick[i];
                     s.viewTick = viewTick[i];
                     s.viewLag = detect[i].viewLag.Lag();
                     s.queueWait = queueWait[i];
-                    firedFlag[i] = true;
+                    firedFlag[i] = (uint8_t)(1 + fire.recoil);
                 }
             }
             else

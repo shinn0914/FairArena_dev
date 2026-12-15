@@ -60,6 +60,7 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Hitbox.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\MoveSim.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\NetRand.h" />
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Recoil.h" />
     <ClInclude Include="$(MSBuildThisFileDirectory)Sim\WeaponSim.h" />
   </ItemGroup>
 </Project>

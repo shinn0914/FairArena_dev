@@ -280,7 +280,7 @@ private:
         return false;
     }
 
-    bool firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか
+    uint8_t firedFlag[MAX_PLAYERS] = {};   ///< 次の配信までに発砲したか。0 は撃っていない、撃ったら 1＋リコイルの進み
 
     // Adaptive Time Delay：交戦中の敵より回線が速い人へ送るもの（GameState など）を遅らせる。
     // step6 で4人向けに作り直した。交戦は敵どうしの2人1組ごとに判定し、

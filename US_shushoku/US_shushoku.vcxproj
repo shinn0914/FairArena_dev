@@ -260,6 +260,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Scene\RangeScene.h" />
     <ClInclude Include="Source\Scene\RecordsScene.h" />
     <ClInclude Include="Source\Scene\ReplayScene.h" />
+    <ClInclude Include="Source\Scene\ShotFeel.h" />
     <ClInclude Include="Source\Scene\TitleEffects.h" />
     <ClInclude Include="Source\Scene\TitleFlags.h" />
     <ClInclude Include="Source\Scene\TitleIntro.h" />

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "Scene/Scene.h"
 #include "Scene/SceneType.h"
+#include "Scene/ShotFeel.h"
 #include "World/World.h"
 #include "World/Camera.h"
 #include "Scene/ResultScene.h"
@@ -121,6 +122,7 @@ private:
     static constexpr float RELAY_SWITCH_SEC = 3.0f;
     bool inInterval = false; ///< ラウンド間インターバル中は入力・移動を凍結する
 
+    ShotFeel feel;                                ///< 視点の跳ねと照準の開き
     float recoilTimer = 0.0f;                     ///< ビューモデルの反動の残り時間(s)
     static constexpr float RECOIL_TIME = 0.08f;   ///< 反動が戻りきるまで(s)
 
@@ -261,7 +263,7 @@ private:
         uint8_t  predicted = 0;  ///< 0 外れ、1 胴、2 頭
         uint8_t  state = SHOT_DONE;
         // --- 診断：サーバーが当たりと確定した射撃を、なぜ外れと予測したか ---
-        uint8_t  why = 0;        ///< 1 余白の分だけ、2 遮蔽、3 元の大きさの箱の外
+        uint8_t  why = 0;        ///< 1 余白の分だけ、2 遮蔽、3 元の大きさの箱の外、4 ばらつくので予測していない
         uint32_t view = 0;       ///< この入力で送った「画面に出していた tick」（1/256 tick 単位）
         float    tx = 0, ty = 0, tz = 0;   ///< 予測に使った相手の位置
         float    ex = 0, ey = 0, ez = 0;   ///< 予測に使った目の位置
@@ -284,7 +286,8 @@ private:
     HitPredStats hitPred;
     /// @brief この画面での射撃を、サーバーと同じやり方で判定し、
     ///        当たっていればすぐにヒットマーカーを出す。
-    void PredictHit(uint32_t fireTick, const FireEvent& fire);
+    /// @param scattered ばらつく射撃（走りながら・跳びながら）。どこへ飛ぶかはサーバーしか知らないので、予測しない
+    void PredictHit(uint32_t fireTick, const FireEvent& fire, bool scattered);
 
     float footTimerOwn = 0.0f;    ///< 自分の足音インターバル
     float footTimerRemote[MAX_PLAYERS] = {}; ///< 相手の足音インターバル（席ごと）

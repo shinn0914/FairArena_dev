@@ -75,7 +75,11 @@ static constexpr double   BOT_AIM_ERROR = 0.12;
 static constexpr uint32_t BOT_AIM_DRIFT_TICKS = 20;   ///< 狙いのずれの行き先を引き直すまでの tick 数
 static constexpr double   BOT_AIM_FOLLOW = 0.15;      ///< 1 tick で行き先へ寄せる割合（20 tick で 96%）
 static constexpr uint32_t BOT_STRAFE_TICKS = 40;     ///< 横移動の向きを変えるまでの tick 数
-static constexpr uint32_t BOT_FIRE_TICKS = 24;     ///< 次に撃つまでの tick 数
+/// 次に撃つまでの tick 数。1発のダメージを 10 から 25 に上げたので（版8）、止まった相手を倒すまでの時間が
+/// 前と同じになるよう 24 から延ばした
+static constexpr uint32_t BOT_FIRE_TICKS = 72;
+/// 撃つ前に足を止める tick 数。走りながらだと弾がばらつくので（版8）、まっすぐ撃てる速さまで落ちる 9 tick より長くする
+static constexpr uint32_t BOT_STOP_TICKS = 11;
 static constexpr double   DEMO_REQUEUE_MS = 2000.0; ///< 並び直す前に待つ時間
 /// 試合の途中で切れたとき、つながらなければつなぎ直す間隔と、サーバーの猶予より長く粘る分。
 /// どちらもクライアントの RECONNECT_INTERVAL・RECONNECT_MARGIN と同じ（試合が終わったと決めるのはサーバー）
@@ -1099,6 +1103,14 @@ int main(int argc, char** argv)
                             {
                                 buttons |= BTN_SHOOT; b.fireCooldown = BOT_FIRE_TICKS;
                             }
+
+                            // 止まってから撃つ。撃つ tick も、動くキーは離したまま。
+                            // 敵が見えない間は残りを足を止める分より減らさず、見えたとたんに走りながら撃たないようにする
+                            const bool canShoot = dist < 25.0f && clear;
+                            if (!canShoot && b.fireCooldown < BOT_STOP_TICKS) b.fireCooldown = BOT_STOP_TICKS;
+                            const bool stopping = canShoot && b.myAmmo > 0 && b.fireCooldown < BOT_STOP_TICKS;
+                            if (stopping || (buttons & BTN_SHOOT))
+                                buttons &= (uint8_t)~(BTN_FWD | BTN_BACK | BTN_LEFT | BTN_RIGHT);
                         }
                     }
                     else

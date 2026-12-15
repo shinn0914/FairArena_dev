@@ -425,6 +425,9 @@
     <ClInclude Include="Source\Scene\RangeScene.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Scene\ShotFeel.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="Shaders\BillboardPS.hlsl">

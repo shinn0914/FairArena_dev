@@ -111,5 +111,8 @@
     <ClInclude Include="$(MSBuildThisFileDirectory)Net\ReplayFile.h">
       <Filter>Net</Filter>
     </ClInclude>
+    <ClInclude Include="$(MSBuildThisFileDirectory)Sim\Recoil.h">
+      <Filter>Sim</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

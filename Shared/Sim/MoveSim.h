@@ -58,8 +58,16 @@ namespace SimConst
 {
     constexpr Fixed DT = Fixed::FromRatio(1, 60);
     constexpr Fixed MOVESPEED = Fixed::FromInt(10);    // 16 → 10
-    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(400);   // = 10 × 40
-    constexpr Fixed FRICTION = Fixed::FromInt(40);    // 据え置き
+    // 止まって撃つ撃ち合いにするための2つ（版8）。前の 400 と 40 では、離しても 2 tick で止まり、
+    // 反対のキーを押すと 1 tick で逆へ走り出すので、逆キーで止まる意味が無かった。
+    // 今は、最高速から 30% を下回るまで、離すと 9 tick（150ms）、反対のキーなら 2 tick（33ms）
+    constexpr Fixed MOVE_ACCEL = Fixed::FromInt(150);
+    constexpr Fixed FRICTION = Fixed::FromInt(8);
+    /// @brief これより遅いときは、この速さのつもりで摩擦を掛ける。摩擦は速さに比例するので、
+    ///        これが無いと最後がいつまでも滑って止まりきらない
+    constexpr Fixed STOP_SPEED = Fixed::FromInt(3);
+    /// @brief 撃った弾がまっすぐ飛ぶ速さの上限（最高速の 30%）。これより速いとばらつく（Sim/Recoil.h）
+    constexpr Fixed ACCURATE_SPEED = Fixed::FromInt(3);
     constexpr Fixed JUMP = Fixed::FromInt(11);   // 9 → 11
     constexpr Fixed GRAVITY = Fixed::FromInt(-60);  // 据え置き
     constexpr Fixed MAX_FALL = Fixed::FromInt(-40);   // -20 → -40
@@ -109,8 +117,19 @@ inline void SimStep(SimState& s, const SimInput& in, const SimWorld& w)
     // ACCEL×(1−FRICTION×DT)÷FRICTION になり、設定値の 1/3 しか出ない。
     if (s.onGround)
     {
-        s.vel.x -= s.vel.x * FRICTION * DT;
-        s.vel.z -= s.vel.z * FRICTION * DT;
+        const Fixed speed = FxLength({ s.vel.x, FX_ZERO, s.vel.z });
+        const Fixed drop = (speed < STOP_SPEED ? STOP_SPEED : speed) * FRICTION * DT;   // この tick で落とす速さ
+        if (speed <= drop)
+        {
+            s.vel.x = FX_ZERO;
+            s.vel.z = FX_ZERO;
+        }
+        else
+        {
+            const Fixed keep = (speed - drop) / speed;
+            s.vel.x = s.vel.x * keep;
+            s.vel.z = s.vel.z * keep;
+        }
     }
     s.vel.x += dir.x * MOVE_ACCEL * DT;
     s.vel.z += dir.z * MOVE_ACCEL * DT;

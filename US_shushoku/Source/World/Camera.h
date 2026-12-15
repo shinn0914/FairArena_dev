@@ -23,6 +23,8 @@ public:
     DirectX::XMMATRIX GetProjectionMatrixFov(float aspect, float fovDegrees) const;
     /// @brief 視点の向きを直接設定する。ラウンド開始時に相手へ正対させるのに使う。
     void SetLook(float yawRadians, float pitchRadians);
+    /// @brief 撃ったときの視点の跳ね。見える絵だけを動かし、狙い（GetForward）は動かさない。
+    void SetViewKick(float yawRadians, float pitchRadians) { kickYaw = yawRadians; kickPitch = pitchRadians; }
 
     //セッター
     void SetPosition(const DirectX::SimpleMath::Vector3& pos);
@@ -52,6 +54,8 @@ private:
 
     float yaw = 0.0f;
     float pitch = 0.0f;
+    float kickYaw = 0.0f;     ///< 視点の跳ね（SetViewKick）
+    float kickPitch = 0.0f;
 
     // 前フレームマウス座標
     POINT previousMouse{};

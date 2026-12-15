@@ -28,6 +28,7 @@ void RunMatchReportTests(Test::Result& r);
 void RunDetectorTests(Test::Result& r);
 void RunMatchStatsTests(Test::Result& r);
 void RunReplayTests(Test::Result& r);
+void RunMoveSimTests(Test::Result& r);
 
 int main()
 {
@@ -53,6 +54,7 @@ int main()
     RunDetectorTests(r);
     RunMatchStatsTests(r);
     RunReplayTests(r);
+    RunMoveSimTests(r);
 
     std::printf("[Test] ok=%d ng=%d\n", r.pass, r.fail);
     return (r.fail == 0) ? 0 : 1;

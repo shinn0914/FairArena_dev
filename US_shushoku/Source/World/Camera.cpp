@@ -1,6 +1,7 @@
 ﻿#include "World/Camera.h"
 #include"App/Input.h"
 #include"App/GameSettings.h"
+#include <algorithm>
 
 using namespace DirectX;
 
@@ -69,11 +70,15 @@ XMMATRIX Camera::GetViewMatrix() const
     XMVECTOR eye =
         XMLoadFloat3(&position);
 
+    // 撃ったときの跳ねを足す。真上を越えると絵がひっくり返るので、Update と同じところで止める
+    const float viewYaw = yaw + kickYaw;
+    const float viewPitch = (std::min)(pitch + kickPitch, XM_PIDIV2 - 0.01f);
+
     XMVECTOR forward =
         XMVectorSet(
-            cosf(pitch) * sinf(yaw),
-            sinf(pitch),
-            cosf(pitch) * cosf(yaw),
+            cosf(viewPitch) * sinf(viewYaw),
+            sinf(viewPitch),
+            cosf(viewPitch) * cosf(viewYaw),
             0.0f);
 
     XMVECTOR focus =

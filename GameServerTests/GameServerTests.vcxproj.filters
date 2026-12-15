@@ -35,6 +35,7 @@
     <ClCompile Include="..\GameServer\Replay\ReplayWriter.cpp">
       <Filter>GameServer</Filter>
     </ClCompile>
+    <ClCompile Include="MoveSimTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

@@ -4,6 +4,7 @@
  */
 #pragma once
 #include <cstdint>
+#include <string>
 #include "Scene/Scene.h"
 #include "Scene/SceneType.h"
 #include "World/World.h"
@@ -36,6 +37,12 @@ public:
     void Draw(Graphics& g) override;
     bool IsFinished() const override { return finished; }
     SceneType GetNextScene() const override { return SceneType::Title; }
+
+    /// @brief マッチングを待つ間に使うとき（MatchmakingScene が持って、毎フレーム呼ぶ）。
+    ///        上の真ん中にこの文（「探しています」）を出し、設定画面のボタンを「マッチングをやめる」にする
+    /// @param text  出す文
+    /// @param dots  文の後ろに付ける点の数（0〜3。探している途中だと分かるように増やす）
+    void SetBanner(const std::string& text, int dots);
 
 private:
     /// @brief 的の1体
@@ -96,4 +103,6 @@ private:
     uint32_t prevReloadEnd = 0;   ///< 前の tick の reloadEndTick。リロードの音を1回だけ鳴らす
     bool  prevReset = true;       ///< F5 を押した瞬間だけ記録を消すため
     bool  finished = false;
+    std::string banner;           ///< マッチングを待つ間、上に出す文。空なら出さない（タイトルから入ったとき）
+    int   bannerDots = 0;         ///< banner の後ろに付ける点の数
 };

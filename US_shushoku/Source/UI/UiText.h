@@ -477,4 +477,9 @@ namespace UiText
     inline std::string RangeHits(int hits, int shots) { return "命中 " + std::to_string(hits) + " / " + std::to_string(shots) + RangePercent(hits, shots); }
     inline std::string RangeHeads(int heads, int hits) { return "HS " + std::to_string(heads) + RangePercent(heads, hits); }
     inline std::string RangeKills(int kills) { return "キル " + std::to_string(kills); }
+
+    // ---- マッチングを待つ間の射撃場。マッチングの画面で F を押すと入る。探すのは裏で続く ----
+    constexpr const char* SEARCH_RANGE = "F：射撃場で待つ（探すのは続きます）";   // マッチングの画面の案内
+    constexpr const char* RANGE_STOP = "マッチングをやめる";   // 待っている間の、ESC の設定画面のボタン
+    constexpr const char* RANGE_HINT_WAIT = "F5：記録を消す / ESC：オプション・マッチングをやめる";
 }

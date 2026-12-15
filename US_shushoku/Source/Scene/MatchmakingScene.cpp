@@ -3,9 +3,13 @@
  * @brief MatchmakingScene：相手を探し、ゲームサーバーに繋ぐか、タイトルへ戻る。
  */
 #include "Scene/MatchmakingScene.h"
+#include "Scene/RangeScene.h"
+#include "Scene/TitleSounds.h"
 #include "Render/Graphics.h"
 #include "App/Input.h"
 #include "App/Debug.h"
+#include "App/AudioManager.h"
+#include "App/PerfLog.h"
 #include "Network/SessionStore.h"
 #include "Network/RelayRoute.h"
 #include "Network/PlayerAccount.h"
@@ -16,9 +20,11 @@
 MatchmakingScene::MatchmakingScene(
     Graphics& graphics,
     NetworkManager& net,
+    AudioManager& audioRef,
     const std::string& serverIp,
     GameMode m)
     : network(net)
+    , audio(audioRef)
     , serverIp(serverIp)
     , mode(m)
     , state(MatchmakingState::Idle)
@@ -39,7 +45,46 @@ MatchmakingScene::MatchmakingScene(
         };
 }
 
+// RangeScene の中身が要るので、ヘッダーではなくここに書く
+MatchmakingScene::~MatchmakingScene() = default;
+
 void MatchmakingScene::Update(float dt, Graphics& g)
+{
+    // 待っている間は、F で射撃場に入れる。探すのは裏で続ける（ロビーとのやり取りは、UpdateState が今までどおり回す）
+    const bool waiting = state == MatchmakingState::Ticket || state == MatchmakingState::Searching;
+    const bool rangeKey = Input::KeyDown('F') && GetForegroundWindow() == Input::GetWindow();
+    if (waiting && !range && rangeKey && !prevRangeKey)
+    {
+        audio.StopMusic(TitleSounds::MUSIC_FADE_OUT);   // タイトルの曲は、射撃場に入ったら下げて止める
+        range = std::make_unique<RangeScene>(g, audio);
+        Debug::Log("[MatchmakingScene] waiting in the range");
+    }
+    prevRangeKey = rangeKey;
+
+    UpdateState(dt);
+
+    if (!range) return;
+    // 射撃場は、待っている間だけ。決まった・やめた・失敗したら、ここで片づける。
+    // 次の画面（GameScene）ができてから消えると、GameScene が掛けたマウスの固定を外してしまう
+    if (finished || (state != MatchmakingState::Ticket && state != MatchmakingState::Searching))
+    {
+        const double start = PerfLog::NowMs();
+        range.reset();
+        PerfLog::Took("射撃場を片づける", PerfLog::NowMs() - start);
+        return;
+    }
+    range->SetBanner(WaitingText(), (int)elapsed % 4);
+    range->Update(dt, g);
+}
+
+std::string MatchmakingScene::WaitingText() const
+{
+    // 参加券を待つ間（B2c）も同じ並びで出し、文だけ替える（すぐ終わるので、画面が跳ねないように）
+    return (state == MatchmakingState::Ticket)
+        ? std::string(UiText::ModeName(mode)) + "：" + UiText::TICKET_WAITING : UiText::SearchingFor(mode);
+}
+
+void MatchmakingScene::UpdateState(float dt)
 {
     switch (state)
     {
@@ -60,7 +105,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
     {
         // 参加券を待つ（B2c）。もらえたら付けて並ぶ。試合中と断られたら並ばない。ほかの理由・待ちすぎはゲストで探す
         ticketElapsed += dt;
-        if (Input::KeyDown(VK_ESCAPE))
+        // 射撃場にいる間は、ESC は設定画面を開く。やめるのは、その中の「マッチングをやめる」
+        if (range ? range->IsFinished() : Input::KeyDown(VK_ESCAPE))
         {
             toTitle = true;
             finished = true;
@@ -108,7 +154,8 @@ void MatchmakingScene::Update(float dt, Graphics& g)
         elapsed += dt;
         // ESC：探すのをやめてタイトルへ戻る。これが無いと、相手がいないときに
         // 探している画面のまま抜け出せなかった。
-        if (Input::KeyDown(VK_ESCAPE))
+        // 射撃場にいる間は、ESC は設定画面を開く。やめるのは、その中の「マッチングをやめる」
+        if (range ? range->IsFinished() : Input::KeyDown(VK_ESCAPE))
         {
             matchClient.Disconnect();
             network.DestroyMatchmakingHost();
@@ -265,6 +312,12 @@ void MatchmakingScene::Update(float dt, Graphics& g)
 void MatchmakingScene::Draw(Graphics& g)
 {
     using namespace UiParts;
+    // 射撃場で待っている間は、射撃場が画面を描く（「探しています」は射撃場の上に出る）
+    if (range)
+    {
+        range->Draw(g);
+        return;
+    }
     g.BeginHUD();
 
     switch (state)
@@ -279,9 +332,7 @@ void MatchmakingScene::Draw(Graphics& g)
         // 頭に、選んだモードを付ける（「1対1：対戦相手を探しています...」）
         const float scale = 1.3f;
         int dots = (int)elapsed % 4;
-        // 参加券を待つ間（B2c）も同じ並びで出し、文だけ替える（すぐ終わるので、画面が跳ねないように）
-        const std::string text = (state == MatchmakingState::Ticket)
-            ? std::string(UiText::ModeName(mode)) + "：" + UiText::TICKET_WAITING : UiText::SearchingFor(mode);
+        const std::string text = WaitingText();
         std::string full = text + "...";
         float left = (SCREEN_W - g.HudMeasure(full, scale).x) * 0.5f;
         g.HudText(text + std::string(dots, '.'), left, 110.0f,
@@ -297,6 +348,8 @@ void MatchmakingScene::Draw(Graphics& g)
         if (RelayRoute::UseRelay(RelayRoute::Target::Lobby))
             CenterText(g, switchedToRelay ? UiText::RELAY_SWITCHING : UiText::RELAY_ACTIVE,
                 612.0f, Rgba(0.55f, 0.8f, 1.0f, 1.0f), 0.6f);
+        // 待っている間に射撃場へ入れることを伝える
+        CenterText(g, UiText::SEARCH_RANGE, 652.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), 0.6f);
         break;
     }
     case MatchmakingState::Found:

@@ -114,6 +114,13 @@ RangeScene::~RangeScene()
     Input::SetWantCapture(false);   // タイトルではカーソルを返す
 }
 
+void RangeScene::SetBanner(const std::string& text, int dots)
+{
+    banner = text;
+    bannerDots = dots;
+    options.SetLeaveLabel(UiText::RANGE_STOP);   // 「タイトルへ戻る」の代わりに「マッチングをやめる」
+}
+
 void RangeScene::ResetStats()
 {
     shots = hits = heads = kills = 0;
@@ -432,8 +439,18 @@ void RangeScene::Draw(Graphics& g)
     g.HudText(UiText::RangeHeads(heads, hits), PANEL_X + 16.0f, PANEL_Y + 102.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
     g.HudText(UiText::RangeKills(kills), PANEL_X + 16.0f, PANEL_Y + 142.0f, Rgba(1.0f, 1.0f, 1.0f, 1.0f), 0.6f);
 
+    // マッチングを待つ間：上の真ん中に「探しています」を出す。点の数で幅が変わらないように、点3つの幅で左端を決める
+    if (!banner.empty())
+    {
+        const float scale = 0.6f;
+        const float tw = g.HudMeasure(banner + "...", scale).x;
+        const float left = (SCREEN_W - tw) * 0.5f;
+        g.HudRect(left - 24.0f, 12.0f, tw + 48.0f, 44.0f, Rgba(0.0f, 0.0f, 0.0f, 0.55f));
+        g.HudText(banner + std::string(bannerDots, '.'), left, 16.0f, Rgba(1.0f, 0.85f, 0.4f, 1.0f), scale);
+    }
+
     // 下の案内
-    CenterText(g, UiText::RANGE_HINT, 676.0f, Rgba(0.7f, 0.72f, 0.78f, 1.0f), 0.5f);
+    CenterText(g, banner.empty() ? UiText::RANGE_HINT : UiText::RANGE_HINT_WAIT, 676.0f, Rgba(0.7f, 0.72f, 0.78f, 1.0f), 0.5f);
 
     options.Draw(g);
     g.EndHUD();

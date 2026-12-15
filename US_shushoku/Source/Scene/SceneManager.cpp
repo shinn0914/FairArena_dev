@@ -104,7 +104,7 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
         break;
     }
     case SceneType::Matchmaking:
-        currentScene = std::make_unique<MatchmakingScene>(g, *network, serverIp, selectedMode);
+        currentScene = std::make_unique<MatchmakingScene>(g, *network, audio, serverIp, selectedMode);
         break;
     case SceneType::Game:
         audio.StopMusic(TitleSounds::MUSIC_FADE_OUT);   // タイトルの曲は、試合に入ったら下げて止める

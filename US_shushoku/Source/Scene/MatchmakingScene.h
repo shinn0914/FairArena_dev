@@ -12,8 +12,11 @@
 #include "UI/UiParts.h"
 #include <string>
 #include <cstdint>
+#include <memory>
 
 class Graphics;
+class AudioManager;
+class RangeScene;
 
 /**
  * @enum MatchmakingState
@@ -41,10 +44,12 @@ public:
      * @brief コンストラクタ。
      * @param graphics  描画
      * @param net       NetworkManager。ゲームサーバーに繋ぐのに使う
+     * @param audio     音。待っている間の射撃場で使う
      * @param serverIp  マッチングサーバーとゲームサーバーの住所
      * @param mode      並ぶモード（タイトルで選んだもの）
      */
-    MatchmakingScene(Graphics& graphics, NetworkManager& net, const std::string& serverIp, GameMode mode);
+    MatchmakingScene(Graphics& graphics, NetworkManager& net, AudioManager& audio, const std::string& serverIp, GameMode mode);
+    ~MatchmakingScene();
 
     void Update(float dt, Graphics& g) override;
     void Draw(Graphics& g) override;
@@ -54,6 +59,10 @@ public:
     SceneType GetNextScene() const override;
 
 private:
+    /// @brief 探す流れを1フレーム進める（参加券 → ロビー → 列 → 決まる・失敗）。射撃場にいても同じに回す
+    void UpdateState(float dt);
+    /// @brief 待っている間に出す文（「1対1：対戦相手を探しています」。参加券を待つ間は別の文）
+    std::string WaitingText() const;
     /// @brief マッチングサーバーに繋ぎ始める（待たない。並ぶのは握手が済んでから）。
     void StartMatching();
     /// @brief ロビーとの握手を待つ。済んだら並ぶ。UDP で3秒つながらなければ中継へ切り替え、
@@ -77,6 +86,10 @@ private:
     FailReason FailFromReject() const;
 
     NetworkManager& network;
+    AudioManager& audio;
+    /// @brief 待っている間の射撃場。F を押すと作り、決まった・やめた・失敗したら消す。無ければ今までの画面
+    std::unique_ptr<RangeScene> range;
+    bool prevRangeKey = true;   ///< F を押した瞬間だけ射撃場に入るため
     MatchmakingClient matchClient;
     std::string       serverIp;
     GameMode          mode;   ///< 並ぶモード

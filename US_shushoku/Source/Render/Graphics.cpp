@@ -11,6 +11,7 @@
 #include"App/DevTools.h"
 #include"App/PerfLog.h"
 #include<unordered_set>
+#include<dxgi1_6.h>
 
 Graphics::~Graphics()
 {
@@ -56,9 +57,24 @@ bool Graphics::Initialize(HWND hwnd)
     // DirectX11初期化
     // ========================================
 
+    // GPU が2つある機械（内蔵と外付けを持つノート PC）では、性能の高い方を選ぶ。
+    // 何も指定しないと1番目（多くは内蔵）で動き、描画が画面の速さに間に合わない。
+    // 選べなければ（古い Windows など）今までどおり既定の GPU で作る
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+    {
+        Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
+        if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory6.GetAddressOf()))))
+        {
+            if (FAILED(factory6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+                IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()))))
+                adapter.Reset();
+        }
+    }
+
+    // アダプターを渡すときは、種類を UNKNOWN にする決まり（HARDWARE のままだと失敗する）
     HRESULT hr = D3D11CreateDeviceAndSwapChain(
-        nullptr,
-        D3D_DRIVER_TYPE_HARDWARE,
+        adapter.Get(),
+        adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE,
         nullptr,
         0,
         nullptr,
@@ -80,6 +96,20 @@ bool Graphics::Initialize(HWND hwnd)
         Microsoft::WRL::ComPtr<IDXGIFactory> factory;
         if (SUCCEEDED(swapChain->GetParent(__uuidof(IDXGIFactory), (void**)factory.GetAddressOf())))
             factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+    }
+
+    // どの GPU で動いているかを覚える。重さを測るとき、内蔵と外付けを取り違えないようにログへ出す
+    {
+        Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
+        Microsoft::WRL::ComPtr<IDXGIAdapter> used;
+        DXGI_ADAPTER_DESC desc = {};
+        if (SUCCEEDED(device.As(&dxgiDevice)) && SUCCEEDED(dxgiDevice->GetAdapter(used.GetAddressOf()))
+            && SUCCEEDED(used->GetDesc(&desc)))
+        {
+            char name[256] = {};
+            WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name) - 1, nullptr, nullptr);
+            adapterName = name;
+        }
     }
 
     // バックバッファ・深度バッファ・ビューポート（大きさが変わったら ResizeIfNeeded で作り直す）

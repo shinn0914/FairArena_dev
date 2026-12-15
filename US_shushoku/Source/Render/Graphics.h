@@ -100,6 +100,8 @@ public:
     void SetVsync(bool on) { vsync = on; }
     /// @brief 前のフレームの表示（Present）で待った時間（ミリ秒）。描画の時間から引くのに使う
     double GetPresentMs() const { return presentMs; }
+    /// @brief 描画に使っている GPU の名前（例：NVIDIA GeForce RTX 3050）。取れなければ空
+    const std::string& GetAdapterName() const { return adapterName; }
 
     // ========================================
     // ConstantBuffer
@@ -214,6 +216,7 @@ private:
 
     bool   vsync = true;        ///< 垂直同期。重さを測るときだけ切る（--novsync）
     double presentMs = 0.0;     ///< 前のフレームの表示（Present）で待った時間
+    std::string adapterName;    ///< 描画に使っている GPU の名前
 
 };
 

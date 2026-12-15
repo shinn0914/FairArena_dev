@@ -122,6 +122,7 @@ bool Application::Initialize(HINSTANCE hInstance)
 #endif
 
     Debug::Log("接続先サーバー: " + serverIp);
+    PerfLog::Line("[Perf] GPU: " + graphics.GetAdapterName());   // 内蔵か外付けかで数字が大きく変わる
     RelayRoute::Configure(forceRelay, proxy);
     // 設定画面の「通信の経路」（N2b）。自動なら UDP から試す
     RelayRoute::SetAlwaysRelay(GameSettings::Get().netRoute == GameSettings::ROUTE_ALWAYS_RELAY);

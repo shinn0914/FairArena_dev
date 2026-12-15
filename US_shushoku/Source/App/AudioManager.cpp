@@ -30,6 +30,14 @@ bool AudioManager::Initialize()
     return true;
 }
 
+AudioManager::~AudioManager()
+{
+    // 鳴っている途中の効果音（Play の1回きりの音。銃声は 1.4秒ある）を残したまま SoundEffect を消すと、
+    // 音のスレッドが「鳴り終わった」と知らせる先がもう無く、読み取りアクセス違反で落ちる。
+    // 先にエンジンを止めると知らせが来なくなるので、後はメンバーの順（曲 → 効果音 → エンジン）で消してよい
+    if (engine) engine->Suspend();
+}
+
 void AudioManager::Update(float dt)
 {
     if (!engine) return;

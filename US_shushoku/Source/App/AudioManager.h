@@ -15,6 +15,9 @@
 class AudioManager
 {
 public:
+    /// @brief 音のエンジンを先に止めてから、音を消す（鳴っている途中の効果音を残したまま消すと落ちる）
+    ~AudioManager();
+
     bool Initialize();
     /// @brief 毎フレーム呼ぶ。デバイスロストの検知と、曲の音量を少しずつ変えるのも行う。
     void Update(float dt);

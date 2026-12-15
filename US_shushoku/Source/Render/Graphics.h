@@ -96,6 +96,11 @@ public:
 
     void EndFrame();
 
+    /// @brief 垂直同期を切り替える。切ると、フレームの間隔がそのまま1フレームに掛かる時間になる（重さの計測用）
+    void SetVsync(bool on) { vsync = on; }
+    /// @brief 前のフレームの表示（Present）で待った時間（ミリ秒）。描画の時間から引くのに使う
+    double GetPresentMs() const { return presentMs; }
+
     // ========================================
     // ConstantBuffer
     // GPUへ行列を送る
@@ -206,6 +211,9 @@ private:
 
     bool shadowPass = false;
     static constexpr UINT SHADOW_SIZE = 2048;
+
+    bool   vsync = true;        ///< 垂直同期。重さを測るときだけ切る（--novsync）
+    double presentMs = 0.0;     ///< 前のフレームの表示（Present）で待った時間
 
 };
 

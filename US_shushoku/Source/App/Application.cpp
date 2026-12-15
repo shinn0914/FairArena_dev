@@ -13,6 +13,7 @@
 #include"Network/PlayerAccount.h"
 #include"Network/ReplayData.h"
 #include"App/DevTools.h"
+#include"App/PerfLog.h"
 #include <string>
 #include <cctype>
 
@@ -53,6 +54,7 @@ bool Application::AlreadyRunning()
 
 bool Application::Initialize(HINSTANCE hInstance)
 {
+    PerfLog::Scope perf("起動（Initialize の合計）");
     enet_initialize();
 
     GameSettings::Get().Load();   // 感度・音量を前回の値に戻す
@@ -94,6 +96,10 @@ bool Application::Initialize(HINSTANCE hInstance)
         // 試験用：直接の UDP が届かない回線のまね（lobby・game・all）。自動で中継へ切り替わるのを確かめる（N2b）
         if (a.rfind("--block-udp=", 0) == 0) { RelayRoute::SetTestBlockUdp(a.substr(12)); continue; }
         if (a.rfind("--replay=", 0) == 0) { replayFile = a.substr(9); continue; }   // リプレイを開く（R3c）
+        // 重さを測る：フレームの時間を1秒ごとにファイルへ書く
+        if (a.rfind("--perf=", 0) == 0) { PerfLog::Enable(a.substr(7)); continue; }
+        // 垂直同期を切る。フレームの間隔が、そのまま1フレームに掛かる時間になる
+        if (a == "--novsync") { graphics.SetVsync(false); continue; }
         serverIp = a;
     }
 #else
@@ -108,6 +114,9 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a.rfind("--proxy=", 0) == 0) { proxy = a.substr(8); continue; }
         // 製品でも使う：管理ページで落としたリプレイを開く（R3c）
         if (a.rfind("--replay=", 0) == 0) { replayFile = a.substr(9); continue; }
+        // 製品でも使う：重さを測るときは Release で動かす
+        if (a.rfind("--perf=", 0) == 0) { PerfLog::Enable(a.substr(7)); continue; }
+        if (a == "--novsync") { graphics.SetVsync(false); continue; }
         serverIp = a;
 }
 #endif
@@ -182,8 +191,13 @@ int Application::Run()
         }
 
         timer.Update();
+        // 重さの計測（--perf=）。更新と描画の時間を分けて数える。表示の待ちは描画から除く
+        const double perfStart = PerfLog::NowMs();
         Update();
+        const double perfUpdated = PerfLog::NowMs();
         Render();
+        const double perfPresent = graphics.GetPresentMs();
+        PerfLog::AddFrame(perfUpdated - perfStart, PerfLog::NowMs() - perfUpdated - perfPresent, perfPresent);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "World/Block.h"
 #include "World/Player.h"
 #include "App/Debug.h"
+#include "App/PerfLog.h"
 #include "Render/Billboard.h"
 
 using namespace DirectX::SimpleMath;
@@ -24,6 +25,8 @@ namespace
 
 void World::Initialize(Graphics& graphics, int remoteCount)
 {
+    const double perfStart = PerfLog::NowMs();   // 読み込みの時間を測る（床と壁・相手の模型）
+
     // 地面
     for (int z = -10; z < 10; z++)
         for (int x = -10; x < 10; x++)
@@ -51,11 +54,16 @@ void World::Initialize(Graphics& graphics, int remoteCount)
             blocks.push_back(std::make_unique<Block>(
                 graphics, -20.0f, (float)y * 2.0f, (float)z * 2.0f));
 
+    const double perfBlocks = PerfLog::NowMs();
+
     // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
     player = std::make_unique<Player>();
     for (int i = 0; i < remoteCount && i < MAX_PLAYERS; ++i)
         remotePlayers[i] = std::make_unique<RemotePlayer>(graphics, 0.0f, 0.0f, 0.0f);
     player->SetPosition(0.0f, 10.0f, 0.0f);
+
+    PerfLog::Took("World 床と壁", perfBlocks - perfStart);
+    PerfLog::Took("World 相手の模型", PerfLog::NowMs() - perfBlocks);
 }
 
 void World::SetPlayerSpawn(float x, float z)

@@ -219,6 +219,8 @@
     <ClCompile Include="Source\Scene\RecordsScene.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Network\ReplayData.cpp" />
+    <ClCompile Include="Source\Scene\ReplayScene.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\App\Application.h">
@@ -403,6 +405,11 @@
     </ClInclude>
     <ClInclude Include="Source\Scene\RecordsScene.h">
       <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Network\ReplayData.h" />
+    <ClInclude Include="Source\Scene\ReplayScene.h" />
+    <ClInclude Include="Source\App\PerfLog.h">
+      <Filter>Source\App</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

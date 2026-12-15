@@ -18,6 +18,7 @@
 #include"Net/TickClock.h"
 #include"UI/UiText.h"
 #include"App/GameSettings.h"
+#include"App/PerfLog.h"
 #include<cmath>
 #include<cctype>
 
@@ -38,8 +39,11 @@ GameScene::GameScene(Graphics& graphics, NetworkManager& net, AudioManager& audi
     const std::string& ip, bool resume, GameMode resumeMode)
     : network(net), audio(audioRef), serverIp(ip)
 {
+    PerfLog::Scope perf("GameScene を作る（合計）");   // 試合が始まるまでの読み込みの時間
     world.Initialize(graphics);
+    const double perfGun = PerfLog::NowMs();
     viewModel.Load(graphics, "assets/Gun_model/OBJ/AssaultRifle_1.obj");
+    PerfLog::Took("GameScene 手元の銃", PerfLog::NowMs() - perfGun);
     Billboard::Initialize(graphics);
     Sky::Initialize(graphics);
 

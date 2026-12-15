@@ -9,6 +9,7 @@
 #include "imgui_impl_win32.h"
 #include"Render/ShaderUtil.h"
 #include"App/DevTools.h"
+#include"App/PerfLog.h"
 #include<unordered_set>
 
 Graphics::~Graphics()
@@ -875,5 +876,7 @@ void Graphics::EndFrame()
     // バックバッファ表示
     // ========================================
 
-    swapChain->Present(1, 0);
+    const double before = PerfLog::NowMs();
+    swapChain->Present(vsync ? 1 : 0, 0);
+    presentMs = PerfLog::NowMs() - before;
 }

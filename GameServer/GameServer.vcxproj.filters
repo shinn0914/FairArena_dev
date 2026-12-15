@@ -7,8 +7,15 @@
     <ClCompile Include="Rules\RoundRules.cpp">
       <Filter>Rules</Filter>
     </ClCompile>
-    <ClCompile Include="Fps\ShotJudge.cpp" />
-    <ClCompile Include="Fps\Detector.cpp" />
+    <ClCompile Include="Fps\ShotJudge.cpp">
+      <Filter>Fps</Filter>
+    </ClCompile>
+    <ClCompile Include="Fps\Detector.cpp">
+      <Filter>Fps</Filter>
+    </ClCompile>
+    <ClCompile Include="Replay\ReplayWriter.cpp">
+      <Filter>Replay</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameSession.h" />
@@ -20,13 +27,28 @@
     <ClInclude Include="Rules\RoundRules.h">
       <Filter>Rules</Filter>
     </ClInclude>
-    <ClInclude Include="Fps\ShotJudge.h" />
-    <ClInclude Include="Fps\Detector.h" />
-    <ClInclude Include="Fps\MatchStats.h" />
+    <ClInclude Include="Fps\ShotJudge.h">
+      <Filter>Fps</Filter>
+    </ClInclude>
+    <ClInclude Include="Fps\Detector.h">
+      <Filter>Fps</Filter>
+    </ClInclude>
+    <ClInclude Include="Fps\MatchStats.h">
+      <Filter>Fps</Filter>
+    </ClInclude>
+    <ClInclude Include="Replay\ReplayWriter.h">
+      <Filter>Replay</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Rules">
       <UniqueIdentifier>{b0bd37f3-5560-43a4-93db-e7dcc8180814}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Fps">
+      <UniqueIdentifier>{4b72cd9e-610d-4d2a-88ca-b7bbdadd89a7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Replay">
+      <UniqueIdentifier>{61c60157-611a-48fe-8526-ebf037c89209}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

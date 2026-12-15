@@ -27,8 +27,14 @@
     <ClCompile Include="ClientStatsTests.cpp" />
     <ClCompile Include="MatchReportTests.cpp" />
     <ClCompile Include="DetectorTests.cpp" />
-    <ClCompile Include="..\GameServer\Fps\Detector.cpp" />
+    <ClCompile Include="..\GameServer\Fps\Detector.cpp">
+      <Filter>GameServer</Filter>
+    </ClCompile>
     <ClCompile Include="MatchStatsTests.cpp" />
+    <ClCompile Include="ReplayTests.cpp" />
+    <ClCompile Include="..\GameServer\Replay\ReplayWriter.cpp">
+      <Filter>GameServer</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="TestCheck.h" />

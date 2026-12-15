@@ -6,6 +6,7 @@
 #include "Net/Packets.h"
 #include "Sim/WeaponSim.h"
 #include "World/Camera.h"
+#include "App/GameSettings.h"
 
 /**
  * @file ShotFeel.h
@@ -111,6 +112,7 @@ public:
     /// @brief 照準の真ん中から線までのすき間（HUD の座標）。ばらつきの分は、弾が飛びうる範囲と同じ広さになる
     float CrosshairGap(const Camera& camera, float aspect) const
     {
+        if (!GameSettings::Get().firingError) return BASE_GAP;   // 設定で「動かない」にしたら、いつも固定
         DirectX::XMFLOAT4X4 p;
         DirectX::XMStoreFloat4x4(&p, camera.GetProjectionMatrix(aspect));
         return BASE_GAP + bloom + 360.0f * p._22 * tanf(spread);

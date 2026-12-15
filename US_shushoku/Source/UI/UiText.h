@@ -333,6 +333,8 @@ namespace UiText
     {
         return alwaysRelay ? "いつも中継" : switched ? "自動（いまは中継）" : "自動";
     }
+    constexpr const char* OPT_FIRING_ERROR = "シューティングエラー";   // 右の列の3行目。走り・跳び・撃ったときに照準が開くか
+    inline const char* FiringErrorName(bool on) { return on ? "動く" : "動かない"; }
     /// @brief 数字の出し方。VALORANT の Hide / Show Text Only / Show Graph Only / Show Both と同じ4つ（H2）
     inline const char* StatModeName(int mode)
     {

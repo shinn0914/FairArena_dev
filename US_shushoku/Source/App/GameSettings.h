@@ -45,6 +45,10 @@ public:
     enum DisplayMode : unsigned char { DISPLAY_WINDOW, DISPLAY_BORDERLESS, DISPLAY_COUNT };
     unsigned char displayMode = DISPLAY_WINDOW;   ///< 設定画面（ESC）か Alt+Enter で切り替える
 
+    /// @brief シューティングエラー。走り・跳び・撃ち続けたときに、照準が開くか。false ならいつも閉じたまま。
+    ///        見た目だけで、弾の飛ぶ向きは変わらない
+    bool firingError = true;
+
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;
 

@@ -52,6 +52,7 @@ void GameSettings::Load()
         else if (key == "fov") fovDegrees = value;
         else if (key == "net_route" && value >= 0.0f && value < ROUTE_COUNT) netRoute = (unsigned char)value;
         else if (key == "display_mode" && value >= 0.0f && value < DISPLAY_COUNT) displayMode = (unsigned char)value;
+        else if (key == "firing_error") firingError = (value != 0.0f);
         else
         {
             for (int i = 0; i < STAT_COUNT; ++i)
@@ -73,4 +74,5 @@ void GameSettings::Save() const
         fs << STAT_KEYS[i] << " " << (int)statMode[i] << "\n";
     fs << "net_route " << (int)netRoute << "\n";
     fs << "display_mode " << (int)displayMode << "\n";
+    fs << "firing_error " << (int)firingError << "\n";
 }

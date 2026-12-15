@@ -32,14 +32,15 @@ namespace
     constexpr float GRAB_PAD = 16.0f;   ///< 掴み判定を上下左右に広げる余裕(px)
 
     // 右の列：数字の名前（VALORANT と同じ英語）と、押すたびに出し方が変わるボタン
-    // 右の列の上に「表示」の行を足したので、通信の経路と数字の行を下げ、数字の行の間隔を 46→42 に詰めた
+    // 右の列の上に「表示」と「シューティングエラー」の行を足したので、数字の行を下げ、行の間隔を 46→41 に詰めた
     constexpr float STAT_X = 640.0f;          ///< 名前の左端
-    constexpr float STAT_HEADER_Y = 190.0f;   ///< 見出しの y（字の下端が 1行目のボタンの少し上に来る）
-    constexpr float STAT_ROW_Y = 250.0f;      ///< 1行目のボタンの上端
-    constexpr float STAT_ROW_STEP = 42.0f;
+    constexpr float STAT_HEADER_Y = 224.0f;   ///< 見出しの y（字の下端が 1行目のボタンの少し上に来る）
+    constexpr float STAT_ROW_Y = 284.0f;      ///< 1行目のボタンの上端
+    constexpr float STAT_ROW_STEP = 41.0f;
     constexpr float MODE_X = 980.0f, MODE_W = 200.0f, MODE_H = 36.0f;   ///< ボタン
     constexpr float DISPLAY_ROW_Y = 84.0f;    ///< 右の列のいちばん上：表示（ウィンドウ／全画面）のボタンの上端
     constexpr float ROUTE_ROW_Y = 130.0f;     ///< その下：通信の経路のボタンの上端（N2b）
+    constexpr float FIRING_ROW_Y = 176.0f;    ///< その下：シューティングエラーのボタンの上端
     // 左の列のいちばん下（「ESC で閉じる」の右）：試合から抜けるボタン（試合中だけ、版7）。右の列は数字の行で埋まっている
     constexpr float LEAVE_X = 330.0f, LEAVE_Y = 596.0f, LEAVE_W = 230.0f, LEAVE_H = 40.0f;
     constexpr unsigned long long LEAVE_CONFIRM_MS = 3000;   ///< 1回目を押してから、2回目を受け付ける間
@@ -150,6 +151,12 @@ void OptionsOverlay::Update(AudioManager& audio)
             auto& s = GameSettings::Get();
             s.netRoute = (s.netRoute == GameSettings::ROUTE_AUTO) ? GameSettings::ROUTE_ALWAYS_RELAY : GameSettings::ROUTE_AUTO;
             RelayRoute::SetAlwaysRelay(s.netRoute == GameSettings::ROUTE_ALWAYS_RELAY);
+        }
+        // シューティングエラーは押すたびに 動く ↔ 動かない
+        if (mx >= MODE_X && mx <= MODE_X + MODE_W && my >= FIRING_ROW_Y && my <= FIRING_ROW_Y + MODE_H)
+        {
+            auto& s = GameSettings::Get();
+            s.firingError = !s.firingError;
         }
         // 数字の出し方は押すたびに 出さない → 文字 → グラフ → 両方 → 出さない と変わる（H2）。
         // Encryption はグラフにする値が無いので、出さない ↔ 文字 だけ（S）
@@ -278,6 +285,14 @@ void OptionsOverlay::Draw(Graphics& g)
     const char* route = UiText::RouteName(relay, RelayRoute::Switched());
     const float routeW = g.HudMeasure(route, 0.6f).x;
     g.HudText(route, MODE_X + (MODE_W - routeW) * 0.5f, ROUTE_ROW_Y - 2, RGBA(1, 1, 1, 1), 0.6f);
+
+    // その下：シューティングエラー（走り・跳び・撃ったときに照準が開くか）。名前が長いので、字を少し小さくする
+    g.HudText(UiText::OPT_FIRING_ERROR, STAT_X, FIRING_ROW_Y - 5, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.75f);
+    g.HudRect(MODE_X, FIRING_ROW_Y, MODE_W, MODE_H, s.firingError ? RGBA(0.16f, 0.42f, 0.66f, 1.0f)
+        : RGBA(0.20f, 0.22f, 0.26f, 1.0f));
+    const char* firing = UiText::FiringErrorName(s.firingError);
+    const float firingW = g.HudMeasure(firing, 0.6f).x;
+    g.HudText(firing, MODE_X + (MODE_W - firingW) * 0.5f, FIRING_ROW_Y - 2, RGBA(1, 1, 1, 1), 0.6f);
 
     // 右の列：画面に出す数字（H2）。名前は画面に出るのと同じ英語、出し方は日本語
     g.HudText(UiText::OPT_STATS, STAT_X, STAT_HEADER_Y, RGBA(0.80f, 0.85f, 0.90f, 1.0f), 0.85f);

@@ -464,4 +464,17 @@ namespace UiText
     }
     inline std::string RepDetectCount(int n) { return "検知 " + std::to_string(n); }
     inline const char* RepDetectMode(int mode) { return mode == 2 ? "検知：外す" : mode == 1 ? "検知：記録だけ" : "検知：切"; }
+
+    // ---- 射撃場。タイトルの左下のボタンから開く。サーバーにつながない ----
+    constexpr const char* RANGE_TITLE = "射撃場";   // 画面の見出しとタイトルのボタン
+    constexpr const char* RANGE_BACK = "タイトルへ戻る";   // ESC の設定画面のボタン
+    constexpr const char* RANGE_HINT = "F5：記録を消す / ESC：オプション・タイトルへ戻る";
+    /// @brief 割合を「（40%）」の形にする。分母が 0 のときは「（－）」
+    inline std::string RangePercent(int part, int whole)
+    {
+        return whole > 0 ? "（" + std::to_string((part * 100 + whole / 2) / whole) + "%）" : std::string("（－）");
+    }
+    inline std::string RangeHits(int hits, int shots) { return "命中 " + std::to_string(hits) + " / " + std::to_string(shots) + RangePercent(hits, shots); }
+    inline std::string RangeHeads(int heads, int hits) { return "HS " + std::to_string(heads) + RangePercent(heads, hits); }
+    inline std::string RangeKills(int kills) { return "キル " + std::to_string(kills); }
 }

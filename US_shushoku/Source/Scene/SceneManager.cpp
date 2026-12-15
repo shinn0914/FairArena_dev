@@ -17,6 +17,7 @@
 #include "Scene/AccountScene.h"
 #include "Scene/RecordsScene.h"
 #include "Scene/ReplayScene.h"
+#include "Scene/RangeScene.h"
 #include "Network/PlayerAccount.h"
 #include"App/GameSettings.h"
 
@@ -135,6 +136,10 @@ void SceneManager::ChangeScene(SceneType type, Graphics& g)
             parkedRecords = std::move(currentScene);
             currentScene = std::move(replay);
         }
+        break;
+    case SceneType::Range:
+        audio.StopMusic(TitleSounds::MUSIC_FADE_OUT);   // タイトルの曲は、射撃場に入ったら下げて止める
+        currentScene = std::make_unique<RangeScene>(g, audio);
         break;
     }
 }

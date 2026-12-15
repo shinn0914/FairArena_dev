@@ -128,7 +128,7 @@ void OptionsOverlay::Update(AudioManager& audio)
         if (leaveEnabled && mx >= LEAVE_X && mx <= LEAVE_X + LEAVE_W && my >= LEAVE_Y && my <= LEAVE_Y + LEAVE_H)
         {
             const unsigned long long now = GetTickCount64();
-            if (leaveArmedUntil != 0 && now <= leaveArmedUntil)
+            if (leaveLabel || (leaveArmedUntil != 0 && now <= leaveArmedUntil))
             {
                 leaveRequested = true;
                 leaveArmedUntil = 0;
@@ -217,7 +217,7 @@ void OptionsOverlay::Draw(Graphics& g)
     {
         const bool armed = leaveArmedUntil != 0 && GetTickCount64() <= leaveArmedUntil;
         g.HudRect(LEAVE_X, LEAVE_Y, LEAVE_W, LEAVE_H, armed ? RGBA(0.70f, 0.18f, 0.16f, 1.0f) : RGBA(0.30f, 0.16f, 0.16f, 1.0f));
-        const char* label = armed ? UiText::OPT_LEAVE_CONFIRM : UiText::OPT_LEAVE;
+        const char* label = leaveLabel ? leaveLabel : armed ? UiText::OPT_LEAVE_CONFIRM : UiText::OPT_LEAVE;
         float scale = 0.6f;
         float w = g.HudMeasure(label, scale).x;
         if (w > LEAVE_W - 12.0f) { scale *= (LEAVE_W - 12.0f) / w; w = LEAVE_W - 12.0f; }

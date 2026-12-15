@@ -68,6 +68,17 @@ namespace
         return mx >= DIAG_X && mx <= DIAG_X + DIAG_W && my >= DIAG_Y && my <= DIAG_Y + DIAG_H;
     }
 
+    // 射撃場のボタン（左下）。大きさと高さは、右下の接続診断のボタンにそろえる
+    constexpr float RANGE_X = 30.0f;
+
+    /// @brief カーソルが射撃場のボタンに乗っているか
+    bool HoveredRange()
+    {
+        float mx = 0.0f, my = 0.0f;
+        if (!UiParts::CursorToHud(mx, my)) return false;
+        return mx >= RANGE_X && mx <= RANGE_X + DIAG_W && my >= DIAG_Y && my <= DIAG_Y + DIAG_H;
+    }
+
     // アカウントのボタン（右上。B2b）
     constexpr float ACC_X = 990.0f;
     constexpr float ACC_Y = 18.0f;
@@ -300,6 +311,12 @@ void TitleScene::Update(float dt, Graphics& g)
             toAccount = true;
             finished = true;
         }
+        // 左下のボタンをクリックしたときは、マッチングではなく射撃場へ（サーバーにつながない）
+        else if (Input::KeyDown(VK_LBUTTON) && front && HoveredRange())
+        {
+            toRange = true;
+            finished = true;
+        }
         // 右下のボタンをクリックしたときは、マッチングではなく接続診断へ（N1）
         else if (Input::KeyDown(VK_LBUTTON) && front && HoveredDiag())
         {
@@ -418,6 +435,13 @@ void TitleScene::Draw(Graphics& g)
     g.HudText(UiText::DIAG_TITLE, DIAG_X + (DIAG_W - labelW) * 0.5f, DIAG_Y + 2.0f,
         Fade(hot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), m), 0.6f);
 
+    // 射撃場のボタン（左下）。カーソルが乗ったら明るくする
+    const bool rangeHot = front && HoveredRange();
+    g.HudRect(RANGE_X, DIAG_Y, DIAG_W, DIAG_H, Fade(Rgba(0.0f, 0.0f, 0.0f, rangeHot ? 0.8f : 0.45f), m));
+    const float rangeW = g.HudMeasure(UiText::RANGE_TITLE, 0.6f).x;
+    g.HudText(UiText::RANGE_TITLE, RANGE_X + (DIAG_W - rangeW) * 0.5f, DIAG_Y + 2.0f,
+        Fade(rangeHot ? Rgba(1.0f, 0.85f, 0.4f, 1.0f) : Rgba(0.8f, 0.82f, 0.88f, 1.0f), m), 0.6f);
+
     // 戦績のボタン（右上、アカウントの左。R3a）。ログインしていないときは薄く出し、押すと案内する
     const bool recHot = front && HoveredRecords();
     const bool recOn = acc.LoggedIn();
@@ -453,5 +477,6 @@ SceneType TitleScene::GetNextScene() const
 {
     if (toRecords) return SceneType::Records;
     if (toAccount) return SceneType::Account;
+    if (toRange) return SceneType::Range;
     return toDiag ? SceneType::Diagnostics : SceneType::Matchmaking;
 }

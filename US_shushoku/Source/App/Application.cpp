@@ -157,6 +157,11 @@ bool Application::Initialize(HINSTANCE hInstance)
         sceneManager.SetResumeNextGame(true);
         sceneManager.ChangeScene(SceneType::Game, graphics, network, serverIp);
     }
+    else if (quick == "range")
+    {
+        // 開発用：タイトルを飛ばして射撃場へ（--quick=range。重さを測るとき）
+        sceneManager.ChangeScene(SceneType::Range, graphics, network, serverIp);
+    }
     else if (!quick.empty())
     {
         sceneManager.SetSelectedMode(quick == "team" ? GameMode::Team

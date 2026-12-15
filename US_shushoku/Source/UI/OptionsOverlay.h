@@ -35,6 +35,8 @@ public:
     void EnableLeave(bool on) { leaveEnabled = on; }
     /// @brief 「試合から抜ける」が2回押された（1回目は確かめるだけ）。読んだら戻す
     bool TakeLeaveRequest() { const bool r = leaveRequested; leaveRequested = false; return r; }
+    /// @brief 「試合から抜ける」のボタンを、この名前の、1回押すだけのボタンにする（射撃場の「タイトルへ戻る」。失うものが無いので確かめない）
+    void SetLeaveLabel(const char* label) { leaveLabel = label; }
 
 private:
     /// @brief スライダーの値を 0〜1 で取得する（0=感度, 1=音量）。
@@ -50,5 +52,6 @@ private:
     int  dragging = -1;         ///< つかんでいるスライダー番号。-1 でなし
     bool leaveEnabled = false;  ///< 「試合から抜ける」を出すか（試合中だけ）
     bool leaveRequested = false;///< 2回目が押された（GameScene が読む）
+    const char* leaveLabel = nullptr;   ///< ボタンの名前を変えるとき（射撃場）。nullptr なら「試合から抜ける」で、2回押す
     unsigned long long leaveArmedUntil = 0;   ///< 1回目を押してから、2回目を受け付ける間（GetTickCount64 の ms）。0 なら押されていない
 };

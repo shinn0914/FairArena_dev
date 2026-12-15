@@ -66,7 +66,7 @@ float4 main(PS_INPUT input) : SV_TARGET
     col += float3(1.0f, 0.9f, 0.7f) * (pow(s, 600.0f) * 4.0f + pow(s, 12.0f) * 0.25f);
 
     // 地平線より下は、遠くの地面
-    float3 ground = float3(0.32f, 0.33f, 0.36f);
+    float3 ground = float3(0.60f, 0.53f, 0.42f);
     col = lerp(col, ground, smoothstep(0.0f, 0.08f, -d.y));
     return float4(saturate(col), 1.0f);
 }

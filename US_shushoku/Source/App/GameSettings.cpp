@@ -53,6 +53,7 @@ void GameSettings::Load()
         else if (key == "net_route" && value >= 0.0f && value < ROUTE_COUNT) netRoute = (unsigned char)value;
         else if (key == "display_mode" && value >= 0.0f && value < DISPLAY_COUNT) displayMode = (unsigned char)value;
         else if (key == "firing_error") firingError = (value != 0.0f);
+        else if (key == "graphics_mode" && value >= 0.0f && value < GRAPHICS_COUNT) graphicsMode = (unsigned char)value;
         else
         {
             for (int i = 0; i < STAT_COUNT; ++i)
@@ -75,4 +76,5 @@ void GameSettings::Save() const
     fs << "net_route " << (int)netRoute << "\n";
     fs << "display_mode " << (int)displayMode << "\n";
     fs << "firing_error " << (int)firingError << "\n";
+    fs << "graphics_mode " << (int)graphicsMode << "\n";
 }

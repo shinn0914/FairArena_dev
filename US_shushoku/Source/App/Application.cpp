@@ -65,6 +65,10 @@ bool Application::Initialize(HINSTANCE hInstance)
     if (!window.Create(hInstance))
         return false;
 
+    // 試験用：内蔵の GPU で動かす（--igpu）。GPU は最初に決めるので、ほかの引数より先に見る
+    for (int i = 1; i < __argc; ++i)
+        if (std::string(__argv[i]) == "--igpu") graphics.PreferIntegratedGpu();
+
     if (!graphics.Initialize(window.GetHWND()))
         return false;
 
@@ -100,6 +104,7 @@ bool Application::Initialize(HINSTANCE hInstance)
         if (a.rfind("--perf=", 0) == 0) { PerfLog::Enable(a.substr(7)); continue; }
         // 垂直同期を切る。フレームの間隔が、そのまま1フレームに掛かる時間になる
         if (a == "--novsync") { graphics.SetVsync(false); continue; }
+        if (a == "--igpu") continue;   // 上で読んだ
         serverIp = a;
     }
 #else
@@ -117,6 +122,7 @@ bool Application::Initialize(HINSTANCE hInstance)
         // 製品でも使う：重さを測るときは Release で動かす
         if (a.rfind("--perf=", 0) == 0) { PerfLog::Enable(a.substr(7)); continue; }
         if (a == "--novsync") { graphics.SetVsync(false); continue; }
+        if (a == "--igpu") continue;   // 上で読んだ
         serverIp = a;
 }
 #endif

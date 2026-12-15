@@ -1,6 +1,6 @@
 ﻿/**
  * @file World.h
- * @brief ゲームワールドを管理するクラス。プレイヤー・RemotePlayer・Block・弾の見た目を保持する。
+ * @brief ゲームワールドを管理するクラス。プレイヤー・RemotePlayer・マップと弾の見た目を保持する。
  */
 #pragma once
 #include <vector>
@@ -10,9 +10,8 @@
 #include "World/Player.h"
 #include "World/Camera.h"
 #include "World/BulletFx.h"
-#include "World/Block.h"
+#include "World/MapMesh.h"
 #include "World/RemotePlayer.h"
-#include"World/Obstacle.h"
 #include "Net/Packets.h"
 
 class Graphics;
@@ -26,7 +25,7 @@ class World
 {
 public:
     /**
-     * @brief ワールドを初期化する。ブロック・プレイヤー・RemotePlayer を生成する。
+     * @brief ワールドを初期化する。マップ・プレイヤー・RemotePlayer を生成する。
      * @param graphics    グラフィクス参照
      * @param remoteCount 作っておく相手の数。試合は自分以外の3人。タイトルで試合を流すときは、4人とも相手として描くので4
      */
@@ -83,7 +82,7 @@ public:
     void SetObstacles(const MapDataPacket& p, Graphics& g);
 
 private:
-    std::vector<std::unique_ptr<Block>> blocks;
+    MapMesh                             mapMesh;      ///< 床・外周の壁・遮蔽物・外の建物の見た目
     std::unique_ptr<Player>             player;
     /// @brief 相手。試合では自分以外の3人、タイトルで試合を流すときは4人。モデルの読み込みに時間がかかるので
     ///        最初に全部作り、試合が決まったら席へ割り当てる（step4）。作らなかった分は空のまま
@@ -93,6 +92,6 @@ private:
     int ownSlot = -1;                                     ///< 自分の席（-1 は無し）
     GameMode gameMode = GameMode::Duel;                   ///< チーム分けに使う
     BulletFx                               bulletFx;      ///< 曳光弾と弾痕
-    std::vector<std::unique_ptr<Obstacle>> obstacles;
+    std::vector<Collision::AABB>           obstacles;     ///< 遮蔽物の箱
 };
 

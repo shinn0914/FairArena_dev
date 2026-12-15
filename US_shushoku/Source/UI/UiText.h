@@ -335,6 +335,8 @@ namespace UiText
     }
     constexpr const char* OPT_FIRING_ERROR = "シューティングエラー";   // 右の列の3行目。走り・跳び・撃ったときに照準が開くか
     inline const char* FiringErrorName(bool on) { return on ? "動く" : "動かない"; }
+    constexpr const char* OPT_GRAPHICS = "描画";          // 右の列の4行目。GPU の重さを選ぶ
+    inline const char* GraphicsName(bool fast) { return fast ? "速い" : "きれい"; }
     /// @brief 数字の出し方。VALORANT の Hide / Show Text Only / Show Graph Only / Show Both と同じ4つ（H2）
     inline const char* StatModeName(int mode)
     {

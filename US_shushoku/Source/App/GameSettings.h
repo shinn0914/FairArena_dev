@@ -49,6 +49,12 @@ public:
     ///        見た目だけで、弾の飛ぶ向きは変わらない
     bool firingError = true;
 
+    /// @brief 描画。「速い」は、マップの模様を先に画像へ焼いておき、影のぼかしを減らす（見え方の有利・不利は変わらない）。
+    ///        最初は GPU を見て決める（内蔵なら「速い」。Graphics::Initialize）
+    enum GraphicsMode : unsigned char { GRAPHICS_HIGH, GRAPHICS_FAST, GRAPHICS_COUNT };
+    unsigned char graphicsMode = GRAPHICS_COUNT;   ///< GRAPHICS_COUNT ＝ まだ決めていない
+    bool FastGraphics() const { return graphicsMode == GRAPHICS_FAST; }
+
     static constexpr float SENS_MIN = 0.0005f;
     static constexpr float SENS_MAX = 0.0060f;
 

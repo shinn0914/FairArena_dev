@@ -199,7 +199,6 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Scene\TitleSounds.cpp" />
     <ClCompile Include="Source\Scene\TitleStage.cpp" />
     <ClCompile Include="Source\UI\NetStatusHud.cpp" />
-    <ClCompile Include="Source\World\Block.cpp" />
     <ClCompile Include="Source\World\BulletFx.cpp" />
     <ClCompile Include="Source\World\Camera.cpp" />
     <ClCompile Include="Source\Collision\Collider.cpp" />
@@ -226,7 +225,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClCompile Include="Source\Scene\MatchmakingScene.cpp" />
     <ClCompile Include="Source\Render\Model.cpp" />
     <ClCompile Include="Source\Network\NetworkManager.cpp" />
-    <ClCompile Include="Source\World\Obstacle.cpp" />
+    <ClCompile Include="Source\World\MapMesh.cpp" />
     <ClCompile Include="Source\UI\OptionsOverlay.cpp" />
     <ClCompile Include="Source\World\Player.cpp" />
     <ClCompile Include="Source\World\RemotePlayer.cpp" />
@@ -269,7 +268,6 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     <ClInclude Include="Source\Scene\TitleStage.h" />
     <ClInclude Include="Source\UI\NetStatusHud.h" />
     <ClInclude Include="Source\UI\TextField.h" />
-    <ClInclude Include="Source\World\Block.h" />
     <ClInclude Include="Source\World\BulletFx.h" />
     <ClInclude Include="Source\World\Camera.h" />
     <ClInclude Include="Source\Collision\Collider.h" />
@@ -292,7 +290,7 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
     </ClInclude>
     <ClInclude Include="Source\Render\Model.h" />
     <ClInclude Include="Source\Network\NetworkManager.h" />
-    <ClInclude Include="Source\World\Obstacle.h" />
+    <ClInclude Include="Source\World\MapMesh.h" />
     <ClInclude Include="Source\UI\OptionsOverlay.h" />
     <ClInclude Include="Source\World\Player.h" />
     <ClInclude Include="Source\World\RemotePlayer.h" />
@@ -330,6 +328,36 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapBakePS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapBakeVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapFastPS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapPS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="Shaders\MapVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
     </FxCompile>
     <FxCompile Include="Shaders\MarkPS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
@@ -411,6 +439,8 @@ xcopy /Y /E /I /D "$(ProjectDir)assets" "$(OutDir)assets"</Command>
   <ItemGroup>
     <None Include="Shaders\Common.hlsli" />
     <None Include="packages.config" />
+    <None Include="Shaders\MapLight.hlsli" />
+    <None Include="Shaders\MapPattern.hlsli" />
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="dpi_aware.manifest" />

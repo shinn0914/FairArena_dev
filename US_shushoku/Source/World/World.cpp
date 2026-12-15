@@ -5,10 +5,11 @@
  */
 #include "World/World.h"
 #include "Render/Graphics.h"
-#include "World/Block.h"
 #include "World/Player.h"
 #include "App/Debug.h"
 #include "App/PerfLog.h"
+#include "Render/DebugRenderer.h"
+#include "Sim/Fixed.h"
 #include "Sim/Hitbox.h"
 
 using namespace DirectX::SimpleMath;
@@ -18,33 +19,7 @@ void World::Initialize(Graphics& graphics, int remoteCount)
     bulletFx.Initialize(graphics);
     const double perfStart = PerfLog::NowMs();   // 読み込みの時間を測る（床と壁・相手の模型）
 
-    // 地面
-    for (int z = -10; z < 10; z++)
-        for (int x = -10; x < 10; x++)
-            blocks.push_back(std::make_unique<Block>(
-                graphics, (float)x * 2.0f, -2.0f, (float)z * 2.0f));
-
-    // 壁（北・南・東・西）
-    for (int y = 0; y < 3; y++)
-        for (int x = -10; x < 10; x++)
-            blocks.push_back(std::make_unique<Block>(
-                graphics, (float)x * 2.0f, (float)y * 2.0f, 20.0f));
-
-    for (int y = 0; y < 3; y++)
-        for (int x = -10; x < 10; x++)
-            blocks.push_back(std::make_unique<Block>(
-                graphics, (float)x * 2.0f, (float)y * 2.0f, -20.0f));
-
-    for (int y = 0; y < 3; y++)
-        for (int z = -10; z < 10; z++)
-            blocks.push_back(std::make_unique<Block>(
-                graphics, 20.0f, (float)y * 2.0f, (float)z * 2.0f));
-
-    for (int y = 0; y < 3; y++)
-        for (int z = -10; z < 10; z++)
-            blocks.push_back(std::make_unique<Block>(
-                graphics, -20.0f, (float)y * 2.0f, (float)z * 2.0f));
-
+    mapMesh.Initialize(graphics);
     const double perfBlocks = PerfLog::NowMs();
 
     // プレイヤー・RemotePlayer（GameStart 受信後に SetPlayerSpawn で上書き）
@@ -64,14 +39,16 @@ void World::SetPlayerSpawn(float x, float z)
 
 void World::SetObstacles(const MapDataPacket& p, Graphics& g)
 {
+    auto toFloat = [](int32_t raw) { return Fixed::FromRaw(raw).ToFloat(); };
     obstacles.clear();
-    for (int i = 0; i < p.count; ++i)
-        obstacles.push_back(std::make_unique<Obstacle>(g, p.obstacles[i]));
-
-    // 弾の見た目も、同じ箱で止める
-    std::vector<Collision::AABB> boxes;
-    for (auto& o : obstacles) boxes.push_back(o->GetAABB());
-    bulletFx.SetBoxes(boxes);
+    for (int i = 0; i < p.count && i < MAX_OBSTACLES; ++i)
+    {
+        const MapObstacle& o = p.obstacles[i];
+        obstacles.push_back(Collision::SetAABB({ toFloat(o.cx), toFloat(o.cy), toFloat(o.cz) },
+            toFloat(o.hx) * 2.0f, toFloat(o.hy) * 2.0f, toFloat(o.hz) * 2.0f));
+    }
+    mapMesh.SetObstacles(g, obstacles);
+    bulletFx.SetBoxes(obstacles);   // 弾の見た目も、同じ箱で止める
 }
 
 void World::Update(float deltaTime, Camera& camera)
@@ -112,10 +89,8 @@ void World::Fire(int slot, const Vector3& eye, const Vector3& muzzle, const Vect
 
 void World::Draw(Graphics& graphics, Camera& camera)
 {
-    for (auto& block : blocks)
-        block->Draw(graphics, camera);
-
-    for (auto& o : obstacles) o->Draw(graphics, camera);
+    mapMesh.Draw(graphics, camera);
+    for (const Collision::AABB& o : obstacles) DebugRenderer::DrawAABB(o);   // 開発用の当たりの箱
 
     // 相手。倒れている人（HP 0）は描かない。2対2・4人戦では、ラウンドの途中で倒れた人が
     // 残る（step4）。倒れた位置に立ったまま見えると、生きていると取り違えるため。

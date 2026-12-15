@@ -1,6 +1,7 @@
 ﻿#include "Render/Graphics.h"
 #include"Collision/Collision.h"
 #include"App/Debug.h"
+#include"App/GameSettings.h"
 #include"App/Input.h"
 #include"World/Enemy.h"
 #include"World/Player.h"
@@ -65,7 +66,8 @@ bool Graphics::Initialize(HWND hwnd)
         Microsoft::WRL::ComPtr<IDXGIFactory6> factory6;
         if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(factory6.GetAddressOf()))))
         {
-            if (FAILED(factory6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+            if (FAILED(factory6->EnumAdapterByGpuPreference(0,
+                integratedGpu ? DXGI_GPU_PREFERENCE_MINIMUM_POWER : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
                 IID_PPV_ARGS(adapter.ReleaseAndGetAddressOf()))))
                 adapter.Reset();
         }
@@ -109,6 +111,11 @@ bool Graphics::Initialize(HWND hwnd)
             char name[256] = {};
             WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name) - 1, nullptr, nullptr);
             adapterName = name;
+
+            // 描画をまだ選んでいなければ、専用のメモリーが 1GB 無い GPU（内蔵）は「速い」で始める
+            unsigned char& mode = GameSettings::Get().graphicsMode;
+            if (mode == GameSettings::GRAPHICS_COUNT)
+                mode = (desc.DedicatedVideoMemory < (1u << 30)) ? GameSettings::GRAPHICS_FAST : GameSettings::GRAPHICS_HIGH;
         }
     }
 
